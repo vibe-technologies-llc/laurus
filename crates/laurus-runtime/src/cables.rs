@@ -1,4 +1,5 @@
 mod leaning;
+mod parting;
 mod shown;
 mod slung;
 mod spans;
@@ -13,6 +14,7 @@ use laurus_scene::{self as scene, Kind};
 
 use self::spans::{Span, spans_of};
 pub use self::{
+    parting::{VERBS, parted_ropes_let_go},
     shown::Cables,
     slung::{Slung, SlungAs, cables_feel_a_step, cables_hang},
 };
@@ -34,6 +36,7 @@ scene::part! {
         passes: String = String::new(), Kind::Text, "The layers it goes through, named with commas between.";
         material: String = String::new(), Kind::Text, "The material of the project's own it wears.";
         covers: f32 = 0.25, Kind::number(1e-3, 1e4, "m"), "How many metres along it one time of the material's pictures covers.";
+        parted: Option<f32> = None, Kind::number(-1e4, 1e4, "m"), "Where it is cut, in metres along it from its beginning, each half hanging by its own end; nothing is whole.";
     },
     shown: {
         "" [
@@ -42,6 +45,9 @@ scene::part! {
             thick as "Thickness" in 1.0 .. 100.0,
             weighs as "Weight" in 0.01 .. 5.0,
             drag as "Air drag" in 0.0 .. 4.0,
+        ]
+        "Cut" [
+            parted as "Parted at" in 0.0 .. 50.0,
         ]
         "Contact" [
             meets_solids as "Meets solids",

@@ -19,7 +19,7 @@ use laurus_script::{
 use crate::{
     ahead,
     attending::THAT_ONLY_ASK,
-    beheld, brought, choices,
+    beheld, brought, cables, choices,
     course::{self, Wished},
     cutscenes, decals, driving, eased_fields, films, flooding,
     game::Game,
@@ -529,6 +529,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         decals::VERBS,
         speech::VERBS,
         voices::VERBS,
+        cables::VERBS,
     ]
     .into_iter()
     .flat_map(known)

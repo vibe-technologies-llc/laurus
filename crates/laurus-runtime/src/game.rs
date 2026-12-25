@@ -57,7 +57,7 @@ use crate::{
         pieces_go, things_break, vessels_drain, what_breaks_at_rest_waits_longer,
     },
     brought::{self, what_is_let_go_goes},
-    cables::{Cable, cables_feel_a_step, cables_hang},
+    cables::{self, Cable, cables_feel_a_step, cables_hang, parted_ropes_let_go},
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     choices,
     cloths::{Blows, Weaves, cloths_feel_a_step, cloths_hang},
@@ -561,6 +561,7 @@ impl Default for Game {
         world.init_resource::<Saves>();
         world.init_resource::<Holdings>();
         world.resource_mut::<Scripts>().also_know(VERBS);
+        world.resource_mut::<Scripts>().also_know(cables::VERBS);
         world.resource_mut::<Scripts>().also_know(brought::VERBS);
         world.resource_mut::<Scripts>().also_know(regions::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
@@ -694,7 +695,12 @@ impl Default for Game {
                 boats_sail,
                 (what_slept_sleeps_on.told(), bodies_move.told()).chain(),
                 limbs_follow,
-                (joints_break.told(), pieces_lean_on_walkers.told()).chain(),
+                (
+                    joints_break.told(),
+                    parted_ropes_let_go.told(),
+                    pieces_lean_on_walkers.told(),
+                )
+                    .chain(),
                 (
                     landings_are_led.told(),
                     walkers_walk.told(),

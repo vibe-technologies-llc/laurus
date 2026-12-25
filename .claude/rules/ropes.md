@@ -19,10 +19,31 @@ solves it (`Hung::strung`); `crates/laurus-runtime/src/cables/` places, schedule
 ## What it goes between
 
 - **Beside a `rope` joint it goes from the joint to each body, as long as the joint says.** The joint stays the physics and the
-  cable pulls on nothing, so there is one length. Once `is_broken` it hangs loose.
+  cable pulls on nothing, so there is one length. Once `is_broken` it hangs loose, unless it is parted.
 - Otherwise from its own place or its `point`s by `rank`, `to` an entity. `length` is of the whole, a fiftieth over the way if
   unsaid. One end hangs down; a missing `to` draws nothing; too short is straight.
 - In a flat scene it lies in the plane at its own depth; seen from above nothing falls.
+
+## Parted
+
+`parted` is where the one cut is, in metres along the whole from its beginning, said as `length` is; a value past either end
+lets go there, and cleared it is whole. Being a field, saves, the network, undo, easing and scripts follow from it.
+
+- From the beginning to the cut hangs by the first end, from the cut on by the last (`of_the_link`, `parted_at`), each as long
+  as was left. Through `point`s, those before the cut hold the first half and those after the second.
+- **A half no end holds** (it hung by one end, or its `to` is gone) falls where the cable `meets_solids` and is otherwise not
+  there. A cable whose `to` is gone is drawn only once parted.
+- **Beside a `rope` joint it breaks the joint** (`parted_ropes_let_go`, told as `broke` once) and the halves hang from the joint
+  and the body. A joint broken by its load leaves the cable whole on the joint. Mending the joint leaves the cable parted;
+  whoever mends clears both. A save of a mended joint with a parted cable breaks it again as it is read.
+- **A solved one goes on as it was** (`goes_on_from`): it is split in the step its `parted` changes, after the steps due, so it
+  is alike at any frame rate. Its halves keep the corners of the whole and have one at the cut; a corner within a quarter of
+  a strand of it goes. A cut moved afterwards hangs anew.
+- Its pictures go on along the second half from where they were, to a sixteenth of one (`begins_along`).
+- **`part_rope(rope, at)`**, with a reach or without, cuts at the point of it nearest a place as it hangs (solved, else the
+  catenary without its lean), once. No ray meets a cable, so a blade or a shot asks by the reach; the engine has no rule of
+  blades.
+- A length not said is taken from the way, so say it where an end moves.
 
 ## One that only hangs
 
@@ -62,7 +83,7 @@ Unless it `meets_solids`.
 
 ## In the editor
 
-*Rope or cable* in the add menu; points are edited as any curve's (`along.md`, *In the editor*), sagging as it hangs
+*Rope or cable* in the add menu, `parted` under *Cut*; points are edited as any curve's (`along.md`, *In the editor*), sagging as it hangs
 (`way_of`).
 
 ## What it costs
@@ -70,4 +91,4 @@ Unless it `meets_solids`.
 Ten solved 6 m ropes (0.33 ms a frame) cost about what a hundred and more 41 m hanging lines do (0.25); one at rest nearly
 nothing.
 
-Sample `scenes/cables.toml`.
+Sample `scenes/cables.toml`, whose slack line a script cuts on a key.

@@ -143,7 +143,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample::of(
         "cables",
         "Ropes and wires",
-        "Power lines that sway, a rope thrown over a crate and what hangs from two more",
+        "Power lines that sway, ropes over a crate and under weights, and one that C cuts",
     )
     .from("At the frame")
     .after(4.0),

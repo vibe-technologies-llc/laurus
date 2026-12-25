@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 
 use super::{Net, Role, STEPS};
 use crate::{
+    cables::Cable,
     course::Kept,
     game::{Asked, Bound, Game},
     prefabs::PrefabFiles,
@@ -696,4 +697,57 @@ fn a_world_played_by_several_goes_at_one_pace_and_says_so_to_who_would_slow_it()
         assert_eq!(name, Some(if hosts { "as ever" } else { "slowed" }));
         assert_eq!(went > A_FRAME * 9, hosts);
     }
+}
+
+#[test]
+fn who_joins_is_told_where_a_cable_is_parted() {
+    let mut host = game_of(vec![(
+        "line",
+        placed([1.0, 3.0, 0.0]).with(&Cable {
+            length: Some(2.0),
+            ..Cable::default()
+        }),
+    )]);
+    let mut client = game_of(Vec::new());
+    let hosting = Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting");
+    let expects = hosting.key();
+
+    let port = hosting.address().expect("an address").port();
+
+    host.world.insert_resource(hosting);
+    client.world.insert_resource(
+        Net::of(
+            Role::Joins {
+                at: ([127, 0, 0, 1], port).into(),
+                expects: Some(expects),
+            },
+            Key::new().expect("a key"),
+        )
+        .expect("joining"),
+    );
+
+    let parted_at = |game: &mut Game| {
+        let line = game
+            .world
+            .resource::<Known>()
+            .entity(&Id::new("line").expect("an id"))?;
+
+        game.world.get::<Cable>(line)?.parted
+    };
+
+    assert!(both_until(&mut host, &mut client, |_, client| {
+        place_of(client, "line").is_some()
+    }));
+
+    let line = host
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("line").expect("an id"))
+        .expect("the line");
+
+    host.world.get_mut::<Cable>(line).expect("a cable").parted = Some(1.25);
+
+    assert!(both_until(&mut host, &mut client, |_, client| {
+        parted_at(client) == Some(1.25)
+    }));
 }

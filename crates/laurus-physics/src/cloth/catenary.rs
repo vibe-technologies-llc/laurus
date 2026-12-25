@@ -58,6 +58,16 @@ impl Catenary {
         }
     }
 
+    pub fn loose_by_its_end(to: DVec3, metres: f64, falls: DVec3) -> Self {
+        Self {
+            from: to + falls * metres,
+            metres,
+            shape: Shape::Straight {
+                goes: -falls * metres,
+            },
+        }
+    }
+
     pub fn between([from, to]: [DVec3; 2], metres: f64, falls: DVec3) -> Self {
         let apart = to - from;
         let up = -falls;

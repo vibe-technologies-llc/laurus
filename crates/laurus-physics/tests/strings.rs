@@ -48,6 +48,8 @@ impl Rope {
             metres: metres as f32,
             wears: WEARS,
             holders: &holders,
+            is_held_at: [true, true],
+            shares: None,
             plane: None,
         })
         .expect("it has two corners and more");

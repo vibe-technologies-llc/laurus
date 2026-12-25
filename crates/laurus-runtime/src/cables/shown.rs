@@ -18,7 +18,7 @@ use super::{
     leaning::{leans, pulls_toward},
     slung::{Hangs, Slung},
     spans::{Span, spans_of},
-    tube::{Rings, Round, SEGMENTS, sides_of, times_as_told},
+    tube::{PARTS_OF_A_PICTURE, Rings, Round, SEGMENTS, sides_of, times_as_told},
 };
 use crate::{
     along::{IS_A_PART, IS_LAID_ALONG, Shown, plainly},
@@ -140,6 +140,13 @@ fn fewest_that_do(wanted: usize) -> u16 {
         .unwrap_or(SEGMENTS[SEGMENTS.len() - 1])
 }
 
+fn begins_along(span: &Span, cable: &Cable) -> u8 {
+    let metres = span.of_the_link[0] * span.metres_of_its_link();
+    let pictures = metres / f64::from(cable.covers);
+
+    ((pictures.fract() * f64::from(PARTS_OF_A_PICTURE)).round() as u8) % PARTS_OF_A_PICTURE
+}
+
 fn divided(span: &Span, slung: Option<&Hangs>, before: Option<&Asked>) -> (usize, u16) {
     let hangs = span.hangs();
     let most = usize::from(SEGMENTS[SEGMENTS.len() - 1]);
@@ -200,6 +207,7 @@ impl Asked {
                 sides: sides_of(self.round * 2.0),
                 times_along: times_as_told(metres),
                 times_round: times_as_told(f64::from(cable.times_round())),
+                begins: begins_along(&self.span, cable),
             },
             cable.material.clone(),
         )
@@ -237,9 +245,12 @@ impl Looked<'_> {
         }
 
         let middle = span.hangs().at(0.5);
-        let sags = span.to.map_or(span.metres * 0.5, |to| {
-            middle.distance(span.from.at.midpoint(to.at))
-        });
+        let sags = span
+            .from
+            .zip(span.to)
+            .map_or(span.metres * 0.5, |(from, to)| {
+                middle.distance(from.at.midpoint(to.at))
+            });
 
         Some(pulls_toward(
             &self.blowing,
@@ -375,8 +386,9 @@ impl Drawn {
             let hangs = self.asked.span.hangs();
             let middle = hangs.at(0.5);
 
-            let arm = self.asked.span.to.map_or(hangs.metres(), |to| {
-                middle.distance(self.asked.span.from.at.midpoint(to.at))
+            let span = &self.asked.span;
+            let arm = span.from.zip(span.to).map_or(hangs.metres(), |(from, to)| {
+                middle.distance(from.at.midpoint(to.at))
             });
 
             if pulled.distance(leant) * arm < looked.pixel_at(middle) * PIXELS_IT_LEANS_UNSEEN {
@@ -391,9 +403,12 @@ impl Drawn {
 
     fn stands(&mut self, (entity, span): (Entity, usize), mesh: MeshId, changes: &mut u64) {
         let Asked { span: asked, .. } = &self.asked;
-        let from = asked.from.at + DVec3::Z * self.asked.raised;
+        let from = asked.pivot() + DVec3::Z * self.asked.raised;
         let turned = self.leant.map_or(DQuat::IDENTITY, |pulled| {
-            leans(asked.to.map(|to| to.at - asked.from.at), pulled)
+            leans(
+                asked.from.zip(asked.to).map(|(from, to)| to.at - from.at),
+                pulled,
+            )
         });
 
         *changes += 1;

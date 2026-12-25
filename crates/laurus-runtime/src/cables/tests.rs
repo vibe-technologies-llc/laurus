@@ -19,6 +19,8 @@ use crate::{
     saves::{comes_back_in, names_what_has_none, section_of},
 };
 
+mod parted;
+
 const SLOWEST: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const FAST: Duration = Duration::from_nanos(1_000_000_000 / 144);
@@ -181,7 +183,7 @@ fn a_cable_goes_through_its_points_in_their_order_and_on_to_what_it_says() {
 
     let ends: Vec<[f64; 2]> = spans
         .iter()
-        .map(|span| [span.from.at.x, span.to.expect("both ends").at.x])
+        .map(|span| [span.pivot().x, span.to.expect("both ends").at.x])
         .collect();
 
     assert_eq!(ends, [[-8.0, -4.0], [-4.0, 2.0]]);
@@ -261,7 +263,7 @@ fn a_rope_is_as_long_as_its_joint_and_straight_where_that_is_taut() {
         let span = spans(&game, "hook")[0];
         let apart = span.apart().expect("both ends");
 
-        assert!((way[0] - span.from.at).length() < 1e-5);
+        assert!((way[0] - span.pivot()).length() < 1e-5);
         assert!((way[way.len() - 1] - span.to.expect("both ends").at).length() < 1e-5);
         assert!(
             (long(&way) / 2.0_f64.max(apart) - 1.0).abs() < 0.03,
@@ -270,10 +272,10 @@ fn a_rope_is_as_long_as_its_joint_and_straight_where_that_is_taut() {
         );
 
         if apart > 1.995 {
-            let goes = (span.to.expect("both ends").at - span.from.at) / apart;
+            let goes = (span.to.expect("both ends").at - span.pivot()) / apart;
             let aside = way
                 .iter()
-                .map(|at| (*at - span.from.at).reject_from_normalized(goes).length())
+                .map(|at| (*at - span.pivot()).reject_from_normalized(goes).length())
                 .fold(0.0, f64::max);
 
             let most = if straight < STEPS_A_ROPE_TWANGS {

@@ -389,6 +389,7 @@ cable = {
     meets_solids = true,
     material = "cables/hemp.toml"
 }
+script.file = "scripts/cuts.rhai"
 
 [entities.stake-eye]
 place.at = [-1.58, 3.57, 25.50]

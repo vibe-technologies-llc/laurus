@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, mem};
+use std::{collections::VecDeque, iter, mem};
 
 use bevy_ecs::{
     component::Component,
@@ -34,6 +34,7 @@ const METRES_BETWEEN_ITS_CORNERS: f64 = 0.15;
 const FEWEST_STRANDS: f64 = 8.0;
 const MOST_STRANDS: f64 = 96.0;
 const MOST_SPANS_WORKED_OUT: usize = 64;
+const LEAST_SHARE_OF_A_STRAND_BESIDE_A_CUT: f64 = 0.25;
 
 struct AStep {
     number: f64,
@@ -85,6 +86,27 @@ fn metres_of(span: &Span) -> f32 {
     span.metres.max(span.apart().unwrap_or_default()) as f32
 }
 
+fn strands_of(metres: f64) -> u32 {
+    (metres / METRES_BETWEEN_ITS_CORNERS)
+        .ceil()
+        .clamp(FEWEST_STRANDS, MOST_STRANDS) as u32
+}
+
+fn corners_of_a_piece(metres_of_the_link: f64, [from, to]: [f64; 2]) -> Vec<f32> {
+    let strands = strands_of(metres_of_the_link);
+    let aside = LEAST_SHARE_OF_A_STRAND_BESIDE_A_CUT / f64::from(strands);
+
+    let within = (1..strands)
+        .map(|corner| f64::from(corner) / f64::from(strands))
+        .filter(|share| *share > from + aside && *share < to - aside)
+        .map(|share| ((share - from) / (to - from)) as f32);
+
+    iter::once(0.0)
+        .chain(within)
+        .chain(iter::once(1.0))
+        .collect()
+}
+
 fn carried_by(world: &World, entity: Entity) -> Option<Entity> {
     it_and_all_above(world, entity)
         .find(|entity| would_be_a_body(world, *entity) || world.get::<Walker>(*entity).is_some())
@@ -114,6 +136,10 @@ impl Slung {
                 .map(|strand| Lies(strand.hung.how_it_hangs()))
                 .collect(),
         )
+    }
+
+    fn is_parted_otherwise(&self, parted: Option<f32>) -> bool {
+        self.0.iter().any(|strand| strand.span.parted != parted)
     }
 
     pub fn feels_the_wind(&self) -> bool {
@@ -147,15 +173,23 @@ impl Strand {
         lay: Option<&Hanging>,
     ) -> Option<Self> {
         let metres = metres_of(&span);
-        let strands = (f64::from(metres) / METRES_BETWEEN_ITS_CORNERS)
-            .ceil()
-            .clamp(FEWEST_STRANDS, MOST_STRANDS) as u32;
+        let shares: Vec<f32> = if span.is_a_piece_of_its_link() {
+            corners_of_a_piece(span.metres_of_its_link(), span.of_the_link)
+        } else {
+            let strands = strands_of(f64::from(metres));
+
+            (0..=strands)
+                .map(|corner| corner as f32 / strands as f32)
+                .collect()
+        };
+        let lay = lay.filter(|lay| !span.is_a_piece_of_its_link() || lay.at.len() == shares.len());
         let hangs = span.hangs();
 
         let at: Vec<DVec3> = lay.map_or_else(
             || {
-                (0..=strands)
-                    .map(|corner| hangs.at(f64::from(corner) / f64::from(strands)))
+                shares
+                    .iter()
+                    .map(|share| hangs.at(f64::from(*share)))
                     .collect()
             },
             |lay| lay.corners().collect(),
@@ -167,6 +201,8 @@ impl Strand {
             metres,
             wears,
             holders: &holders,
+            is_held_at: [span.from.is_some(), span.to.is_some()],
+            shares: span.is_a_piece_of_its_link().then_some(&shares),
             plane,
         })?;
 
@@ -180,12 +216,29 @@ impl Strand {
             shown_with: None,
             shown: Hangs {
                 changed: 0,
-                about: span.from.at,
+                about: span.pivot(),
                 at: Vec::new(),
             },
             is_draped,
             is_left_alone: false,
         })
+    }
+
+    fn cut_from(whole: &Self, said: (Span, Wears, Option<Plane>)) -> Option<Self> {
+        let mut piece = Self::anew(said, None)?;
+
+        piece.hung.goes_on_from(&whole.hung, piece.span.of_the_link);
+        piece.is_draped = true;
+        piece.is_left_alone = whole.is_left_alone;
+        piece.shown.changed = whole.shown.changed + 1;
+
+        Some(piece)
+    }
+
+    fn takes_what_is_due(&mut self) {
+        while let Some(step) = self.steps.pop_front() {
+            self.takes(&step);
+        }
     }
 
     fn a_step(
@@ -194,7 +247,7 @@ impl Strand {
         (cable, span, aside): (&Cable, &Span, DVec3),
         (number, blowing): (f64, Blowing),
     ) -> Option<AStep> {
-        if self.is_left_alone || !self.span.is_held_as(span) {
+        if self.is_left_alone || !self.span.is_the_same_piece(span) {
             return None;
         }
 
@@ -296,6 +349,26 @@ impl Strand {
     }
 }
 
+pub fn as_it_hangs_now(world: &mut World, entity: Entity) -> Vec<Vec<(f64, DVec3)>> {
+    let Some(mut slung) = world.get_mut::<Slung>(entity) else {
+        return Vec::new();
+    };
+
+    slung
+        .0
+        .iter_mut()
+        .map(|strand| {
+            strand.takes_what_is_due();
+
+            strand
+                .hung
+                .shares()
+                .zip(strand.hung.how_it_hangs().corners())
+                .collect()
+        })
+        .collect()
+}
+
 pub fn cables_feel_a_step(world: &mut World) {
     let mut slung = world.query_filtered::<Entity, (With<Slung>, With<Cable>, Without<Afar>)>();
 
@@ -309,6 +382,15 @@ pub fn cables_feel_a_step(world: &mut World) {
     let number = (world.resource::<Clock>().steps + 1) as f64;
 
     for entity in slung {
+        let is_cut_anew = world
+            .get::<Slung>(entity)
+            .zip(world.get::<Cable>(entity))
+            .is_some_and(|(slung, cable)| slung.is_parted_otherwise(cable.parted));
+
+        if is_cut_anew {
+            slung_as_said(world, entity);
+        }
+
         let reaches = world
             .get::<Sheltered>(entity)
             .and_then(Sheltered::share_of_the_wind)
@@ -345,10 +427,10 @@ pub fn cables_feel_a_step(world: &mut World) {
 
 fn slung_as_said(world: &mut World, entity: Entity) {
     let spans = spans_of(world, entity, |entity| stands_now(world, entity));
-    let Some(wears) = world
+    let Some((wears, parted)) = world
         .get::<Cable>(entity)
         .zip(world.get::<Standing>(entity))
-        .map(|(cable, standing)| cable.wears(standing.scale()))
+        .map(|(cable, standing)| (cable.wears(standing.scale()), cable.parted))
     else {
         return;
     };
@@ -367,35 +449,56 @@ fn slung_as_said(world: &mut World, entity: Entity) {
         );
     }
 
-    let mut before = before.unwrap_or_default().into_iter();
+    let mut before = before.unwrap_or_default();
+
+    if before.iter().any(|was| was.span.parted != parted) {
+        before.iter_mut().for_each(Strand::takes_what_is_due);
+    }
+
+    let as_kept = as_kept.filter(|SlungAs(kept)| {
+        parted.is_none() || kept.len() == spans.len().min(MOST_SPANS_WORKED_OUT)
+    });
 
     let strands = spans
         .into_iter()
         .take(MOST_SPANS_WORKED_OUT)
         .enumerate()
         .filter_map(|(number, span)| {
-            let was = before.next();
             let kept = as_kept.as_ref().and_then(|SlungAs(kept)| kept.get(number));
+            let said = (span, wears, plane);
 
-            match (kept, was) {
-                (Some(Lies(lay)), _) => Strand::anew((span, wears, plane), Some(lay)),
+            if let Some(Lies(lay)) = kept {
+                return Strand::anew(said, Some(lay));
+            }
 
-                (None, Some(mut was)) if was.span.is_held_as(&span) => {
-                    if was.wears != wears {
-                        was.hung.dresses(wears);
-                        was.wears = wears;
-                    }
+            if let Some(same) = before
+                .iter()
+                .position(|was| was.span.is_the_same_piece(&span))
+            {
+                let mut was = before.swap_remove(same);
 
-                    was.span = span;
-
-                    Some(was)
+                if was.wears != wears {
+                    was.hung.dresses(wears);
+                    was.wears = wears;
                 }
 
-                (None, Some(was)) if was.is_draped => {
-                    Strand::anew((span, wears, plane), Some(&was.hung.how_it_hangs()))
+                was.span = span;
+
+                return Some(was);
+            }
+
+            match before.iter().find(|was| was.span.link == span.link) {
+                Some(was)
+                    if was.is_draped && was.span.parted.is_none() && span.parted.is_some() =>
+                {
+                    Strand::cut_from(was, said)
                 }
 
-                _ => Strand::anew((span, wears, plane), None),
+                Some(was) if was.is_draped && was.span.parted == span.parted => {
+                    Strand::anew(said, Some(&was.hung.how_it_hangs()))
+                }
+
+                _ => Strand::anew(said, None),
             }
         })
         .collect();

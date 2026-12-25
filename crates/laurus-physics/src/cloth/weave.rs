@@ -243,29 +243,51 @@ impl Weave {
     pub fn strand(strands: NonZeroU16) -> Self {
         let many = u32::from(strands.get());
         let long = 1.0 / many as f32;
+
+        Self::strung_out(
+            (0..=many).map(|corner| corner as f32 * long).collect(),
+            |[one, other]| long * (other - one) as f32,
+        )
+    }
+
+    pub fn strand_of(shares: &[f32]) -> Self {
+        Self::strung_out(shares.to_vec(), |[one, other]| {
+            shares[other as usize] - shares[one as usize]
+        })
+    }
+
+    fn strung_out(shares: Vec<f32>, apart_along: impl Fn([u32; 2]) -> f32) -> Self {
+        let many = shares.len() as u32 - 1;
         let last = many;
 
-        let rest: Vec<Vec3> = (0..=many)
-            .map(|corner| Vec3::X * (corner as f32 * long))
-            .collect();
+        let rest: Vec<Vec3> = shares.into_iter().map(|share| Vec3::X * share).collect();
         let areas = (0..=many)
             .map(|corner| {
-                if corner == 0 || corner == last {
-                    long * 0.5
+                let before = corner
+                    .checked_sub(1)
+                    .map_or(0.0, |before| apart_along([before, corner]));
+                let after = if corner == last {
+                    0.0
                 } else {
-                    long
-                }
+                    apart_along([corner, corner + 1])
+                };
+
+                (before + after) * 0.5
             })
             .collect();
         let apart = |many_apart: u32| {
             (many_apart..=last)
                 .map(|corner| Thread {
                     between: [corner - many_apart, corner],
-                    length: long * many_apart as f32,
+                    length: apart_along([corner - many_apart, corner]),
                 })
                 .collect::<Vec<Thread>>()
         };
         let threads = apart(1);
+        let longest_thread = threads
+            .iter()
+            .map(|thread| thread.length)
+            .fold(0.0, f32::max);
 
         Self {
             facing: vec![Vec3::Z; rest.len()],
@@ -276,7 +298,7 @@ impl Weave {
             folds: apart(2),
             threads,
             slants: Vec::new(),
-            longest_thread: long,
+            longest_thread,
             middles: Vec::new(),
             stands_for: (0..=many).collect(),
             rest,

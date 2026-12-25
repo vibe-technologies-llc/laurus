@@ -77,6 +77,8 @@ pub struct Strung<'a> {
     pub metres: f32,
     pub wears: Wears,
     pub holders: &'a [DAffine3],
+    pub is_held_at: [bool; 2],
+    pub shares: Option<&'a [f32]>,
     pub plane: Option<Plane>,
 }
 
@@ -454,12 +456,18 @@ impl Hung {
 
     pub fn strung(strung: &Strung<'_>) -> Option<Self> {
         let strands = u16::try_from(strung.at.len().checked_sub(1)?).ok()?;
-        let weave = Arc::new(Weave::strand(NonZeroU16::new(strands)?));
+        let strands_made = NonZeroU16::new(strands)?;
+        let weave = Arc::new(match strung.shares {
+            Some(shares) if shares.len() == strung.at.len() => Weave::strand_of(shares),
+            _ => Weave::strand(strands_made),
+        });
 
         let origin = whole_metres(*strung.at.first()?);
         let at = strung.at.iter().map(|at| near(*at, origin)).collect();
         let pins = [0, u32::from(strands)]
             .into_iter()
+            .zip(strung.is_held_at)
+            .filter_map(|(corner, is_held)| is_held.then_some(corner))
             .zip(0..)
             .take(strung.holders.len())
             .map(|(corner, by)| Pinned {
@@ -554,6 +562,49 @@ impl Hung {
             nearby: Vec::new(),
             still_for: 0,
         }
+    }
+
+    pub fn shares(&self) -> impl Iterator<Item = f64> + '_ {
+        self.weave.rest.iter().map(|rest| f64::from(rest.x))
+    }
+
+    pub fn goes_on_from(&mut self, whole: &Self, [from, to]: [f64; 2]) {
+        let shares: Vec<f64> = whole.shares().collect();
+        let sampled = |of: &[Vec3], share: f64| {
+            let next = shares
+                .partition_point(|one| *one < share)
+                .clamp(1, shares.len() - 1);
+            let within = (share - shares[next - 1]) / (shares[next] - shares[next - 1]);
+
+            of[next - 1].lerp(of[next], within.clamp(0.0, 1.0) as f32)
+        };
+        let of_the_whole: Vec<f64> = self
+            .shares()
+            .map(|share| from + (to - from) * share)
+            .collect();
+
+        self.origin = whole.origin;
+
+        for (corner, share) in of_the_whole.into_iter().enumerate() {
+            self.at[corner] = sampled(&whole.at, share);
+            self.was[corner] = sampled(&whole.was, share);
+            self.speeds[corner] = sampled(&whole.speeds, share);
+        }
+
+        for pin in &self.pins {
+            let held = near(
+                self.holders[pin.by as usize].transform_point3(pin.within),
+                self.origin,
+            );
+
+            self.at[pin.corner as usize] = held;
+            self.was[pin.corner as usize] = held;
+        }
+
+        self.stood.clone_from(&self.at);
+        self.limbs.clone_from(&whole.limbs);
+        self.nearby.clone_from(&whole.nearby);
+        self.still_for = 0;
     }
 
     pub fn weave(&self) -> &Arc<Weave> {
@@ -677,10 +728,8 @@ impl Hung {
     }
 
     pub fn is_laid_along(&mut self, way: impl Fn(f64) -> DVec3) {
-        let last = (self.at.len() - 1).max(1) as f64;
-
-        for (corner, at) in self.at.iter_mut().enumerate() {
-            *at = near(way(corner as f64 / last), self.origin);
+        for (at, rest) in self.at.iter_mut().zip(&self.weave.rest) {
+            *at = near(way(f64::from(rest.x)), self.origin);
         }
 
         self.was.clone_from(&self.at);
@@ -695,8 +744,19 @@ impl Hung {
             return;
         }
 
+        let is_held_at_its_end = matches!(
+            self.pins[..],
+            [pin] if pin.corner as usize + 1 == way.len()
+        );
         let laid = if self.pins.len() > 1 {
             turned_over(&way)
+        } else if is_held_at_its_end {
+            let from_its_hold: Vec<DVec3> = way.iter().rev().copied().collect();
+
+            laid_over(&from_its_hold, nearby, aside)
+                .into_iter()
+                .rev()
+                .collect()
         } else {
             laid_over(&way, nearby, aside)
         };
@@ -795,7 +855,7 @@ impl Hung {
         if self.weave.is_a_strand()
             && let [first, last] = self.pins[..]
         {
-            let along = corner as f64 / (self.at.len() - 1).max(1) as f64;
+            let along = f64::from(self.weave.rest[corner].x);
 
             return [(first.by as usize, 1.0 - along), (last.by as usize, along)];
         }

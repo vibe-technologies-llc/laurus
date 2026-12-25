@@ -10,6 +10,7 @@ const APART_AT_REST: f32 = 2.0;
 const SIDES: [(f32, u16); 4] = [(0.015, 8), (0.05, 12), (0.15, 16), (f32::INFINITY, 24)];
 const BITS_OF_A_COUNT_KEPT: u32 = 4;
 const MOST_TIMES: f64 = 4096.0;
+pub const PARTS_OF_A_PICTURE: u8 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Round {
@@ -17,6 +18,7 @@ pub struct Round {
     pub sides: u16,
     pub times_along: u16,
     pub times_round: u16,
+    pub begins: u8,
 }
 
 pub struct Rings<'a> {
@@ -57,7 +59,8 @@ impl Round {
                     tangent: [0.0, -up, across, 1.0],
                     at: [
                         round * f32::from(self.times_round),
-                        share * f32::from(self.times_along),
+                        share * f32::from(self.times_along)
+                            + f32::from(self.begins) / f32::from(PARTS_OF_A_PICTURE),
                     ],
                 }
             })
@@ -214,6 +217,7 @@ mod tests {
         sides: 6,
         times_along: 3,
         times_round: 1,
+        begins: 0,
     };
 
     #[test]
