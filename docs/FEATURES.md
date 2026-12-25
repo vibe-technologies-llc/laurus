@@ -315,8 +315,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   - **How a line is shown and heard**: *Shown as* a bubble over who speaks beside the box and the subtitle, for one line and not for all of the story; *Letters keep pace with the voice*; *Music steps back*.
   - **Tweaks**: every node and line may go beyond what is usual: pauses, speed of the text, ducking and pitch of the voice, framing and easing of the camera, looks, further conditions, what it does besides and hooks of scripts.
   - **In the pane**: words of a key taken out of its table, and counted ones changed; a game played from a node with the variables of the trial; and a voice begun from its middle by keys.
-- [S] **Stories, further** (`story.md`): a line that goes on by itself does not know how long its voice is, since a tape and who joined have read no sounds, so it says its `seconds` by hand; who joined chooses no
-  answers, and on a served game a script gives them; answers pressed from a screen reader are not on a tape; the box has one look and one story is laid out at a time; and no test answers by a pad.
+- [S] **Stories, further** (`story.md`): a line that goes on by itself does not know how long its voice is, since a tape and who joined have read no sounds, so it says its `seconds` by hand; and the box has one look and one story is laid out at a time.
 - [S] **Films written faster** (`filming.md`): at 1920x1080 `rav1e` with no assembly takes half a second to a second a picture. Weighed anew as pure Rust encoders grow up, or AV1 encoded by the card through Vulkan.
 - [M] **A film's shutter over all that moves** (`filming.md`, `lens.md`): surfaces are smeared, and moving shadows and what mirrors show stand sharp in each picture. The
   world traced at several moments of one open shutter would smear them all, where the reference has frames enough to spend.
@@ -367,9 +366,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Materials made of nodes, further** (`materials.md`, *A surface made of nodes*). Left: a graph kept in a file and used as a node by several materials, where a group is copied today;
   a property set by a lane of a cutscene or a script on one that wears it, which takes a material made after it now; the ball lit as the scene is and not by the lamps of a studio;
   and a property called anew followed into the `[values]` of the materials made after it.
-- [L] **Slang written out as nodes** (`materials.md`, *Going on in Slang*): nodes are told as Slang and never the other way, so a surface written by hand is not opened on the canvas, and one taken over as Slang and changed
-  goes back only to the nodes it had. Left: a `.slang` of a surface read and written as `[nodes]`: its sums, its calls to the vocabulary and its properties as the nodes that say the same, functions as groups, and whatever no node says, as loops,
-  kept word for word in a `code` node. It is one deed that leaves the text file where it is, laid out to be read, and drawn as the code is; what could not be told apart is said and never dropped.
+- [S] **Slang read into nodes, looked at** (`materials.md`): made with no card at hand. Left: *Show it as nodes* pressed in a window, its two tests in `editor/tests/noding.rs` run with a card, the canvas it lays out and the picture beside that of the Slang it was read from. It reads the file on the disk, not what is typed and not yet saved, and only tells of comments.
 - [M] **Materials of code that are glass** (`materials.md`): light sent through and bent by what code works out. Beside `code` it is refused with a word.
 - [S] **Materials of code, cut, further** (`materials.md`): no scene under `scenes/` shows a fence or leaves cut by code, so none was looked at, traced or by raster, and neither what a view that wears one costs
   a frame nor how long its programs take to link is known; roofs over weather and particles that strike one have no test; code begun from a cut material does not carry its alpha over, as
