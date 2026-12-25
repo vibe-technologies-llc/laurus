@@ -499,8 +499,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **The edges and the room of a view that pans dragged where they are drawn** (`2d.md`): a chosen one shows them as lines and takes them by numbers alone. There are no handles for a box in the plane yet.
 - [S] **A view that pans judged by hand** (`scenes/yard.toml`): its room, its lag and its look ahead were set by numbers and looked at in still pictures, never felt with keys or a pad, nor with two at one screen.
-- [L] **Figures of cut-out pieces** (`2d.md`): an arm, a leg and a head as sprites that turn about their joints, posed and played by clips, blended as a model's are and bent where a picture spans two joints. Today a
-  sprite's picture changes by flipbook alone, and pieces are moved one by one by a script.
+- [S] **Figures of cut-out pieces, further** (`2d.md`): two figures in one layer stand among each other's pieces unless each has a layer of its own, `parallax` moves none, an edited figure shows in the view only once the scene is saved, and a joint or a piece named anew is not followed in its clips.
+- [S] **Figures of cut-out pieces, looked at** (`2d.md`): made with no card at hand, so their edges, relief, glow, light when turned round and order among tiles were seen by nobody. `puppet` has no picture in the hub: `laurus samples puppet` on a card, then out of `WAITS_FOR_A_PICTURE`.
 - [S] **Isometric and hexagonal tiles, looked at** (`2d.md`): made with no card at hand, so the order things stand behind one another in, the seams between diamonds, and the outlines, marks and palette of the editor were seen by nobody. `court` has no picture in the hub: `laurus samples court` on a card, then out of `WAITS_FOR_A_PICTURE`.
 - [S] **Tiles on other grids, further** (`2d.md`): regular hexagons are mirrored and not turned by sixths, and past 81 rows of tall tiles in one view the order of what is far apart begins again.
 - [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
