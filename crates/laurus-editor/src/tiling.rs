@@ -2,7 +2,8 @@ use std::collections::VecDeque;
 
 use glam::{DVec3, Vec3};
 use laurus_scene::{
-    Error as Unread, Feel, Feels, Id, Kinds, Painted, Part, Place, Standing, Tilemap, Tiles,
+    Error as Unread, Feel, Feels, Id, Kinds, Lie, Painted, Part, Place, Standing, Tile, Tilemap,
+    Tiles,
 };
 use toml::Table;
 
@@ -38,7 +39,7 @@ pub enum Lay {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stamp {
     wide: usize,
-    cells: Vec<Option<u32>>,
+    cells: Vec<Option<Tile>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,10 +227,10 @@ fn spanned(from: Cell, to: Cell) -> [Cell; 2] {
 }
 
 impl Stamp {
-    pub fn one(tile: Option<u32>) -> Self {
+    pub fn one(number: Option<u32>) -> Self {
         Self {
             wide: 1,
-            cells: vec![tile],
+            cells: vec![number.and_then(Tile::plain)],
         }
     }
 
@@ -239,7 +240,11 @@ impl Stamp {
 
         let cells = (least[1]..=most[1])
             .flat_map(|row| (least[0]..=most[0]).map(move |column| (column, row)))
-            .map(|(column, row)| u32::try_from(row * columns + column).ok())
+            .map(|(column, row)| {
+                u32::try_from(row * columns + column)
+                    .ok()
+                    .and_then(Tile::plain)
+            })
             .collect();
 
         Self {
@@ -285,7 +290,7 @@ impl Stamp {
         [wide, self.cells.len() / wide].map(|side| i64::try_from(side).unwrap_or(1).max(1))
     }
 
-    pub fn at(&self, [column, row]: Cell) -> Option<u32> {
+    pub fn at(&self, [column, row]: Cell) -> Option<Tile> {
         let [wide, high] = self.size();
 
         let [column, row] = [column.rem_euclid(wide), row.rem_euclid(high)];
@@ -300,7 +305,7 @@ impl Stamp {
     }
 
     pub fn in_the_set(&self, columns: u32) -> Option<[[u32; 2]; 2]> {
-        let first = self.cells.first().copied().flatten()?;
+        let first = self.cells.first().copied().flatten()?.number();
         let columns = columns.max(1);
         let [wide, high] = self.size();
 
@@ -310,12 +315,26 @@ impl Stamp {
             start[1].checked_add(u32::try_from(high - 1).ok()?)?,
         ];
 
-        (end[0] < columns && *self == Self::of_the_set(columns, start, end)).then_some([start, end])
+        let numbers = |stamp: &Self| -> Vec<Option<u32>> {
+            stamp
+                .cells
+                .iter()
+                .map(|tile| tile.map(Tile::number))
+                .collect()
+        };
+        let of_the_set = Self::of_the_set(columns, start, end);
+
+        (end[0] < columns && self.wide == of_the_set.wide && numbers(self) == numbers(&of_the_set))
+            .then_some([start, end])
     }
 
     pub fn said(&self) -> String {
         match (self.size(), self.cells.first().copied().flatten()) {
-            ([1, 1], Some(tile)) => format!("Tile {tile}"),
+            ([1, 1], Some(tile)) if tile.lie() == Lie::AS_IT_IS => {
+                format!("Tile {}", tile.number())
+            }
+
+            ([1, 1], Some(tile)) => format!("Tile {}, {}", tile.number(), tile.lie().said()),
             ([1, 1], None) => "No tile".to_owned(),
             ([wide, high], _) => format!("{wide} × {high} tiles"),
         }
@@ -790,7 +809,7 @@ impl Laying {
 
 #[cfg(test)]
 mod tests {
-    use laurus_scene::{Kinds, Tiles};
+    use laurus_scene::{Kinds, Tile, Tiles};
 
     use super::{Brush, Laid, Lay, Stamp, line};
 
@@ -828,9 +847,9 @@ mod tests {
         assert_eq!(stamp.size(), [2, 2]);
         assert_eq!(
             [[0, 0], [1, 0], [0, 1], [1, 1]].map(|at| stamp.at(at)),
-            [Some(0), Some(1), Some(4), Some(5)]
+            [0, 1, 4, 5].map(Tile::plain)
         );
-        assert_eq!(stamp.at([2, 3]), Some(4));
+        assert_eq!(stamp.at([2, 3]), Tile::plain(4));
         assert_eq!(stamp.in_the_set(4), Some([[0, 0], [1, 1]]));
         assert_eq!(stamp.in_the_set(3), None);
         assert_eq!(Stamp::one(Some(6)).in_the_set(4), Some([[2, 1], [2, 1]]));
@@ -846,7 +865,7 @@ mod tests {
 
         assert_eq!(stamp.size(), [3, 1]);
         assert_eq!(stamp.at([0, 0]), None);
-        assert_eq!(stamp.at([2, 0]), Some(5));
+        assert_eq!(stamp.at([2, 0]), Tile::plain(5));
         assert_eq!(Stamp::of_the_map(&tiles, [4, 0], [5, 1]), None);
     }
 

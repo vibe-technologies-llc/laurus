@@ -881,7 +881,7 @@ impl Dresser {
 
             let still = mesh(&keeps_still(cycles))?;
             let turn_here: BTreeSet<usize> = tiles_in(tiles, chunk)
-                .filter_map(|(_, tile)| cycles.whose(tile))
+                .filter_map(|(_, tile)| cycles.whose(tile.number()))
                 .map(|(cycle, _)| cycle)
                 .collect();
             let turning = cycles

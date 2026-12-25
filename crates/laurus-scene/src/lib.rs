@@ -121,7 +121,10 @@ pub use crate::{
     spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     story::{CastFile, StoryFile},
-    tiles::{MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tiles, Unlaid, WrittenTiles},
+    tiles::{
+        Lie, MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tile, Tiles, Unlaid,
+        WrittenTiles,
+    },
     value::{Field, Holds, Kind, LONGEST_A_NAME, MOST_NAMES, Refused, Step, Value, is_a_name},
     wears::{EVERY_SLOT, Wears},
     weather::{Weather, wind_that_blows},

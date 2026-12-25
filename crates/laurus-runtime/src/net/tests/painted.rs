@@ -1,5 +1,5 @@
 use laurus_net::Conditions;
-use laurus_scene::{Tilemap, Tiles, Written};
+use laurus_scene::{Lie, Tile, Tilemap, Tiles, Written};
 use laurus_script::{Faults, Said, Script, Scripts, Telling, Told};
 
 use super::{
@@ -143,7 +143,7 @@ fn a_cell_painted_of_a_map_larger_than_a_message_is_told_in_a_few_bytes() {
 
     let told = played.middle.bytes_from_the_host - begun - idle;
 
-    assert_eq!(grid(&played.guest).at(300, 400), Some(70));
+    assert_eq!(grid(&played.guest).number_at(300, 400), Some(70));
     assert!(are_alike(&played));
     assert!(told < idle + BYTES_OF_A_CELL_TOLD, "{told} {idle}");
 }
@@ -218,15 +218,15 @@ fn cells_a_script_of_who_joined_paints_alone_go_back_alone_and_what_the_host_pai
 
         assert!(played.guest.world.resource::<Faults>().0.is_empty());
         assert_eq!(
-            [0, 1, 2].map(|column| guest.at(column, 0)),
+            [0, 1, 2].map(|column| guest.number_at(column, 0)),
             [Some(5), Some(5), Some(7)]
         );
-        assert_eq!(guest.at(70, 69), Some(8));
+        assert_eq!(guest.number_at(70, 69), Some(8));
 
         played.milliseconds(900);
 
-        assert_eq!(grid(&played.guest).at(0, 0), level.at(0, 0));
-        assert_eq!(grid(&played.guest).at(2, 0), Some(7));
+        assert_eq!(grid(&played.guest).number_at(0, 0), level.number_at(0, 0));
+        assert_eq!(grid(&played.guest).number_at(2, 0), Some(7));
         assert!(are_alike(&played), "at {frames}");
     }
 }
@@ -248,11 +248,11 @@ fn a_trail_the_scripts_of_both_paint_never_has_a_gap_where_who_joined_sees_it() 
 
             let guest = grid(&played.guest);
 
-            while guest.at(reached, 1) == Some(5) {
+            while guest.number_at(reached, 1) == Some(5) {
                 reached += 1;
             }
 
-            let is_whole = (0..reached).all(|column| guest.at(column, 1) == Some(5));
+            let is_whole = (0..reached).all(|column| guest.number_at(column, 1) == Some(5));
 
             assert!(is_whole, "{reached} at {frames}");
         }
@@ -261,4 +261,24 @@ fn a_trail_the_scripts_of_both_paint_never_has_a_gap_where_who_joined_sees_it() 
 
         assert!(reached > least, "{reached} at {frames}");
     }
+}
+
+#[test]
+fn who_joined_sees_the_tiles_of_the_host_turned_and_mirrored_as_the_host_does() {
+    let level = a_level(80, 70);
+    let mut played = two_beside(&level, FAIR);
+
+    is_told_it_all(&mut played);
+    paints(&mut played.host, |tiles| {
+        for (column, lie) in Lie::ALL.into_iter().enumerate() {
+            tiles.lay([column, 0], Tile::new(9, lie));
+        }
+    });
+    played.frames(60);
+
+    assert!(are_alike(&played));
+    assert_eq!(
+        grid(&played.guest).at(3, 0),
+        Tile::new(9, Lie::AS_IT_IS.turned_left())
+    );
 }

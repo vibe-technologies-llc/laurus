@@ -133,7 +133,8 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
 - Only differing fields are told (`Telling`); entities by id and number; an id again replaces.
 - **A tile grid is told by cells, never text** (`Form`, `Holds::grid`): a `Mirror` shares 64-block storage with the world, so
   change is found by block identity and cost does not grow with the map.
-  - Told against what that peer was last told (`ToldTo`), on `Reliable`, as blocks skipped, runs and stretches.
+  - Told against what that peer was last told (`ToldTo`), on `Reliable`, as blocks skipped, runs and stretches. A run or
+    stretch holding a turned tile is led by `TURNED_TILES_FOLLOW` and tells each cell's way; others cost what a number does.
   - A resized grid is told by size against the old one cut or grown. Non-grid tiles are text.
   - What has no room follows (`Room`, `packed_within`: 48 KB or 1024 blocks), and a joiner is told that is all only when done.
   - **Bounded**: `MOST_BLOCKS_LAID_AT_ONCE` (128 MB) a message, `MOST_BLOCKS_TOLD` in all, size past `MOST_TILES`, out-of-range

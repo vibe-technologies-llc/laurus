@@ -1,7 +1,11 @@
 use std::collections::BTreeSet;
 
 use super::{Kinds, LaidOut, Layout, Painted, Sides, may_name_a_kind};
-use crate::{error::Error, parts::Tilemap, tiles::Tiles};
+use crate::{
+    error::Error,
+    parts::Tilemap,
+    tiles::{Tile, Tiles},
+};
 
 const GRASS: usize = 0;
 
@@ -143,7 +147,7 @@ fn an_inner_corner_takes_its_own_tile_where_the_layout_has_one() {
     cells.retain(|(cell, _)| *cell != [2, 0]);
     kinds.paints(&mut tiles, &cells);
 
-    let middle = tiles.at(1, 1).expect("a tile");
+    let middle = tiles.number_at(1, 1).expect("a tile");
 
     assert_eq!(
         kinds.at(GRASS).and_then(|grass| grass.sides_of(middle)),
@@ -177,28 +181,28 @@ fn what_is_painted_beside_tiles_of_its_kind_turns_them_but_not_one_changed_by_ha
         ],
     );
 
-    assert_eq!(tiles.at(2, 1), Some(2));
-    assert_eq!(tiles.at(1, 1), Some(5));
-    assert_eq!(tiles.at(3, 1), Some(15));
-    assert_eq!(tiles.at(1, 2), Some(14));
-    assert_eq!(tiles.at(2, 2), Some(11));
-    assert_eq!(tiles.at(0, 3), Some(8));
+    assert_eq!(tiles.number_at(2, 1), Some(2));
+    assert_eq!(tiles.number_at(1, 1), Some(5));
+    assert_eq!(tiles.number_at(3, 1), Some(15));
+    assert_eq!(tiles.number_at(1, 2), Some(14));
+    assert_eq!(tiles.number_at(2, 2), Some(11));
+    assert_eq!(tiles.number_at(0, 3), Some(8));
 
     let as_it_was = tiles.clone();
 
-    kinds.paints(&mut tiles, &[([1, 1], Painted::Tile(Some(30)))]);
+    kinds.paints(&mut tiles, &[([1, 1], Painted::Tile(Tile::plain(30)))]);
 
-    assert_eq!(tiles.at(1, 1), Some(30));
-    assert_eq!(tiles.at(2, 1), as_it_was.at(2, 1));
+    assert_eq!(tiles.number_at(1, 1), Some(30));
+    assert_eq!(tiles.number_at(2, 1), as_it_was.number_at(2, 1));
 
     kinds.paints(&mut tiles, &[([3, 1], Painted::Tile(None))]);
 
-    assert_eq!(tiles.at(2, 1), Some(3));
-    assert_eq!(tiles.at(1, 1), Some(30));
+    assert_eq!(tiles.number_at(2, 1), Some(3));
+    assert_eq!(tiles.number_at(1, 1), Some(30));
 
     kinds.paints(&mut tiles, &[([1, 1], Painted::Kind(GRASS))]);
 
-    assert_eq!(tiles.at(1, 1), Some(5));
+    assert_eq!(tiles.number_at(1, 1), Some(5));
 }
 
 #[test]
@@ -275,8 +279,11 @@ fn a_kind_is_added_and_taken_out_and_never_takes_anothers_tiles() {
         beside.renamed(1, "two words"),
         Err(Error::NotAKind { .. })
     ));
-    assert!(beside.are_alike(Some(16), Some(20)) && !beside.are_alike(Some(0), Some(16)));
-    assert!(beside.are_alike(None, None) && !beside.are_alike(Some(0), None));
+
+    let [first, grass, dirt] = [0, 16, 20].map(Tile::plain);
+
+    assert!(beside.are_alike(grass, dirt) && !beside.are_alike(first, grass));
+    assert!(beside.are_alike(None, None) && !beside.are_alike(first, None));
 }
 
 #[test]
@@ -289,7 +296,7 @@ fn a_tilemap_written_before_there_were_kinds_has_none_and_paints_as_it_did() {
     let kinds = Kinds::of(&tilemap).expect("none");
     let mut tiles = Tiles::of(&tilemap).expect("tiles");
 
-    kinds.paints(&mut tiles, &[([0, 0], Painted::Tile(Some(4)))]);
+    kinds.paints(&mut tiles, &[([0, 0], Painted::Tile(Tile::plain(4)))]);
 
     assert!(kinds.is_empty());
     assert_eq!(tiles.written(), "4 1\n");
@@ -362,7 +369,7 @@ fn only_the_kind_that_says_so_joins_and_it_turns_as_the_other_is_painted_beside_
     let sides_at = |tiles: &Tiles, column: usize, kind: usize| {
         kinds
             .at(kind)
-            .and_then(|kind| kind.sides_of(tiles.at(column, 0)?))
+            .and_then(|kind| kind.sides_of(tiles.number_at(column, 0)?))
     };
 
     assert_eq!(sides_at(&tiles, 0, 0), Some(sides("e")));
@@ -391,4 +398,24 @@ fn a_kind_that_is_joined_is_followed_by_its_name_and_let_go_of_with_it() {
         Kinds::read("earth 1 +stone"),
         Err(Error::JoinsNoKind { .. })
     ));
+}
+
+#[test]
+fn a_kind_filled_from_one_corner_one_edge_and_one_middle_turns_them_into_a_block() {
+    let kinds =
+        kinds("grass 0:e+s 0r:s+w 0rr:n+w 0l:n+e 1:e+s+w 1r:n+s+w 1rr:n+e+w 1l:n+e+s 2:all");
+    let mut tiles = grid(". . .\n. . .\n. . .\n");
+    let block: Vec<_> = (0..3)
+        .flat_map(|row| (0..3).map(move |column| ([column, row], Painted::Kind(GRASS))))
+        .collect();
+
+    kinds.paints(&mut tiles, &block);
+
+    assert_eq!(tiles.written(), "0 1 0r\n1l 2 1r\n0l 1rr 0rr\n");
+    assert_eq!(Kinds::read(&kinds.written()).expect("kinds"), kinds);
+    assert_eq!(kinds.kind_of(1), Some(GRASS));
+
+    let without = kinds.lets_go_of(GRASS, 1).expect("one tile fewer");
+
+    assert_eq!(without.kind_of(1), None);
 }

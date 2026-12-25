@@ -91,7 +91,7 @@ impl Paved {
         if tiles.is_of_the_size_of(&self.tiles) {
             let kind_in = |tiles: &Tiles, [column, row]: [usize; 2]| {
                 tiles
-                    .at(column, row)
+                    .number_at(column, row)
                     .and_then(|tile| self.kinds.kind_of(tile))
             };
 
@@ -196,7 +196,7 @@ impl Paved {
             return None;
         }
 
-        let tile = self.tiles.at(column as usize, row as usize)?;
+        let tile = self.tiles.number_at(column as usize, row as usize)?;
 
         if is_from_the_side && self.feels.of_tile(tile).as_it_is_felt() == Feel::Open {
             return None;

@@ -10,7 +10,7 @@ use egui::{
 use glam::DVec3;
 use laurus_asset::{files, shown_in_srgb};
 use laurus_runtime::Stage;
-use laurus_scene::{Error as Unread, Feels, Id, Kinds, Tilemap, Tiles};
+use laurus_scene::{Error as Unread, Feels, Id, Kinds, Lie, Tilemap, Tiles};
 
 use self::grid::{Choosing, Known, TILE_SHOWN};
 use super::{
@@ -474,10 +474,21 @@ fn said_of(chosen: &Chosen, at: DVec3) -> String {
     let size = [chosen.tiles.wide(), chosen.tiles.high()];
 
     let lies = match [column, row].map(usize::try_from) {
-        [Ok(column), Ok(row)] if column < size[0] && row < size[1] => chosen
-            .tiles
-            .at(column, row)
-            .map_or_else(|| "no tile".to_owned(), |tile| format!("tile {tile}")),
+        [Ok(column), Ok(row)] if column < size[0] && row < size[1] => {
+            chosen.tiles.at(column, row).map_or_else(
+                || "no tile".to_owned(),
+                |tile| {
+                    let number = tile.number();
+
+                    if tile.lie() == Lie::AS_IT_IS {
+                        format!("tile {number}")
+                    } else {
+                        format!("tile {number} {}", tile.lie().said())
+                    }
+                },
+            )
+        }
+
         _ => "past the edge of the map".to_owned(),
     };
 

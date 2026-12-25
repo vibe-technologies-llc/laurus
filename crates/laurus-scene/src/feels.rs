@@ -220,7 +220,7 @@ impl Feels {
                     }
 
                     Named::Kind(name) => match kinds.named(name).and_then(|kind| kinds.at(kind)) {
-                        Some(kind) => kind.tiles().map(|(tile, _)| tile).collect(),
+                        Some(kind) => kind.numbers().into_iter().collect(),
 
                         None => {
                             passed_over.push(NamesNoKind {
@@ -343,7 +343,7 @@ impl Feels {
             .filter_map(Named::run)
             .flat_map(Run::each)
             .collect();
-        let tiles = || gone.tiles().map(|(tile, _)| tile);
+        let tiles = || gone.numbers().into_iter();
 
         let lines = self.with_lines(|feel, named| {
             let mut left: Vec<Named> = named

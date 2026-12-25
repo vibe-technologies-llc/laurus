@@ -1,7 +1,7 @@
 use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::Laid;
 use laurus_core::{Corner, Grid};
-use laurus_scene::{Cycle, Cycles, Standing, Tiles};
+use laurus_scene::{Cycle, Cycles, Lie, Standing, Tile, Tiles};
 
 pub const TILES_A_CHUNK: u32 = 16;
 pub const LEAST_TEXELS_ACROSS_A_TILE: u32 = 4;
@@ -256,7 +256,7 @@ impl Tileset {
 pub fn tiles_in(
     tiles: &Tiles,
     [across, down]: [u32; 2],
-) -> impl Iterator<Item = ([usize; 2], u32)> + '_ {
+) -> impl Iterator<Item = ([usize; 2], Tile)> + '_ {
     let [first_column, first_row] = [across, down].map(|chunk| (chunk * TILES_A_CHUNK) as usize);
 
     (0..TILES_A_CHUNK as usize)
@@ -306,11 +306,11 @@ pub fn cut(
     };
 
     for ([column, row], tile) in tiles_in(tiles, chunk) {
-        let Some(tile) = shown(tile) else {
+        let Some(number) = shown(tile.number()) else {
             continue;
         };
-        let Some([from, to]) = tileset.corners_of(tile) else {
-            cut.past_the_set.push(tile);
+        let Some(sheet) = tileset.corners_of(number) else {
+            cut.past_the_set.push(number);
 
             continue;
         };
@@ -318,17 +318,18 @@ pub fn cut(
         let first_corner = (cut.corners.len() / laurus_core::BYTES_OF_A_CORNER) as u32;
 
         let corners = [
-            ([left, top], [from[0], from[1]]),
-            ([left + metres, top], [to[0], from[1]]),
-            ([left + metres, top - metres], [to[0], to[1]]),
-            ([left, top - metres], [from[0], to[1]]),
+            [left, top],
+            [left + metres, top],
+            [left + metres, top - metres],
+            [left, top - metres],
         ];
+        let lie = tile.lie();
 
-        for ([x, y], at) in corners {
+        for ([x, y], at) in corners.into_iter().zip(sheet_read_as(lie, sheet)) {
             cut.corners.extend(grid.packed(&Corner {
                 position: [x, y, 0.0],
                 normal: Vec3::Z.to_array(),
-                tangent: [1.0, 0.0, 0.0, 1.0],
+                tangent: tangent_of(lie),
                 at,
             }));
         }
@@ -338,6 +339,34 @@ pub fn cut(
     }
 
     (!cut.indices.is_empty()).then_some(cut)
+}
+
+const CORNERS_OF_A_CELL: [[f64; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+
+fn sheet_read_as(lie: Lie, [from, to]: [[f32; 2]; 2]) -> [[f32; 2]; 4] {
+    if lie == Lie::AS_IT_IS {
+        return [from, [to[0], from[1]], to, [from[0], to[1]]];
+    }
+
+    CORNERS_OF_A_CELL.map(|corner| {
+        let [across, up] = lie.moves_back(corner);
+
+        [
+            if across == 0.0 { from[0] } else { to[0] },
+            if up == 0.0 { to[1] } else { from[1] },
+        ]
+    })
+}
+
+fn tangent_of(lie: Lie) -> [f32; 4] {
+    if lie == Lie::AS_IT_IS {
+        return [1.0, 0.0, 0.0, 1.0];
+    }
+
+    let [across, up] = lie.leads([1.0, 0.0]);
+    let handed = if lie.is_mirrored() { -1.0 } else { 1.0 };
+
+    [across, up, 0.0, handed]
 }
 
 #[derive(Clone, Copy, Debug)]

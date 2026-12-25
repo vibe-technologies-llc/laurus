@@ -696,7 +696,10 @@ fn a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same
     assert_eq!((tilemap.pixels, tilemap.layer), (32, -1));
     assert!(tilemap.nearest);
     assert_eq!((tiles.wide(), tiles.high()), (4, 2));
-    assert_eq!([tiles.at(3, 0), tiles.at(2, 1)], [Some(2), None]);
+    assert_eq!(
+        [tiles.number_at(3, 0), tiles.number_at(2, 1)],
+        [Some(2), None]
+    );
     assert!(written.contains("0 1 1 2\n. 4 . 5\n"), "{written}");
 }
 

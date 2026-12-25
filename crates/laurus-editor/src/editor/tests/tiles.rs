@@ -243,7 +243,7 @@ fn a_pick_takes_the_tile_under_the_pointer_and_a_drag_takes_a_stamp() {
 
     assert_eq!(stamp.size(), [2, 2]);
     assert_eq!(
-        [[0, 0], [1, 0], [0, 1], [1, 1]].map(|at| stamp.at(at)),
+        [[0, 0], [1, 0], [0, 1], [1, 1]].map(|at| stamp.at(at).map(laurus_scene::Tile::number)),
         [Some(1), Some(1), Some(1), Some(2)]
     );
 

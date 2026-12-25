@@ -1,5 +1,5 @@
 use egui::{Color32, Image, Pos2, Rect, RichText, TextEdit, Ui, load::SizedTexture, pos2, vec2};
-use laurus_scene::{Error as Unread, Feels, Kinds, LaidOut, Layout, Sides};
+use laurus_scene::{Error as Unread, Feels, Kinds, LaidOut, Layout, Sides, Tile};
 
 use super::{
     Asked, Set,
@@ -119,7 +119,7 @@ impl Naming {
 }
 
 fn adds(ui: &mut Ui, tiling: &mut Tiling, kinds: &Kinds, set: &Set) -> Option<Asked> {
-    let first = tiling.stamp.at([0, 0]).unwrap_or(0);
+    let first = tiling.stamp.at([0, 0]).map_or(0, Tile::number);
     let mut asked = None;
 
     let mut adds = |tiling: &mut Tiling, laid_out: Option<LaidOut>| {
@@ -184,6 +184,7 @@ pub fn row(
         for (at, kind) in kinds.iter().enumerate() {
             let shown = kind
                 .looks_like()
+                .map(Tile::number)
                 .filter(|tile| *tile < set.columns.saturating_mul(set.rows))
                 .map(|tile| picture_of(set, tile));
             let is_chosen = chosen == Some(at);

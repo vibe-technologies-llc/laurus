@@ -2,13 +2,18 @@ use std::sync::Arc;
 
 use crate::{
     packed::{Packs, Unpacked, Unpacking},
-    tiles::{Block, CELLS_ALONG_A_BLOCK, CELLS_IN_A_BLOCK, EMPTY, MOST_TILES, Tiles, blocks_along},
+    tiles::{
+        Block, CELLS_ALONG_A_BLOCK, CELLS_IN_A_BLOCK, EMPTY, Lie, MOST_TILES, Tile, Tiles,
+        blocks_along,
+    },
 };
 
 pub const MOST_BLOCKS_LAID_AT_ONCE: usize = MOST_TILES / CELLS_IN_A_BLOCK;
 const BLOCKS_WHOSE_PLACES_WEIGH_AS_ONE: usize = 4096;
 const LEAST_CELLS_OF_A_RUN: usize = 3;
 const NO_MORE_RUNS: u8 = 0;
+const TURNED_TILES_FOLLOW: u64 = 1;
+const BITS_OF_A_WAY: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Room {
@@ -33,6 +38,8 @@ pub enum Unlaid {
     PastTheBlock,
     #[error("{0} is no tile")]
     NotATile(u64),
+    #[error("turned tiles are told of and none follow")]
+    NothingTurned,
     #[error("more than {most} blocks of cells are laid at once")]
     TooMany { most: usize },
 }
@@ -55,20 +62,38 @@ impl Room {
     }
 }
 
-const fn packed(tile: Option<u32>) -> u64 {
-    match tile {
-        None => 0,
-        Some(tile) => tile as u64 + 1,
+fn packed(tile: Option<Tile>, is_turned: bool) -> u64 {
+    tile.map_or(0, |tile| {
+        let number = u64::from(tile.number()) + 1;
+
+        if is_turned {
+            number << BITS_OF_A_WAY | u64::from(tile.lie().way())
+        } else {
+            number
+        }
+    })
+}
+
+fn unpacked(value: u64, is_turned: bool) -> Result<Option<Tile>> {
+    if value == 0 {
+        return Ok(None);
     }
+
+    let (number, way) = if is_turned {
+        (value >> BITS_OF_A_WAY, value % (1 << BITS_OF_A_WAY))
+    } else {
+        (value, 0)
+    };
+
+    number
+        .checked_sub(1)
+        .and_then(|number| u32::try_from(number).ok())
+        .and_then(|number| Tile::new(number, Lie::of_way(way as u8)))
+        .map(Some)
+        .ok_or(Unlaid::NotATile(value))
 }
 
-fn unpacked(tile: u64) -> Result<Option<u32>> {
-    tile.checked_sub(1)
-        .map(|tile| u32::try_from(tile).map_err(|_| Unlaid::NotATile(tile)))
-        .transpose()
-}
-
-fn length_of_a_run(laid: &[(usize, Option<u32>)]) -> usize {
+fn length_of_a_run(laid: &[(usize, Option<Tile>)]) -> usize {
     let Some((first, tile)) = laid.first() else {
         return 0;
     };
@@ -79,7 +104,7 @@ fn length_of_a_run(laid: &[(usize, Option<u32>)]) -> usize {
         .count()
 }
 
-fn length_of_what_is_no_run(laid: &[(usize, Option<u32>)]) -> usize {
+fn length_of_what_is_no_run(laid: &[(usize, Option<Tile>)]) -> usize {
     let mut along = 0;
 
     while along < laid.len() && laid[along].0 == laid[0].0 + along {
@@ -96,7 +121,7 @@ fn length_of_what_is_no_run(laid: &[(usize, Option<u32>)]) -> usize {
 }
 
 fn block_packed(before: &Block, after: &Block, [wide, high]: [usize; 2], into: &mut Vec<u8>) {
-    let unlike: Vec<(usize, Option<u32>)> = (0..high)
+    let unlike: Vec<(usize, Option<Tile>)> = (0..high)
         .flat_map(|row| {
             let along = row * CELLS_ALONG_A_BLOCK..row * CELLS_ALONG_A_BLOCK + wide;
 
@@ -122,14 +147,22 @@ fn block_packed(before: &Block, after: &Block, [wide, high]: [usize; 2], into: &
             length_of_what_is_no_run(laid)
         };
 
+        let is_turned = laid[..cells]
+            .iter()
+            .any(|(_, tile)| tile.is_some_and(|tile| tile.lie() != Lie::AS_IT_IS));
+
+        if is_turned {
+            into.pack_count(TURNED_TILES_FOLLOW);
+        }
+
         into.pack_count((cells as u64) << 1 | u64::from(is_a_run));
         into.pack_count((first - reached) as u64);
 
         if is_a_run {
-            into.pack_count(packed(*tile));
+            into.pack_count(packed(*tile, is_turned));
         } else {
             for (_, tile) in &laid[..cells] {
-                into.pack_count(packed(*tile));
+                into.pack_count(packed(*tile, is_turned));
             }
         }
 
@@ -148,10 +181,20 @@ fn block_unpacked(
     let mut reached = 0;
 
     loop {
-        let run = bytes.count()?;
+        let mut run = bytes.count()?;
 
         if run == u64::from(NO_MORE_RUNS) {
             return Ok(());
+        }
+
+        let is_turned = run == TURNED_TILES_FOLLOW;
+
+        if is_turned {
+            run = bytes.count()?;
+
+            if run >> 1 == 0 {
+                return Err(Unlaid::NothingTurned);
+            }
         }
 
         let cells = usize::try_from(run >> 1).map_err(|_| Unlaid::PastTheBlock)?;
@@ -169,7 +212,7 @@ fn block_unpacked(
 
         for (along, cell) in (first..past).enumerate() {
             if along == 0 || !is_a_run {
-                tile = unpacked(bytes.count()?)?;
+                tile = unpacked(bytes.count()?, is_turned)?;
             }
 
             into[cell / wide * CELLS_ALONG_A_BLOCK + cell % wide] = tile;

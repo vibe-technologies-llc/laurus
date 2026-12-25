@@ -13,7 +13,7 @@ pub use self::{layout::Layout, sides::Sides};
 use crate::{
     error::{Error, Result},
     parts::Tilemap,
-    tiles::Tiles,
+    tiles::{Tile, Tiles},
 };
 
 pub const MOST_KINDS: usize = 256;
@@ -33,7 +33,7 @@ pub struct LaidOut {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Painted {
-    Tile(Option<u32>),
+    Tile(Option<Tile>),
     Kind(usize),
 }
 
@@ -42,8 +42,8 @@ pub struct TileKind {
     name: String,
     laid_out: Option<LaidOut>,
     joins: BTreeSet<String>,
-    marked: BTreeMap<u32, Joins>,
-    tiles: BTreeMap<u32, Joins>,
+    marked: BTreeMap<Tile, Joins>,
+    tiles: BTreeMap<Tile, Joins>,
     heeds_corners: bool,
 }
 
@@ -66,12 +66,12 @@ fn number(line: usize, word: Option<&&str>) -> Result<u32> {
         .ok_or(Error::LaidOutFromNowhere { line })
 }
 
-fn marked(line: usize, word: &str) -> Result<(u32, Joins)> {
+fn marked(line: usize, word: &str) -> Result<(Tile, Joins)> {
     let not_a_mark = || Error::NotAMark {
         line,
         word: word.to_owned(),
     };
-    let tile = |said: &str| said.parse::<u32>().map_err(|_| not_a_mark());
+    let tile = |said: &str| Tile::read(said).ok_or_else(not_a_mark);
 
     match word.split_once(BEFORE_ITS_SIDES) {
         None => Ok((tile(word)?, None)),
@@ -87,13 +87,13 @@ impl TileKind {
         name: String,
         laid_out: Option<LaidOut>,
         joins: BTreeSet<String>,
-        marked: BTreeMap<u32, Joins>,
+        marked: BTreeMap<Tile, Joins>,
     ) -> Self {
-        let mut tiles: BTreeMap<u32, Joins> = laid_out
+        let mut tiles: BTreeMap<Tile, Joins> = laid_out
             .map(|laid| laid.layout.tiles(laid.first, laid.across))
             .into_iter()
             .flatten()
-            .map(|(tile, sides)| (tile, Some(sides)))
+            .filter_map(|(number, sides)| Some((Tile::plain(number)?, Some(sides))))
             .collect();
 
         tiles.extend(marked.iter().map(|(tile, joins)| (*tile, *joins)));
@@ -175,15 +175,28 @@ impl TileKind {
         self.joins.iter().map(String::as_str)
     }
 
-    pub fn tiles(&self) -> impl Iterator<Item = (u32, Option<Sides>)> {
+    pub fn tiles(&self) -> impl Iterator<Item = (Tile, Option<Sides>)> {
         self.tiles.iter().map(|(tile, joins)| (*tile, *joins))
     }
 
-    pub fn holds(&self, tile: u32) -> bool {
-        self.tiles.contains_key(&tile)
+    pub fn numbers(&self) -> BTreeSet<u32> {
+        self.tiles.keys().map(|tile| tile.number()).collect()
     }
 
-    pub fn sides_of(&self, tile: u32) -> Option<Sides> {
+    pub fn holds(&self, number: u32) -> bool {
+        Tile::plain(number).is_some_and(|plain| {
+            self.tiles
+                .range(plain..)
+                .next()
+                .is_some_and(|(tile, _)| tile.number() == number)
+        })
+    }
+
+    pub fn sides_of(&self, number: u32) -> Option<Sides> {
+        self.sides_as_it_lies(Tile::plain(number)?)
+    }
+
+    fn sides_as_it_lies(&self, tile: Tile) -> Option<Sides> {
         self.tiles.get(&tile).copied().flatten()
     }
 
@@ -197,27 +210,27 @@ impl TileKind {
         sides.strays_from(wanted)
     }
 
-    fn least_strayed(&self, around: Sides) -> Option<(u32, u32)> {
+    fn least_strayed(&self, around: Sides) -> Option<(u32, Tile)> {
         self.tiles()
             .filter_map(|(tile, sides)| Some((self.strays(sides?, around), tile)))
             .min()
     }
 
-    fn fits(&self, tile: u32, around: Sides) -> bool {
-        self.sides_of(tile).is_some_and(|sides| {
+    fn fits(&self, tile: Tile, around: Sides) -> bool {
+        self.sides_as_it_lies(tile).is_some_and(|sides| {
             self.least_strayed(around)
                 .is_some_and(|(least, _)| self.strays(sides, around) == least)
         })
     }
 
-    pub fn tile_among(&self, around: Sides, already: Option<u32>) -> Option<u32> {
+    pub fn tile_among(&self, around: Sides, already: Option<Tile>) -> Option<Tile> {
         already
             .filter(|tile| self.fits(*tile, around))
             .or_else(|| self.least_strayed(around).map(|(_, tile)| tile))
             .or_else(|| self.tiles.keys().next().copied())
     }
 
-    pub fn looks_like(&self) -> Option<u32> {
+    pub fn looks_like(&self) -> Option<Tile> {
         self.tile_among(Sides::ALONE, None)
     }
 
@@ -259,6 +272,7 @@ impl Kinds {
         }
 
         let mut whose = BTreeMap::new();
+        let mut marked_in_all = 0;
         let mut names = BTreeSet::new();
 
         for (at, kind) in all.iter().enumerate() {
@@ -268,17 +282,19 @@ impl Kinds {
                 });
             }
 
-            for tile in kind.tiles.keys() {
-                if let Some(other) = whose.insert(*tile, at) {
+            for number in kind.numbers() {
+                if let Some(other) = whose.insert(number, at) {
                     return Err(Error::TileOfTwoKinds {
-                        tile: *tile,
+                        tile: number,
                         one: all[other].name.clone(),
                         other: kind.name.clone(),
                     });
                 }
             }
 
-            if whose.len() > MOST_TILES_OF_KINDS {
+            marked_in_all += kind.tiles.len();
+
+            if marked_in_all > MOST_TILES_OF_KINDS {
                 return Err(Error::TooManyTilesOfKinds {
                     most: MOST_TILES_OF_KINDS,
                 });
@@ -352,11 +368,13 @@ impl Kinds {
         self.whose.get(&tile).copied()
     }
 
-    pub fn are_alike(&self, one: Option<u32>, other: Option<u32>) -> bool {
+    pub fn are_alike(&self, one: Option<Tile>, other: Option<Tile>) -> bool {
         one == other
             || one
                 .zip(other)
-                .and_then(|(one, other)| self.kind_of(one).zip(self.kind_of(other)))
+                .and_then(|(one, other)| {
+                    self.kind_of(one.number()).zip(self.kind_of(other.number()))
+                })
                 .is_some_and(|(one, other)| one == other)
     }
 
@@ -437,35 +455,41 @@ impl Kinds {
         Self::of_all(all).unwrap_or_default()
     }
 
-    pub fn marks(&self, at: usize, tile: u32, joins: Option<Sides>) -> Result<Self> {
+    pub fn marks(&self, at: usize, number: u32, joins: Option<Sides>) -> Result<Self> {
         self.with_marks(at, |marked, _| {
-            marked.insert(tile, joins.map(Sides::without_loose_corners));
+            if let Some(tile) = Tile::plain(number) {
+                marked.insert(tile, joins.map(Sides::without_loose_corners));
+            }
         })
     }
 
-    pub fn lets_go_of(&self, at: usize, tile: u32) -> Result<Self> {
+    pub fn lets_go_of(&self, at: usize, number: u32) -> Result<Self> {
         self.with_marks(at, |marked, laid_out| {
             let is_laid_out = laid_out.is_some_and(|laid| {
                 laid.layout
                     .tiles(laid.first, laid.across)
                     .iter()
-                    .any(|(laid, _)| *laid == tile)
+                    .any(|(laid, _)| *laid == number)
             });
 
             if is_laid_out && let Some(laid) = laid_out.take() {
-                for (laid, sides) in laid.layout.tiles(laid.first, laid.across) {
-                    marked.entry(laid).or_insert(Some(sides));
+                let tiles = laid.layout.tiles(laid.first, laid.across);
+
+                for (laid, sides) in tiles {
+                    if let Some(laid) = Tile::plain(laid) {
+                        marked.entry(laid).or_insert(Some(sides));
+                    }
                 }
             }
 
-            marked.remove(&tile);
+            marked.retain(|tile, _| tile.number() != number);
         })
     }
 
     fn with_marks(
         &self,
         at: usize,
-        changes: impl FnOnce(&mut BTreeMap<u32, Joins>, &mut Option<LaidOut>),
+        changes: impl FnOnce(&mut BTreeMap<Tile, Joins>, &mut Option<LaidOut>),
     ) -> Result<Self> {
         let mut all = self.all.clone();
 
@@ -485,8 +509,8 @@ impl Kinds {
             .into_iter()
             .filter(|away| {
                 beside([column, row], *away)
-                    .and_then(|[column, row]| tiles.at(column, row))
-                    .and_then(|tile| self.kind_of(tile))
+                    .and_then(|[column, row]| tiles.number_at(column, row))
+                    .and_then(|number| self.kind_of(number))
                     .is_some_and(|other| self.joins(kind, other))
             })
             .fold(Sides::ALONE, |sides, away| sides.with(Sides::toward(away)))
@@ -495,7 +519,7 @@ impl Kinds {
 
     fn goes_by_the_rules(&self, tiles: &Tiles, cell: Cell) -> Option<(Cell, usize)> {
         let tile = tiles.at(cell[0], cell[1])?;
-        let kind = self.kind_of(tile)?;
+        let kind = self.kind_of(tile.number())?;
 
         self.all[kind]
             .fits(tile, self.around(tiles, cell, kind))
@@ -514,17 +538,19 @@ impl Kinds {
 
             match what {
                 Painted::Tile(tile) => {
-                    tiles.put(*cell, *tile);
+                    tiles.lay(*cell, *tile);
                 }
 
                 Painted::Kind(kind) => {
                     let Some(paints) = self.all.get(*kind) else {
                         continue;
                     };
-                    let is_of_it = tiles.at(column, row).is_some_and(|tile| paints.holds(tile));
+                    let is_of_it = tiles
+                        .number_at(column, row)
+                        .is_some_and(|number| paints.holds(number));
 
                     if !is_of_it {
-                        tiles.put(*cell, paints.looks_like());
+                        tiles.lay(*cell, paints.looks_like());
                     }
 
                     chosen.push((*cell, *kind));
@@ -532,7 +558,7 @@ impl Kinds {
             }
         }
 
-        let laid: Vec<(Cell, Option<u32>)> = chosen
+        let laid: Vec<(Cell, Option<Tile>)> = chosen
             .into_iter()
             .map(|(cell, kind)| {
                 let already = tiles.at(cell[0], cell[1]);
@@ -543,7 +569,7 @@ impl Kinds {
             .collect();
 
         for (cell, tile) in laid {
-            tiles.put(cell, tile);
+            tiles.lay(cell, tile);
         }
     }
 

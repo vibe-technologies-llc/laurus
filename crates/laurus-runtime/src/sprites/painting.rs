@@ -3,7 +3,7 @@ mod tests;
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World as Entities};
 use glam::Vec3;
-use laurus_scene::{Kinds, Painted, Part, Place, Tilemap, Tiles, truly_standing};
+use laurus_scene::{Kinds, Painted, Part, Place, Tile, Tilemap, Tiles, truly_standing};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
 const TILEMAP: (&str, Takes) = ("tilemap", Takes::Entity);
@@ -86,10 +86,12 @@ fn what_is_painted(kinds: &Kinds, call: &Call<'_>, at: usize) -> Result<Painted,
     match call.said(at) {
         Said::Nothing => Ok(Painted::Tile(None)),
 
-        Said::Count(tile) => u32::try_from(*tile)
+        Said::Count(number) => u32::try_from(*number)
+            .ok()
+            .and_then(Tile::plain)
             .map(|tile| Painted::Tile(Some(tile)))
-            .map_err(|_| Refusal::NoSuchKindOfTile {
-                name: tile.to_string(),
+            .ok_or_else(|| Refusal::NoSuchKindOfTile {
+                name: number.to_string(),
             }),
 
         Said::Text(name) => kinds
@@ -149,7 +151,7 @@ fn tile_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
         .then(|| at.map(|side| usize::try_from(side).unwrap_or(0)))
         .and_then(|[column, row]| tiles.at(column, row));
 
-    Ok(tile.map_or(Said::Nothing, |tile| Said::Count(i64::from(tile))))
+    Ok(tile.map_or(Said::Nothing, |tile| Said::Count(i64::from(tile.number()))))
 }
 
 fn cell_at(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {

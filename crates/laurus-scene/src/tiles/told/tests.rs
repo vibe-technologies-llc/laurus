@@ -1,7 +1,7 @@
 use super::{MOST_BLOCKS_LAID_AT_ONCE, Room, Unlaid};
 use crate::{
     packed::{Packs, Unpacked, Unpacking},
-    tiles::{CELLS_ALONG_A_BLOCK, MOST_TILES, Tiles},
+    tiles::{CELLS_ALONG_A_BLOCK, Lie, MOST_TILES, Tile, Tiles},
 };
 
 struct Dice(u64);
@@ -55,9 +55,11 @@ fn scattered(wide: usize, high: usize, dice: &mut Dice) -> Tiles {
     let mut tiles = Tiles::empty(wide, high);
 
     for _ in 0..wide * high {
-        let tile = [None, Some(0), Some(3), Some(700), Some(u32::MAX)][dice.below(5)];
+        let number = [None, Some(0), Some(3), Some(700), Some(Tile::MOST_NUMBER)][dice.below(5)];
+        let lie = Lie::ALL[dice.below(3) * dice.below(8) % 8];
+        let tile = number.and_then(|number| Tile::new(number, lie));
 
-        tiles.put([dice.below(wide), dice.below(high)], tile);
+        tiles.lay([dice.below(wide), dice.below(high)], tile);
     }
 
     tiles
@@ -205,7 +207,7 @@ fn cells_that_make_no_sense_are_refused() {
     assert_eq!(refused(&[1, 2, 3, 0, 5, 0]), Some(Unlaid::PastTheGrid));
     assert_eq!(
         refused(&a_tile_past_any),
-        Some(Unlaid::NotATile(u64::from(u32::MAX) + 1))
+        Some(Unlaid::NotATile(u64::from(u32::MAX) + 2))
     );
     assert_eq!(
         refused(&[1, 1, 13, 0]),
@@ -234,4 +236,63 @@ fn cells_that_make_no_sense_are_refused() {
         Some(Unlaid::TooMany { most })
     );
     assert!(refused(&two_blocks).is_none());
+}
+
+fn a_tile(number: u32, lie: Lie) -> Option<Tile> {
+    Tile::new(number, lie)
+}
+
+#[test]
+fn turned_cells_are_told_apart_from_the_others_and_those_cost_what_they_did() {
+    let empty = Tiles::empty(8, 1);
+    let mut plain = empty.clone();
+    let mut turned = empty.clone();
+
+    plain.put([0, 0], Some(5));
+    turned.lay([0, 0], a_tile(5, Lie::AS_IT_IS.mirrored()));
+
+    assert_eq!(told(&empty, &plain), [1, 0, 2, 0, 6, 0]);
+    assert_eq!(told(&empty, &turned), [1, 0, 1, 2, 0, 6 << 3 | 4, 0]);
+
+    for bytes in [told(&empty, &plain), told(&empty, &turned)] {
+        let read = laid(&empty, &bytes).expect("laid");
+
+        assert!(read == plain || read == turned);
+    }
+
+    assert_eq!(laid(&empty, &told(&empty, &turned)), Ok(turned));
+}
+
+#[test]
+fn a_run_of_turned_tiles_and_a_scattering_of_every_way_are_laid_as_they_were_told() {
+    let along = CELLS_ALONG_A_BLOCK;
+    let before = Tiles::empty(along * 2, 3);
+    let mut run = before.clone();
+    let mut mixed = before.clone();
+
+    for column in 0..along {
+        run.lay([column, 1], a_tile(3, Lie::AS_IT_IS.turned_left()));
+        mixed.lay([column, 2], a_tile(column as u32 % 3, Lie::ALL[column % 8]));
+    }
+
+    for after in [run, mixed] {
+        assert_eq!(laid(&before, &told(&before, &after)), Ok(after));
+    }
+}
+
+#[test]
+fn turned_tiles_told_of_and_not_following_are_refused() {
+    let edge = Tiles::empty(8, 1);
+
+    for after_the_escape in [0, 1] {
+        assert_eq!(
+            laid(&edge, &[1, 0, 1, after_the_escape, 0, 0]),
+            Err(Unlaid::NothingTurned)
+        );
+    }
+
+    assert_eq!(
+        laid(&edge, &[1, 0, 1, 2, 0, 3, 0]),
+        Err(Unlaid::NotATile(3))
+    );
 }

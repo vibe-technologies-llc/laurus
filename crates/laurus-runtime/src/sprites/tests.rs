@@ -12,7 +12,7 @@ use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Laid, Texture, Wanted};
 use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_render::{ColoursIn, Gpu, Validation, World};
-use laurus_scene::{Cycles, Sprite, Standing, Tilemap, Tiles};
+use laurus_scene::{Cycles, Lie, Sprite, Standing, Tile, Tilemap, Tiles};
 
 use super::{
     HELD_BEYOND_THE_EDGES, Laying, PLACED_BEYOND_THE_EDGES, Sprites, laid_alike, reach_of_a_sprite,
@@ -619,4 +619,82 @@ fn a_look_written_again_takes_over_only_where_no_picture_of_it_is_lost() {
     assert!(!shows_what_is_gone(all, all));
     assert!(!shows_what_is_gone(none, none));
     assert!(!shows_what_is_gone([true, false, false], all));
+}
+
+fn corners_of(chunk: &Cut) -> Vec<laurus_core::Corner> {
+    chunk
+        .corners
+        .as_chunks::<BYTES_OF_A_CORNER>()
+        .0
+        .iter()
+        .map(|bytes| chunk.grid.unpacked(bytes))
+        .collect()
+}
+
+#[test]
+fn a_turned_or_mirrored_tile_reads_its_picture_so_and_lights_its_relief_the_same_way() {
+    for tileset in [Tileset::smooth(64, 32, 16), Tileset::nearest(64, 32, 16, 3)] {
+        let upright = cut(&a_map(1, 1), 1.0, tileset, [0, 0], Some).expect("a chunk");
+        let upright = corners_of(&upright);
+        let [from, to] = [upright[0].at, upright[2].at];
+
+        for lie in Lie::ALL {
+            let mut tiles = a_map(1, 1);
+
+            tiles.lay([0, 0], Tile::new(1, lie));
+
+            let chunk = cut(&tiles, 1.0, tileset, [0, 0], Some).expect("a chunk");
+            let corners = corners_of(&chunk);
+
+            for (corner, was) in corners.iter().zip(&upright) {
+                let [across, up] = [corner.position[0], corner.position[1] + 1.0];
+
+                let [was_across, was_up] =
+                    lie.moves_back([f64::from(across).round(), f64::from(up).round()]);
+
+                let wanted = [
+                    if was_across == 0.0 { from[0] } else { to[0] },
+                    if was_up == 0.0 { to[1] } else { from[1] },
+                ];
+
+                assert!(
+                    (Vec2::from(corner.at) - Vec2::from(wanted)).length() < 1e-4,
+                    "{lie:?} {corner:?}"
+                );
+                assert_eq!(corner.position, was.position, "{lie:?}");
+                assert_eq!(corner.normal, was.normal, "{lie:?}");
+            }
+
+            let [top_left, top_right, bottom_left] = [0, 1, 3].map(|at| corners[at]);
+
+            let along_across = Vec2::new(
+                top_right.at[0] - top_left.at[0],
+                top_right.at[1] - top_left.at[1],
+            );
+            let along_down = Vec2::new(
+                bottom_left.at[0] - top_left.at[0],
+                bottom_left.at[1] - top_left.at[1],
+            );
+
+            let rises_with = |across: bool| {
+                let part = |at: Vec2| if across { at.x } else { at.y };
+
+                Vec2::new(part(along_across), -part(along_down)).normalize()
+            };
+
+            let tangent = Vec2::new(top_left.tangent[0], top_left.tangent[1]);
+            let bitangent = Vec3::from(top_left.normal)
+                .cross(Vec3::from_slice(&top_left.tangent[..3]))
+                * top_left.tangent[3];
+
+            assert!(
+                (tangent - rises_with(true)).length() < 1e-2,
+                "{lie:?} {tangent}"
+            );
+            assert!(
+                (bitangent.truncate() + rises_with(false)).length() < 1e-2,
+                "{lie:?} {bitangent}"
+            );
+        }
+    }
 }

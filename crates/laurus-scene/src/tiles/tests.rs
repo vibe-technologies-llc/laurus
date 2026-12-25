@@ -1,4 +1,4 @@
-use super::{CELLS_ALONG_A_BLOCK, MOST_TILES, Tiles, WrittenTiles};
+use super::{CELLS_ALONG_A_BLOCK, Lie, MOST_TILES, Tile, Tiles, WrittenTiles};
 use crate::{
     error::Error,
     value::{Holds, Value},
@@ -9,14 +9,14 @@ fn a_grid_is_read_row_by_row_from_the_top_with_dots_for_nothing() {
     let tiles = Tiles::read("\n0 1 2\n. 4\n7 . 9 10\n").expect("a grid");
 
     assert_eq!((tiles.wide(), tiles.high()), (4, 3));
-    assert_eq!(tiles.at(0, 0), Some(0));
-    assert_eq!(tiles.at(2, 0), Some(2));
-    assert_eq!(tiles.at(3, 0), None);
-    assert_eq!(tiles.at(0, 1), None);
-    assert_eq!(tiles.at(1, 1), Some(4));
-    assert_eq!(tiles.at(3, 2), Some(10));
-    assert_eq!(tiles.at(4, 2), None);
-    assert_eq!(tiles.at(0, 3), None);
+    assert_eq!(tiles.number_at(0, 0), Some(0));
+    assert_eq!(tiles.number_at(2, 0), Some(2));
+    assert_eq!(tiles.number_at(3, 0), None);
+    assert_eq!(tiles.number_at(0, 1), None);
+    assert_eq!(tiles.number_at(1, 1), Some(4));
+    assert_eq!(tiles.number_at(3, 2), Some(10));
+    assert_eq!(tiles.number_at(4, 2), None);
+    assert_eq!(tiles.number_at(0, 3), None);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn a_grid_grown_up_and_left_keeps_its_tiles_where_they_were_counted_from_its_old
 
     assert_eq!(tiles.grown_to_hold([3, 4], [4, 4]).ok(), Some([0, 0]));
     assert_eq!((tiles.wide(), tiles.high()), (5, 5));
-    assert_eq!(tiles.at(2, 3), Some(3));
+    assert_eq!(tiles.number_at(2, 3), Some(3));
 
     assert_eq!(tiles.grown_to_hold([0, 0], [1, 1]).ok(), Some([0, 0]));
     assert_eq!((tiles.wide(), tiles.high()), (5, 5));
@@ -119,8 +119,8 @@ fn a_grid_of_many_blocks_holds_every_tile_where_it_was_written_and_grows_with_th
     for (row, column) in (0..side).flat_map(|row| (0..side).map(move |column| (row, column))) {
         let tile = u32::try_from(row * side + column).ok();
 
-        assert_eq!(tiles.at(column, row), tile);
-        assert_eq!(grown.at(column + 3, row + 70), tile);
+        assert_eq!(tiles.number_at(column, row), tile);
+        assert_eq!(grown.number_at(column + 3, row + 70), tile);
     }
 }
 
@@ -131,7 +131,7 @@ fn a_grid_painted_leaves_the_one_it_was_taken_from_and_is_unlike_it_only_where_i
 
     assert!(after.put([70, 3], None));
 
-    assert_eq!(before.at(70, 3), Some(3 * 133 + 70));
+    assert_eq!(before.number_at(70, 3), Some(3 * 133 + 70));
     assert_ne!(before, after);
     assert!(!after.is_alike_within(&before, [64, 0], [80, 16]));
     assert!(after.is_alike_within(&before, [71, 0], [80, 16]));
@@ -179,4 +179,54 @@ fn tiles_that_make_no_sense_are_kept_as_text_and_refused_each_time_they_are_read
 
     assert_eq!(broken.text(), "1 x");
     assert_eq!(WrittenTiles::taken(&broken.shown()), Some(broken));
+}
+
+#[test]
+fn a_grid_of_turned_and_mirrored_tiles_is_written_as_it_was_read() {
+    let text = "12 12r 12rr 12l\n12m 12mr 12mrr 12ml\n. 0 0m .\n";
+    let tiles = Tiles::read(text).expect("a grid");
+
+    assert_eq!(tiles.written(), text);
+
+    let quarters: Vec<u8> = (0..4)
+        .map(|column| tiles.at(column, 0).expect("a tile").lie().quarters())
+        .collect();
+
+    assert_eq!(quarters, [0, 1, 2, 3]);
+    assert!((0..4).all(|column| tiles.number_at(column, 1) == Some(12)));
+    assert!((0..4).all(|column| tiles.at(column, 1).expect("a tile").lie().is_mirrored()));
+}
+
+#[test]
+fn a_grid_of_tiles_that_lie_as_they_are_is_written_byte_for_byte_as_before() {
+    let text = "0 1 2 .\n. 4 5 700\n";
+
+    assert_eq!(Tiles::read(text).expect("a grid").written(), text);
+}
+
+#[test]
+fn a_tile_that_lies_in_no_way_a_square_can_is_refused_with_where_it_stands() {
+    for word in ["1rl", "1rrr", "1mm", "r", "1x", "536870911"] {
+        assert!(
+            matches!(
+                Tiles::read(&format!("0 {word}")),
+                Err(Error::NotATile { row: 1, column: 2, word: said }) if said == word
+            ),
+            "{word}"
+        );
+    }
+}
+
+#[test]
+fn a_tile_turned_where_it_stood_is_unlike_it_there_and_nowhere_else() {
+    let before = a_wide_grid();
+    let mut after = before.clone();
+    let turned = Tile::new(3 * 133 + 70, Lie::AS_IT_IS.turned_right()).expect("a tile");
+
+    assert!(after.lay([70, 3], Some(turned)));
+    assert!(!after.lay([70, 3], Some(turned)));
+
+    assert_eq!(after.cells_unlike(&before), [[70, 3]]);
+    assert_eq!(after.number_at(70, 3), before.number_at(70, 3));
+    assert!(!after.is_alike_within(&before, [64, 0], [80, 16]));
 }

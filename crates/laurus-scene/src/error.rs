@@ -75,7 +75,9 @@ pub enum Error {
     TooLong { outer: String, inner: String },
     #[error("{text} is no outline: three corners or more make one")]
     TooFewCorners { text: String },
-    #[error("{word} in row {row} of a tilemap, column {column}, is no tile: a number or a dot is")]
+    #[error(
+        "{word} in row {row} of a tilemap, column {column}, is no tile: a dot is, or a number with how it lies, as 12, 12r or 12mr"
+    )]
     NotATile {
         row: usize,
         column: usize,
@@ -90,7 +92,7 @@ pub enum Error {
     )]
     LaidOutFromNowhere { line: usize },
     #[error(
-        "{word} in line {line} of a tilemap's kinds is no tile and its sides, as 5, 5:n+e, 5:all or 5:alone"
+        "{word} in line {line} of a tilemap's kinds is no tile and its sides, as 5, 5r:n+e, 5:all or 5:alone"
     )]
     NotAMark { line: usize, word: String },
     #[error("two kinds of a tilemap are called {name}")]

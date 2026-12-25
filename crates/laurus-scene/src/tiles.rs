@@ -1,4 +1,5 @@
 mod here;
+mod laid;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -11,6 +12,7 @@ use std::{
 
 pub use self::{
     here::PaintedHere,
+    laid::{Lie, Tile},
     told::{MOST_BLOCKS_LAID_AT_ONCE, Room, Unlaid},
     written::WrittenTiles,
 };
@@ -25,7 +27,7 @@ const CELLS_ALONG_A_BLOCK: usize = 64;
 
 const CELLS_IN_A_BLOCK: usize = CELLS_ALONG_A_BLOCK * CELLS_ALONG_A_BLOCK;
 
-type Block = [Option<u32>; CELLS_IN_A_BLOCK];
+type Block = [Option<Tile>; CELLS_IN_A_BLOCK];
 
 static EMPTY: LazyLock<Arc<Block>> = LazyLock::new(|| Arc::new([None; CELLS_IN_A_BLOCK]));
 
@@ -44,7 +46,7 @@ fn blocks_along(cells: usize) -> usize {
     cells.div_ceil(CELLS_ALONG_A_BLOCK)
 }
 
-fn block_of<'a>(rows: impl Iterator<Item = &'a [Option<u32>]>, from: usize) -> Arc<Block> {
+fn block_of<'a>(rows: impl Iterator<Item = &'a [Option<Tile>]>, from: usize) -> Arc<Block> {
     let mut block = [None; CELLS_IN_A_BLOCK];
     let mut holds_any = false;
 
@@ -77,7 +79,7 @@ impl Tiles {
     }
 
     pub fn read(text: &str) -> Result<Self> {
-        let rows: Vec<Vec<Option<u32>>> = text
+        let rows: Vec<Vec<Option<Tile>>> = text
             .trim_matches(|letter: char| letter == '\n' || letter == '\r')
             .lines()
             .enumerate()
@@ -86,7 +88,7 @@ impl Tiles {
                     .enumerate()
                     .map(|(column, word)| match word {
                         NO_TILE => Ok(None),
-                        word => word.parse().map(Some).map_err(|_| Error::NotATile {
+                        word => Tile::read(word).map(Some).ok_or_else(|| Error::NotATile {
                             row: row + 1,
                             column: column + 1,
                             word: word.to_owned(),
@@ -146,7 +148,11 @@ impl Tiles {
             .flatten()
     }
 
-    pub fn at(&self, column: usize, row: usize) -> Option<u32> {
+    pub fn number_at(&self, column: usize, row: usize) -> Option<u32> {
+        self.at(column, row).map(Tile::number)
+    }
+
+    pub fn at(&self, column: usize, row: usize) -> Option<Tile> {
         if column >= self.wide || row >= self.high {
             return None;
         }
@@ -160,7 +166,15 @@ impl Tiles {
         within(column, self.wide) && within(row, self.high)
     }
 
-    pub fn put(&mut self, [column, row]: [usize; 2], tile: Option<u32>) -> bool {
+    pub fn put(&mut self, cell: [usize; 2], number: Option<u32>) -> bool {
+        match number.map(Tile::plain) {
+            None => self.lay(cell, None),
+            Some(Some(tile)) => self.lay(cell, Some(tile)),
+            Some(None) => false,
+        }
+    }
+
+    pub fn lay(&mut self, [column, row]: [usize; 2], tile: Option<Tile>) -> bool {
         if column >= self.wide || row >= self.high || self.at(column, row) == tile {
             return false;
         }
@@ -247,7 +261,7 @@ impl Tiles {
             .collect()
     }
 
-    fn row(&self, row: usize) -> impl Iterator<Item = Option<u32>> + '_ {
+    fn row(&self, row: usize) -> impl Iterator<Item = Option<Tile>> + '_ {
         let blocks = blocks_along(self.wide);
         let first = row / CELLS_ALONG_A_BLOCK * blocks;
         let from = within_a_block(0, row);
@@ -300,7 +314,7 @@ impl Tiles {
 
         for row in 0..self.high {
             for (column, tile) in self.row(row).enumerate() {
-                grown.put([column + across, row + down], tile);
+                grown.lay([column + across, row + down], tile);
             }
         }
 

@@ -299,7 +299,7 @@ const CORNERS: &str = "0 0, 4 0, 4 2.5, 2 1, -1e1 3, 0 0";
 const CLIPS: &str =
     "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once hits@10 lands@9\nstep 0-3 4 foot@1\n";
 const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n=====\n0 \"a b.png\" hold\n2 \"\\\"\\\\\"\n";
-const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
+const A_GRID: &str = "\n0 1 1r 2mr . 3\n. 4m . 5l\n\n12rr 7ml 536870910\n";
 const BETWEEN_FILES: &str = "=====\n";
 const FILES: [&str; 2] = ["lantern", "gate"];
 const MOST_UNFOLDED: usize = 1000;
@@ -436,7 +436,21 @@ fn a_scene_of_any_text_is_read_and_written_as_the_same_or_refused() {
 fn a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused() {
     Fuzzer::of_text(
         [A_GRID],
-        [".", " ", "\n", "\r\n", "0", "-1", "99999999999"].map(str::to_owned),
+        [
+            ".",
+            " ",
+            "\n",
+            "\r\n",
+            "0",
+            "-1",
+            "99999999999",
+            "m",
+            "r",
+            "l",
+            "rr",
+            "536870911",
+        ]
+        .map(str::to_owned),
     )
     .texts(|text| {
         let read = Tiles::read(text);
@@ -1220,9 +1234,9 @@ fn what_is_told_in_any_bytes_is_followed_and_told_again_as_the_same_or_refused()
     let named = Id::new("wall").expect("an id");
     let mut maps = Vec::new();
     let [first, painted, grown] = [
-        "1 1 1 1 .\n2 . 3 4 5",
-        "1 1 . 1 .\n7 7 7 7 7",
-        "1 1 . 1 . 9\n7 7 7 7 7 .\n. . . . . 300",
+        "1 1r 1 1 .\n2m . 3 4 5",
+        "1 1 . 1mr .\n7rr 7rr 7rr 7rr 7rr",
+        "1 1 . 1 . 9l\n7ml 7 7mrr 7 7m .\n. . . . . 300",
     ]
     .map(wall);
 

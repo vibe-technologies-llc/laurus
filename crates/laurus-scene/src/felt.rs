@@ -178,7 +178,7 @@ impl Cells {
 
                 at(column, 0)
                     .zip(at(row, 1))
-                    .and_then(|(column, row)| tiles.at(column, row))
+                    .and_then(|(column, row)| tiles.number_at(column, row))
                     .map_or(Feel::Open, |tile| feels.of_tile(tile).as_it_is_felt())
             })
             .collect();

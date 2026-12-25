@@ -154,7 +154,7 @@ impl Paving {
 
     fn feel_at(&self, [column, row]: [usize; 2]) -> Feel {
         self.tiles
-            .at(column, row)
+            .number_at(column, row)
             .map_or(Feel::Open, |tile| self.feels.of_tile(tile).as_it_is_felt())
     }
 
