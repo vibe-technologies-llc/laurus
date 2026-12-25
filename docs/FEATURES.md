@@ -437,11 +437,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **More of git in the Git pane** (`git.md`): changes thrown away, work put aside, the last commit mended, a branch named anew or taken away.
 - [M] **What changed in a scene, told as a scene** (`git.md`, `editor.md`): a change to one is shown as lines of text, where merging knows entities, parts and fields.
 - [S] **Parts copied and put back, and one file for another** (`editor.md`): an entity is copied whole and a field put back alone. Left: a part copied to other entities or put back as it was made, and one model, material or prefab taken for another all over a scene.
+- [S] **Files made and shown, and going about in scripts, looked at** (`editor.md`): made with no display at hand. Left: the entries and the name dialogue of the Files pane, the red dot on a script that does not read, the bracket that is marked, the row of *Go to line* and the list of scripts that do not read, all seen; and a file shown in a real file manager over the bus and by `xdg-open`.
 - [S] **The list of deeds, places of the eye and finding by file, looked at** (`editor.md`): made with no card at hand. Left: both lists, the name asked for a place, the file told in a row of the tree and the button beside the search seen; a place kept and gone to
   in a real editor, from the top and in a flat scene, which no test without a card holds; Alt and Alt+Shift with digits on a real keyboard, as one of France; and the lists heard with a reader.
-- [S] **Files made, doubled and shown** (`editor.md`): the Files pane makes no script, table or cast, doubles no file and does not show one in the desktop's own files.
-- [S] **Writing scripts, further** (`editor.md`): going to a line by its number, the bracket that belongs to another, and what is wrong in scripts that are not open.
-- [S] **An agent's tools, further** (`mcp.md`): `check_project` and `run_tests` see what is saved alone, and no tool tells what words lack or what an export would hold.
 
 ## Input
 
