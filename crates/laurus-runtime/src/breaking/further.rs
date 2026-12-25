@@ -95,7 +95,7 @@ pub fn what_lies_loose_due(world: &mut World) -> (Vec<Due>, Vec<Strikes>) {
 
         if breaks
             && let Some((since, felt)) =
-                felt_until_now(world, lies.piece, (f64::from(further_over), jolted))
+                felt_until_now(world, lies.piece, (f64::from(further_over), jolted), None)
         {
             would_break.since = since;
             would_break.felt = Some(felt);

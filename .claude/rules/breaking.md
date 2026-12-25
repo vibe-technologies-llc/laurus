@@ -71,10 +71,14 @@ the parts and says how hard a hit was, `laurus-runtime` decides what comes loose
 
 ## Breaking
 
-- **`breaks`**: `struck_over` newton-seconds, `pieces`, `reaches`, `holds_below`, `goes_after`; beside a `solid`, `model`,
+- **`breaks`**: `struck_over` newton-seconds, `carries_up_to` kilograms, `pieces`, `reaches`, `holds_below`, `goes_after`; beside a `solid`, `model`,
   `shape` or `sprite`, the first in that order breaks.
 - **A blow is what a contact brings beyond the step before** (`jolted`), so resting never breaks, or what `strike` says; the
   hardest in a step counts.
+- **A load breaks too**: `carries_up_to` kilograms (0, never) past which, for longer than the averaging (`Weighing`, *What is
+  weighed* in `physics.md`), it gives way as a blow of one step's push at the middle of what presses (`given_way_under`), with no
+  energy, so pieces fall and are not thrown. Standing pieces give way by it too, loose ones never. How long it has been over is
+  not saved: the kept load makes it again within a quarter second, and one that would have broken had broken before the save.
 - **What comes loose is what the blow reaches and all then held by nothing** (`comes_loose`); a loose body breaks wholly.
 - **The whole stays as an entity** marked `is_broken` without model, solid or body; pieces are its `shard` children, standing
   ones with solid and no body. Children hang from the nearest piece; what stood on it falls.

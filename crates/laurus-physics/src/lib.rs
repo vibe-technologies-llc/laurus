@@ -28,6 +28,7 @@ mod kept;
 mod layers;
 mod leant_on;
 mod limbs;
+mod loads;
 mod lying;
 mod measured;
 mod motors;
@@ -96,6 +97,10 @@ pub use crate::{
     limbs::{
         Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, Stretch, limbs_follow, limbs_hold,
         limbs_lie_as, struck,
+    },
+    loads::{
+        Load, SECONDS_A_LOAD_IS_AVERAGED_OVER, Weighing, carries, gives_way_under,
+        loads_are_weighed,
     },
     measured::{Measure, measure_of},
     parts::{Body, IsSolid, Solid, SolidByItself, Walker},

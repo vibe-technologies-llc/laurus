@@ -5,6 +5,7 @@ mod scribe;
 mod taking;
 #[cfg(test)]
 mod tests;
+mod weighed;
 
 use std::{
     collections::BTreeMap,
@@ -22,7 +23,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
-use laurus_physics::{Driving, Midstride, Moving, SleepsOn, Track, Tracks, Walking};
+use laurus_physics::{Driving, Midstride, Moving, SleepsOn, Track, Tracks, Walking, Weighing};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{
     BeforeAndAfter, CalledAnew, Changes, Clock, Id, Known, Part, Place, Registry, Step, Tide,
@@ -117,6 +118,7 @@ const PLAYED: &str = "played";
 const TIME_PLAYED: &str = "time_played";
 const SAYS: &str = "says";
 const ABOUT_TO_BREAK: &str = "about_to_break";
+const WEIGHED: &str = "weighed";
 const HAS_STORMED: &str = "has_stormed";
 const TRACKS_IN_SNOW: &str = "tracks_in_snow";
 const LATER: &str = "later";
@@ -654,6 +656,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let about_to_break: Vec<(Entity, AboutToBreak)> = table(ABOUT_TO_BREAK)
         .filter_map(|(id, value)| Some((entity(id)?, AboutToBreak::read(value, known)?)))
         .collect();
+    let weighed: Vec<(Entity, Weighing)> = table(WEIGHED)
+        .filter_map(|(id, value)| Some((entity(id)?, weighed::read(value, known)?)))
+        .collect();
     let films: Vec<(Entity, Playhead)> = table(FILMS)
         .filter_map(|(id, value)| {
             let seconds = value
@@ -737,6 +742,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, waits) in about_to_break {
         world.entity_mut(entity).insert(waits);
+    }
+
+    for (entity, weighing) in weighed {
+        world.entity_mut(entity).insert(weighing);
     }
 
     for (entity, playhead) in films {

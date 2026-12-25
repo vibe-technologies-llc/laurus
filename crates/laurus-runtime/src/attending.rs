@@ -30,6 +30,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "asked_to_skip",
     "beat_of",
     "can_reach",
+    "carries",
     "cell_at",
     "clips",
     "code_to_join_by",

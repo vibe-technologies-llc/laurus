@@ -11,7 +11,7 @@ use glam::{DVec3, Vec3};
 use laurus_physics::{
     Air, Basins, Doing, Forms, Physics, Rapids, Rivers, Shores, Solid, Stirs, Touches, Walker,
     Walking, basins_are_sounded, boats_sail, bodies_move, bodies_take_their_places, fluids_push,
-    joints_break, joints_hold, limbs_follow, limbs_hold, pieces_lean_on_walkers,
+    joints_break, joints_hold, limbs_follow, limbs_hold, loads_are_weighed, pieces_lean_on_walkers,
     rapids_are_sounded, rivers_are_laid, shores_are_sounded, thickets_stand, vehicles_drive,
     walkers_walk, water_runs, waters_are_stirred, what_slept_finds_what_it_lay_on,
     what_slept_sleeps_on, winds_push,
@@ -78,6 +78,7 @@ impl Yard {
                 joints_break,
                 pieces_lean_on_walkers,
                 walkers_walk,
+                loads_are_weighed,
                 waters_are_stirred,
             )
                 .chain(),

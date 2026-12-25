@@ -15,14 +15,15 @@ use toml::{Table, Value};
 use super::{
     ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING,
     EASING, ENTITY, FELT, FILMS, KEPT, KEPT_BEFORE, LANDINGS, LATER, LIMP, LOOKS_THROUGH, MIDWAY,
-    MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
+    MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, WEIGHED,
+    changes_in,
 };
 use crate::{
     breaking::{STRIKERS, WHO},
     prefabs::PrefabFiles,
 };
 
-const NAMED_BY_ENTITY: [&str; 15] = [
+const NAMED_BY_ENTITY: [&str; 16] = [
     SCRIPTS,
     MOVING,
     WALKING,
@@ -38,6 +39,7 @@ const NAMED_BY_ENTITY: [&str; 15] = [
     FILMS,
     ABOUT_TO_BREAK,
     FELT,
+    WEIGHED,
 ];
 
 pub type Heard = BTreeMap<String, CalledAnew>;
@@ -709,6 +711,7 @@ impl<'a> Names<'a> {
                     (SCRIPTS, Value::Table(keeps)) => self.every_said_now(keeps, DEEPEST_SAID),
                     (ABOUT_TO_BREAK, waits) => self.strikers_now(waits),
                     (FELT, Value::Array(others)) => self.listed_now(others),
+                    (WEIGHED, Value::Table(pressed)) => self.keys_now(pressed),
                     _ => {}
                 }
             }

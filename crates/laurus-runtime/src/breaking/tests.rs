@@ -3,6 +3,7 @@ pub mod flat;
 mod further;
 mod heaps;
 mod let_go;
+mod loads;
 mod strikes;
 mod water;
 

@@ -26,9 +26,9 @@ use super::{
     LOOKS_FROM, LOOKS_THROUGH, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS,
     PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED,
     STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN,
-    WALKING, WATCHES,
+    WALKING, WATCHES, WEIGHED,
     head::{headed_save, says_written},
-    midstride, names_what_has_none, three, time_played, track_written,
+    midstride, names_what_has_none, three, time_played, track_written, weighed,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -72,6 +72,7 @@ struct GoesOn {
     panned: Vec<(Entity, Panned)>,
     films: Vec<(Entity, f64)>,
     about_to_break: Vec<(Entity, AboutToBreak)>,
+    weighed: Vec<(Entity, Vec<(Entity, f64)>)>,
     felt: Vec<(Entity, Vec<Entity>, HasFelt)>,
     later: Vec<Waiting>,
     easing: Vec<Eases>,
@@ -254,6 +255,7 @@ impl GoesOn {
                 .filter(|(_, seconds)| *seconds > 0.0)
                 .collect(),
             about_to_break: about_to_break(world),
+            weighed: weighed::taken(world),
             felt: felt_by_scripts(world),
             scripts: scripts_keep(world),
             later,
@@ -330,6 +332,10 @@ impl GoesOn {
                 .about_to_break
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            weighed: self
+                .weighed
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             later: self
                 .later
                 .extract_if(.., |waiting| among.contains(&waiting.telling.to))
@@ -341,7 +347,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 18] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 19] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -446,6 +452,16 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, waits)| Some((names(*entity)?.to_string(), waits.written(names))))
             .collect();
+        let weighed: Table = self
+            .weighed
+            .iter()
+            .filter_map(|(entity, pressed)| {
+                Some((
+                    names(*entity)?.to_string(),
+                    weighed::written(pressed, names),
+                ))
+            })
+            .collect();
         let felt: Table = self
             .felt
             .iter()
@@ -486,6 +502,7 @@ impl GoesOn {
             (PANS, panned.into()),
             (FILMS, films.into()),
             (ABOUT_TO_BREAK, about_to_break.into()),
+            (WEIGHED, weighed.into()),
             (FELT, felt.into()),
             (LATER, later.into()),
             (EASING, easing.into()),

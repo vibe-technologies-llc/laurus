@@ -27,8 +27,8 @@ use glam::{DVec3, Vec3};
 use laurus_asset::{Chip, InLevels, MOST_CHIPS};
 use laurus_core::Further;
 use laurus_physics::{
-    Blow, Body, Borne, Breaks, Cuts, Hangs, Moving, Plane, Pressed, Shard, Solid, jolted,
-    strikers_of, weighs,
+    Blow, Body, Borne, Breaks, Cuts, Hangs, Load, Moving, Plane, Pressed, Shard, Solid, Weighing,
+    gives_way_under, jolted, strikers_of, weighs,
 };
 use laurus_scene::{Clock, FlatShape, Id, Known, Model, Place, Sprite, Standing, Static};
 
@@ -164,10 +164,24 @@ fn felt_by(
     Some(Felt { strikers, ..felt })
 }
 
+fn given_way_under(world: &mut World, entity: Entity, carries_up_to: f32) -> Option<Felt> {
+    if carries_up_to <= 0.0 {
+        return None;
+    }
+
+    let Load { at, impulse } = gives_way_under(world, entity, f64::from(carries_up_to))?;
+
+    Some(Felt {
+        joules: 0.0,
+        ..Felt::of_nobody(Blow { at, impulse })
+    })
+}
+
 fn felt_until_now(
     world: &mut World,
     entity: Entity,
     (struck_over, jolted): (f64, Option<Pressed>),
+    under_its_load: Option<Felt>,
 ) -> Option<(u64, Felt)> {
     let now = world.resource::<Clock>().steps;
 
@@ -176,7 +190,10 @@ fn felt_until_now(
     let since = waited.as_ref().map_or(now, |waited| waited.since);
     let waited = waited.map(|waited| waited.felt(&stands_now(world, entity), now));
 
-    Some((since, hardest(waited.into_iter().chain(felt))?))
+    Some((
+        since,
+        hardest(waited.into_iter().chain(felt).chain(under_its_load))?,
+    ))
 }
 
 pub fn about_to_break(world: &mut World) -> Vec<(Entity, AboutToBreak)> {
@@ -453,16 +470,18 @@ fn falls(
             shard.slips_until = slips_until;
         }
 
-        entity.remove::<(AboutToBreak, Borne, Static)>().insert((
-            Body {
-                kilograms: Some(falls.piece.kilograms as f32),
-                ..body.clone()
-            },
-            Moving {
-                velocity: thrown.velocity.as_vec3(),
-                spin: thrown.spin.as_vec3(),
-            },
-        ));
+        entity
+            .remove::<(AboutToBreak, Borne, Static, Weighing)>()
+            .insert((
+                Body {
+                    kilograms: Some(falls.piece.kilograms as f32),
+                    ..body.clone()
+                },
+                Moving {
+                    velocity: thrown.velocity.as_vec3(),
+                    spin: thrown.spin.as_vec3(),
+                },
+            ));
     }
 
     tells_it_and_all_above(world, whole.entity, BROKE);
@@ -610,9 +629,16 @@ fn breaks_apart(
         borne
     };
 
-    world
-        .entity_mut(struck_at)
-        .remove::<(Model, FlatShape, Sprite, Solid, Body, Moving, Borne)>();
+    world.entity_mut(struck_at).remove::<(
+        Model,
+        FlatShape,
+        Sprite,
+        Solid,
+        Body,
+        Moving,
+        Borne,
+        Weighing,
+    )>();
 
     if let Some(mut breaks) = world.get_mut::<Breaks>(whole.entity)
         && !breaks.is_broken
@@ -883,18 +909,29 @@ impl Due {
 fn wholes_due(world: &mut World) -> Vec<Due> {
     let mut whole = world.query_filtered::<(Entity, &Breaks), WearsWhatBreaks>();
 
-    let mut may_break: Vec<(Entity, f64, bool)> = whole
+    let mut may_break: Vec<(Entity, f64, f32, bool)> = whole
         .iter(world)
-        .map(|(entity, breaks)| (entity, f64::from(breaks.struck_over), breaks.is_broken))
+        .map(|(entity, breaks)| {
+            (
+                entity,
+                f64::from(breaks.struck_over),
+                breaks.carries_up_to,
+                breaks.is_broken,
+            )
+        })
         .collect();
 
     may_break.sort_by_key(|(entity, ..)| *entity);
 
     may_break
         .into_iter()
-        .filter_map(|(entity, struck_over, is_broken_by_hand)| {
+        .filter_map(|(entity, struck_over, carries_up_to, is_broken_by_hand)| {
             let jolted = jolted(world, entity);
-            let felt = felt_until_now(world, entity, (struck_over, jolted));
+            let under_its_load = (!is_broken_by_hand && world.get::<Solid>(entity).is_some())
+                .then(|| given_way_under(world, entity, carries_up_to))
+                .flatten();
+
+            let felt = felt_until_now(world, entity, (struck_over, jolted), under_its_load);
 
             if !is_broken_by_hand && felt.is_none() {
                 return None;
@@ -929,15 +966,18 @@ fn what_still_stands_due(world: &mut World) -> Vec<Due> {
     let mut due: BTreeMap<Entity, (Entity, u64, Felt)> = BTreeMap::new();
 
     for (whole, shard) in standing {
-        let Some(struck_over) = world
+        let Some((struck_over, carries_up_to)) = world
             .get::<Breaks>(whole)
-            .map(|breaks| f64::from(breaks.struck_over))
+            .map(|breaks| (f64::from(breaks.struck_over), breaks.carries_up_to))
         else {
             continue;
         };
         let jolted = jolted(world, shard);
+        let under_its_load = given_way_under(world, shard, carries_up_to);
 
-        let Some((since, felt)) = felt_until_now(world, shard, (struck_over, jolted)) else {
+        let Some((since, felt)) =
+            felt_until_now(world, shard, (struck_over, jolted), under_its_load)
+        else {
             continue;
         };
 

@@ -16,6 +16,7 @@ use crate::{
 };
 
 const BLOW: Kind = Kind::number(0.0, 1e9, "N·s");
+const KILOGRAMS: Kind = Kind::number(0.0, 1e9, "kg");
 const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const SECONDS: Kind = Kind::number(0.0, 3600.0, "s");
 const PIECES: Kind = Kind::number(2.0, 128.0, "");
@@ -52,9 +53,10 @@ laurus_scene::part! {
         tells_over: f32 = 0.0, BLOW, "How hard a loose piece must strike something for scripts to be told, in newton-seconds; at 0 they never are.";
         what_hangs: String = FALLS.to_owned(), Kind::OneOf(&[FALLS, GOES_OUT, STAYS]), "What becomes of the lamps, flames, effects and sounds that hang from a piece as it comes loose: falls, with it and going on; goes_out; or stays, where they were.";
         is_broken: bool = false, Kind::Flag, "Whether it broke.";
+        carries_up_to: f32 = 0.0, KILOGRAMS, "How many kilograms it bears before it gives way; at 0 any weight does no harm.";
     },
     shown: {
-        "" [struck_over as "Breaks over" in 0.0 .. 1000.0, pieces in 2.0 .. 100.0, inside as "Colour inside", seed]
+        "" [struck_over as "Breaks over" in 0.0 .. 1000.0, carries_up_to as "Bears up to" in 0.0 .. 1000.0, pieces in 2.0 .. 100.0, inside as "Colour inside", seed]
         "Pieces" [reaches as "Come loose in" in 0.0 .. 3.0, holds_below as "Holds below" in 0.0 .. 3.0, goes_after as "Gone after" in 0.0 .. 60.0, what_hangs as "What hangs"]
         "Pieces of pieces" [further as "Break again" in 0.0 .. 2.0, further_into as "Each into" in 2.0 .. 8.0, further_over as "Break over" in 0.0 .. 200.0, tells_over as "Told over" in 0.0 .. 200.0]
         "Now" folded [is_broken as "Is broken"]

@@ -9,8 +9,8 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
-    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Touches, Walker, Walking, measure_of,
-    shove, touching, would_meet,
+    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Solid, Touches, Walker, Walking,
+    carries, measure_of, shove, touching, would_meet,
 };
 use laurus_platform::Rumble;
 use laurus_scene::{Id, Part, Place, Standing, Value, truly_standing};
@@ -425,6 +425,15 @@ pub const VERBS: &[Verb] = &[
         says: "Every entity that touches the solids of this one as the last step left them, those within one that lets through among them, whether they came, lay there from the start or sleep; in the order of their ids, then those without one.",
         example: "for thing in touching(me) {\n    print(thing.id);\n}",
         does: touched,
+    },
+    Verb {
+        name: "carries",
+        takes: &[("entity", Takes::Entity)],
+        gives: Gives::Number,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "How many kilograms stand on this one, those of a heap upon it among them and not its own, averaged over a quarter of a second; 0 where nothing is on it. Told at once from the last step, but over sleepers that have lain since a save was loaded and were never asked about only from the next step on. One that speeds upward says more, as a scale does.",
+        example: "if carries(find(\"floor\")) > 60.0 {\n    print(\"pressed\");\n}",
+        does: carried,
     },
     Verb {
         name: "joint_stands",
@@ -921,6 +930,14 @@ fn within(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
             .map(|(entity, _)| Said::Entity(entity))
             .collect(),
     ))
+}
+
+fn carried(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+
+    carries(world, entity)
+        .map(Said::Number)
+        .ok_or(Refusal::Without { part: Solid::NAME })
 }
 
 fn touched(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
@@ -1746,6 +1763,45 @@ mod tests {
         runs(&mut game, 5);
 
         assert!((place(&game, "mark")[0] - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_script_is_told_what_a_thing_carries_and_refused_what_has_no_solid() {
+        let crate_ = at([0.0, 0.451, 0.0])
+            .with(&Solid {
+                size: [0.5; 3],
+                ..Solid::default()
+            })
+            .with(&Body {
+                kilograms: Some(12.0),
+                ..Body::default()
+            });
+        let plate = at([0.0, 0.1, 0.0]).with(&Solid {
+            size: [2.0, 0.2, 2.0],
+            ..Solid::default()
+        });
+
+        let mut game = begun(
+            r#"
+            fn each_step(seconds) {
+                let refused = 0;
+
+                try { carries(find("mark")); } catch { refused += 1; }
+
+                let mark = find("mark");
+
+                mark.place = #{ at: vec(carries(find("plate")), refused, 0) };
+            }
+            "#,
+            [("plate", plate), ("crate", crate_), ("mark", at([0.0; 3]))],
+        );
+
+        runs(&mut game, 90);
+
+        let [kilograms, refused, _] = place(&game, "mark");
+
+        assert!((kilograms - 12.0).abs() < 0.4, "{kilograms}");
+        assert_eq!(refused, 1.0);
     }
 
     #[test]

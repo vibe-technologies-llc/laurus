@@ -524,6 +524,10 @@ impl Walking {
         }
     }
 
+    pub(crate) fn stands_on(&self) -> Option<ColliderHandle> {
+        self.ground.filter(|_| self.stands)
+    }
+
     pub fn goes(&self) -> DVec3 {
         self.goes
     }

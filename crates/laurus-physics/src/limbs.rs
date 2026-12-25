@@ -16,7 +16,8 @@ use rapier3d_f64::prelude::{
 use crate::{
     form::{pose, vector},
     joints::given_a_cone_about_up,
-    physics::{Embodied, InSolids, Met, Physics, near, sounding_as, stuff_of, turn_of, wide},
+    loads::solids_pressed_on,
+    physics::{Met, Physics, near, sounding_as, stuff_of, turn_of, wide},
     plane::Plane,
     sounds::Sounds,
 };
@@ -689,15 +690,7 @@ pub(crate) struct Pressing<'a> {
 
 pub(crate) fn pressing_on(world: &World, entity: Entity) -> Option<Vec<Pressing<'_>>> {
     let physics = world.get_resource::<Physics>()?;
-    let body = world
-        .get::<Embodied>(entity)
-        .and_then(|embodied| physics.world.bodies.get(embodied.body))
-        .filter(|body| body.is_enabled());
-
-    let solids: Vec<ColliderHandle> = match body {
-        Some(body) => body.colliders().to_vec(),
-        None => physics.solids_of(entity, world.get::<InSolids>(entity)?),
-    };
+    let solids = solids_pressed_on(world, entity)?;
 
     let mut pressing = Vec::new();
 

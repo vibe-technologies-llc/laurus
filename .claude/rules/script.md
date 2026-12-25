@@ -27,6 +27,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   like*). In a flat scene `at` lies at the depth of `me`.
 - **`touching(entity)` is what touches it as the last step left it**, by id, then the id-less; past `MOST_IN_A_LIST` it is refused.
   It agrees with `touches` and `lets_go` but for what lay there before the script ran, which no hook tells.
+- **`carries(entity)` is kilograms standing on it** (*What is weighed* in `physics.md`), 0 where nothing is; what has no solid is
+  refused. A plate is polled, no hook tells of it.
 - **A load tells no touch again** (`HasFelt`, `felt.rs`): a save lists whom each script that hears of touches was touching (`felt`).
   At the first step its script runs, those still there are passed over, one no longer there lets go, and one met before the script ran is told
   with an empty `blow`. A save without the list tells all anew.

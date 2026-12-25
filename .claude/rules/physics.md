@@ -150,6 +150,24 @@ at once in the next, so no contact is solved and none moves by a bit. An island 
 - Whole step, not the pair: turns only for those two were tried and left the light as deep. Stiffer throws things up in a
   plane; fewer turns cannot follow. Cost is next to nothing (*What it costs* in `breaking.md`).
 
+## What is weighed
+
+`carries` (`loads.rs`) says in kilograms what stands on a thing: **the push of its contacts along gravity over the step the solver
+took**, normal and friction, by gravity and the step, over all its solids (`solids_pressed_on`). So a heap counts through what
+lies on the thing, half elsewhere counts by half, what is loose does not count its own weight (a push from below is none), and
+a lift that speeds up says more.
+
+- **What stands by a cast is added, once**: a walker on what it stands on (contacts with legs are left out), and through loose
+  things beneath by the shares in which they are held (`share_that_reaches`); a wheel on what its tyre is on, by `Rolling::load`.
+- **Averaged over `SECONDS_A_LOAD_IS_AVERAGED_OVER` for each that presses**, so a crate set down is told right after it, alike at
+  any step. What no longer presses (taken, lifted off, leapt) goes at once; what is taken from within a heap goes within it.
+- **What sleeps is held, not sampled**, since its impulses are frozen. A save keeps what was told (`weighed`), for after a load
+  sleepers lie with no impulse solved; a thing first asked over such wakes them once, and reads from the next step.
+- **Only a thing with a `Weighing` is measured**, made by the first ask (`carries`, or `gives_way_under` for `carries_up_to`),
+  and filled from the last step at once. It costs about 0.02 ms a step for what stands on a floor among 100 bodies, by the
+  thing's own contacts, not the heap's size.
+- A joiner's loose bodies are led and solve no contact, so only the host's answer is true.
+
 ## Joints
 
 `hinge`, `rail`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity standing where the joint is:

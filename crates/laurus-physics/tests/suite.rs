@@ -18,6 +18,7 @@ mod joints;
 mod kept;
 mod leaning;
 mod limbs;
+mod loads;
 mod loose_pieces;
 mod measured;
 mod motors;
