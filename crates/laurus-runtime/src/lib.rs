@@ -238,7 +238,8 @@ pub use laurus_net::{
     Outages as NetworkOutages, PublicKey, Share as ShareOfTheNetwork,
 };
 pub use laurus_physics::{
-    Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Tread, Turning,
+    Allows, Bulk, Contour, End, Hold, Joint, Met, Past, Sliding, Sounds as SoundsLike, Swinging,
+    Tread, Turning,
 };
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
@@ -327,6 +328,7 @@ pub use crate::{
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{DEFINED_IN, Opened, TESTED_IN, Template, begin_a_scene, making_of, scene_asked_for},
+    ragdolls::{Aimed, ray, ray_all},
     reading::{Aloud, Overheard, is_asked_of_what_is_played},
     record::Record,
     rehearsal::{

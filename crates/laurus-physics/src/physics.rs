@@ -82,6 +82,7 @@ pub struct Met {
     pub at: DVec3,
     pub facing: Vec3,
     pub distance: f64,
+    pub made_of: Option<Sounds>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -258,8 +259,10 @@ pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
         }
 }
 
-pub fn sounds_of(of: u128) -> Sounds {
-    Sounds::numbered(u8::try_from((of >> SOUNDS_BEGIN_AT) & SOUNDS_BITS).unwrap_or_default())
+pub fn stuff_of(of: u128) -> Option<Sounds> {
+    let number = u8::try_from((of >> SOUNDS_BEGIN_AT) & SOUNDS_BITS).unwrap_or_default();
+
+    (!are_legs(of)).then(|| Sounds::numbered(number))
 }
 
 pub fn thinned_to(share: f64) -> u128 {
@@ -691,11 +694,14 @@ impl Physics {
     }
 
     fn met(&self, (handle, hit): (ColliderHandle, ShapeCastHit)) -> Option<Met> {
+        let of = self.world.colliders.get(handle)?.user_data;
+
         Some(Met {
-            entity: self.owner_of(handle)?,
+            entity: owner(of)?,
             at: wide(hit.witness1),
             facing: near(hit.normal1),
             distance: hit.time_of_impact,
+            made_of: stuff_of(of),
         })
     }
 
@@ -929,11 +935,14 @@ impl Physics {
             .world
             .cast_ray_and_get_normal(&ray, farthest, true, filter)
             .and_then(|(handle, hit)| {
+                let of = self.world.colliders.get(handle)?.user_data;
+
                 Some(Met {
-                    entity: self.owner_of(handle)?,
+                    entity: owner(of)?,
                     at: from + toward * hit.time_of_impact,
                     facing: near(hit.normal),
                     distance: hit.time_of_impact,
+                    made_of: stuff_of(of),
                 })
             });
         let line = Line {
@@ -971,6 +980,7 @@ impl Physics {
                     at: from + toward * hit.time_of_impact,
                     facing: near(hit.normal),
                     distance: hit.time_of_impact,
+                    made_of: stuff_of(solid.user_data),
                 })
             });
         let grown = self
@@ -1062,8 +1072,9 @@ impl Physics {
                     at: from + toward * gone,
                     facing: near(hit.normal),
                     distance: gone,
+                    made_of: stuff_of(solid.user_data),
                 },
-                sounds_of(solid.user_data),
+                stuff_of(solid.user_data).unwrap_or_default(),
             ));
             gone += PAST_A_CROSSING;
         }

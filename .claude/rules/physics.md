@@ -55,6 +55,8 @@ Contacts, walk, fluids and `lets_through` heed it. 31 names (`Layers`); more are
 - `ray`, `sweep` and `within` look past what `Past` names (the asker, listed entities and layers). A script gives layers as
   text or a list mixing entities and layer names (`Takes::Passed`).
 - `ray_all` gives each entity met once, nearest first, bounded by `Allowance::looks_at`.
+- `Met::made_of` is what the ear takes the shape for (`stuff_of`, *What lies between* in `sound.md`), `None` for a walker's
+  round shape, which says no stuff; verbs give it as `made_of`.
 - `sweep`, `sweep_box` (whole size, turned to a bearing) and `sweep_capsule` (upright, whole height) are one cast over a shape,
   taken from the middle of it.
 - `would_meet` sweeps a body's own solids, leaving out what it rests on or slides along.
@@ -515,6 +517,17 @@ bone = { joint = "head", width = 0.22 }
 - Rises on `rise`, a leap once still (`who_is_played_rises`) or `rises_after`; eyes are turned back, `rises_over` blends
   (`motion.md`).
 - A save keeps limbs (`Lain`, `limp`) and `still_for`; old bare lists lie anew.
+- **A ray that meets a figure's round shape goes on against its limbs** (`ragdolls/aimed.rs`: `ray`, `ray_all`,
+  `ray_on_limbs`; Rust games call the same) and names the `joint`. `met.entity` stays what was met, and `strike` given a
+  walker strikes the figure it wears.
+  - A limb behind something else is not met first. One wholly outside the round shape (an arm held wide) is not met at all,
+    so nothing is posed until the round shape is.
+  - **Between the limbs the body is met**, with no `joint`, so a game that asks only whether someone was hit hears it; one
+    that wants a limb rays again past that entity.
+  - A standing figure is taken where its body stands this step with its joints as the last frame posed them, so at most a
+    frame's motion off; a limp one is the step's own `Limbs`. Sweeps and `would_meet` name no limb.
+  - The plan is made once for each rig, its `bone`s and `swing`s (`Shapes`). A ray at a figure costs about 15 µs in a dev
+    build; other rays pay nothing.
 - A still figure may twitch up to `TIMES_AS_FAST_A_LIMB_TWITCHES_AND_STILL_LIES`, or contacts remade on load restart the wait.
 - Wind (`wind_blows_on_limbs`, `is_blown_about`) pushes as cylinders, never past air speed, sheltered; a sleeper wakes after the
   wind turns by `METRES_A_SECOND_A_WIND_TURNS_BY_TO_WAKE_A_LIMB`. Fluids float limbs as any body.

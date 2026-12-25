@@ -51,7 +51,7 @@ fn near(stand: &DAffine3) -> Affine3A {
     Affine3A::from_mat3_translation(stand.matrix3.as_mat3(), stand.translation.as_vec3())
 }
 
-fn body_of(joint: &DAffine3) -> (DVec3, DQuat) {
+pub(super) fn body_of(joint: &DAffine3) -> (DVec3, DQuat) {
     let (_, turned, at) = joint.to_scale_rotation_translation();
 
     (at, turned.normalize())
@@ -61,7 +61,7 @@ fn wrapped(radians: f64) -> f64 {
     radians - 2.0 * PI * (radians / (2.0 * PI)).round()
 }
 
-fn in_the_world(seen: &Seen<'_>) -> Vec<DAffine3> {
+pub(super) fn in_the_world(seen: &Seen<'_>) -> Vec<DAffine3> {
     let model = world_of(&seen.model);
 
     seen.stands

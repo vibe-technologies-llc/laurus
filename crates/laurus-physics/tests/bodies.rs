@@ -754,3 +754,81 @@ fn what_falls_on_a_terrain_comes_to_rest_where_its_heights_are() {
     assert!((high - 15.5).abs() < A_HAIR, "{high}");
     assert!(beyond < -10.0, "{beyond}");
 }
+
+fn the_ray_and_the_ear_take(yard: &Yard, from: DVec3, toward: Vec3) -> (Option<Sounds>, Sounds) {
+    let physics = yard.world.resource::<Physics>();
+
+    let met = physics
+        .ray(from, toward, 100.0, Past::default())
+        .expect("the ray meets it");
+    let heard = Hearing::by_the_solids(physics, None)
+        .first_met(from, toward.as_dvec3(), 100.0)
+        .expect("the ear meets it");
+
+    assert_eq!(met.entity, heard.met.entity);
+
+    (met.made_of, heard.sounds)
+}
+
+#[test]
+fn a_ray_says_each_solid_is_made_of_what_the_ear_takes_it_for() {
+    for name in Sounds::NAMES.into_iter().chain([""]) {
+        let mut yard = Yard::empty();
+        let solid = match name {
+            "" => slab([2.0; 3]),
+            said => Solid {
+                sounds_like: said.to_owned(),
+                ..slab([2.0; 3])
+            },
+        };
+
+        yard.put((at([0.0, 0.0, -5.0]), solid));
+        yard.steps(1);
+
+        let (ray, ear) = the_ray_and_the_ear_take(&yard, DVec3::ZERO, Vec3::NEG_Z);
+
+        assert_eq!(ray, Some(ear), "{name}");
+        assert_eq!(ear, Sounds::named(name));
+    }
+}
+
+#[test]
+fn a_ray_says_a_triangle_of_a_model_is_made_of_what_its_solid_says() {
+    let mut yard = Yard::empty();
+    let mut forms = Forms::default();
+
+    forms.keep(
+        "floor".to_owned(),
+        Cast::Mesh,
+        Form::cast(Cast::Mesh, &[a_bowl_of_triangles()]),
+    );
+    yard.world.insert_resource(forms);
+
+    let (model, solid) = shaped("floor", "mesh");
+
+    yard.put((
+        at([0.0; 3]),
+        model,
+        Solid {
+            sounds_like: "earth".to_owned(),
+            ..solid
+        },
+    ));
+    yard.steps(1);
+
+    let (ray, ear) = the_ray_and_the_ear_take(&yard, DVec3::Y * 5.0, Vec3::NEG_Y);
+
+    assert_eq!((ray, ear), (Some(Sounds::Earth), Sounds::Earth));
+}
+
+#[test]
+fn a_walker_is_made_of_nothing_a_ray_can_say_and_the_ear_takes_it_for_stone() {
+    let mut yard = Yard::with_ground();
+
+    yard.put((at([0.0, 0.0, -5.0]), Walker::default()));
+    yard.steps(1);
+
+    let (ray, ear) = the_ray_and_the_ear_take(&yard, DVec3::Y, Vec3::NEG_Z);
+
+    assert_eq!((ray, ear), (None, Sounds::Stone));
+}

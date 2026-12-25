@@ -1,3 +1,4 @@
+mod aimed;
 mod fallen;
 mod lain;
 mod plan;
@@ -17,10 +18,15 @@ use laurus_physics::{
 use laurus_scene::{Between, Clock, Kind, Part, Place, Standing, View, truly_standing};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
 
-pub use self::{fallen::Fallen, lain::Lain};
 use self::{
+    aimed::figure_met,
     fallen::{Made, Seen, made},
     plan::{Planned, all_below, planned},
+};
+pub use self::{
+    aimed::{Aimed, ray, ray_all},
+    fallen::Fallen,
+    lain::Lain,
 };
 use crate::{
     breaking::{is_struck as is_struck_to_break, may_break},
@@ -105,16 +111,21 @@ fn bones_below(world: &World, figure: Entity) -> Vec<Bone> {
     bones
 }
 
-fn planned_of(world: &World, figure: Entity, rig: &Rig) -> Vec<Planned> {
-    let hung: Vec<&str> = world
+fn hung_below(world: &World, figure: Entity) -> Vec<String> {
+    world
         .get::<Children>(figure)
         .into_iter()
         .flatten()
         .filter_map(|child| world.get::<Swing>(*child))
-        .map(|swing| swing.joint.as_str())
-        .collect();
+        .map(|swing| swing.joint.clone())
+        .collect()
+}
 
-    planned(rig, &bones_below(world, figure), &all_below(rig, &hung))
+fn planned_of(world: &World, figure: Entity, rig: &Rig) -> Vec<Planned> {
+    let hung = hung_below(world, figure);
+    let named: Vec<&str> = hung.iter().map(String::as_str).collect();
+
+    planned(rig, &bones_below(world, figure), &all_below(rig, &named))
 }
 
 pub fn limbs_of(world: &World, figure: Entity) -> Vec<Limb> {
@@ -702,7 +713,7 @@ fn strike(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         return Ok(Said::Flag(is_struck_to_break(world, struck, blow)));
     }
 
-    let figure = a_figure(world, call)?;
+    let figure = figure_met(world, struck).map_or_else(|| a_figure(world, call), Ok)?;
 
     if let Some(mut limbs) = world.get_mut::<Limbs>(figure) {
         limbs.blows.push(blow);
@@ -770,7 +781,7 @@ pub const VERBS: &[Verb] = &[
         ],
         gives: Gives::Flag,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Strikes a figure at a point with an impulse in newton-seconds, which a limp one takes in the limb nearest and a standing one only if it is as hard as its ragdoll's struck_over, giving whether it lies limp; or strikes what breaks, or a piece of it still standing, giving whether it is hard enough to break it in the step to come.",
+        says: "Strikes a figure, or the walker it is worn by, at a point with an impulse in newton-seconds, which a limp one takes in the limb nearest and a standing one only if it is as hard as its ragdoll's struck_over, giving whether it lies limp; or strikes what breaks, or a piece of it still standing, giving whether it is hard enough to break it in the step to come.",
         example: "try {\n    strike(find(\"guard\"), vec(0.0, 1.4, 0.0), vec(0.0, 0.0, -120.0));\n} catch (refused) {\n    print(refused);\n}",
         does: strike,
     },

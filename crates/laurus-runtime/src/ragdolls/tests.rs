@@ -12,7 +12,9 @@ use std::{
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_asset::{Library, Plain, Rig, imported};
-use laurus_physics::{Bends, Bent, Blow, Laid, Limbs, Limp, Moving, Walking};
+use laurus_physics::{
+    Bends, Bent, Blow, Laid, Limbs, Limp, Moving, Past, Physics, Sounds, Walking,
+};
 use laurus_platform::{Event, Key, Press};
 use laurus_scene::{Clock, Id, Known, Place, Scene};
 use laurus_script::{Faults, Scripts};
@@ -25,6 +27,8 @@ use crate::{
     regions::with_the_regions,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
 };
+
+mod aimed;
 
 const HEADER: &str = "laurus = \"scene\"\nversion = 1\n";
 const GROUND: &str = r#"

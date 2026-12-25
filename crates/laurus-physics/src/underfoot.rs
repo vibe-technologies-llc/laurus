@@ -10,8 +10,9 @@ use rapier3d_f64::{
 use crate::{
     form::vector,
     parts::Walker,
-    physics::{Embodied, Met, Physics, near, owner},
+    physics::{Embodied, Met, Physics, near, owner, stuff_of},
     plane::Plane,
+    sounds::Sounds,
 };
 
 const LEAST_UPRIGHT_GROUND: f32 = 0.4;
@@ -30,7 +31,12 @@ pub(crate) fn is_ground_for(world: &World, solid: Entity, top: Entity) -> bool {
     world.get::<Walker>(solid).is_none() && it_and_all_above(world, solid).all(|above| above != top)
 }
 
-pub(crate) fn faces_up_enough(entity: Entity, from: DVec3, hit: &RayIntersection) -> Option<Met> {
+pub(crate) fn faces_up_enough(
+    entity: Entity,
+    from: DVec3,
+    hit: &RayIntersection,
+    made_of: Option<Sounds>,
+) -> Option<Met> {
     let facing = near(hit.normal);
 
     (hit.time_of_impact > 0.0 && facing.y >= LEAST_UPRIGHT_GROUND).then_some(Met {
@@ -38,6 +44,7 @@ pub(crate) fn faces_up_enough(entity: Entity, from: DVec3, hit: &RayIntersection
         at: from + DVec3::NEG_Y * hit.time_of_impact,
         facing: facing.normalize_or(Vec3::Y),
         distance: hit.time_of_impact,
+        made_of,
     })
 }
 
@@ -68,5 +75,7 @@ pub fn ground_under(world: &World, whose: Entity, from: DVec3, farthest: f64) ->
         .world
         .cast_ray_and_get_normal(&down, farthest, true, filter)?;
 
-    faces_up_enough(physics.owner_of(handle)?, from, &hit)
+    let of = physics.world.colliders.get(handle)?.user_data;
+
+    faces_up_enough(owner(of)?, from, &hit, stuff_of(of))
 }

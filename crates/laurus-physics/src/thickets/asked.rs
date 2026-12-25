@@ -232,6 +232,7 @@ impl Thickets {
                 at: hit.at,
                 facing: hit.facing,
                 distance: hit.distance,
+                made_of: felt.made_of(entity),
             });
         }
 
@@ -252,6 +253,7 @@ impl Thickets {
                 at: hit.at,
                 facing: hit.facing,
                 distance: hit.distance,
+                made_of: felt.made_of(entity),
             })
         })
     }

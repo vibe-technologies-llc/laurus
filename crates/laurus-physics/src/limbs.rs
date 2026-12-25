@@ -7,16 +7,16 @@ use bevy_ecs::{
     system::{Query, ResMut},
     world::{DeferredWorld, Mut, World},
 };
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec3, Vec3};
 use rapier3d_f64::prelude::{
     ActiveHooks, Collider, ColliderBuilder, ColliderHandle, GenericJoint, JointAxesMask, JointAxis,
-    RigidBody, RigidBodyBuilder, RigidBodyHandle, SharedShape,
+    Pose, Ray, RigidBody, RigidBodyBuilder, RigidBodyHandle, SharedShape,
 };
 
 use crate::{
     form::{pose, vector},
     joints::given_a_cone_about_up,
-    physics::{Embodied, InSolids, Physics, sounding_as, turn_of, wide},
+    physics::{Embodied, InSolids, Met, Physics, near, sounding_as, stuff_of, turn_of, wide},
     plane::Plane,
     sounds::Sounds,
 };
@@ -35,6 +35,7 @@ const TIMES_AS_FAST_A_LIMB_TWITCHES_AND_STILL_LIES: f64 = 2.0;
 const KILOGRAMS_A_CUBIC_METRE_OF_AIR: f64 = 1.2;
 const HOW_BLUNT_A_LIMB_IS_TO_THE_WIND: f64 = 1.1;
 const METRES_A_SECOND_A_WIND_TURNS_BY_TO_WAKE_A_LIMB: f64 = 1.0;
+const A_LIMB_SOUNDS: Sounds = Sounds::Cloth;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Bends {
@@ -67,6 +68,13 @@ pub struct Limb {
     pub axis: DVec3,
     pub rests_at: DVec3,
     pub rests_turned: DQuat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub at: DVec3,
+    pub reaches: DVec3,
+    pub round: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +118,16 @@ fn limbs_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
     }
 }
 
+fn shape_of(reaches: DVec3, round: f64) -> SharedShape {
+    let round = round.max(LEAST_ROUND);
+
+    if reaches.length() < SHORTEST_LIMB {
+        SharedShape::ball(round)
+    } else {
+        SharedShape::capsule(vector(DVec3::ZERO), vector(reaches), round)
+    }
+}
+
 fn wrapped(radians: f64) -> f64 {
     radians - 2.0 * PI * (radians / (2.0 * PI)).round()
 }
@@ -128,16 +146,6 @@ impl Limb {
         let axis = self.axis.try_normalize().unwrap_or(self.bends.about());
 
         DQuat::from_rotation_arc(self.bends.about(), axis)
-    }
-
-    fn shape(&self) -> SharedShape {
-        let round = self.round.max(LEAST_ROUND);
-
-        if self.reaches.length() < SHORTEST_LIMB {
-            SharedShape::ball(round)
-        } else {
-            SharedShape::capsule(vector(DVec3::ZERO), vector(self.reaches), round)
-        }
     }
 
     fn held_to_the_one_above(&self) -> GenericJoint {
@@ -399,12 +407,12 @@ impl Limbs {
             }
 
             physics.world.insert_collider(
-                ColliderBuilder::new(limb.shape())
+                ColliderBuilder::new(shape_of(limb.reaches, limb.round))
                     .mass(limb.kilograms.max(LIGHTEST_LIMB))
                     .friction(FRICTION_OF_A_LIMB)
                     .collision_groups(meets)
                     .active_hooks(hooks)
-                    .user_data(sounding_as(entity, Sounds::Cloth))
+                    .user_data(sounding_as(entity, A_LIMB_SOUNDS))
                     .build(),
                 Some(body),
             );
@@ -522,6 +530,50 @@ impl Limbs {
                 );
             }
         }
+    }
+}
+
+impl Physics {
+    pub fn ray_on_limbs(
+        &self,
+        of: Entity,
+        from: DVec3,
+        toward: Vec3,
+        farthest: f64,
+        limbs: impl IntoIterator<Item = Stretch>,
+    ) -> Option<(usize, Met)> {
+        let toward = self.along(toward).try_normalize()?;
+        let ray = Ray::new(vector(self.felt_at(from)), vector(toward));
+
+        limbs
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, limb)| {
+                let at = self.felt_at(limb.at);
+                let reaches = self.felt_at(limb.at + limb.reaches) - at;
+                let shape = shape_of(reaches, limb.round);
+
+                let hit = shape.cast_ray_and_get_normal(
+                    &Pose::from_translation(vector(at)),
+                    &ray,
+                    farthest,
+                    true,
+                )?;
+
+                Some((index, hit))
+            })
+            .min_by(|(_, one), (_, other)| one.time_of_impact.total_cmp(&other.time_of_impact))
+            .map(|(index, hit)| {
+                let met = Met {
+                    entity: of,
+                    at: from + toward * hit.time_of_impact,
+                    facing: near(hit.normal),
+                    distance: hit.time_of_impact,
+                    made_of: stuff_of(sounding_as(of, A_LIMB_SOUNDS)),
+                };
+
+                (index, met)
+            })
     }
 }
 

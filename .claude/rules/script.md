@@ -47,6 +47,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
 
 - **A `Verb`** is name, `Takes`, `Gives`, `Refuses`, line, example and function; arguments and results are checked (a table may leave out a field that is `Gives::OrNothing`), a refusal can
   be caught. Each sits in the `VERBS` beside what it acts on; plugins add through `Game::verbs`.
+- **What a ray, sweep or `would_meet` gives** has `made_of`, a name `sounds_like` takes or `()`; `ray` and `ray_all` also
+  give `joint`, the limb of a figure with a `ragdoll`, or `()` (*Ragdolls* in `physics.md`).
 - **`after` and `every` give a handle** (`Waiting`, in `Later`), whole numbers from 1 counted in `Later::given`, carried to
   the next scene (`has_given_the_waits_of`) and saved (`waits_given`), so none is given twice. `call_off` takes back only what
   waits for the asker. `every` is a sixtieth of a second at the least, tells once a frame at most and lets passed beats go,

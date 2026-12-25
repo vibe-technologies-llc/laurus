@@ -94,7 +94,7 @@ pub use crate::{
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     leant_on::pieces_lean_on_walkers,
     limbs::{
-        Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, limbs_follow, limbs_hold,
+        Bends, Bent, Blow, Laid, Limb, Limbs, Limp, Pressed, Stretch, limbs_follow, limbs_hold,
         limbs_lie_as, struck,
     },
     measured::{Measure, measure_of},

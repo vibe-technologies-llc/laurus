@@ -25,6 +25,7 @@ use crate::{
     person::{Person, speed_of_a_leap},
     players::player_in,
     preferences::Volumes,
+    ragdolls::{self, Aimed},
     rumble::Rumbling,
     sound::{GoesWhenHeard, PlayedBy, Sound, turns::Played},
 };
@@ -56,8 +57,18 @@ const EACH_MET: Gives = Gives::Table(&[
     ("at", Gives::Vector),
     ("facing", Gives::Vector),
     ("distance", Gives::Number),
+    ("made_of", Gives::OrNothing(&Gives::Text)),
 ]);
 const MET: Gives = Gives::OrNothing(&EACH_MET);
+const EACH_AIMED: Gives = Gives::Table(&[
+    ("entity", Gives::Entity),
+    ("at", Gives::Vector),
+    ("facing", Gives::Vector),
+    ("distance", Gives::Number),
+    ("made_of", Gives::OrNothing(&Gives::Text)),
+    ("joint", Gives::OrNothing(&Gives::Text)),
+]);
+const AIMED: Gives = Gives::OrNothing(&EACH_AIMED);
 
 #[derive(Resource)]
 pub struct PointerHeldBy {
@@ -287,16 +298,16 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "ray",
         takes: &[FROM, TOWARD, FARTHEST],
-        gives: MET,
+        gives: AIMED,
         refuses: &[],
-        says: "What a ray from a place along a way first meets no farther than so many metres, passing the one who asks: the entity, where, the way it faces there and how far.",
+        says: "What a ray from a place along a way first meets no farther than so many metres, passing the one who asks: the entity, where, the way it faces there, how far, what it is made of to sound and, on a figure with a ragdoll, the joint of the limb met.",
         example: "let below = ray(stands_at(me) + vec(0, 1, 0), vec(0, -1, 0), 10);\n\nif below != () {\n    print(below.entity.id);\n}",
         does: ray,
     },
     Verb {
         name: "ray",
         takes: &[FROM, TOWARD, FARTHEST, PAST],
-        gives: MET,
+        gives: AIMED,
         refuses: &[],
         says: "The same, passing the solids of the layers named too, commas between, or of a list of entities and layer names.",
         example: "let seen = ray(stands_at(me) + vec(0, 1, 0), faces(me), 50, \"glass, cloth\");",
@@ -305,7 +316,7 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "ray_all",
         takes: &[FROM, TOWARD, FARTHEST],
-        gives: Gives::List(&EACH_MET),
+        gives: Gives::List(&EACH_AIMED),
         refuses: &[Refuses::TooMany],
         says: "Everything a ray from a place along a way meets no farther than so many metres, nearest first, each entity once, passing the one who asks.",
         example: "for met in ray_all(stands_at(me) + vec(0, 1, 0), faces(me), 50) {\n    print(met.entity.id);\n}",
@@ -314,7 +325,7 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "ray_all",
         takes: &[FROM, TOWARD, FARTHEST, PAST],
-        gives: Gives::List(&EACH_MET),
+        gives: Gives::List(&EACH_AIMED),
         refuses: &[Refuses::TooMany],
         says: "The same, passing the solids of the layers named too, commas between, or of a list of entities and layer names.",
         example: "let seen = ray_all(stands_at(me) + vec(0, 1, 0), faces(me), 50, [find(\"crate\"), \"glass\"]);",
@@ -818,30 +829,35 @@ impl PassedOver {
 fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let passed = PassedOver::asked(call, 3);
 
-    let met = world.resource::<Physics>().ray(
+    let aimed = ragdolls::ray(
+        world,
         call.vector(0)?,
         finite(call, 1)?,
         call.number(2)?.max(0.0),
         passed.past(call),
     );
 
-    Ok(said_of(met))
+    Ok(said_of_aimed(aimed))
 }
 
 fn ray_all(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let passed = PassedOver::asked(call, 3);
 
-    let met = world.resource::<Physics>().ray_all(
+    let aimed = ragdolls::ray_all(
+        world,
         call.vector(0)?,
         finite(call, 1)?,
         call.number(2)?.max(0.0),
         passed.past(call),
     );
 
-    world.resource_mut::<Allowance>().looks_at(met.len())?;
+    world.resource_mut::<Allowance>().looks_at(aimed.len())?;
 
     Ok(Said::List(
-        met.into_iter().map(|met| said_of(Some(met))).collect(),
+        aimed
+            .into_iter()
+            .map(|aimed| said_of_aimed(Some(aimed)))
+            .collect(),
     ))
 }
 
@@ -947,18 +963,34 @@ fn joint_stands(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     }))
 }
 
+fn said_of_text(text: Option<String>) -> Said {
+    text.map_or(Said::Nothing, Said::Text)
+}
+
+fn fields_of(met: Met) -> BTreeMap<String, Said> {
+    let made_of = met.made_of.map(|sounds| sounds.name().to_owned());
+
+    [
+        ("entity", Said::Entity(met.entity)),
+        ("at", Said::Vector(met.at)),
+        ("facing", vector(met.facing)),
+        ("distance", Said::Number(met.distance)),
+        ("made_of", said_of_text(made_of)),
+    ]
+    .map(|(name, said)| (name.to_owned(), said))
+    .into()
+}
+
 fn said_of(met: Option<Met>) -> Said {
-    met.map_or(Said::Nothing, |met| {
-        Said::Table(
-            [
-                ("entity", Said::Entity(met.entity)),
-                ("at", Said::Vector(met.at)),
-                ("facing", vector(met.facing)),
-                ("distance", Said::Number(met.distance)),
-            ]
-            .map(|(name, said)| (name.to_owned(), said))
-            .into(),
-        )
+    met.map_or(Said::Nothing, |met| Said::Table(fields_of(met)))
+}
+
+fn said_of_aimed(aimed: Option<Aimed>) -> Said {
+    aimed.map_or(Said::Nothing, |aimed| {
+        let mut fields = fields_of(aimed.met);
+
+        fields.insert("joint".to_owned(), said_of_text(aimed.joint));
+        Said::Table(fields)
     })
 }
 

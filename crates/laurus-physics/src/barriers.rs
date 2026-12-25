@@ -540,6 +540,7 @@ impl Barriers {
                 at: from + toward * gone,
                 facing,
                 distance: gone,
+                made_of: Some(sounds),
             },
             sounds,
         ))

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::{DVec3, Mat3, Quat, Vec2, Vec3};
 use laurus_physics::{
-    Body, Cast, Form, Forms, Grows, LaidForm, Moving, Past, Physics, Piece, Solid, Stem, Thicket,
-    Walker, Walking,
+    Body, Cast, Form, Forms, Grows, LaidForm, Moving, Past, Physics, Piece, Solid, Sounds, Stem,
+    Thicket, Walker, Walking,
 };
 use laurus_scene::{Place, Strewn};
 
@@ -504,4 +504,32 @@ fn what_is_laid_on_an_entity_is_its_shape_whatever_shape_its_solid_names() {
     let gap = gap_before(&yard, before).expect("it is solid");
 
     assert!((gap - 1.75).abs() < 1e-3, "{gap}");
+}
+
+#[test]
+fn a_ray_says_what_a_strewn_thing_is_made_of_with_nobody_near() {
+    let mut yard = Yard::with_ground();
+
+    strewn_over(
+        &mut yard,
+        at([0.0; 3]),
+        Solid {
+            sounds_like: "wood".to_owned(),
+            ..trunk()
+        },
+    );
+    yard.steps(1);
+
+    let met = yard
+        .world
+        .resource::<Physics>()
+        .ray(
+            DVec3::new(4.0, 1.0, 10.0),
+            Vec3::NEG_Z,
+            100.0,
+            Past::default(),
+        )
+        .expect("a trunk");
+
+    assert_eq!(met.made_of, Some(Sounds::Wood));
 }

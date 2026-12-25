@@ -265,7 +265,7 @@ impl Groundwork {
         })?;
         let (entity, laid) = solid_at(leaf)?;
 
-        faces_up_enough(entity, from, &laid.met_by(&down, farthest)?)
+        faces_up_enough(entity, from, &laid.met_by(&down, farthest)?, None)
     }
 }
 

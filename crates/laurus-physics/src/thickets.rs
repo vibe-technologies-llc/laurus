@@ -31,8 +31,9 @@ use crate::{
     form::{Cast, Form, Forms, pose, vector},
     hanging::{Hanging, Whereabouts},
     parts::{Solid, Walker},
-    physics::{Embodied, IS_STREWN, Physics, pose_of, solid_of, wide},
+    physics::{Embodied, IS_STREWN, Physics, pose_of, solid_of, stuff_of, wide},
     sorting::{made_of, plain_shape_of},
+    sounds::Sounds,
     still,
 };
 
@@ -278,6 +279,10 @@ impl Grove {
 impl Felt {
     fn is_met(&self, past: InteractionGroups) -> bool {
         !self.growth.solid.lets_through && self.meets.test(past)
+    }
+
+    fn made_of(&self, entity: Entity) -> Option<Sounds> {
+        stuff_of(solid_of(entity, &self.growth.solid))
     }
 
     fn is_still_what_grows(
