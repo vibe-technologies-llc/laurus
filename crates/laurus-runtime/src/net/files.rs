@@ -19,6 +19,7 @@ pub enum Holds {
     AScript,
     AStory,
     ACast,
+    ATable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,12 +88,13 @@ impl Digest {
 }
 
 impl Holds {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::TheScene,
         Self::APrefab,
         Self::AScript,
         Self::AStory,
         Self::ACast,
+        Self::ATable,
     ];
 
     fn numbered(number: u8) -> Result<Self, Garbled> {
@@ -111,6 +113,7 @@ impl fmt::Display for Holds {
             Self::AScript => "script",
             Self::AStory => "story",
             Self::ACast => "cast",
+            Self::ATable => "table",
         })
     }
 }

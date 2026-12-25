@@ -50,6 +50,7 @@ pub enum Refuses {
     TheSceneItself,
     TooMany,
     NotBrought,
+    NoTable,
     HoldsNothingCalled,
     NoSuchGroup,
     OfItsSceneAlone,
@@ -106,6 +107,26 @@ pub enum Refusal {
     TooMany { what: &'static str, most: usize },
     #[error("{file} cannot be brought in; the log says why")]
     NotBrought { file: String },
+    #[error("there is no table {file} beside the scene, in the project or in a pack it takes in")]
+    NoSuchTable { file: String },
+    #[error("{file} is not within the folders of the game")]
+    TableOutside { file: String },
+    #[error("the table {file} cannot be read; the log says why")]
+    UnreadTable { file: String },
+    #[error("the table {file} is past the {most} bytes a table may be")]
+    TableTooLarge { file: String, most: u64 },
+    #[error("the table {file} is not TOML; the log says where")]
+    TableNotToml { file: String },
+    #[error("{key} of the table {file} is a date, which a script cannot hold")]
+    TableHoldsADate { file: String, key: String },
+    #[error("{key} of the table {file} is no number")]
+    TableHoldsNoNumber { file: String, key: String },
+    #[error("the table {file} has more than {most} {what}")]
+    TableHoldsTooMuch {
+        file: String,
+        what: &'static str,
+        most: usize,
+    },
     #[error("{file} holds nothing called {id}")]
     HoldsNothingCalled { file: String, id: String },
     #[error("{name} is no group of sounds, or the volume is no number")]
@@ -279,6 +300,7 @@ impl fmt::Display for Refuses {
             Self::TheSceneItself => "when the entity is the scene itself",
             Self::TooMany => "when one call asks for more than a call may, or more would be there at once than may be",
             Self::NotBrought => "when the file cannot be brought in, and the log says why",
+            Self::NoTable => "when the file is missing or outside the folders of the game, is no TOML, holds a date or a number that is none, or holds more than a script may; the script stays on when it is not caught",
             Self::HoldsNothingCalled => "when the file holds nothing of an id that is given values",
             Self::NoSuchGroup => "when no group of sounds goes by that name",
             Self::OfItsSceneAlone => "when what is kept holds an entity",
@@ -309,6 +331,10 @@ impl fmt::Display for Refuses {
 }
 
 impl Refusal {
+    pub const fn leaves_the_script_on(&self) -> bool {
+        matches!(self.refuses(), Some(Refuses::NoTable))
+    }
+
     pub const fn refuses(&self) -> Option<Refuses> {
         Some(match self {
             Self::OfAnotherKind { .. }
@@ -332,6 +358,14 @@ impl Refusal {
             Self::TheSceneItself => Refuses::TheSceneItself,
             Self::TooMany { .. } => Refuses::TooMany,
             Self::NotBrought { .. } => Refuses::NotBrought,
+            Self::NoSuchTable { .. }
+            | Self::TableOutside { .. }
+            | Self::UnreadTable { .. }
+            | Self::TableTooLarge { .. }
+            | Self::TableNotToml { .. }
+            | Self::TableHoldsADate { .. }
+            | Self::TableHoldsNoNumber { .. }
+            | Self::TableHoldsTooMuch { .. } => Refuses::NoTable,
             Self::HoldsNothingCalled { .. } => Refuses::HoldsNothingCalled,
             Self::NoSuchGroup { .. } => Refuses::NoSuchGroup,
             Self::OfItsSceneAlone => Refuses::OfItsSceneAlone,

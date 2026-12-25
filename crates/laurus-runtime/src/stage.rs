@@ -110,6 +110,7 @@ use crate::{
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::{Opened, has_making_aids, is_being_made},
+    project_tables::ProjectTables,
     reading::reads_the_game,
     record::Record,
     regions::{
@@ -796,6 +797,8 @@ impl Stage {
         shared_values.lends_them_to(&mut game.world);
         game.world
             .insert_resource(StoryFiles::within(roots.clone(), &watcher).drafted_by(&story_drafts));
+        game.world
+            .insert_resource(ProjectTables::within(roots.clone(), &watcher));
 
         let words = WordFiles::within(
             roots.clone(),
@@ -1453,6 +1456,8 @@ impl Stage {
         game.world.insert_resource(
             StoryFiles::within(self.roots.clone(), &self.watcher).drafted_by(&self.story_drafts),
         );
+        game.world
+            .insert_resource(ProjectTables::within(self.roots.clone(), &self.watcher));
         begun_or_come_back(
             &mut game,
             &played.began,

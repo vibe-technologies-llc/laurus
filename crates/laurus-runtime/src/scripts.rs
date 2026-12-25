@@ -15,7 +15,9 @@ use laurus_script::{DEFINITIONS, Scripting, Scripts, files_used_by};
 
 use crate::{
     error::{Error, Result},
+    named::scripts::tables_named_in,
     net::files::{FilesPlayed, Holds},
+    project_tables::ProjectTables,
     roots::Roots,
     watch::{Eye, Watcher},
 };
@@ -60,6 +62,19 @@ pub fn definitions_kept(scripting: &Scripting, folder: &Path) -> Result<bool> {
     }
 
     written(path, &wanted).map(|_| true)
+}
+
+fn brings_the_tables_named_in(file: &str, world: &mut World) {
+    let named = world
+        .resource::<Scripts>()
+        .text_of(file)
+        .map(|text| tables_named_in(&text))
+        .unwrap_or_default();
+    let played = world.get_resource::<FilesPlayed>().cloned();
+
+    if let Some(mut tables) = world.get_resource_mut::<ProjectTables>() {
+        tables.brings(named.iter().map(String::as_str), played.as_ref());
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,11 +183,17 @@ impl ScriptFiles {
             }
         }
 
-        if before.is_some_and(|before| scripts.text_of(file).is_some_and(|now| now != before)) {
+        let is_written = if before
+            .is_some_and(|before| scripts.text_of(file).is_some_and(|now| now != before))
+        {
             IsWritten::Otherwise
         } else {
             IsWritten::AsItWas
-        }
+        };
+
+        brings_the_tables_named_in(file, world);
+
+        is_written
     }
 
     pub fn bring_what_is_asked_for(&mut self, world: &mut World) -> BTreeSet<String> {

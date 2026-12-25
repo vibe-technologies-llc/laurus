@@ -24,7 +24,7 @@ use crate::{
     motion::Condition,
     named::{
         files_named_in,
-        scripts::{How as InScript, looks_like_a_file, named_in_a_script},
+        scripts::{How as InScript, looks_like_a_file, named_in_a_script, tables_named_in},
     },
     packs::MANIFEST,
     project::FILE,
@@ -86,6 +86,7 @@ pub struct Read {
     pub keys: Vec<Key>,
     pub wrong: Vec<(Option<usize>, Unread)>,
     pub recorded_at: Option<u32>,
+    pub tables: Vec<String>,
 }
 
 impl Naming {
@@ -115,6 +116,7 @@ impl Read {
             keys: Vec::new(),
             wrong: Vec::new(),
             recorded_at: None,
+            tables: Vec::new(),
         }
     }
 
@@ -516,6 +518,7 @@ fn a_script(text: &str) -> Read {
     Read {
         names,
         wrong,
+        tables: tables_named_in(text),
         ..Read::of(Is::Written)
     }
 }

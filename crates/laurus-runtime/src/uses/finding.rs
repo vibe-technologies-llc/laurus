@@ -38,6 +38,11 @@ pub enum Unread {
     },
     #[error("it is {bytes} bytes long, which none is")]
     TooLarge { bytes: u64 },
+    #[error("a script reads it as a table and cannot")]
+    Table {
+        #[source]
+        fault: crate::project_tables::TableFault,
+    },
     #[error(transparent)]
     Written { source: laurus_scene::Error },
     #[error(transparent)]

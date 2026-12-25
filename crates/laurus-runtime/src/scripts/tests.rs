@@ -12,8 +12,8 @@ use laurus_interface::{Panel, Words};
 use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
 use laurus_scene::{Id, Known, Lamp, Place, Scene, View, Written};
 use laurus_script::{
-    Dice, Faults, Gives, Hook, Later, Said, Script, Scripting, Scripts, Takes, Told, Verb,
-    hook_written, part_example, scripts_answer,
+    Dice, Faults, Gives, Hook, LONGEST_TEXT, Later, MOST_IN_A_LIST, MOST_IN_A_TABLE, Said, Script,
+    Scripting, Scripts, Takes, Told, Verb, hook_written, part_example, scripts_answer,
 };
 
 use crate::{
@@ -26,14 +26,19 @@ use crate::{
     panning::{self, Pans},
     particles, players,
     prefabs::PrefabFiles,
+    project_tables::{self, ProjectTables},
     ragdolls, record,
     roots::Roots,
-    shared_values, sighting, sketches, slowing, speech, sprites, stories, verbs, voices, weather,
+    shared_values, sighting, sketches, slowing, speech, sprites, stories, verbs, voices,
+    watch::Watcher,
+    weather,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const FILE: &str = "example.rhai";
 const LANTERN: &str = "laurus = \"scene\"\nversion = 1\n\n[entities.lantern]\nlamp = {}\n";
+
+const PRICES: &str = "apple = 2\npear = 3\n";
 
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
@@ -49,6 +54,7 @@ impl Scratch {
 
         fs::create_dir_all(&folder).expect("a scratch folder");
         fs::write(folder.join("lantern.toml"), LANTERN).expect("a prefab");
+        fs::write(folder.join("prices.toml"), PRICES).expect("a table");
 
         Self(folder)
     }
@@ -194,6 +200,10 @@ fn played(scratch: &Scratch, text: &str, called: Option<Hook>) -> Result<Game, V
         None,
         &scratch.0,
     )));
+    game.world.insert_resource(ProjectTables::within(
+        Roots::of(&scratch.0.join("scene.toml"), None, &scratch.0),
+        &Watcher::default(),
+    ));
     game.world
         .resource_mut::<Scripts>()
         .read(FILE, text)
@@ -482,6 +492,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         jolts::VERBS,
         sketches::VERBS,
         record::VERBS,
+        project_tables::VERBS,
         net::VERBS,
         net::with_others::VERBS,
         motion::VERBS,
@@ -672,4 +683,108 @@ fn a_verb_the_condition_of_a_mark_may_call_leaves_the_world_as_it_was() {
             assert!(before == after, "{verb} changes the world");
         }
     }
+}
+
+fn scripted_at(game: &Game) -> [f64; 3] {
+    let scripted = game
+        .world
+        .resource::<Known>()
+        .entity(&id("scripted"))
+        .expect("the scripted one");
+
+    game.world.get::<Place>(scripted).expect("a place").at
+}
+
+#[test]
+fn a_table_a_script_cannot_take_ends_the_call_and_leaves_the_script_on_and_is_told_once() {
+    let scratch = Scratch::new();
+    let text = "let tried = 0;\n\nfn each_frame(seconds) {\n    tried += 1;\n    me.place.at.x = tried;\n    table_of(\"nothing.toml\");\n    me.place.at.x = 100;\n}\n";
+
+    let Err(faults) = played(&scratch, text, None) else {
+        panic!("the call is said to have failed");
+    };
+
+    let mut game = Game::default();
+
+    game.world.insert_resource(PrefabFiles::within(Roots::of(
+        &scratch.0.join("scene.toml"),
+        None,
+        &scratch.0,
+    )));
+    game.world.insert_resource(ProjectTables::within(
+        Roots::of(&scratch.0.join("scene.toml"), None, &scratch.0),
+        &Watcher::default(),
+    ));
+    game.world
+        .resource_mut::<Scripts>()
+        .read(FILE, text)
+        .expect("a script");
+    game.begin(&small_world()).expect("begun");
+
+    for _ in 0..3 {
+        game.advance(A_SIXTIETH);
+    }
+
+    assert_eq!(faults.len(), 1, "{faults:#?}");
+    assert!(faults[0].contains("nothing.toml"), "{faults:#?}");
+    assert!(scripted_at(&game)[0] >= 3.0);
+}
+
+#[test]
+fn a_fault_of_another_kind_after_a_table_was_refused_still_switches_the_script_off() {
+    let scratch = Scratch::new();
+    let text = "let tried = 0;\n\nfn each_frame(seconds) {\n    tried += 1;\n    me.place.at.x = tried;\n    try { table_of(\"nothing.toml\"); } catch {}\n    missing_function();\n}\n";
+
+    let Err(faults) = played(&scratch, text, None) else {
+        panic!("the script is said to have failed");
+    };
+
+    assert_eq!(faults.len(), 1, "{faults:#?}");
+    assert!(faults[0].contains("missing_function"), "{faults:#?}");
+}
+
+#[test]
+fn a_table_as_full_as_one_may_be_is_taken_by_a_script() {
+    let scratch = Scratch::new();
+    let listed = vec!["0"; MOST_IN_A_LIST].join(",");
+    let text = "x".repeat(LONGEST_TEXT);
+    let entries: String = (0..MOST_IN_A_TABLE - 2)
+        .map(|at| format!("k{at} = 0\n"))
+        .collect();
+
+    fs::write(
+        scratch.0.join("full.toml"),
+        format!("list = [{listed}]\ntext = \"{text}\"\n{entries}"),
+    )
+    .expect("a table");
+
+    let game = played(
+        &scratch,
+        "fn begins() {\n    let full = table_of(\"full.toml\");\n    me.place.at = vec(full.list.len(), full.text.len(), full.len());\n}\n",
+        None,
+    )
+    .expect("taken");
+
+    assert_eq!(
+        scripted_at(&game),
+        [
+            MOST_IN_A_LIST as f64,
+            LONGEST_TEXT as f64,
+            MOST_IN_A_TABLE as f64
+        ]
+    );
+}
+
+#[test]
+fn what_a_table_holds_is_handed_out_as_a_copy() {
+    let scratch = Scratch::new();
+
+    let game = played(
+        &scratch,
+        "fn begins() {\n    let one = table_of(\"prices.toml\");\n    one.apple = 9;\n    me.place.at = vec(one.apple, table_of(\"prices.toml\").apple, 0);\n}\n",
+        None,
+    )
+    .expect("taken");
+
+    assert_eq!(scripted_at(&game), [9.0, 2.0, 0.0]);
 }

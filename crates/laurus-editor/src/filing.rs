@@ -674,7 +674,60 @@ pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::quoted_in;
+    use std::{env, fs, process};
+
+    use laurus_runtime::{Folders, Game, PrefabFiles};
+    use laurus_scene::Scene;
+
+    use super::{Naming, Refused, Shelves, quoted_in};
+    use crate::document::Document;
+
+    #[test]
+    fn a_table_a_script_reads_is_not_moved_from_under_it_and_one_no_script_reads_is() {
+        let project = env::temp_dir().join(format!("laurus-filing-table-{}", process::id()));
+
+        fs::create_dir_all(project.join("other")).expect("a folder");
+        fs::write(
+            project.join("reads.rhai"),
+            "fn begins() { table_of(\"prices.toml\"); }\n",
+        )
+        .expect("a script");
+        fs::write(project.join("prices.toml"), "apple = 2\n").expect("a table");
+        fs::write(project.join("unread.toml"), "pear = 3\n").expect("a table");
+
+        let scene = project.join("first.toml");
+        let folders = Folders {
+            sources: project.join("sources"),
+            library: project.join("library"),
+            settings: project.join("settings"),
+            saves: project.join("saves"),
+            upscalers: project.join("data"),
+            packs: project.join("packs"),
+        };
+
+        let document = Document::of(
+            &scene,
+            Scene::default(),
+            PrefabFiles::beside(&scene, &folders),
+            Game::default().registry().clone(),
+        );
+        let by = Naming {
+            others: vec![project.join("reads.rhai")],
+            materials: Vec::new(),
+            effects: Vec::new(),
+            stories: Vec::new(),
+            casts: Vec::new(),
+        };
+        let shelves = Shelves::of(&document, &project);
+
+        let read = shelves.moving("prices.toml", Some("other"), &document, &by);
+        let unread = shelves.moving("unread.toml", Some("other"), &document, &by);
+
+        fs::remove_dir_all(&project).ok();
+
+        assert!(matches!(read, Err(Refused::NamedBy(by)) if by == "reads.rhai"));
+        assert!(unread.is_ok());
+    }
 
     #[test]
     fn what_is_quoted_is_read_with_its_escapes_and_a_line_ends_it() {

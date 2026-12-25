@@ -40,6 +40,7 @@ mod parkour;
 mod particles;
 mod patterned;
 mod presenting;
+mod project_tables;
 mod recording;
 mod regions;
 mod rehearsing;

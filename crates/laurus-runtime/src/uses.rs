@@ -34,6 +34,7 @@ use crate::{
     named::scripts::looks_like_a_file,
     packs::{PACKS, packs_in},
     project::{FILE, Opened},
+    project_tables::table_at,
     roots::{Roots, roots_around},
     speech::speech_within,
     subtitles::{may_be_subtitled, names_beside},
@@ -80,6 +81,7 @@ struct Sorted {
     linked: BTreeSet<String>,
     brought_in_by_scripts: BTreeSet<String>,
     models: BTreeSet<String>,
+    tables: BTreeSet<String>,
 }
 
 type Reads = BTreeMap<String, Read>;
@@ -162,6 +164,12 @@ impl Sorted {
             .extension()
             .is_some_and(|extension| extension == SCRIPT);
         let mut known: HashMap<&str, Option<String>> = HashMap::new();
+
+        for file in &read.tables {
+            if let Resolved::Within(named) = looking.resolved(&path, file) {
+                self.tables.insert(named);
+            }
+        }
 
         for naming in &read.names {
             match &naming.names {
@@ -303,14 +311,27 @@ fn where_it_is(by: &str, naming: &Naming) -> Where {
     }
 }
 
-fn what_does_not_read(reads: &mut Reads, sorted: &Sorted) -> Vec<Found> {
+fn what_does_not_read(folder: &Path, reads: &mut Reads, sorted: &Sorted) -> Vec<Found> {
     let mut found = Vec::new();
 
     for (file, read) in reads {
         let is_named_as_ours = read.is == Is::Unknown
+            && !sorted.tables.contains(file)
             && sorted.are_named_surely.contains(file)
             && file.ends_with(TEXT);
         let of_no_kind = is_named_as_ours.then_some((None, Unread::OfNoKind));
+
+        if read.is == Is::Unknown
+            && sorted.tables.contains(file)
+            && let Err(fault) = table_at(&folder.join(file))
+        {
+            found.push(Found {
+                at: Where::of(file),
+                is: Finding::DoesNotRead {
+                    why: Arc::new(Unread::Table { fault }),
+                },
+            });
+        }
 
         found.extend(
             read.wrong
@@ -610,7 +631,7 @@ impl<'a> Gone<'a> {
 
         [
             mem::take(&mut self.sorted.found),
-            what_does_not_read(&mut self.reads, &self.sorted),
+            what_does_not_read(folder, &mut self.reads, &self.sorted),
             keys_no_table_has(&self.looking, &self.reads),
             with_their_lines(folder, in_scenes),
             recorded_too_fast(&self.reads),

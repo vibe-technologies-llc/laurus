@@ -209,8 +209,9 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   missing there fails `every_field_that_says_it_holds_a_file_or_a_picture_is_known_to_name_one`. The editor's move check
   (`filing.rs`) reads looser on purpose (any quoted text): a missed name dangles, one too many only refuses.
 - **Naming is wide, missing is narrow.** Any TOML text or quoted script text that names a file counts as use. Missing is told
-  only for `FIELDS`, model links, Slang imports, and script `use`, set `FIELDS` or the first word of `play`, `bring`, `go_to`
-  unless put together (`How::ToBeThere`). Remarks name nothing.
+  only for `FIELDS`, model links, Slang imports, and script `use`, set `FIELDS` or the first word of `play`, `bring`, `go_to`,
+  `table_of` unless put together (`How::ToBeThere`). Remarks name nothing.
+- A TOML file of no kind that a script reads by `table_of` is checked as a table, not told as of no kind (`Unread::Table`).
 - A finding is data (`Found`); `Finding::is_broken` (missing or unreadable) fails the command, unused and oversize only tell.
   Order is stable.
 - Named and missing: files, packs, unreadable scripts and prefabs, ids, changes to what is not in a placed prefab, clips,

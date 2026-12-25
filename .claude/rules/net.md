@@ -151,7 +151,7 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
 
 - They greet first (`Greeting`): `PROTOCOL` (bump whenever any message changes) and parts digest. Unlike is said (`Unlike`,
   `is_unlike`), told no world and let go; no greeting in 3 s lets go.
-- Then each tells digests of scene, prefabs, scripts and stories it read (`FilesPlayed`, `Compared`); differences are said (`Differs`,
+- Then each tells digests of scene, prefabs, scripts, stories and tables it read (`FilesPlayed`, `Compared`); differences are said (`Differs`,
   `Net::differs`, verb `differs`). **One may join anyway**: the world is the host's, so refusing over a script comment would be
   wrong. Models and pictures are not compared.
 - The host tells each joiner 20 times a second the changes since what it was told (`Teller`, `ToldTo`), on `Reliable`, in

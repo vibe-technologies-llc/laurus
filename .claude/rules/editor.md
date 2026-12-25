@@ -297,6 +297,7 @@ and the messages name *One more joins the game*.
 Shared with file pickers. A thread checks directory times every half second (missing roots too); hidden entries and symlinks below
 a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
+- A TOML file that says something, is nothing of ours and no scene is a table of data (`Kind::Data`): listed, never placed, not opened.
 - One folder as tiles (`panels/files.rs`, `panels/files/tile.rs`), folders first; a folder exists if a listed file lies under it.
   Tiles fill the width in whole four-point steps (`tile_across`); only visible rows drawn; rows instead by `SHOWS_ROWS`. Folder
   tree beside (`Folders`) takes drops. Search lists all folders.
@@ -336,7 +337,7 @@ Whatever is carried is one `Load` (`dragging.rs`).
 - Inspector fields take files of their kind (`names_a_file`) and refuse others; fonts only there (`stands_in_a_scene`); entity
   fields and Parent take one entity.
 - Files pane: moving a file renames every reference in the document in one deed, undo moves back (`Shelves::moving`,
-  `moves_what_was_undone`). Refused where another scene, script or `project.toml` names it, it is placed or painted unsaved, the
+  `moves_what_was_undone`). Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved, the
   name is taken, into itself, or the open scene. Entities dropped become a prefab (*The document*).
 - A pack dragged onto *In the project* is added.
 

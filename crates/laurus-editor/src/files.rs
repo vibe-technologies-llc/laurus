@@ -15,7 +15,7 @@ use laurus_asset::files;
 use laurus_core::{is_named_as_a_model, span};
 use laurus_runtime::{Language, MANIFEST, beside_each, is_a_table_of_words};
 use laurus_scene::{
-    CastFile, EffectFile, MaterialFile, SharedFile, StoryFile, name_of_a_made_clip,
+    CastFile, EffectFile, MaterialFile, Scene, SharedFile, StoryFile, name_of_a_made_clip,
 };
 
 use crate::glyph::Icon;
@@ -45,6 +45,7 @@ pub enum Kind {
     Shader,
     Values,
     Story,
+    Data,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,7 +97,7 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
@@ -112,6 +113,7 @@ impl Kind {
         Self::Shader,
         Self::Values,
         Self::Story,
+        Self::Data,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -153,6 +155,7 @@ impl Kind {
             Self::Shader => "Shaders",
             Self::Values => "Shared values",
             Self::Story => "Stories",
+            Self::Data => "Tables of data",
         }
     }
 
@@ -173,6 +176,7 @@ impl Kind {
             Self::Shader => "shader",
             Self::Values => "file of shared values",
             Self::Story => "story",
+            Self::Data => "table of data",
         }
     }
 
@@ -189,7 +193,7 @@ impl Kind {
             Self::Profile => Icon::Lamp,
             Self::Material => Icon::Ball,
             Self::Effect => Icon::Fire,
-            Self::Values => Icon::Adjust,
+            Self::Values | Self::Data => Icon::Adjust,
             Self::Story => Icon::Script,
         }
     }
@@ -204,6 +208,7 @@ impl Kind {
                 | Self::Material
                 | Self::Shader
                 | Self::Values
+                | Self::Data
         )
     }
 
@@ -230,6 +235,14 @@ fn beginning_of(path: &Path) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&beginning).into_owned())
 }
 
+fn says_something(beginning: &str) -> bool {
+    beginning
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .is_some_and(|line| line.starts_with('[') || line.contains('='))
+}
+
 fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
     let Ok(beginning) = beginning_of(path) else {
         return Some(Kind::Scene);
@@ -243,6 +256,8 @@ fn told_by_how_it_begins(path: &Path) -> Option<Kind> {
         Some(Kind::Story)
     } else if EffectFile::is_one(&beginning) {
         Some(Kind::Effect)
+    } else if !Scene::is_one(&beginning) && says_something(&beginning) {
+        Some(Kind::Data)
     } else {
         Some(Kind::Scene)
     }
@@ -641,6 +656,26 @@ mod tests {
         }
 
         assert!(!Kind::Profile.stands_in_a_scene());
+    }
+
+    #[test]
+    fn a_toml_file_that_says_it_is_no_scene_is_a_table_of_data() {
+        let folder = env::temp_dir().join(format!("laurus-files-data-{}", process::id()));
+
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(folder.join("prices.toml"), "apple = 2\n").expect("a table");
+        fs::write(
+            folder.join("hall.toml"),
+            "laurus = \"scene\"\nversion = 1\n",
+        )
+        .expect("a scene");
+
+        let kinds = ["prices.toml", "hall.toml"].map(|file| Kind::of(&folder.join(file)));
+
+        fs::remove_dir_all(&folder).ok();
+
+        assert_eq!(kinds, [Some(Kind::Data), Some(Kind::Scene)]);
+        assert!(!Kind::Data.goes_into_a_scene());
     }
 
     #[test]

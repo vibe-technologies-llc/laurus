@@ -12,6 +12,7 @@ use crate::{
     interface::Pointing,
     prefabs::PrefabFiles,
     project::Opened,
+    project_tables::ProjectTables,
     regions::{Regions, with_the_regions},
     roots::Roots,
     saves::{self, Saved, Taken},
@@ -150,6 +151,8 @@ impl Scenario {
         SharedValueFiles::within(roots.clone(), &Watcher::default()).lends_them_to(&mut game.world);
         game.world
             .insert_resource(StoryFiles::within(roots.clone(), &Watcher::default()));
+        game.world
+            .insert_resource(ProjectTables::within(roots.clone(), &Watcher::default()));
 
         if let Some(undrawn) = &mut undrawn {
             undrawn.brings_what_is_written(&began.scene, &mut game.world)?;

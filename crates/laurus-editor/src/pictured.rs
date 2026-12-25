@@ -491,7 +491,8 @@ impl Pictured {
             | Kind::Effect
             | Kind::Shader
             | Kind::Values
-            | Kind::Story => None,
+            | Kind::Story
+            | Kind::Data => None,
         }
     }
 

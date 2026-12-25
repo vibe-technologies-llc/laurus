@@ -84,6 +84,7 @@ struct Running {
     heeded: Tick,
     variables: BTreeMap<String, Value>,
     is_off: bool,
+    refusals_told: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Component)]
@@ -300,6 +301,7 @@ impl Running {
             heeded,
             variables: BTreeMap::new(),
             is_off: false,
+            refusals_told: BTreeSet::new(),
         };
 
         running.heeds(script, heeded);
@@ -689,20 +691,40 @@ impl Tools {
 
         let outcome = self.called(&program, &mut keeps, wanted);
         let mut host = self.host.lock();
+        let stays_on = outcome.as_ref().is_err_and(Error::leaves_the_script_on);
+        let mut is_news = true;
 
         if let Some(mut running) = host.world().get_mut::<Running>(of) {
             running.keeps = keeps;
-            running.is_off = outcome.is_err();
+            running.is_off = outcome.is_err() && !stays_on;
+
+            if let Err(error) = &outcome
+                && stays_on
+            {
+                is_news = running.refusals_told.len() < MOST_FAULTS_KEPT
+                    && running.refusals_told.insert(error.to_string());
+            }
         }
 
         match outcome {
             Ok(gave) => gave,
 
             Err(error) => {
-                tracing::error!(
-                    error = &error as &dyn std::error::Error,
-                    "a script is switched off until it is written again"
-                );
+                if !is_news {
+                    return None;
+                }
+
+                if stays_on {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "a call of a script failed, and the script stays on"
+                    );
+                } else {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "a script is switched off until it is written again"
+                    );
+                }
 
                 let faults = &mut host.world().resource_mut::<Faults>().0;
 

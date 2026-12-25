@@ -120,6 +120,7 @@ use crate::{
     players::{self, WhoPlayed, players_come_and_go},
     prefabs::PrefabFiles,
     preferences::Volumes,
+    project_tables::{self, ProjectTables},
     ragdolls::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
         limp_figures_lie_and_rise, who_is_played_rises, wind_blows_on_limbs,
@@ -415,6 +416,7 @@ impl Default for Game {
         world.init_resource::<Latecomers>();
         world.init_resource::<Turned>();
         world.init_resource::<StoryFiles>();
+        world.init_resource::<ProjectTables>();
         world.init_resource::<Stories>();
         world.init_resource::<Come>();
         world.init_resource::<Voiced>();
@@ -535,6 +537,9 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(jolts::VERBS);
         world.resource_mut::<Scripts>().also_know(sketches::VERBS);
         world.resource_mut::<Scripts>().also_know(record::VERBS);
+        world
+            .resource_mut::<Scripts>()
+            .also_know(project_tables::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world
             .resource_mut::<Scripts>()

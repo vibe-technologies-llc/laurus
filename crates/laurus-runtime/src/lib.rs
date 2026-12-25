@@ -133,6 +133,8 @@ mod preferences;
 #[cfg(target_os = "linux")]
 mod project;
 #[cfg(target_os = "linux")]
+mod project_tables;
+#[cfg(target_os = "linux")]
 mod reading;
 mod regions;
 #[cfg(target_os = "linux")]
@@ -235,6 +237,8 @@ pub use laurus_render::{
 pub use laurus_scene::Lighting;
 pub use laurus_shader::{At, Message, Severity};
 pub use laurus_video::Rate;
+#[cfg(target_os = "linux")]
+pub use project_tables::TableFault;
 
 pub use crate::blocks::shaped_as as block_shaped_as;
 #[cfg(target_os = "linux")]

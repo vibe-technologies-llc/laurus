@@ -15,7 +15,7 @@ use laurus_scene::{
     Clock, Id, MadeClip, Part, Parts, Place, Refused, Registry, Scene, Telling, Tilemap, Tiles,
     Unfolded, Wire, Written, Wrong,
 };
-use laurus_script::Scripts;
+use laurus_script::{Said, Scripts};
 use toml::{Table, Value};
 
 use crate::{
@@ -48,6 +48,7 @@ use crate::{
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
+    project_tables::{table_at, table_in},
     record::{self, Record},
     regions::with_the_regions,
     rehearsal::tape::Tape,
@@ -938,6 +939,30 @@ fn a_tape_of_any_text_is_read_and_written_as_the_same_or_refused() {
 
         match &read {
             Ok(read) => Verdict::of(read),
+            Err(why) => Verdict::refused_for(why),
+        }
+    });
+}
+
+const A_TABLE: &str = "laurus = \"table\"\nversion = 1\n\nprice = 3\nodds = 0.5\nopen = true\nnames = [\"a\", \"b\"]\n\n[wares.apple]\nat = [[1, 2], []]\n";
+
+#[test]
+fn a_table_of_any_text_is_taken_whole_within_its_bounds_or_refused() {
+    let scratch = Scratch::made();
+
+    Fuzzer::of_text([A_TABLE], WORDS).texts(|text| {
+        let path = scratch.write("table.toml", text.as_bytes());
+        let read = table_at(&path);
+
+        if let Ok(taken) = &read {
+            assert!(matches!(taken, Said::Table(_)));
+            assert_eq!(&table_in(text).expect("taken twice"), taken);
+        }
+
+        fs::remove_file(path).expect("the table");
+
+        match &read {
+            Ok(_) => Verdict::Taken,
             Err(why) => Verdict::refused_for(why),
         }
     });

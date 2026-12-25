@@ -17,7 +17,9 @@ const CLOSE: [&str; 3] = [")", "]", "}"];
 const DEFINES: &str = "fn";
 const REACHES_INTO: [&str; 2] = [".", "?."];
 
-pub const VERBS_OF_FILES: [&str; 3] = ["play", "bring", "go_to"];
+const READS_A_TABLE: &str = "table_of";
+
+pub const VERBS_OF_FILES: [&str; 4] = ["play", "bring", "go_to", READS_A_TABLE];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How {
@@ -163,21 +165,41 @@ impl Reading<'_> {
     }
 }
 
+impl<'a> Reading<'a> {
+    fn of(source: &'a str) -> Self {
+        let tokens = tokens_in(source)
+            .into_iter()
+            .filter(|token| token.sort != Sort::Remark)
+            .collect();
+
+        Self { source, tokens }
+    }
+
+    fn texts(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.tokens.len()).filter(|at| self.tokens[*at].sort == Sort::Text)
+    }
+}
+
+pub fn tables_named_in(source: &str) -> Vec<String> {
+    let reading = Reading::of(source);
+
+    reading
+        .texts()
+        .filter(|at| reading.before(*at, 2) == READS_A_TABLE && reading.is_asked_of_a_verb(*at))
+        .flat_map(|at| reading.certainly_named(at))
+        .map(|named| named.text)
+        .collect()
+}
+
 pub fn named_in_a_script(source: &str) -> Vec<InAScript> {
-    let tokens = tokens_in(source)
-        .into_iter()
-        .filter(|token| token.sort != Sort::Remark)
-        .collect();
-    let reading = Reading { source, tokens };
+    let reading = Reading::of(source);
 
     let used = used_in(source).into_iter().map(|used| InAScript {
         line: where_in(source, used.span.start).line,
         text: used.file,
         how: How::ToBeThere,
     });
-    let certain = (0..reading.tokens.len())
-        .filter(|at| reading.tokens[*at].sort == Sort::Text)
-        .flat_map(|at| reading.certainly_named(at));
+    let certain = reading.texts().flat_map(|at| reading.certainly_named(at));
     let any = quoted_in(source)
         .into_iter()
         .flat_map(|Quoted { line, text }| {

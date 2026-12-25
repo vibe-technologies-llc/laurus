@@ -170,6 +170,21 @@ and tables; lists at most 2000 (rhai recurses nested ones, 10 000 overran the st
   uses too, each once, at most `MOST_TAKEN`. A missing one is waited for; rewrites rebuild every user. Faults name the right file
   by following calls by arity (`Homes`). rhai modules stay off. Export packs `files_used_by` and `files_named_by` (`scene.md`).
 
+## Tables of a project
+
+`table_of(file)` gives a TOML file as a table (`ProjectTables`, `project_tables.rs`), found as a `use` file is, packs among
+them, never outside.
+
+- A header `laurus = "table"` is taken and not shown; none is asked for. Dates and numbers that are none are refused by name.
+- Bounded: `MOST_BYTES_OF_A_TABLE_FILE`, and `MOST_IN_A_LIST`, `MOST_IN_A_TABLE`, `LONGEST_TEXT` counted over the whole file as
+  rhai counts them, `DEEPEST_VALUE`.
+- Read once and kept (at most `MOST_TABLES_KEPT`), handed out as a copy. A name written as text in a script is read as that
+  script is (`tables_named_in`), so at the opening of a scene off the frame thread; a computed one when asked.
+- A rewritten file is what the next call gives; a broken rewrite leaves the old one and is logged. A script hears of nothing.
+- A refusal (`TableFault`) is logged once per read, and **uncaught it does not switch the script off**
+  (`leaves_the_script_on`): it ends that call, and is put in `Faults` once per script and message.
+- In a network game each side reads its own, compared like scripts (`Holds::ATable`).
+
 ## Keys and players
 
 - **A key is asked for by what it does** (`asks("open", "KeyE, PadWest")`, context `scripted`, `+` for chords); the person rebinds

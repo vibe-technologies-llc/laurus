@@ -2,7 +2,7 @@ use std::fmt;
 
 use rhai::EvalAltResult;
 
-use crate::hook::Hook;
+use crate::{hook::Hook, tongue::LEAVES_THE_SCRIPT_ON};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Where {
@@ -105,6 +105,13 @@ impl Error {
 
             error => error.to_string(),
         }
+    }
+
+    pub fn leaves_the_script_on(&self) -> bool {
+        matches!(self, Self::WentWrong { source, .. } if matches!(
+            source.unwrap_inner(),
+            EvalAltResult::ErrorRuntime(thrown, _) if thrown.tag() == LEAVES_THE_SCRIPT_ON
+        ))
     }
 
     pub const fn file(&self) -> &str {

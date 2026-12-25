@@ -23,12 +23,13 @@ use crate::{
 const MOST_OPERATIONS: u64 = 200_000;
 const DEEPEST_CALL: usize = 32;
 const DEEPEST_EXPRESSION: usize = 64;
-const LONGEST_TEXT: usize = 1 << 14;
-const MOST_IN_A_LIST: usize = 2_000;
-const MOST_IN_A_TABLE: usize = 1_000;
+pub const LONGEST_TEXT: usize = 1 << 14;
+pub const MOST_IN_A_LIST: usize = 2_000;
+pub const MOST_IN_A_TABLE: usize = 1_000;
 const MOST_VARIABLES: usize = 256;
 const MOST_FUNCTIONS: usize = 256;
-const DEEPEST_VALUE: usize = 32;
+pub const DEEPEST_VALUE: usize = 32;
+pub const LEAVES_THE_SCRIPT_ON: i32 = 1;
 const A_FILE: &str = "$string$";
 const THAT_IS_ALL: &str = ";";
 
@@ -127,10 +128,13 @@ impl Host {
 }
 
 pub fn refused(refusal: Refusal) -> Box<EvalAltResult> {
-    Box::new(EvalAltResult::ErrorRuntime(
-        refusal.to_string().into(),
-        Position::NONE,
-    ))
+    let mut thrown = Dynamic::from(refusal.to_string());
+
+    if refusal.leaves_the_script_on() {
+        thrown.set_tag(LEAVES_THE_SCRIPT_ON);
+    }
+
+    Box::new(EvalAltResult::ErrorRuntime(thrown, Position::NONE))
 }
 
 pub fn said(given: &Dynamic) -> Option<Said> {

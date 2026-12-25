@@ -158,6 +158,7 @@ const RECORDS: &[&str] = &[
     "a_record_of_any_text_is_read_and_written_as_the_same_or_refused",
     "what_a_host_says_is_recorded_in_any_bytes_is_taken_whole_or_refused",
 ];
+const DATA_TABLES: &[&str] = &["a_table_of_any_text_is_taken_whole_within_its_bounds_or_refused"];
 const BINDINGS: &[&str] = &[
     "bindings_of_any_text_are_read_and_written_as_the_same_or_leave_all_as_it_was",
     "what_a_project_says_of_its_bindings_is_bound_and_said_as_the_same_or_refused",
@@ -626,6 +627,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/preferences.rs", TriedBy(PREFERENCES)),
     ("laurus-runtime/src/project.rs", TriedBy(PROJECTS)),
+    ("laurus-runtime/src/project_tables.rs", TriedBy(DATA_TABLES)),
     ("laurus-runtime/src/record.rs", TriedBy(RECORDS)),
     ("laurus-runtime/src/regions.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/rehearsal.rs", TriedBy(TESTS_OF_GAMES)),

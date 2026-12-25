@@ -561,7 +561,7 @@ impl Bench {
         let (stories, casts) = of(Kind::Story).partition(|stands| is_a_story(&stands.path));
 
         let by = Naming {
-            others: [Kind::Scene, Kind::Script]
+            others: [Kind::Scene, Kind::Script, Kind::Data]
                 .into_iter()
                 .flat_map(|kind| self.files.of(kind))
                 .filter_map(|found| shelves.path_of(&found.file))
@@ -2150,7 +2150,8 @@ impl Bench {
             | Kind::Material
             | Kind::Shader
             | Kind::Values
-            | Kind::Story => {
+            | Kind::Story
+            | Kind::Data => {
                 return;
             }
 
