@@ -173,7 +173,6 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Ropes that meet one another and themselves** (`ropes.md`): coils, knots and cables that cross go through each other, and through cloths. Strand against strand, as thread against thread is wanting for cloth.
 - [S] **Thin bars of a mesh and ridges of ground met between a rope's corners** (`ropes.md`): strands meet solids that bulge everywhere, and a `mesh` or a terrain by corners 15 cm apart alone.
 - [S] **A solved rope shown lying over things in the editor's still** (`ropes.md`): it hangs as a catenary through what it lies over until the scene is played. Draped there once and again as its ends or what is under it move.
-- [S] **Wires that hang behind what shelters them** (`ropes.md`): one that only hangs takes the scene's whole wind, also between houses.
 - [M] **Covers that meet by the shape of their stones** (`terrain.md`): two covers fade into one another. Left: a height for each texel, by which the higher one wins at a border, so sand lies between stones; the same picture as *Relief of covers* asks for.
 - [M] **Ground that carries the meadow on** (`plants.md`, `terrain.md`): past the last plant the bare cover shows. Left: the mean colour, roughness and share covered of what is strewn, measured from the plants themselves, taken on by the ground as they thin.
 - [M] **Snow and wet by place** (`weather.md`): `wet`, `pools` and `lies` are numbers of the whole scene, roofs aside. Left: a part that says more or less of each within a box or by a picture, for a drift, a cleared path or a dry yard; authored, so nothing is saved.
@@ -285,11 +284,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   - Made clips listed in the Files pane, and a clip named anew followed by the scenes, graphs and scripts that name it.
   - A model that another's clip is taken from is moved without a word, and the clip then says why it plays no more. Two models of one stem in one folder share their clips.
   - A pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
-- [M] **What swings after, further** (`motion.md`, *What swings after*). Left:
-  - Ground, solids and water are met by nothing that swings, so long hair of who lies limp sinks into the floor. Chains do not meet one another either.
-  - A steady wind holds a ribbon out straight and never lets it flutter.
-  - A head's limb is guessed small, so long hair wants a `bone` of its own width there, as `scenes/swings.toml` has.
+- [S] **What swings after, further** (`motion.md`, *What swings after*). Left:
+  - Water is met by nothing that swings, nor by cloth.
+  - At 30 frames a second the limp hair of who lies on the floor ends up to 1.3 cm under it.
   - The still view of the editor has no wind.
+  - Hair on a floor, the flutter of a ribbon and chains kept apart looked at on a card.
 - [L] **A graph of how a body moves, seen whole.** States and the ways between them are drawn in the Motion pane (`editor.md`, *Graphs of
   motion*), while layers, gazes, reaches, feet and grips (`motion.md`) are parts on children that no picture shows together. Left: one clean graph
   a pose flows through from left to right, as from the body's states to the layers over them, to where the feet stand, to what is shown.
@@ -365,8 +364,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **A run played again and gone through** (`scene.md`, `script.md`): a tape is played by tests alone (`game-tests.md`), and holds what was asked and not what came of it. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
 - [S] **Tools of a project's own, looked at** (`tools.md`): the pane, the hammer and the button in the log on a card. Refusals are worded for an agent and read oddly to a person, and what a tool takes by `use` from a pack added while the editor is open is found only once the project is opened again.
-- [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
-  wait until nothing plays, since they go by the scene as written.
+- [S] **Editing a game that plays, further** (`editor.md`): the corners of flat shapes, the Rooms tool and posing still wait until nothing plays. Brushing a running game, a click, Enter and Escape there, and
+  the `part` that plumb lines come down on are to be tried on a card.
 - [S] **Things set down in the plane and turned to surfaces, looked at** (`editor.md`): the two states in the bar, a drag along outlines in a flat scene, which snaps to the nearest however far it is, a thing led round several faces, which may end turned about its own axis, and G with a device behind it. A model whose solid is a `mesh` counts there by its hull.
 - [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; the balls of
   the Files pane, drawn anew each time the editor is opened and kept nowhere; and the slots of a model, which an agent is not told.
@@ -404,8 +403,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   pictures and driven by tests, and no one has worked in it.
 - [S] **Prefabs worked with where they stand, further** (`editor.md`, `scene.md`): made with no card at hand. Left: the marks of what differs, the icons and places redrawn looked at, a prefab opened and gone back from in a window; one field written into the prefab from the inspector; and marks where several are chosen.
 - [S] **Holding a game still, tried on a card** (`editor.md`): made with none at hand, so the tests of `editor/tests/held.rs` that need one never ran. Left: those run; the two buttons in a narrow window, the variables in the inspector, orbiting and flying while held, and what is heard as it is held, stepped and let go; several at play stepped together; and leaving the game's eye by keys alone.
-- [S] **What is hidden or held in the tree, further** (`editor.md`, *Snap steps, and what is hidden or held*): something held is still sculpted, painted, posed and reshaped by its corners, and a hidden block still shows its holds; a material let go through
-  something held lies on every slot of the model behind; and the hub's picture of a project leaves out what is hidden.
 - [S] **Late frames and recordings looked at on a card** (`profiling.md`): both were made with none at hand. Left: a hitch caused in a scene that plays and rightly blamed, its thresholds not too eager as scenes load and in the editor, the pane's head seen in a narrow width, and a saved recording opened in Perfetto.
 - [S] **The brushes of land looked at and timed** (`terrain.md`, `editor.md`): set, terrace, roughen, wear, ramp and stamp were made with no card at hand. Left: their bar in a narrow and a wide view, their icons and the square outline of a stamp seen, and wearing down under the widest brush timed.
 - [S] **What an agent looks at as it plays, tried on a card** (`mcp.md`): `looks` of `play` were made with none at hand. Left: a picture at each moment seen, by a view, an aspect and the sketches, and a play that ends where one without looks does; and what a story says told in the answer.
@@ -424,8 +421,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   maker's pad turns the eye the way it is turned, whether the figures by which one is said to lie, to be held still and to be turned slowly hold for real
   sensors and hands, that motion is paired with its pad by cable and over Bluetooth, and that the README's udev rules let both through. A single Joy-Con held
   on its side turns the eye wrongly.
-- [M] **Several at one screen, seen and met as one is** (`platform.md`, *Players*): regions follow the first player alone, minds take only
-  the first for the player, and all share one picture.
+- [M] **A divided picture for several at one screen** (`platform.md`, *Players*; `render.md`, *Other eyes*): all share one picture and one pair of ears. Left: a part of the screen for each, with the pointer and the panels
+  of whoever it belongs to.
+- [S] **Others who play, in a region that was away** (`regions.md`): after a save is read, a region a second player's person hangs under comes only once somebody is near it, and a script may let go one that holds the person of who joined.
 - [S] **Seats, pens, input methods and the frame tried for real** (`platform.md`): a GNOME session, a tablet, two seats and an input method
   that takes letters back, and the pointer drawn by a game's picture on a sharp display and at a scale between whole ones, which the tests have only from a compositor of their own.
 - [S] **Rings, strips and dials of a tablet** (`platform.md`), which are not heard.
