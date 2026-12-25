@@ -296,8 +296,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   scripts name is, and a target for broken input.
 - [M] **What a blow was like, and what lies within a sensor** (`physics.md`): `touches` says who and not where, which way or how hard; and nothing asks what touches something now, so each script counts what came and went.
 - [S] **What eases, in the world too** (`script.md`, `interface.md`, *What eases*): `fade`, `slide` and `grow` are for panels. A number or a colour of any part brought somewhere over some seconds on the game's clock, told to who joined and kept in saves.
-- [M] **A game hosted and joined from its own menus** (`net.md`): only `--hosts` and `--join` do, so a finished game asks its players for a terminal. Left: verbs that host, join by an address or a code, leave, and say the code; who is there and how far away; words to one of them and not to all; and one sent away.
-  Which rendezvous is asked stays the person's to say.
+- [M] **Others kept together by scripts, further** (`net.md`, *Hosted and joined by scripts*): who joined is let go as the host goes to another scene and is not taken along, which asks for a new message and a higher `PROTOCOL`; a host cannot send one of them away; and a
+  scene that reads well and fails as it opens ends the game with an error instead of leaving one in the menu, as any `go_to` does.
+- [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code.
 - [M] **Parts of a level brought in and let go when a script says** (`regions.md`): a region comes and goes by how near one is. Left: one that waits for a script, and a word to scripts before a region goes, as `came` is said once it is there.
 - [M] **A game's own menu of settings and controls** (`interface.md`, `script.md`): a script opens the engine's *Settings* and sets volumes and voices, and no more. Left: verbs over the settings as they are declared, one pair and not one for each: which there are, what each may be
   and what this card does not do; and the actions, what each is bound to, and one bound anew. What a person set stays theirs until they change it.
