@@ -248,6 +248,17 @@ pub enum Error {
     Damaged { path: PathBuf },
     #[error("a stored thing of kind {kind:?} is cut short or says what it cannot hold")]
     Unreadable { kind: Kind },
+    #[error("what is done to files as they are brought in is not the text it should be written in")]
+    NotRules {
+        #[source]
+        source: Box<toml::de::Error>,
+    },
+    #[error("this does not begin as what is done to files as they are brought in")]
+    NotNamedAsRules,
+    #[error(
+        "what is done to files as they are brought in was written by a newer laurus, as version {held} where {known} is known"
+    )]
+    RulesFromTheFuture { held: u32, known: u32 },
     #[error("the model cannot be cut into pieces")]
     Uncut(#[source] Uncut),
     #[error("the work was given up before it was done")]

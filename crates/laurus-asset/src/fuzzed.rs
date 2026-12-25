@@ -3,6 +3,7 @@ mod lamps;
 mod skies;
 mod small;
 mod tables;
+mod tailored;
 
 use std::{
     fs,

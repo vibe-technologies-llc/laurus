@@ -30,6 +30,7 @@ mod rig;
 mod shipped;
 mod sparser;
 mod stored;
+mod tailored;
 mod terrain;
 mod texture;
 mod tidied;
@@ -79,6 +80,10 @@ pub use crate::{
     shipped::Shipped,
     stored::{
         Kind, Step, read_stored, write_a_folder_through, write_stored, write_through, write_whole,
+    },
+    tailored::{
+        Amiss as AmissInRules, Around, BROUGHT, Field, LONGEST_LOOP, LOUDEST_SILENCE, MOST_ACROSS,
+        Pattern, QUIETEST_SILENCE, Rule, Rules, SHORTEST_LOOP, SaidBy, Tailored,
     },
     terrain::{
         Area, Bed, Beside, Brush, Covering, Does, Ground, Grown, Heights, Lay, Limit,

@@ -113,6 +113,8 @@ const SOUNDS: &[&str] = &[
     "an_opus_file_of_any_bytes_is_a_sound_or_refused",
     "a_flac_file_of_any_bytes_is_a_sound_or_refused",
 ];
+const TAILORED: &[&str] =
+    &["what_is_done_to_files_said_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const SCENES: &[&str] = &[
     "a_scene_of_any_text_is_read_and_written_as_the_same_or_refused",
     "prefabs_of_any_text_unfold_into_what_folds_back_or_are_refused",
@@ -320,6 +322,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/pressed.rs", TriedBy(PRESSED)),
     ("laurus-asset/src/rig.rs", TriedBy(MODELS)),
     ("laurus-asset/src/stored.rs", TriedBy(STORED)),
+    ("laurus-asset/src/tailored.rs", TriedBy(TAILORED)),
     (
         "laurus-asset/src/terrain/heights.rs",
         TriedBy(&["heights_of_any_bytes_are_ground_or_refused"]),

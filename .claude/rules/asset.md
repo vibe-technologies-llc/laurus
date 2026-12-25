@@ -382,6 +382,21 @@ file says whose.
 - Only regular files with our name and header on the six shelves; links neither followed nor removed; a folder with no shelf or a
   link is `NotALibrary`.
 
+## What is done to a file as it is brought in
+
+`brought.toml` in any folder says it for the files there and below (`tailored.rs`: `Rules`, `Rule`, `Tailored`); nothing is ever done
+to the file itself.
+
+- Four things may be said (`Field`): `mono`, `silence_under`, `loops_over` of a sound, `most_across` of a picture. `Field::suits`
+  tells by extension what each means something to; asked of any other file it does nothing and `laurus check` says so.
+- **For each field the nearest folder that says it holds, and in one file the last rule** (`Around::said_of`). Looking up ends at the
+  folder of `project.toml`. A file within a pack is told nothing: what was asked of it was done as the pack was made.
+- `named` is a path within the folder: `*` within one name, `**` over folders (`tailored/pattern.rs`). Matching goes back to the last
+  star alone, so its cost is a product of two lengths.
+- **What is amiss is kept, told and passed over** (`Rules::amiss`): an unknown key or a number out of range stays in the file as
+  written when the editor writes it again, and the other rules hold. A file that is not one at all is refused.
+- `Around` remembers the folders it looked in and is made anew for each look around; a broken file is logged once.
+
 ## Packs
 
 - **A pack is one file read as the folder it was made from** (`pack.rs`, `files.rs`): a path through `.laurus` goes inside.
