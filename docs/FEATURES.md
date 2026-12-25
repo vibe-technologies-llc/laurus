@@ -415,7 +415,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
   next opening.
 - [S] **Players' saves after an id changed, further** (`scene.md`): what a plugin holds keeps the ids it was given, entities that get another
-  id as a prefab is unpacked or cut into regions are not said to have been called otherwise, and loading a save of 1600 regions takes half a
+  id as a scene is cut into regions are not said to have been called otherwise, and loading a save of 1600 regions takes half a
   second more though nothing was renamed.
 - [S] **Several views, further** (`editor.md`): a plane that cuts away what stands before a view seen straight on, where the front of a
   closed room shows its outer wall; lines between views dragged; true outlines and hidden marks in views not worked in, and navigation
