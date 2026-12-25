@@ -367,12 +367,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   claims about a picture; which scripts and lines no test came to; and cases played beside one another, where they go one after another now. A scene or a model that lies among the tests is packed by an export with the rest of the project.
 - [L] **A run played again and gone through** (`scene.md`, `script.md`): a tape is played by tests alone (`game-tests.md`), and holds what was asked and not what came of it. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
-- [S] **Rooms drawn in the view, further** (`rooms.md`, `mcp.md`). Left: an agent has no tool that cuts a doorway or makes a model of blocks, and a block added by one is in no test; and undoing
-  *Make a model of its blocks* brings the blocks back but leaves the `.glb` in `models/`.
 - [S] **Tools of a project's own, looked at** (`tools.md`): the pane, the hammer and the button in the log on a card. Refusals are worded for an agent and read oddly to a person, and what a tool takes by `use` from a pack added while the editor is open is found only once the project is opened again.
 - [S] **Editing a game that plays, further** (`editor.md`): brushes over terrain and tiles, setting down and following surfaces, framing, and files dropped into the view
   wait until nothing plays, since they go by the scene as written.
-- [S] **Things set down, further** (`editor.md`). Left: in a flat scene, where G and *Along surfaces* do nothing; and a thing dragged over a slope or up a wall turned to it, which keeps its turn now.
+- [S] **Things set down in the plane and turned to surfaces, looked at** (`editor.md`): the two states in the bar, a drag along outlines in a flat scene, which snaps to the nearest however far it is, a thing led round several faces, which may end turned about its own axis, and G with a device behind it. A model whose solid is a `mesh` counts there by its hull.
 - [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; the balls of
   the Files pane, drawn anew each time the editor is opened and kept nowhere; and the slots of a model, which an agent is not told.
 - [M] **Materials made of nodes, further** (`materials.md`, *A surface made of nodes*). Left: a graph kept in a file and used as a node by several materials, where a group is copied today;
