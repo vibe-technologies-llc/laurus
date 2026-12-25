@@ -354,8 +354,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A colour by its meaning on things of the world** (`accessibility.md`): a sprite or a decal takes one only from a script.
 - [S] **A pen's cursor by the game's own picture** (`interface.md`, *The pointer*): a `pointer` draws a mouse's alone, and a pen's is always a shape of the system.
 - [S] **Where a wide line of a field was wrapped, told to a reader** (`accessibility.md`): it hears the breaks a person made and no others, so up and down go by rows it does not know of.
-- [M] **Edges, shadows and words of several looks** (`interface.md`): a panel is a filled, rounded box, and words have one colour and one weight. Left: an edge and a shadow; and heavy, slanted and coloured words within a line, in tables of languages too, for which
-  subtitles have most already.
+- [S] **Edges, shadows and marked words, looked at** (`interface.md`): seen by nobody, as `scenes/menu.toml` shows them. Left besides: marked words that run from right to left, around pictures of keys and on lines cut short are held by no test, and the preview of a translated line in the editor shows its marks as written.
 - [M] **A panel that blurs what is behind it** (`interface.md`, `color.md`): words over a bright scene ask for a dark plate. Left: how far the picture behind is blurred, in the working space, one copy for as many panels as can share it.
 - [M] **A panel drawn by a project's Slang** (`interface.md`, `materials.md`): dials, sweeps and what dissolves are pictures today. As materials of code are, with the panel's size, its own values and the time.
 
@@ -505,7 +504,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A view that pans judged by hand** (`scenes/yard.toml`): its room, its lag and its look ahead were set by numbers and looked at in still pictures, never felt with keys or a pad, nor with two at one screen.
 - [L] **Figures of cut-out pieces** (`2d.md`): an arm, a leg and a head as sprites that turn about their joints, posed and played by clips, blended as a model's are and bent where a picture spans two joints. Today a
   sprite's picture changes by flipbook alone, and pieces are moved one by one by a script.
-- [M] **Tiles that are no squares** (`2d.md`): isometric ones, drawn in the order they stand behind one another, and hexagons, each with brushes, neighbours, solids and ways over them as squares have.
+- [S] **Isometric and hexagonal tiles, looked at** (`2d.md`): made with no card at hand, so the order things stand behind one another in, the seams between diamonds, and the outlines, marks and palette of the editor were seen by nobody. `court` has no picture in the hub: `laurus samples court` on a card, then out of `WAITS_FOR_A_PICTURE`.
+- [S] **Tiles on other grids, further** (`2d.md`): regular hexagons are mirrored and not turned by sixths, and past 81 rows of tall tiles in one view the order of what is far apart begins again.
 - [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
   sees layers as the first does, and a solid in a layer is felt where it is written.
 - [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.
