@@ -388,8 +388,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A list of thousands of rows laid out by what is seen** (`interface.md`, *What menus are made of*): laying out goes by every row twice a frame, about a millisecond for a thousand, and a game brings a longer one in by parts.
 - [M] **Menus that hold on to who is in them** (`interface.md`): beside what an `aside` opens, the keys of a question laid over a menu go on to the buttons behind it, and a click goes through. Left: a panel that keeps keys and pointer to itself, a word to scripts as another
   button is stood on, and a look for a button that is held down and for one that is off.
-- [M] **Rows that wrap, and grids** (`interface.md`): a panel holds down, across or over, so a grid of cards is made of rows by a script that counts them anew as words grow; and `within` and `apart` are one number for all four sides.
-- [S] **A picture out of a sheet, and one that is turned** (`interface.md`): a `picture` is a whole file and turns only toward what a label is of. Left: `columns`, `rows` and `frame` as a `sprite` has, and an angle, for needles and dials.
+- [S] **Rows that wrap, further** (`interface.md`, *Rows that wrap, and grids*): only a panel with a `wide` or a `share` of its own goes on in the next row, and not one that is stretched or fills; and a row that is not full stands at the start, never in the middle or at the end.
 - [M] **Edges, shadows and words of several looks** (`interface.md`): a panel is a filled, rounded box, and words have one colour and one weight. Left: an edge and a shadow; and heavy, slanted and coloured words within a line, in tables of languages too, for which
   subtitles have most already.
 - [M] **A panel that blurs what is behind it** (`interface.md`, `color.md`): words over a bright scene ask for a dark plate. Left: how far the picture behind is blurred, in the working space, one copy for as many panels as can share it.
