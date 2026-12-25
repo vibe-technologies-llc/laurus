@@ -179,8 +179,7 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Ground that carries the meadow on** (`plants.md`, `terrain.md`): past the last plant the bare cover shows. Left: the mean colour, roughness and share covered of what is strewn, measured from the plants themselves, taken on by the ground as they thin.
 - [M] **Snow and wet by place** (`weather.md`): `wet`, `pools` and `lies` are numbers of the whole scene, roofs aside. Left: a part that says more or less of each within a box or by a picture, for a drift, a cleared path or a dry yard; authored, so nothing is saved.
 - [M] **Tracks in soft ground** (`weather.md`, *Snow*): `Tracks` are laid only where snow lies. Left: how soft a cover is, ruts and prints darkened and shaped in mud and sand, and wet standing in them first.
-- [S] **A clock for the day** (`scene.md`): `sun_height`, `sun_bearing` and the moon's are set by hand, and a lane leads a number and no arc. Left: an hour, a day of the year and a latitude that place the sun and the moon and turn the stars about the pole,
-  going by the game's clock at a pace of its own; saved as one number and told to who joined.
+- [S] **Stars that turn about the pole** (`scene.md`): a `day` places the sun and the moon by the hour, the date and the latitude, and the stars turn about the vertical alone. Left: turned about the pole by the same hour, in the shader and its look at night.
 
 ## Level of detail
 
