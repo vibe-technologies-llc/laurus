@@ -57,6 +57,7 @@ mod locks;
 mod looks;
 mod materials;
 mod minds;
+mod modding;
 mod motion;
 mod noding;
 mod packs;

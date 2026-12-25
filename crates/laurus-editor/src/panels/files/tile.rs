@@ -27,6 +27,7 @@ pub struct Tile<'a> {
     pub marked: Marked,
     pub seen_as: Look,
     pub fills: bool,
+    pub is_dim: bool,
 }
 
 pub fn across(width: f32, wanted: f32) -> (usize, f32) {
@@ -114,6 +115,7 @@ pub fn tile(ui: &Ui, response: &Response, tile: &Tile<'_>) -> bool {
         marked,
         seen_as,
         fills,
+        is_dim,
     } = *tile;
     let rect = response.rect;
     let lifted = response.hovered() || response.is_pointer_button_down_on();
@@ -141,6 +143,8 @@ pub fn tile(ui: &Ui, response: &Response, tile: &Tile<'_>) -> bool {
         .clamp(1.0, f32::from(LARGEST_ICON)) as u8;
     let (tone, words) = if is_chosen || lifted {
         (look::TEXT, look::BRIGHT)
+    } else if is_dim {
+        (look::DIM, look::DIM)
     } else {
         (look::QUIET, look::TEXT)
     };

@@ -13,6 +13,7 @@ use tracing::Level;
 use crate::{
     bench::{Ask, Bench},
     document::{Document, Outcome, Unplaced, WhatDiffers},
+    over_a_game::is_only_read,
 };
 
 const NO_FILE: &str = "The file it is from cannot be found";
@@ -276,7 +277,7 @@ impl Bench {
             return;
         };
 
-        if files::pack_around(&file).is_some() {
+        if is_only_read(&file) {
             self.says_it_stays(&Unplaced::OfAPack { path: file });
 
             return;

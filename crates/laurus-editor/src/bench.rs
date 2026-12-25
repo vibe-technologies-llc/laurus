@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, mem,
+    mem,
     path::{self, Component, Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -14,8 +14,8 @@ use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
     CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues, Stage, Template,
-    Volumes, Where, drafts_by_nodes, facing_out, material_among, settings::NetworkChosen,
-    who_names_a_clip,
+    Volumes, Where, drafts_by_nodes, facing_out, holds_whole, is_made_over_a_game, material_among,
+    settings::NetworkChosen, who_names_a_clip,
 };
 use laurus_scene::{
     Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place, Registry,
@@ -148,6 +148,9 @@ pub enum Ask {
     Open,
     Close,
     TakeOff(PathBuf),
+    NewMod,
+    TryTheMod,
+    HoldWhole(String),
     Export,
     Film(Id),
     Paste,
@@ -595,6 +598,33 @@ impl Bench {
         }
     }
 
+    pub fn is_of_a_mod(&self) -> bool {
+        self.project
+            .as_ref()
+            .is_some_and(|project| is_made_over_a_game(&project.folder))
+    }
+
+    pub fn holds_whole(&mut self, file: &str) -> Result<Option<PathBuf>> {
+        let Some(path) = self
+            .shelves()
+            .ok()
+            .and_then(|shelves| shelves.path_of(file))
+        else {
+            return Ok(None);
+        };
+
+        holds_whole(&path)
+            .transpose()
+            .map_err(|source| Error::SavingIntoAMod {
+                path: path.clone(),
+                source: Box::new(source),
+            })?;
+        self.files.look_again();
+        self.versions.looks_again();
+
+        Ok(Some(path))
+    }
+
     pub fn shelves(&self) -> std::result::Result<Shelves, Refused> {
         let document = self.document.as_ref().ok_or(Refused::NoScene)?;
         let project = self.project.as_ref().ok_or(Refused::NoProject)?;
@@ -685,7 +715,7 @@ impl Bench {
 
         self.moves(&renaming);
 
-        if to.is_file() {
+        if files::is_file(&to) {
             self.says_which_scripts_still_say(&was);
 
             let folder = from.parent();
@@ -710,7 +740,7 @@ impl Bench {
             .of(Kind::Script)
             .filter_map(|found| {
                 let path = shelves.path_of(&found.file)?;
-                let text = fs::read_to_string(path).ok()?;
+                let text = files::read_to_string(&path).ok()?;
 
                 Some((found.file.clone(), text))
             })

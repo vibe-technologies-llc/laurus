@@ -1,5 +1,6 @@
 use std::{fmt::Write as _, path::PathBuf, time::Instant};
 
+use laurus_asset::files;
 use laurus_runtime::{Language, Saying, WordTables, settings::languages};
 use laurus_scene::story::Does;
 
@@ -78,7 +79,7 @@ impl Bench {
     fn where_words_are_kept(&self) -> Option<PathBuf> {
         let scene = self.document.as_ref()?.path();
 
-        if scene.is_file() {
+        if files::is_file(scene) {
             return Some(scene.to_owned());
         }
 

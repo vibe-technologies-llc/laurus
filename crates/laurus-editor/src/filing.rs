@@ -1,15 +1,14 @@
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write as _,
     path::{Component, Path, PathBuf},
 };
 
-use laurus_asset::{write_through, write_whole};
-use laurus_runtime::{NamedPart, Said, read_a_made_clip};
+use laurus_asset::{files, write_whole};
+use laurus_runtime::{NamedPart, Said, is_made_over_a_game, read_a_made_clip};
 use laurus_scene::{
-    AnyOf, Began, CastFile, EffectFile, Id, MadeClip, StoryFile, Wears, folder_of_the_clips_of,
-    may_name_a_clip, name_of_a_made_clip,
+    AnyOf, Began, CastFile, EffectFile, Id, MadeClip, StoryFile, Wears, altered_by,
+    folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
 };
 use toml::{Table, Value};
 
@@ -19,6 +18,7 @@ use crate::{
     error::{Error, Result},
     figuring::is_a_figure,
     files::{Kind, relative},
+    over_a_game::{is_a_folder_there, is_of_the_game_alone, is_there, writes_text},
 };
 
 const MOST_BYTES_LOOKED_THROUGH: u64 = 8 << 20;
@@ -173,7 +173,7 @@ fn free_in(folder: &Path, stem: String, extension: &str) -> std::result::Result<
             1 => folder.join(format!("{stem}.{extension}")),
             _ => folder.join(format!("{stem}-{turn}.{extension}")),
         })
-        .find(|path| fs::symlink_metadata(path).is_err())
+        .find(|path| !is_there(path))
         .ok_or(Refused::NameIsTaken(stem))
 }
 
@@ -217,7 +217,7 @@ impl Shelves {
         [(beside, true), (&self.project, false)]
             .into_iter()
             .map(|(root, is_beside)| (tidied(&root.join(name)), is_beside))
-            .find(|(path, _)| fs::symlink_metadata(path).is_ok())
+            .find(|(path, _)| is_there(path))
     }
 
     pub fn path_of(&self, name: &str) -> Option<PathBuf> {
@@ -231,7 +231,7 @@ impl Shelves {
 
         self.found(name, &self.beside)
             .map(|(path, _)| path)
-            .filter(|path| path.is_dir() && path.starts_with(&self.project))
+            .filter(|path| is_a_folder_there(path) && path.starts_with(&self.project))
             .ok_or_else(|| Refused::NotInTheProject(name.to_owned()))
     }
 
@@ -254,6 +254,14 @@ impl Shelves {
     ) -> std::result::Result<Moving, Refused> {
         let not_here = || Refused::NotInTheProject(name.to_owned());
         let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
+
+        if is_of_the_game_alone(&from) {
+            return Err(Refused::OfTheGame(name.to_owned()));
+        }
+
+        if is_made_over_a_game(&from) && altered_by(name).is_some() {
+            return Err(Refused::ChangesStayWithTheirFile);
+        }
 
         let about = fs::symlink_metadata(&from).map_err(|_| not_here())?;
 
@@ -280,7 +288,7 @@ impl Shelves {
             return Err(Refused::IntoItsOwnFolder);
         }
 
-        if fs::symlink_metadata(&to).is_ok() {
+        if is_there(&to) {
             return Err(Refused::NameIsTaken(
                 relative(&self.project, &to).unwrap_or_default(),
             ));
@@ -324,7 +332,7 @@ impl Shelves {
         if let Some([_, to]) = go_along
             .iter()
             .skip(1)
-            .find(|[from, to]| from.is_dir() && fs::symlink_metadata(to).is_ok())
+            .find(|[from, to]| from.is_dir() && is_there(to))
         {
             return Err(Refused::NameIsTaken(
                 relative(&self.project, to).unwrap_or_default(),
@@ -542,6 +550,10 @@ impl Shelves {
         let not_here = || Refused::NotInTheProject(name.to_owned());
         let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
 
+        if is_of_the_game_alone(&from) {
+            return Err(Refused::OfTheGame(name.to_owned()));
+        }
+
         let was = name_of_a_made_clip(&from)
             .filter(|_| from.starts_with(&self.project) && from.is_file())
             .ok_or_else(not_here)?
@@ -557,7 +569,7 @@ impl Shelves {
             return Err(Refused::AlreadyThere);
         }
 
-        if fs::symlink_metadata(&to).is_ok() {
+        if is_there(&to) {
             return Err(Refused::NameIsTaken(
                 relative(&self.project, &to).unwrap_or_default(),
             ));
@@ -728,7 +740,7 @@ impl Shelves {
         let not_here = || Refused::NotInTheProject(picture.to_owned());
         let drawn = self
             .path_of(picture)
-            .filter(|path| path.is_file() && path.starts_with(&self.project))
+            .filter(|path| files::is_file(path) && path.starts_with(&self.project))
             .ok_or_else(not_here)?;
 
         let folder = drawn.parent().ok_or_else(not_here)?;
@@ -807,7 +819,7 @@ impl Regions {
                 _ => format!("{called}-{turn}.toml"),
             })
             .map(|file| (self.folder.join(&file), format!("{}/{file}", self.within)))
-            .find(|(path, _)| fs::symlink_metadata(path).is_err())
+            .find(|(path, _)| !is_there(path))
             .ok_or_else(|| Error::NoNameIsFree {
                 folder: self.folder.clone(),
             })
@@ -827,13 +839,11 @@ pub fn takes_back(written: &[PathBuf]) {
 }
 
 fn text_of(path: &Path) -> Option<String> {
-    let about = fs::metadata(path).ok()?;
-
-    if !about.is_file() || about.len() > MOST_BYTES_LOOKED_THROUGH {
+    if files::bytes_of(path).ok()? > MOST_BYTES_LOOKED_THROUGH {
         return None;
     }
 
-    fs::read_to_string(path).ok()
+    files::read_to_string(path).ok()
 }
 
 fn made(folder: &Path) -> Result<()> {
@@ -880,7 +890,7 @@ pub fn makes_code(path: &Path, text: &str) -> Result<()> {
         made(folder)?;
     }
 
-    write_whole(path, &[text.as_bytes()]).map_err(|source| Error::SavingAScript {
+    writes_text(path, text, |source| Error::SavingAScript {
         path: path.to_owned(),
         source,
     })
@@ -913,7 +923,7 @@ pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
         made(folder)?;
     }
 
-    write_through(path, |file| file.write_all(text.as_bytes())).map_err(|source| Error::Prefab {
+    writes_text(path, text, |source| Error::Prefab {
         path: path.to_owned(),
         source,
     })

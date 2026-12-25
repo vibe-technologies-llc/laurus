@@ -11,6 +11,7 @@ use std::{
     sync::Arc,
 };
 
+use laurus_asset::files;
 use laurus_runtime::{Clause, Condition, Language};
 use laurus_scene::{
     CastFile, Id, StoryFile,
@@ -271,7 +272,7 @@ impl Bench {
     pub fn opens_a_story(&mut self, file: &str) {
         let is_a_cast = self
             .stands_of(file)
-            .is_some_and(|stands| stands.path.is_file() && !is_a_story(&stands.path));
+            .is_some_and(|stands| files::is_file(&stands.path) && !is_a_story(&stands.path));
 
         if is_a_cast {
             self.opens_a_cast(file);

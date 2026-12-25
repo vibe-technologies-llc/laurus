@@ -1,20 +1,39 @@
 use std::{
-    env, io, mem,
+    env, fs, io, mem,
     path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
     sync::mpsc::{Receiver, TryRecvError, channel},
     thread::{Builder, JoinHandle},
 };
 
-use laurus_runtime::{Exported, Folders, Layout, Opened, exported_with};
+use laurus_runtime::{
+    Exported, Folders, GameToMod, Layout, MadeAPack, Opened, exported_with, pack_made,
+};
 
 use crate::error::{Error, Result};
 
 const EXPORTER: &str = "laurus-exporter";
 const GAME: &str = "laurus";
+const TRIED: &str = "tried";
+const TRIES: &str = "--mod";
+const PACK: &str = "mod.laurus";
+
+#[derive(Debug)]
+pub enum Made {
+    AGame(Box<Exported>),
+    AMod(Box<MadeAPack>),
+    ToBeTried { program: PathBuf },
+}
+
+struct Tried {
+    program: PathBuf,
+    pack: PathBuf,
+    runs: Child,
+}
 
 struct Going {
     into: PathBuf,
-    came: Receiver<laurus_runtime::Result<Exported>>,
+    came: Receiver<Result<Made>>,
     lines: Receiver<String>,
     thread: JoinHandle<()>,
 }
@@ -22,12 +41,13 @@ struct Going {
 #[derive(Debug)]
 pub struct Finished {
     pub into: PathBuf,
-    pub outcome: Result<Exported>,
+    pub outcome: Result<Made>,
 }
 
 pub struct Exporting {
     program: Option<PathBuf>,
     going: Option<Going>,
+    tried: Option<Tried>,
 }
 
 fn game_beside_the_editor() -> Option<PathBuf> {
@@ -46,6 +66,13 @@ fn has_its_own_program(project: &Path) -> bool {
     })
 }
 
+fn packed(folder: &Path, into: &Path, folders: &Folders) -> Result<MadeAPack> {
+    pack_made(folder, None, Some(into), folders).map_err(|source| Error::PackingAMod {
+        into: into.to_owned(),
+        source: Box::new(source),
+    })
+}
+
 fn stopped(source: io::Error) -> Error {
     Error::ExporterNotStarted { source }
 }
@@ -61,24 +88,23 @@ impl Exporting {
         Self {
             program,
             going: None,
+            tried: None,
         }
     }
 
-    pub fn going_into(&self) -> Option<&Path> {
-        self.going.as_ref().map(|going| going.into.as_path())
+    pub const fn is_tried(&self) -> bool {
+        self.tried.is_some()
     }
 
-    pub fn begins(&mut self, project: PathBuf, into: PathBuf, folders: Folders) -> Result<()> {
+    fn goes(
+        &mut self,
+        into: PathBuf,
+        makes: impl FnOnce(&Path, &mut dyn FnMut(&str)) -> Result<Made> + Send + 'static,
+    ) -> Result<()> {
         if let Some(going) = &self.going {
             return Err(Error::ExportGoes {
                 into: going.into.clone(),
             });
-        }
-
-        let program = self.program.clone().unwrap_or_default();
-
-        if !program.is_file() && !has_its_own_program(&project) {
-            return Err(Error::NoGameToExport { path: program });
         }
 
         let (says, came) = channel();
@@ -88,18 +114,11 @@ impl Exporting {
         let thread = Builder::new()
             .name(EXPORTER.to_owned())
             .spawn(move || {
-                let done = exported_with(
-                    &project,
-                    &goes_into,
-                    &folders,
-                    (&program, None),
-                    Layout::Kept,
-                    &mut |line| {
-                        says_a_line.send(line.to_owned()).ok();
-                    },
-                );
+                let made = makes(&goes_into, &mut |line| {
+                    says_a_line.send(line.to_owned()).ok();
+                });
 
-                says.send(done).ok();
+                says.send(made).ok();
             })
             .map_err(stopped)?;
 
@@ -113,6 +132,89 @@ impl Exporting {
         Ok(())
     }
 
+    pub fn packs(&mut self, folder: PathBuf, into: PathBuf, folders: Folders) -> Result<()> {
+        self.goes(into, move |into, _| {
+            packed(&folder, into, &folders).map(|made| Made::AMod(Box::new(made)))
+        })
+    }
+
+    pub fn tries(&mut self, folder: PathBuf, game: &GameToMod, folders: Folders) -> Result<()> {
+        let program = game.program();
+
+        if !program.is_file() {
+            return Err(Error::NoProgramOfTheGame { path: program });
+        }
+
+        let into = folders.settings.join(TRIED).join(PACK);
+
+        self.goes(into, move |into, _| {
+            packed(&folder, into, &folders).map(|_| Made::ToBeTried { program })
+        })
+    }
+
+    pub fn starts(&mut self, program: PathBuf, pack: PathBuf) -> Result<()> {
+        let runs = Command::new(&program)
+            .arg(TRIES)
+            .arg(&pack)
+            .current_dir(program.parent().unwrap_or(Path::new("/")))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .map_err(|source| {
+                fs::remove_file(&pack).ok();
+
+                Error::GameNotStarted {
+                    path: program.clone(),
+                    source,
+                }
+            })?;
+
+        self.tried = Some(Tried {
+            program,
+            pack,
+            runs,
+        });
+
+        Ok(())
+    }
+
+    pub fn has_ended_badly(&mut self) -> Option<PathBuf> {
+        let ended = self.tried.as_mut()?.runs.try_wait().transpose()?;
+        let Tried { program, pack, .. } = self.tried.take()?;
+
+        fs::remove_file(pack).ok();
+
+        (!ended.is_ok_and(|status| status.success())).then_some(program)
+    }
+
+    pub fn going_into(&self) -> Option<&Path> {
+        self.going.as_ref().map(|going| going.into.as_path())
+    }
+
+    pub fn begins(&mut self, project: PathBuf, into: PathBuf, folders: Folders) -> Result<()> {
+        let program = self.program.clone().unwrap_or_default();
+
+        if self.going.is_none() && !program.is_file() && !has_its_own_program(&project) {
+            return Err(Error::NoGameToExport { path: program });
+        }
+
+        self.goes(into, move |into, says| {
+            exported_with(
+                &project,
+                into,
+                &folders,
+                (&program, None),
+                Layout::Kept,
+                says,
+            )
+            .map(|exported| Made::AGame(Box::new(exported)))
+            .map_err(|source| Error::Exporting {
+                into: into.to_owned(),
+                source: Box::new(source),
+            })
+        })
+    }
+
     pub fn said(&self) -> Vec<String> {
         self.going
             .iter()
@@ -124,10 +226,7 @@ impl Exporting {
         let going = self.going.as_ref()?;
 
         let outcome = match going.came.try_recv() {
-            Ok(done) => done.map_err(|source| Error::Exporting {
-                into: going.into.clone(),
-                source: Box::new(source),
-            }),
+            Ok(done) => done,
 
             Err(TryRecvError::Empty) => return None,
 

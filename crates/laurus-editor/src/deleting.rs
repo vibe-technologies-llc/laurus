@@ -15,6 +15,7 @@ use crate::{
     document::{Document, Errand, Made, Moved, is_named_elsewhere},
     dragging::Refused,
     filing::{self, Shelves, with_the_clips_beside},
+    over_a_game::{is_of_the_game_alone, is_there},
     testing::Now,
     trash::{Thrown, Trash},
 };
@@ -264,6 +265,10 @@ impl Bench {
         let document = self.document.as_ref().ok_or(Refused::NoScene)?;
         let opened = absolute(document.path()).unwrap_or_else(|_| document.path().to_owned());
 
+        if let Some(goes) = deleting.all().find(|goes| is_of_the_game_alone(&goes.path)) {
+            return Err(Refused::OfTheGame(goes.file.clone()));
+        }
+
         if deleting.all().any(|goes| opened.starts_with(&goes.path)) {
             return Err(Refused::IsOpen);
         }
@@ -479,7 +484,7 @@ impl Bench {
         let is_gone = |bench: &Self, file: &str| {
             let stands = bench.stands_of(file);
 
-            stands.is_none_or(|stands| !stands.path.exists())
+            stands.is_none_or(|stands| !is_there(&stands.path))
         };
 
         if let Some(material) = self.material.clone()

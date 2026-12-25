@@ -16,7 +16,6 @@ mod to_an_effect;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet, VecDeque},
-    fs,
     hash::{DefaultHasher, Hash, Hasher},
     iter::repeat,
     mem,
@@ -28,7 +27,7 @@ use std::{
     },
 };
 
-use laurus_asset::{Figure, Heights, Rules};
+use laurus_asset::{Figure, Heights, Rules, files};
 pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
@@ -2712,7 +2711,7 @@ fn is_named_in(scene: &Scene, file: &str) -> bool {
 fn what_is_at(path: &Path) -> Option<u64> {
     let mut hasher = DefaultHasher::new();
 
-    fs::read(path).ok()?.hash(&mut hasher);
+    files::read(path).ok()?.hash(&mut hasher);
 
     Some(hasher.finish())
 }

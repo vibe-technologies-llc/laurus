@@ -9,11 +9,12 @@ use std::{
     thread::Builder,
 };
 
-use laurus_asset::{files, write_whole};
+use laurus_asset::files;
 
 use crate::{
     error::{Error, Result},
     files::scripts_under,
+    over_a_game::writes_text,
     scripts::{
         Scripts,
         finding::Words,
@@ -360,7 +361,7 @@ fn written_anew(file: &ToReplace, words: &Words, with: &str) -> Result<Option<us
     };
 
     refuses_what_wants_a_lock(&file.path)?;
-    write_whole(&file.path, &[replaced.as_bytes()]).map_err(|source| Error::SavingAScript {
+    writes_text(&file.path, &replaced, |source| Error::SavingAScript {
         path: file.path.clone(),
         source,
     })?;

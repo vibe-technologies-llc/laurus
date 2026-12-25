@@ -2,7 +2,7 @@ use std::{
     iter, mem,
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use egui::{Key as Pressed, Pos2, Shape, Ui, UiBuilder, vec2};
@@ -13,7 +13,7 @@ use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
     Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, OnShow, Opened,
     Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, TestsChosen, Watched, Where,
-    Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, scene_asked_for,
+    Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, is_made_over_a_game, scene_asked_for,
     settings::{Change as Adjust, NetworkChosen},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written, name_of_a_made_clip};
@@ -36,6 +36,7 @@ use crate::{
     document::{Document, Kept},
     dragging::Refused,
     error::{Error, Result},
+    exporting::Made,
     face::{Face, pixels_of},
     figuring::is_a_figure,
     files::Kind as FileKind,
@@ -74,6 +75,8 @@ use crate::{
     versions::{Done, refuses_what_wants_a_lock},
     views::{Facing, Split},
 };
+
+mod modding;
 
 const RECORDING_AT_FIRST: &str = "recording.json";
 const SEEN_BY_THE_GAME_NOTHING_IS_FRAMED: &str =
@@ -132,6 +135,7 @@ pub struct Editor {
     portraying: Option<Portraying<Ask>>,
     snapshot_of: Option<Portrayed>,
     closes: bool,
+    looked_at_the_mod: Option<Instant>,
 }
 
 impl Editor {
@@ -171,6 +175,7 @@ impl Editor {
             portraying: None,
             snapshot_of: None,
             closes: false,
+            looked_at_the_mod: None,
         }
     }
 
@@ -431,6 +436,7 @@ impl Editor {
         self.remembers();
         self.together.everyone_leaves();
         self.bench.puts_away();
+        self.lets_its_game_go();
         self.bench.project = None;
         self.bench.came_from.clear();
         self.panels.viewport.forgets(&mut self.bench);
@@ -657,7 +663,39 @@ impl Editor {
         Ok(())
     }
 
+    fn holds_whole(&mut self, file: &str) {
+        let held = self.bench.holds_whole(file);
+
+        let Some(path) = self.bench.tried(held).flatten() else {
+            return;
+        };
+
+        if self.bench.scripts.holds(&path) {
+            self.bench.scripts.closes(&path);
+
+            let opened = self.bench.scripts.opens(&path);
+
+            self.bench.tried(opened);
+        }
+
+        self.bench
+            .messages
+            .say(Level::INFO, format!("{file} is held whole by the mod"));
+    }
+
     fn copies_a_script(&mut self, path: &Path) -> Result<()> {
+        if is_made_over_a_game(path)
+            && let Some(file) = self
+                .bench
+                .shelves()
+                .ok()
+                .map(|shelves| shelves.name_in_the_project(path))
+        {
+            self.holds_whole(&file);
+
+            return Ok(());
+        }
+
         let project = self
             .bench
             .project
@@ -1034,6 +1072,16 @@ impl Editor {
     }
 
     fn finishes_exporting(&mut self) {
+        if let Some(program) = self.bench.exporting.has_ended_badly() {
+            self.bench.messages.say(
+                Level::WARN,
+                format!(
+                    "{} ended before it was left: its log says why",
+                    program.display()
+                ),
+            );
+        }
+
         for line in self.bench.exporting.said() {
             self.bench.messages.say(Level::INFO, line);
         }
@@ -1044,8 +1092,24 @@ impl Editor {
             return;
         };
 
-        let Some(exported) = self.bench.tried(finished.outcome) else {
-            return;
+        let exported = match self.bench.tried(finished.outcome) {
+            Some(Made::AGame(exported)) => exported,
+
+            Some(Made::AMod(made)) => {
+                self.says_what_was_packed(&made);
+
+                return;
+            }
+
+            Some(Made::ToBeTried { program }) => {
+                let begun = self.bench.exporting.starts(program, finished.into);
+
+                self.bench.tried(begun);
+
+                return;
+            }
+
+            None => return,
         };
 
         for file in &exported.missing {
@@ -1125,6 +1189,20 @@ impl Editor {
                 }
             }
 
+            Ask::NewMod => {
+                if self.unless_unsaved(Ask::NewMod) {
+                    self.asks_what_to_mod();
+                }
+            }
+
+            Ask::TryTheMod => {
+                if self.unless_unsaved(Ask::TryTheMod) {
+                    self.tries_the_mod();
+                }
+            }
+
+            Ask::HoldWhole(file) => self.holds_whole(&file),
+
             Ask::CopySample(sample) => {
                 if self.unless_unsaved(Ask::CopySample(sample)) {
                     self.goes_to_a_copy_of(sample);
@@ -1157,7 +1235,7 @@ impl Editor {
             Ask::TakeOff(folder) => self.takes_off(&folder),
 
             Ask::Export => {
-                if self.unless_unsaved(Ask::Export) {
+                if self.unless_unsaved(Ask::Export) && !self.asks_where_to_pack() {
                     let program = self
                         .bench
                         .project
@@ -1206,8 +1284,18 @@ impl Editor {
             }
 
             Ask::Paste => self.face.asks_to_paste = true,
-            Ask::OpenFirst => self.opens_first(),
-            Ask::OfTheProject => self.asks_of_the_project(),
+
+            Ask::OpenFirst => {
+                if !self.is_a_mod_that_cannot() {
+                    self.opens_first();
+                }
+            }
+
+            Ask::OfTheProject => {
+                if !self.is_a_mod_that_cannot() {
+                    self.asks_of_the_project();
+                }
+            }
 
             Ask::ReloadBindings => {
                 if let Some((stage, _)) = stage {
@@ -2079,6 +2167,10 @@ impl Editor {
     }
 
     fn is_gone_to(&mut self, path: &Path) -> bool {
+        if !self.lies_over_its_game(path) {
+            return false;
+        }
+
         let Some(scene) = self.bench.tried(self.scene_to_open(path)) else {
             return false;
         };
@@ -2332,6 +2424,9 @@ impl Editor {
                 }
             }
 
+            Answer::NewMod { asked, folder } => self.begins_a_mod(asked, &folder),
+            Answer::TheGameIs(sought) => self.is_told_where_the_game_is(sought),
+            Answer::PacksTheMod(word) => self.packs_the_mod_into(&word),
             Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
             Answer::Records(word) => self.saves_the_recording(Path::new(&word)),
             Answer::Film(asked) => self.films(&asked),
@@ -2439,6 +2534,8 @@ impl Editor {
     }
 
     fn follows_what_was_written_again(&mut self, stage: &mut Stage) {
+        self.follows_what_the_mod_changes();
+
         let Some(document) = &mut self.bench.document else {
             return;
         };

@@ -5,11 +5,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Figure, Rules, files, write_whole};
+use laurus_asset::{Figure, Rules, files};
 use laurus_scene::{CastFile, EffectFile, MaterialFile, SharedFile, StoryFile};
 
 use super::what_is_at;
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    over_a_game::writes_text,
+};
 
 const MOST_BYTES: u64 = 4 << 20;
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
@@ -77,7 +80,7 @@ impl OwnFile for MaterialFile {
     }
 
     fn writes(&self, path: &Path) -> Result<()> {
-        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingAMaterial {
+        writes_text(path, &self.written(), |source| Error::SavingAMaterial {
             path: path.to_owned(),
             source,
         })
@@ -108,7 +111,7 @@ impl OwnFile for EffectFile {
     }
 
     fn writes(&self, path: &Path) -> Result<()> {
-        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingAnEffect {
+        writes_text(path, &self.written(), |source| Error::SavingAnEffect {
             path: path.to_owned(),
             source,
         })
@@ -139,11 +142,9 @@ impl OwnFile for SharedFile {
     }
 
     fn writes(&self, path: &Path) -> Result<()> {
-        write_whole(path, &[self.written().as_bytes()]).map_err(|source| {
-            Error::SavingSharedValues {
-                path: path.to_owned(),
-                source,
-            }
+        writes_text(path, &self.written(), |source| Error::SavingSharedValues {
+            path: path.to_owned(),
+            source,
         })
     }
 
@@ -172,7 +173,7 @@ impl OwnFile for StoryFile {
     }
 
     fn writes(&self, path: &Path) -> Result<()> {
-        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingAStory {
+        writes_text(path, &self.written(), |source| Error::SavingAStory {
             path: path.to_owned(),
             source,
         })
@@ -203,7 +204,7 @@ impl OwnFile for CastFile {
     }
 
     fn writes(&self, path: &Path) -> Result<()> {
-        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingACast {
+        writes_text(path, &self.written(), |source| Error::SavingACast {
             path: path.to_owned(),
             source,
         })
@@ -234,7 +235,7 @@ impl OwnFile for Rules {
     }
 
     fn writes(&self, path: &Path) -> Result<()> {
-        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingRules {
+        writes_text(path, &self.written(), |source| Error::SavingRules {
             path: path.to_owned(),
             source,
         })
@@ -350,7 +351,7 @@ impl<File: OwnFile> OwnFiles<File> {
     }
 
     pub fn takes_up(&mut self, left: &Drafted<File>) -> Result<()> {
-        if left.stands.path.is_file() {
+        if files::is_file(&left.stands.path) {
             return self.takes_in(&left.stands);
         }
 

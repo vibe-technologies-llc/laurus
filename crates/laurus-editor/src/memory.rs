@@ -6,7 +6,7 @@ use std::{
 };
 
 use glam::{DVec3, Vec3};
-use laurus_asset::write_whole;
+use laurus_asset::{files, write_whole};
 use laurus_runtime::settings;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
@@ -49,6 +49,9 @@ const SNAPS_DEGREES: &str = "degrees";
 const SNAPS_SCALE: &str = "scale";
 const HIGH_SHOWN: RangeInclusive<f64> = 0.01..=1e6;
 const MOST_STOOD: usize = 64;
+const MODS: &str = "mods";
+const GAME: &str = "game";
+const MOST_MODS: usize = 64;
 const MOST_OPENED: usize = 12;
 const LENGTH_OF_A_UNIT_WITHIN: f32 = 1e-6;
 
@@ -83,6 +86,12 @@ pub struct Visit {
     pub at: Option<SystemTime>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OverAGame {
+    folder: PathBuf,
+    game: PathBuf,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Arranged {
     pub workspaces: Table,
@@ -97,6 +106,7 @@ pub struct Memory {
     stood: Vec<Stood>,
     arranged: Option<Arranged>,
     marks: Vec<(PathBuf, Mark)>,
+    mods: Vec<OverAGame>,
     pub effects_play_over_the_canvas: bool,
     pub turns_to_surfaces: bool,
     pub steps: Steps,
@@ -209,6 +219,30 @@ impl Visit {
         }
 
         Some(Value::Table(table))
+    }
+}
+
+impl OverAGame {
+    fn read(written: &Value) -> Option<Self> {
+        let path_at = |key: &str| {
+            let path = PathBuf::from(written.get(key)?.as_str()?);
+
+            path.is_absolute().then_some(path)
+        };
+
+        Some(Self {
+            folder: path_at(PATH)?,
+            game: path_at(GAME)?,
+        })
+    }
+
+    fn written(&self) -> Option<Value> {
+        let path_of = |path: &Path| Some(Value::String(path.to_str()?.to_owned()));
+
+        Some(Value::Table(Table::from_iter([
+            (PATH.to_owned(), path_of(&self.folder)?),
+            (GAME.to_owned(), path_of(&self.game)?),
+        ])))
     }
 }
 
@@ -423,6 +457,16 @@ impl Memory {
             .take(MOST_KEPT)
             .collect();
 
+        let mods = table
+            .remove(MODS)
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(OverAGame::read)
+            .take(MOST_MODS)
+            .collect();
+
         let workspaces = table
             .remove(WORKSPACES)
             .and_then(|workspaces| match workspaces {
@@ -466,6 +510,7 @@ impl Memory {
             stood,
             arranged,
             marks,
+            mods,
             effects_play_over_the_canvas,
             turns_to_surfaces,
             steps,
@@ -511,6 +556,13 @@ impl Memory {
             table.insert(
                 MARKS.to_owned(),
                 Value::Array(self.marks.iter().filter_map(mark_written).collect()),
+            );
+        }
+
+        if !self.mods.is_empty() {
+            table.insert(
+                MODS.to_owned(),
+                Value::Array(self.mods.iter().filter_map(OverAGame::written).collect()),
             );
         }
 
@@ -580,6 +632,25 @@ impl Memory {
         self.opened.retain(|before| before.path != path);
     }
 
+    pub fn is_over_a_game(&mut self, folder: &Path, game: &Path) {
+        let (Ok(folder), Ok(game)) = (path::absolute(folder), path::absolute(game)) else {
+            return;
+        };
+
+        self.mods.retain(|before| before.folder != folder);
+        self.mods.insert(0, OverAGame { folder, game });
+        self.mods.truncate(MOST_MODS);
+    }
+
+    pub fn game_of(&self, folder: &Path) -> Option<&Path> {
+        let folder = path::absolute(folder).ok()?;
+
+        self.mods
+            .iter()
+            .find(|over| over.folder == folder)
+            .map(|over| over.game.as_path())
+    }
+
     pub fn stands(&mut self, scene: &Path, (at, toward): (DVec3, Vec3), views: Vec<Eyed>) {
         let Ok(scene) = path::absolute(scene) else {
             return;
@@ -610,7 +681,7 @@ impl Memory {
         self.stood
             .iter()
             .map(|stood| stood.scene.as_path())
-            .find(|scene| scene.starts_with(&folder) && scene.is_file())
+            .find(|scene| scene.starts_with(&folder) && files::is_file(scene))
     }
 
     pub const fn arranged(&self) -> Option<&Arranged> {
@@ -836,6 +907,29 @@ shares = [1.5, 0.5]
 
         for pane in [Pane::View, Pane::Scripts, Pane::Files, Pane::Parts] {
             assert!(first.has(pane));
+        }
+    }
+
+    #[test]
+    fn where_the_game_of_a_mod_is_is_remembered_for_each_mod() {
+        let settings = env::temp_dir().join(format!("laurus-editor-mods-{}", process::id()));
+        let mut memory = Memory::within(&settings).expect("nothing yet");
+
+        memory.is_over_a_game(Path::new("/made/camp"), Path::new("/games/walk"));
+        memory.is_over_a_game(Path::new("/made/snow"), Path::new("/games/walk"));
+        memory.is_over_a_game(Path::new("/made/camp"), Path::new("/games/moved"));
+        memory.keep().expect("written");
+
+        let again = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        for (made, game) in [
+            ("/made/camp", Some("/games/moved")),
+            ("/made/snow", Some("/games/walk")),
+            ("/made/none", None),
+        ] {
+            assert_eq!(again.game_of(Path::new(made)), game.map(Path::new));
         }
     }
 

@@ -5,7 +5,6 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::files;
 use laurus_scene::{Differing, Id, Parts, Piece, Registry, Scene, Written, names_anew_in};
 
 use super::{Entered, LaidOut, Outcome, Unplaced, news, runtime};
@@ -17,6 +16,7 @@ use crate::{
         own_files::Stands,
     },
     error::Result,
+    over_a_game::is_only_read,
 };
 
 const WRITES_IN: &str = "write what differs into the prefab";
@@ -339,7 +339,7 @@ impl Document {
     }
 
     pub fn may_be_written_in(&self, stands: &Stands) -> bool {
-        files::pack_around(&stands.path).is_none()
+        !is_only_read(&stands.path)
             && self
                 .prefabs
                 .path_of(&stands.file)
@@ -363,7 +363,7 @@ impl Document {
 
         let path = self.prefabs.path_of(&file).map_err(runtime)?;
 
-        if files::pack_around(&path).is_some() {
+        if is_only_read(&path) {
             return Ok(Err(Unplaced::OfAPack { path }));
         }
 

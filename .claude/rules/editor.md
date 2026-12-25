@@ -77,6 +77,8 @@ paths:
   (`written_again`).
 - **Export** (`Ask::Export`, `Dialog::Export`) asks about unsaved changes first and runs the runtime's `exported` on a thread
   (`Exporting`). The program copied is the `laurus` beside the editor, since the editor is no game.
+- **In a mod's folder what is saved over a file of the game is kept as changes** (`writes_text`, `mods.md`), and the menu packs the
+  mod in place of exporting and tries it in the game, both on that same thread.
 - **Filming a cutscene** goes as an export does, from the Timeline (`Ask::Film`, `Filming`, `filming.md`).
 - **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change it is written on a thread to `unsaved/` in the
   person's settings, with changed pictures and `called` renames (absent reads as none). It is offered at open and taken up as a
@@ -95,6 +97,7 @@ paths:
 
 - The last project leads, large, with the one accent button; others, then `TEMPLATES` (`Template`, `scene.md`), then samples.
   New project makes a folder of the name where the last project was, else home.
+- *Make a mod of a game…* stands beside the templates, and a mod's folder is a card as a project's is (`mods.md`, *In the editor*).
 - Cards (`hub/card.rs`) list projects from the memory. A gone folder is shown as gone and does not open; removing a card touches
   nothing on disk.
 - A card says branch, ahead and behind, uncommitted files and the latest `COMMITS_SHOWN` commits, only for what is under the
@@ -388,6 +391,8 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 - One folder as tiles (`panels/files.rs`, `panels/files/tile.rs`), folders first; a folder exists if a listed file lies under it.
   Tiles fill the width in whole four-point steps (`tile_across`); only visible rows drawn; rows instead by `SHOWS_ROWS`. Folder
   tree beside (`Folders`) takes drops. Search lists all folders.
+- In a mod's folder the game's files are listed too, dimmed, and told in words as the game's or as changed by the mod
+  (`OfTheGame`); their menu offers *Change it whole* and neither moves nor deletes them (`mods.md`).
 - Ctrl and Shift select; Delete means files while the list has the keys, else entities.
 - **Deletion always asks** (`deleting.rs`, `Dialog::Delete`), naming who names it (project check plus unsaved open scene) and
   cannot be answered before known. Clips made of a model go with it. The open scene, unsaved files and sources outside the project

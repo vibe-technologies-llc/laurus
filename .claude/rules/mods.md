@@ -12,6 +12,8 @@ paths:
   - "crates/laurus-runtime/src/net/greeting.rs"
   - "crates/laurus-runtime/src/saves/**"
   - "crates/laurus/src/checking.rs"
+  - "crates/laurus-editor/src/over_a_game.rs"
+  - "crates/laurus-editor/src/editor/modding.rs"
 ---
 
 # Mods of a finished game
@@ -94,3 +96,21 @@ own. Names are compared as `words_of` makes them, so case and spaces do not matt
 - **`--mod <file>` tries one for a run** (`tries_the_mod`), window or served: it goes by `left_out_by_what_they_say` as any
   other, is refused with the reason where it would be left out, and neither reads nor writes what the person has chosen. A
   game whose program is its own has the option only where that program reads it.
+- **The check of a mod's folder** (`Uses::of`) reads each file as it comes out over the game, says every note of the changes
+  and every file no game lets in as `Finding::OfAMod`, and does not call a file unnamed that the game has too.
+
+### In the editor
+
+- **A mod is begun from the hub or by its command** (`Ask::NewMod`, `editor/modding.rs`); a game refused leaves the dialog open
+  with the reason and makes no folder. It then opens as a project does, with no `project.toml` of its own.
+- **The memory holds where each mod's game is** (`OverAGame`), of this machine and never in the mod. Every way into a scene goes by
+  `lies_over_its_game` first: a game that is gone, no longer takes mods or is another release than the mod is for asks
+  where it is (`Dialog::WhereTheGameIs`) before anything opens. The person's answer is taken even where the release does
+  not fit, which is then said.
+- **Every authored file is written by `writes_text`** (`over_a_game.rs`), which goes to `saved_over_a_game` in a mod. A new
+  writer of files uses it, and asks `is_there` and `files::is_file` rather than the disk, or it would not see the game.
+- **What is the game's is not moved, renamed or deleted** (`Refused::OfTheGame`), and a file of changes stays beside the name
+  it changes. *Change it whole* (`holds_whole`) copies the file as it now stands into the mod; a script or a picture of the
+  game can only be changed so.
+- **Packing refuses the game's folder.** *Try it in the game* packs into the settings' `tried/` and starts the game's own
+  program with `--mod`; the pack goes when the game ends, and an ending that failed is said.

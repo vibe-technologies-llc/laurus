@@ -77,6 +77,11 @@ pub enum Dialog {
         name: String,
         within: String,
     },
+    NewMod(ToMod),
+    WhereTheGameIs(Sought),
+    PackTheMod {
+        typed: String,
+    },
     SaveAs {
         typed: String,
     },
@@ -135,6 +140,23 @@ pub struct Beginning {
     pub folder: PathBuf,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToMod {
+    pub game: String,
+    pub name: String,
+    pub within: String,
+    pub why_not: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sought {
+    pub folder: PathBuf,
+    pub then: PathBuf,
+    pub of: String,
+    pub game: String,
+    pub why: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Never,
@@ -142,6 +164,12 @@ pub enum Answer {
     OpenThis(PathBuf),
     New(String),
     NewProject(Beginning),
+    NewMod {
+        asked: ToMod,
+        folder: PathBuf,
+    },
+    TheGameIs(Sought),
+    PacksTheMod(String),
     SaveAs(String),
     Export(String),
     Records(String),
@@ -230,7 +258,10 @@ impl Dialog {
         let listened = self.listens();
         let widest = match self {
             Self::OfTheProject(_) => look::WIDE_DIALOG,
-            Self::NewProject { .. } | Self::Open { .. } => look::DIALOG + look::MENU * 0.4,
+            Self::NewProject { .. }
+            | Self::NewMod(_)
+            | Self::WhereTheGameIs(_)
+            | Self::Open { .. } => look::DIALOG + look::MENU * 0.4,
             _ => look::DIALOG,
         };
 
@@ -267,6 +298,21 @@ impl Dialog {
                         name,
                         within,
                     } => begins(ui, template, name, within),
+
+                    Self::NewMod(asked) => begins_a_mod(ui, asked),
+                    Self::WhereTheGameIs(sought) => asks_where_the_game_is(ui, sought),
+
+                    Self::PackTheMod { typed } => named(
+                        ui,
+                        (
+                            "Pack the mod",
+                            "One file to give away. Whoever plays puts it into the game's folder added",
+                        ),
+                        "Pack",
+                        "File to pack into",
+                        typed,
+                        Answer::PacksTheMod,
+                    ),
 
                     Self::SaveAs { typed } => named(
                         ui,
@@ -703,6 +749,102 @@ fn begins(
     });
 
     answer.or_else(|| folder.filter(|_| entered).map(given))
+}
+
+fn labelled_path(ui: &mut Ui, label: &str, hint: &str, typed: &mut String) -> bool {
+    let mut entered = false;
+
+    labelled(ui, label, |ui| {
+        let response = ui.add(
+            look::field(typed)
+                .hint_text(hint)
+                .desired_width(f32::INFINITY),
+        );
+
+        entered = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+    });
+
+    entered
+}
+
+fn says_why_not(ui: &mut Ui, why: Option<&str>) {
+    if let Some(why) = why {
+        ui.add(egui::Label::new(RichText::new(why).color(look::WARNING)).wrap());
+        ui.add_space(look::PAD);
+    }
+}
+
+fn begins_a_mod(ui: &mut Ui, asked: &mut ToMod) -> Option<Answer> {
+    headed(
+        ui,
+        "Make a mod of a game",
+        "The game has to be exported and take mods. Nothing is written into its folder",
+    );
+    says_why_not(ui, asked.why_not.as_deref());
+    ui.spacing_mut().item_spacing.y = look::SMALL;
+
+    let mut entered = false;
+
+    labelled(ui, "Game", |ui| {
+        entered |= typed_path(ui, "Folder the game is in", &mut asked.game);
+    });
+    entered |= labelled_path(ui, "Name", "What the mod is called", &mut asked.name);
+    entered |= labelled_path(ui, "Location", "Folder to make it in", &mut asked.within);
+
+    let within = asked.within.trim();
+    let folder = folder_named(&asked.name)
+        .filter(|_| !within.is_empty())
+        .map(|name| Path::new(within).join(name));
+
+    labelled(ui, "", |ui| {
+        let said = folder.as_ref().map_or_else(
+            || "Name it and say where it goes".to_owned(),
+            |folder| format!("Made in {}", folder.display()),
+        );
+
+        ui.add(egui::Label::new(RichText::new(said).small().color(look::DIM)).truncate());
+    });
+
+    let folder = folder.filter(|_| !asked.game.trim().is_empty());
+    let given = |folder| Answer::NewMod {
+        asked: ToMod {
+            why_not: None,
+            ..asked.clone()
+        },
+        folder,
+    };
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, "Create", folder.is_some()) {
+            return folder.clone().map(given);
+        }
+
+        cancels(ui)
+    });
+
+    answer.or_else(|| folder.filter(|_| entered).map(given))
+}
+
+fn asks_where_the_game_is(ui: &mut Ui, sought: &mut Sought) -> Option<Answer> {
+    headed(
+        ui,
+        &format!("Where is {}?", sought.of),
+        "This is a mod of it, and is opened over the game",
+    );
+    says_why_not(ui, sought.why.as_deref());
+
+    let entered = typed_path(ui, "Folder the game is in", &mut sought.game);
+    let is_said = !sought.game.trim().is_empty();
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, "Open", is_said) {
+            return Some(Answer::TheGameIs(sought.clone()));
+        }
+
+        cancels(ui)
+    });
+
+    answer.or_else(|| (entered && is_said).then(|| Answer::TheGameIs(sought.clone())))
 }
 
 fn films(ui: &mut Ui, asked: &mut ToFilm) -> Option<Answer> {

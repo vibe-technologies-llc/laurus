@@ -16,7 +16,7 @@ use crate::{
     bringing::Copying,
     commands::CLEAR_PARENT,
     deleting::{Deleting, Goes, NamedBy},
-    dialog::Dialog,
+    dialog::{Dialog, Sought, ToMod},
     dock::{Pane, workspaces::Workspace},
     handles::Tool,
     look,
@@ -325,6 +325,18 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
         Dialog::to_open(&folder, [folder.as_path()]),
         Dialog::to_begin(Template::Walk, Some(&folder)),
         Dialog::New { typed: typed() },
+        Dialog::NewMod(ToMod {
+            why_not: Some("Walk takes no mods".to_owned()),
+            ..ToMod::default()
+        }),
+        Dialog::WhereTheGameIs(Sought {
+            folder: folder.clone(),
+            then: folder.clone(),
+            of: "Walk".to_owned(),
+            game: String::new(),
+            why: None,
+        }),
+        Dialog::PackTheMod { typed: typed() },
         Dialog::SaveAs { typed: typed() },
         Dialog::Export {
             typed: typed(),

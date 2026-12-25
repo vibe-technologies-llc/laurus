@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use egui::{ComboBox, RichText, ScrollArea, Ui};
+use laurus_asset::files;
 use laurus_runtime::settings::{
     capitalized, languages, name_of_a_language, scripts_written_in, understood,
 };
@@ -95,7 +96,7 @@ impl Lettering {
         Self {
             fonts: files
                 .of(Kind::Font)
-                .filter(|found| folder.join(&found.file).is_file())
+                .filter(|found| files::is_file(&folder.join(&found.file)))
                 .map(|found| found.file.clone())
                 .collect(),
             script: None,

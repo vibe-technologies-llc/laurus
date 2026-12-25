@@ -41,6 +41,8 @@ pub const TEMPLATES: [(Template, &str, &str, Icon); 2] = [
     ),
 ];
 pub const BEGINS: &str = "Begin a project";
+pub const MAKES_A_MOD: &str = "Make a mod of a game…";
+const OF_A_MOD: &str = "Changes and additions to a finished game that takes mods";
 pub const OPENED_BEFORE: &str = "Recent projects";
 pub const OPENS_ANOTHER: &str = "Open…";
 pub const IS_GONE: &str = "Folder not found";
@@ -221,6 +223,10 @@ impl Hub {
                 if template(ui, (card, false), icon, name, said).clicked() {
                     asks.push(Ask::NewProject(this));
                 }
+            }
+
+            if template(ui, (card, false), Icon::Pack, MAKES_A_MOD, OF_A_MOD).clicked() {
+                asks.push(Ask::NewMod);
             }
         });
 

@@ -5,7 +5,6 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::write_whole;
 use laurus_runtime::PrefabFiles;
 use laurus_scene::{Registry, Scene};
 
@@ -15,6 +14,7 @@ use super::{
 };
 use crate::{
     error::{Error, Result},
+    over_a_game::writes_text,
     versions::refuses_what_wants_a_lock,
 };
 
@@ -240,11 +240,9 @@ impl PrefabDrafts {
                 return Err(Error::PrefabOfSomebodyElse { path: path.clone() });
             }
 
-            write_whole(path, &[held.now.written(registry).as_bytes()]).map_err(|source| {
-                Error::Prefab {
-                    path: path.clone(),
-                    source,
-                }
+            writes_text(path, &held.now.written(registry), |source| Error::Prefab {
+                path: path.clone(),
+                source,
             })?;
 
             held.saved = Arc::clone(&held.now);

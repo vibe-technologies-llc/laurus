@@ -1,10 +1,10 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fmt, fs,
+    fmt,
     path::{self, Path, PathBuf},
 };
 
-use laurus_asset::{files, write_whole};
+use laurus_asset::files;
 use laurus_runtime::{Folders, Opened, PrefabFiles};
 use laurus_scene::{Id, Registry, Scene};
 
@@ -12,6 +12,7 @@ use crate::{
     document::{Document, Told, Unfollowed, that_go_at_once},
     error::{Error, Result},
     files::{Files, Kind, relative},
+    over_a_game::{is_only_read, writes_text},
     versions::refuses_what_wants_a_lock,
 };
 
@@ -293,7 +294,7 @@ impl Looking<'_> {
             .collect();
 
         for (_, path) in &placed {
-            if path.starts_with(&self.folder) && files::pack_around(path).is_none() {
+            if path.starts_with(&self.folder) && !is_only_read(path) {
                 self.looks_at(path);
             }
         }
@@ -385,7 +386,7 @@ impl Following {
     pub fn of(document: &Document, project: Option<&Opened>, folders: &Folders) -> Self {
         let itself = whole(document.path());
 
-        if document.called_since_it_was_saved().is_empty() || !itself.is_file() {
+        if document.called_since_it_was_saved().is_empty() || !files::is_file(&itself) {
             return Self::default();
         }
 
@@ -416,7 +417,7 @@ impl Following {
         for found in Files::within(&[&folder]).of(Kind::Scene) {
             let path = folder.join(&found.file);
 
-            if files::pack_around(&path).is_none() {
+            if !is_only_read(&path) {
                 looking.looks_at(&path);
             }
         }
@@ -431,7 +432,7 @@ impl Following {
 
 impl Follows {
     pub fn is_written(&self) -> Result<()> {
-        let is_as_it_was = fs::read_to_string(&self.path).is_ok_and(|text| text == self.was);
+        let is_as_it_was = files::read_to_string(&self.path).is_ok_and(|text| text == self.was);
 
         if !is_as_it_was {
             return Err(Error::WrittenMeanwhile {
@@ -440,7 +441,7 @@ impl Follows {
         }
 
         refuses_what_wants_a_lock(&self.path)?;
-        write_whole(&self.path, &[self.becomes.as_bytes()]).map_err(|source| Error::FollowingIds {
+        writes_text(&self.path, &self.becomes, |source| Error::FollowingIds {
             path: self.path.clone(),
             source,
         })

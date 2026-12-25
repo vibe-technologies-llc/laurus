@@ -7,8 +7,8 @@ mod folders;
 mod tile;
 
 use egui::{
-    Align, Button, ComboBox, FontId, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense,
-    Slider, Ui, UiBuilder, Vec2, vec2,
+    Align, Button, Color32, ComboBox, FontId, Layout, Modifiers, Rect, Response, Role, ScrollArea,
+    Sense, Slider, Ui, UiBuilder, Vec2, vec2,
 };
 use folders::{Did, Folders};
 use laurus_asset::Field;
@@ -22,7 +22,7 @@ use crate::{
     bench::{Ask, Bench},
     dragging::{Does, Load, Mark, Refused, Would, below_the_rows},
     figuring::is_a_figure,
-    files::{Found, Kind},
+    files::{Found, Kind, OfTheGame},
     filing::Moving,
     glyph::Icon,
     hub::picture_of_a_scene,
@@ -69,6 +69,9 @@ pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
 pub const MAKES_A_FIGURE_OF_IT: &str = "New figure of its parts";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
+pub const HOLDS_IT_WHOLE: &str = "Change it whole";
+pub const OF_THE_GAME: &str = "the game's, read and never written";
+pub const CHANGED_BY_THE_MOD: &str = "the game's, changed by this mod";
 pub const DELETES_IT: &str = "Delete…";
 pub const RENAMES_IT: &str = "Rename…";
 pub const STANDS_IN: &str = "the model has a clip of that name";
@@ -934,6 +937,7 @@ impl Files {
                     ui,
                     &response,
                     &Tile {
+                        is_dim: is_of_the_game_alone(bench, item),
                         icon: item.icon(),
                         name: item.name(),
                         marked,
@@ -968,7 +972,15 @@ impl Files {
                 }
             }
 
-            Seen::Rows => self.row(ui, &response, item, marked, (changed, lock)),
+            Seen::Rows => {
+                let tone = if is_of_the_game_alone(bench, item) {
+                    look::DIM
+                } else {
+                    look::TEXT
+                };
+
+                self.row(ui, &response, (item, tone), marked, (changed, lock));
+            }
         }
 
         self.is_pressed |= response.clicked() || response.drag_started();
@@ -994,7 +1006,11 @@ impl Files {
                     }
 
                     makes_in(ui, bench, Some(name));
-                    self.moves_into(ui, bench, name);
+
+                    if !bench.files.is_a_folder_of_the_game_alone(name) {
+                        self.moves_into(ui, bench, name);
+                    }
+
                     self.goes_or_stays(ui, bench, &key);
                 });
 
@@ -1055,8 +1071,12 @@ impl Files {
                         .map(|said| format!("\n{said}"))
                         .unwrap_or_default();
 
+                    let of_the_game = of_the_game_said(bench, &found.file)
+                        .map(|said| format!("\n{said}"))
+                        .unwrap_or_default();
+
                     ui.label(format!(
-                        "{}{voices}{stands_in}\n{does}{unshown}\n{in_git}\n{locked}",
+                        "{}{of_the_game}{voices}{stands_in}\n{does}{unshown}\n{in_git}\n{locked}",
                         found.file
                     ));
                 });
@@ -1159,6 +1179,15 @@ impl Files {
             bench.asks.push(Ask::WhoNames(self.chosen_with(key)));
         }
 
+        let is_all_of_the_game = self.chosen_with(key).iter().all(|name| {
+            bench.files.is_of_the_game(name).is_some()
+                || (key.ends_with('/') && bench.files.is_a_folder_of_the_game_alone(name))
+        });
+
+        if is_all_of_the_game {
+            return;
+        }
+
         let deletes = Button::new((Icon::Delete.atom(), DELETES_IT)).shortcut_text("Del");
 
         if ui.add(deletes).clicked() {
@@ -1203,7 +1232,18 @@ impl Files {
             asks_of(ui, bench, found);
             makes_from(ui, bench, found);
 
-            if found.kind != Kind::Clip {
+            let is_of_the_game = bench.files.is_of_the_game(&found.file).is_some();
+
+            if is_of_the_game
+                && ui
+                    .button((Icon::Copy.atom(), HOLDS_IT_WHOLE))
+                    .on_hover_text("Copies all of it into the mod, over the game's own")
+                    .clicked()
+            {
+                bench.asks.push(Ask::HoldWhole(found.file.clone()));
+            }
+
+            if found.kind != Kind::Clip && !is_of_the_game {
                 self.moves_into(ui, bench, &found.file);
             }
 
@@ -1285,7 +1325,7 @@ impl Files {
         &self,
         ui: &Ui,
         response: &Response,
-        item: &Item,
+        (item, tone): (&Item, Color32),
         marked: Marked,
         (changed, lock): (Option<Changed>, Option<&Lock>),
     ) {
@@ -1325,7 +1365,7 @@ impl Files {
             look::name(ui, path, folder, look::DIM);
         }
 
-        look::name(ui, named, item.name(), look::TEXT);
+        look::name(ui, named, item.name(), tone);
     }
 
     fn would(&mut self, bench: &Bench, load: &Load, into: Option<&str>) -> Would {
@@ -1645,10 +1685,28 @@ fn stands_in_said(bench: &Bench, file: &str) -> Option<&'static str> {
         .then_some(STANDS_IN)
 }
 
+fn of_the_game_said(bench: &Bench, file: &str) -> Option<&'static str> {
+    bench.files.is_of_the_game(file).map(|is| match is {
+        OfTheGame::AsItIs => OF_THE_GAME,
+        OfTheGame::Changed => CHANGED_BY_THE_MOD,
+    })
+}
+
+fn is_of_the_game_alone(bench: &Bench, item: &Item) -> bool {
+    match item {
+        Item::Folder(name) => bench.files.is_a_folder_of_the_game_alone(name),
+        Item::File(found) => bench.files.is_of_the_game(&found.file) == Some(OfTheGame::AsItIs),
+    }
+}
+
 fn told_of(bench: &Bench, item: &Item) -> String {
     let name = item.name();
 
     match item {
+        Item::Folder(folder) if bench.files.is_a_folder_of_the_game_alone(folder) => {
+            format!("{name}, folder, {OF_THE_GAME}")
+        }
+
         Item::Folder(_) => format!("{name}, folder"),
 
         Item::File(found) => {
@@ -1662,6 +1720,7 @@ fn told_of(bench: &Bench, item: &Item) -> String {
 
             [
                 Some(format!("{name}, {kind}")),
+                of_the_game_said(bench, &found.file).map(str::to_owned),
                 stands_in,
                 voices,
                 changed,

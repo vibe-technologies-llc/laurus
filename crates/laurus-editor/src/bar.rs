@@ -9,9 +9,9 @@ use crate::{
     bench::{Ask, Bench},
     commands::{
         CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, Command, EXPORT, GOES_BACK,
-        HOLD_STILL, LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE, NEW_TOOL,
+        HOLD_STILL, LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_MOD, NEW_PROJECT, NEW_SCENE, NEW_TOOL,
         ONE_MORE_JOINS, OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS,
-        SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, UNDO,
+        SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, TRIES_THE_MOD, UNDO,
     },
     decorations,
     dock::{
@@ -25,6 +25,7 @@ use crate::{
 };
 
 pub const THE_SCRIPTS_BESIDE: &str = "Scripts beside the view";
+pub const PACKS_THE_MOD: &str = "Pack the mod…";
 pub const FINDS_ANYTHING: &str = "Search everything";
 const PLAY: egui::Vec2 = vec2(76.0, look::CONTROL);
 const WIDEST_FIELD: f32 = 360.0;
@@ -268,7 +269,14 @@ fn names_the_scene(ui: &Ui, bench: &Bench, within: Rect) -> String {
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
     ui.menu_button("Scene", |ui| {
-        for command in [NEW_PROJECT, NEW_SCENE, NEW_MATERIAL, OPEN, GOES_BACK] {
+        for command in [
+            NEW_PROJECT,
+            NEW_MOD,
+            NEW_SCENE,
+            NEW_MATERIAL,
+            OPEN,
+            GOES_BACK,
+        ] {
             command.offered(ui, bench);
         }
 
@@ -287,9 +295,15 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
                 PROJECT_SETTINGS,
                 CHECK,
                 RUN_TESTS,
-                EXPORT,
             ] {
                 command.offered(ui, bench);
+            }
+
+            if bench.is_of_a_mod() {
+                EXPORT.offered_as(ui, bench, PACKS_THE_MOD);
+                TRIES_THE_MOD.offered(ui, bench);
+            } else {
+                EXPORT.offered(ui, bench);
             }
         }
 

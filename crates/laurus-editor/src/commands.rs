@@ -7,6 +7,7 @@ use crate::{
     dock::Pane,
     document::{Document, Toward},
     glyph::Icon,
+    hub::MAKES_A_MOD,
     in_the_plane::{Flatness, flatness_of},
     scripts::marks::Marks,
     setting_down::Leans,
@@ -20,6 +21,7 @@ pub enum Needs {
     ASceneOfNoProject,
     AProject,
     NoOtherExport,
+    AMod,
     SomethingChosen,
     SomethingToFrame,
     SomethingThatHangs,
@@ -94,6 +96,12 @@ impl Command {
 
             Needs::NoOtherExport => {
                 bench.project.is_some() && bench.exporting.going_into().is_none()
+            }
+
+            Needs::AMod => {
+                bench.is_of_a_mod()
+                    && bench.exporting.going_into().is_none()
+                    && !bench.exporting.is_tried()
             }
 
             Needs::SomethingChosen => !bench.chosen.is_empty(),
@@ -181,6 +189,18 @@ pub const NEW_PROJECT: Command = asks(
     Needs::Nothing,
     |bench, _| bench.asks.push(Ask::NewProject(Template::Walk)),
 );
+pub const NEW_MOD: Command = asks(MAKES_A_MOD, "", Icon::Pack, Needs::Nothing, |bench, _| {
+    bench.asks.push(Ask::NewMod)
+})
+.hinted("Opens a finished game that takes mods, to change and add to it without writing into it");
+pub const TRIES_THE_MOD: Command = asks(
+    "Try it in the game",
+    "",
+    Icon::Play,
+    Needs::AMod,
+    |bench, _| bench.asks.push(Ask::TryTheMod),
+)
+.hinted("Starts the finished game with this mod over it for that run alone");
 pub const NEW_SCENE: Command = asks(
     "New scene…",
     "Ctrl+N",
@@ -843,7 +863,7 @@ pub const SMOOTHS_THE_KEY: Command = asks(
     },
 );
 
-pub const ALL: [Command; 82] = [
+pub const ALL: [Command; 84] = [
     SMOOTHS_THE_KEY,
     PLAY,
     HOLD_STILL,
@@ -866,6 +886,7 @@ pub const ALL: [Command; 82] = [
     SHOW_AS_NODES,
     SHARED_VALUES,
     NEW_PROJECT,
+    NEW_MOD,
     UNDO,
     REDO,
     CUT,
@@ -918,6 +939,7 @@ pub const ALL: [Command; 82] = [
     RUN_TESTS,
     NEW_TOOL,
     EXPORT,
+    TRIES_THE_MOD,
     PULL,
     PUSH,
     NEW_BRANCH,

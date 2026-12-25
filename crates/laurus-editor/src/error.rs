@@ -80,6 +80,12 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("{} could not be saved into the mod", path.display())]
+    SavingIntoAMod {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
     #[error("the clip could not be taken away from {}", path.display())]
     RemovingAClip {
         path: PathBuf,
@@ -340,6 +346,22 @@ pub enum Error {
     NoGameToExport { path: PathBuf },
     #[error("an export into {} is still going", into.display())]
     ExportGoes { into: PathBuf },
+    #[error("the game's program is not at {}", path.display())]
+    NoProgramOfTheGame { path: PathBuf },
+    #[error("the game could not be started from {}", path.display())]
+    GameNotStarted {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the mod could not be packed into {}", into.display())]
+    PackingAMod {
+        into: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
+    #[error("nobody has said where the game of this mod is")]
+    NoGameSaid,
     #[error("what the project names could not be worked out on a thread of its own")]
     CheckerNotStarted {
         #[source]

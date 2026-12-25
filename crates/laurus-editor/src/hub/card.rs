@@ -4,7 +4,7 @@ use std::{
 };
 
 use egui::{Button, Color32, CornerRadius, FontId, Rect, Response, Sense, Ui, pos2, vec2};
-use laurus_runtime::Opened;
+use laurus_runtime::{Opened, is_a_mods_folder, manifest_of};
 
 use super::{
     IS_GONE,
@@ -55,6 +55,13 @@ fn named_by_its_folder(folder: &Path) -> String {
         || folder.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
+}
+
+fn name_of_a_mod(folder: &Path) -> Option<String> {
+    is_a_mods_folder(folder)
+        .then(|| manifest_of(folder).ok())
+        .flatten()
+        .map(|manifest| manifest.name)
 }
 
 pub fn from_home(folder: &Path) -> String {
@@ -118,13 +125,14 @@ impl Card {
             .extension()
             .is_some_and(|ending| ending == SCENE_FILE);
 
-        if (is_gone && is_a_scene) || (!is_gone && !Opened::is_at(folder)) {
+        if (is_gone && is_a_scene)
+            || (!is_gone && !Opened::is_at(folder) && !is_a_mods_folder(folder))
+        {
             return None;
         }
 
-        let name = Opened::at(folder)
-            .ok()
-            .map(|opened| opened.project.name)
+        let name = name_of_a_mod(folder)
+            .or_else(|| Some(Opened::at(folder).ok()?.project.name))
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| named_by_its_folder(folder));
         let likeness = Likeness::of(bench.tried(album.of(folder)).flatten());

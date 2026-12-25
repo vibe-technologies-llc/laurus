@@ -6,7 +6,7 @@ use std::{
     time::SystemTime,
 };
 
-use laurus_asset::{files, write_whole};
+use laurus_asset::files;
 use laurus_runtime::{HeldOver, read_a_made_clip};
 use laurus_scene::{MadeClip, name_of_a_made_clip};
 
@@ -14,6 +14,7 @@ use crate::{
     document::Moved,
     error::{Error, Result},
     filing::with_the_clips_beside,
+    over_a_game::writes_text,
     versions::refuses_what_wants_a_lock,
 };
 
@@ -169,11 +170,9 @@ impl Held {
         let path = &self.path;
 
         if let Some(clip) = &self.now {
-            write_whole(path, &[clip.written().as_bytes()]).map_err(|source| {
-                Error::SavingAClip {
-                    path: path.clone(),
-                    source,
-                }
+            writes_text(path, &clip.written(), |source| Error::SavingAClip {
+                path: path.clone(),
+                source,
             })?;
         } else {
             match fs::remove_file(path) {

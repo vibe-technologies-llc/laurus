@@ -6,13 +6,14 @@ use std::{
     time::Instant,
 };
 
-use laurus_asset::{files, write_whole};
+use laurus_asset::files;
 use laurus_script::{
     Defines, Halts, Where, defined_in, outline::Outline, span_of, where_in, where_it_halts,
 };
 
 use crate::{
     error::{Error, Result},
+    over_a_game::writes_text,
     scripts::{
         LARGE,
         checking::{As, Asked, Checked, Vouched},
@@ -175,7 +176,7 @@ pub fn copied_into(project: &Path, path: &Path) -> Result<PathBuf> {
         })?;
 
     if !copy.exists() {
-        write_whole(&copy, &[text.as_bytes()]).map_err(|source| Error::SavingAScript {
+        writes_text(&copy, &text, |source| Error::SavingAScript {
             path: copy.clone(),
             source,
         })?;
@@ -507,11 +508,9 @@ impl Tab {
         }
 
         refuses_what_wants_a_lock(&self.path)?;
-        write_whole(&self.path, &[self.text.as_bytes()]).map_err(|source| {
-            Error::SavingAScript {
-                path: self.path.clone(),
-                source,
-            }
+        writes_text(&self.path, &self.text, |source| Error::SavingAScript {
+            path: self.path.clone(),
+            source,
         })?;
 
         self.saved = self.text.as_str().into();

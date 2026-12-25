@@ -261,6 +261,12 @@ impl Scripts {
         }
     }
 
+    pub fn holds(&self, path: &Path) -> bool {
+        let path = whole(path);
+
+        self.tabs.iter().any(|tab| tab.path == path)
+    }
+
     pub fn closes(&mut self, path: &Path) {
         let path = whole(path);
 

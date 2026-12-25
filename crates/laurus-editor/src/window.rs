@@ -55,8 +55,9 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
 
     let mut to_open = scene
         .or_else(|| Opened::is_at(here).then(|| here.to_owned()))
-        .map(|asked_for| editor.scene_to_open(&asked_for))
-        .transpose()?;
+        .map(|asked_for| editor.begins_with(&asked_for))
+        .transpose()?
+        .flatten();
 
     while !editor.leaves() {
         if editor.takes_the_wish_to_close() {

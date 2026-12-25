@@ -11,9 +11,14 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{BROUGHT, clips_of, files};
+use laurus_asset::{
+    BROUGHT, clips_of,
+    files::{self, Lies},
+};
 use laurus_core::{is_named_as_a_model, span};
-use laurus_runtime::{Language, MANIFEST, beside_each, is_a_table_of_words};
+use laurus_runtime::{
+    Language, MANIFEST, beside_each, is_a_table_of_words, is_cooked, is_made_over_a_game,
+};
 use laurus_scene::{
     CastFile, EffectFile, MaterialFile, Scene, SharedFile, StoryFile, folder_of_the_clips_of,
     name_of_a_made_clip,
@@ -74,6 +79,14 @@ struct Listed {
     found: Vec<Found>,
     voices: BTreeMap<String, OfAVoice>,
     stand_ins: BTreeSet<String>,
+    of_the_game: BTreeMap<String, OfTheGame>,
+    folders_of_its_own: BTreeSet<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfTheGame {
+    AsItIs,
+    Changed,
 }
 
 #[derive(Default)]
@@ -312,6 +325,35 @@ fn laid_over(root: &Path) -> Vec<Found> {
         .collect()
 }
 
+fn beneath(root: &Path) -> Vec<(Found, OfTheGame)> {
+    if !is_made_over_a_game(root) {
+        return Vec::new();
+    }
+
+    files::names_under(root)
+        .into_iter()
+        .filter(|name| !is_cooked(name))
+        .take(MOST_LOOKED_AT)
+        .filter_map(|file| {
+            let path = root.join(&file);
+
+            let is = match files::lies(&path)? {
+                Lies::InTheFolder => return None,
+                Lies::Made => OfTheGame::Changed,
+                Lies::Beneath => OfTheGame::AsItIs,
+            };
+
+            Some((
+                Found {
+                    kind: Kind::of(&path)?,
+                    file,
+                },
+                is,
+            ))
+        })
+        .collect()
+}
+
 fn voices_among(found: &[Found]) -> BTreeMap<String, OfAVoice> {
     let heard = found
         .iter()
@@ -382,9 +424,15 @@ fn listed(roots: &[&Path]) -> (Listed, Folders) {
     let mut left = MOST_LOOKED_AT;
     let mut found = Vec::new();
     let mut seen = Folders::new();
+    let mut of_the_game = BTreeMap::new();
 
     'roots: for &root in roots {
         found.extend(laid_over(root));
+
+        for (one, is) in beneath(root) {
+            of_the_game.insert(one.file.clone(), is);
+            found.push(one);
+        }
 
         let mut folders = vec![(root.to_owned(), 0)];
 
@@ -428,6 +476,18 @@ fn listed(roots: &[&Path]) -> (Listed, Folders) {
     found.sort();
     found.dedup();
 
+    let folders_of_its_own = found
+        .iter()
+        .filter(|found| of_the_game.get(&found.file) != Some(&OfTheGame::AsItIs))
+        .flat_map(|found| {
+            found
+                .file
+                .match_indices('/')
+                .map(|(at, _)| &found.file[..at])
+        })
+        .map(str::to_owned)
+        .collect();
+
     let voices = voices_among(&found);
 
     let stand_ins = stand_ins_among(roots, &found);
@@ -437,6 +497,8 @@ fn listed(roots: &[&Path]) -> (Listed, Folders) {
             found,
             voices,
             stand_ins,
+            of_the_game,
+            folders_of_its_own,
         },
         seen,
     )
@@ -537,6 +599,14 @@ impl Files {
             roots: roots.into_iter().map(Path::to_owned).collect(),
             revision: a_listing(),
         }
+    }
+
+    pub fn is_of_the_game(&self, file: &str) -> Option<OfTheGame> {
+        self.is.of_the_game.get(file).copied()
+    }
+
+    pub fn is_a_folder_of_the_game_alone(&self, folder: &str) -> bool {
+        !self.is.of_the_game.is_empty() && !self.is.folders_of_its_own.contains(folder)
     }
 
     pub fn look_again(&mut self) {

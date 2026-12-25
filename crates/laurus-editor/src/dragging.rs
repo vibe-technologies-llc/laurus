@@ -71,6 +71,8 @@ pub enum Refused {
     Waits(Wait),
     NoProject,
     NotInTheProject(String),
+    OfTheGame(String),
+    ChangesStayWithTheirFile,
     IntoItsOwnFolder,
     NameIsTaken(String),
     IsOpen,
@@ -216,6 +218,14 @@ impl fmt::Display for Refused {
             Self::Waits(wait) => write!(formatter, "{wait}"),
             Self::NoProject => write!(formatter, "Open a project to keep files in"),
             Self::NotInTheProject(file) => write!(formatter, "{file} is not in the project"),
+            Self::OfTheGame(file) => write!(
+                formatter,
+                "{file} is the game's, and nothing of the game is written"
+            ),
+            Self::ChangesStayWithTheirFile => write!(
+                formatter,
+                "Changes go by the name and the place of the file they change"
+            ),
             Self::IntoItsOwnFolder => write!(formatter, "A folder cannot go into itself"),
             Self::NameIsTaken(file) => write!(formatter, "{file} is there already"),
             Self::IsOpen => write!(formatter, "It is open"),

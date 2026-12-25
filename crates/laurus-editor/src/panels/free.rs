@@ -626,6 +626,7 @@ impl Free {
                 ui,
                 &response,
                 &Tile {
+                    is_dim: false,
                     icon: glyph_of(offer.kind),
                     name: &offer.name,
                     marked: if is_chosen {

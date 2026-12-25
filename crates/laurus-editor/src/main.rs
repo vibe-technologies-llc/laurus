@@ -92,6 +92,7 @@ mod moving;
 mod noding;
 mod offering;
 mod outlining;
+mod over_a_game;
 
 mod palette;
 #[cfg(target_os = "linux")]
