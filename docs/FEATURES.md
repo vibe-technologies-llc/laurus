@@ -379,6 +379,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Materials made of nodes, further** (`materials.md`, *A surface made of nodes*). Left: a graph kept in a file and used as a node by several materials, where a group is copied today;
   a property set by a lane of a cutscene or a script on one that wears it, which takes a material made after it now; the ball lit as the scene is and not by the lamps of a studio;
   and a property called anew followed into the `[values]` of the materials made after it.
+- [L] **Slang written out as nodes** (`materials.md`, *Going on in Slang*): nodes are told as Slang and never the other way, so a surface written by hand is not opened on the canvas, and one taken over as Slang and changed
+  goes back only to the nodes it had. Left: a `.slang` of a surface read and written as `[nodes]`: its sums, its calls to the vocabulary and its properties as the nodes that say the same, functions as groups, and whatever no node says, as loops,
+  kept word for word in a `code` node. It is one deed that leaves the text file where it is, laid out to be read, and drawn as the code is; what could not be told apart is said and never dropped.
 - [M] **Materials of code that are glass** (`materials.md`): light sent through and bent by what code works out. Beside `code` it is refused with a word.
 - [S] **Materials of code, cut, further** (`materials.md`): no scene under `scenes/` shows a fence or leaves cut by code, so none was looked at, traced or by raster, and neither what a view that wears one costs
   a frame nor how long its programs take to link is known; roofs over weather and particles that strike one have no test; code begun from a cut material does not carry its alpha over, as
