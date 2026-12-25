@@ -49,7 +49,8 @@ pub use crate::{
     blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     brought::{
-        begun, clips_of, imported, links_of, name_of_a_model, plain_cooked, rig_once_cooked,
+        begun, clips_of, drafted_figure, imported, links_of, name_of_a_model, plain_cooked,
+        rig_once_cooked,
     },
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},

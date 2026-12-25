@@ -663,6 +663,10 @@ impl Document {
         self.own.materials.take_what_is_drafted()
     }
 
+    pub fn take_what_is_drafted_of_figures(&mut self) -> Drafts<Figure> {
+        self.own.figures.take_what_is_drafted()
+    }
+
     pub fn take_what_is_drafted_of_effects(&mut self) -> Drafts<EffectFile> {
         self.own.effects.take_what_is_drafted()
     }

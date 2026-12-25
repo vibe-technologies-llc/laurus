@@ -162,6 +162,13 @@ impl Bench {
         }
     }
 
+    pub fn says_a_figure_is_not_shown(&mut self, file: String, source: laurus_runtime::Error) {
+        self.tried::<()>(Err(Error::FigureNotShown {
+            file,
+            source: Box::new(source),
+        }));
+    }
+
     pub fn adds_a_joint(&mut self) {
         let under = match self.part_of_the_figure() {
             Some(Part::Joint(joint)) => Some(joint.clone()),

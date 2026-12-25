@@ -264,6 +264,12 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("{file} is shown as it last held together")]
+    FigureNotShown {
+        file: String,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
     #[error("the figure would not hold together")]
     WouldNotHoldTogether {
         #[source]

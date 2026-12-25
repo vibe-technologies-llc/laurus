@@ -295,7 +295,10 @@ impl Shape {
 
 impl FigureSourced {
     pub fn read(path: &Path) -> Result<Self> {
-        let text = read_whole(path, super::MOST_BYTES)?;
+        Self::of(path, read_whole(path, super::MOST_BYTES)?)
+    }
+
+    pub fn of(path: &Path, text: Vec<u8>) -> Result<Self> {
         let written = str::from_utf8(&text).map_err(|_| Error::NotNamedAsAFigure)?;
 
         let figure = Figure::read(written)?;

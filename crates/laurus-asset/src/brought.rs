@@ -131,6 +131,15 @@ fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Res
     }
 }
 
+pub fn drafted_figure(path: &Path, text: &str, library: &Library) -> Result<Begun> {
+    let sourced = FigureSourced::of(path, text.as_bytes().to_vec())?;
+    let (mut model, _) = sourced.made(path, library)?;
+
+    model.measures_its_skulls();
+
+    Ok(Begun::of_a_whole(model))
+}
+
 pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     if files::pack_around(path).is_some() {
         return Ok(Vec::new());

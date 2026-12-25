@@ -1374,6 +1374,26 @@ impl Stage {
             .unwrap_or_default()
     }
 
+    pub fn drafts_a_figure(
+        &mut self,
+        file: &str,
+        draft: Option<&laurus_asset::Figure>,
+    ) -> Result<()> {
+        let draft = draft
+            .map(|figure| figure.written().map(Arc::from))
+            .transpose()
+            .map_err(|source| Error::Asset { source })?;
+
+        self.models
+            .drafts_a_figure(file, draft, self.game.world.resource::<Forms>());
+
+        Ok(())
+    }
+
+    pub fn take_draft_faults(&mut self) -> Vec<(String, Error)> {
+        self.models.take_draft_faults()
+    }
+
     pub fn drafts_a_material(&mut self, file: &str, draft: Option<scene::MaterialFile>) {
         self.models.materials_mut().drafts(file, draft);
     }

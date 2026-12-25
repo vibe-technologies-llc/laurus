@@ -3207,9 +3207,32 @@ impl Overseer for Editor {
             }
         }
 
+        let mut not_shown = Vec::new();
+
         if let Some(watched) = &mut watched
             && let Some(document) = &mut self.bench.document
         {
+            for (file, draft) in document.take_what_is_drafted_of_figures() {
+                for stage in self.together.stages() {
+                    not_shown.extend(
+                        stage
+                            .drafts_a_figure(&file, draft.as_ref())
+                            .err()
+                            .map(|error| (file.clone(), error)),
+                    );
+                }
+
+                not_shown.extend(
+                    watched
+                        .stage
+                        .drafts_a_figure(&file, draft.as_ref())
+                        .err()
+                        .map(|error| (file.clone(), error)),
+                );
+            }
+
+            not_shown.extend(watched.stage.take_draft_faults());
+
             for (file, draft) in document.take_what_is_drafted() {
                 for stage in self.together.stages() {
                     stage.drafts_a_material(&file, draft.clone());
@@ -3251,6 +3274,10 @@ impl Overseer for Editor {
             }
 
             self.bench.shared = watched.stage.shared_values().clone();
+        }
+
+        for (file, error) in not_shown {
+            self.bench.says_a_figure_is_not_shown(file, error);
         }
 
         if let Some(watched) = &mut watched {

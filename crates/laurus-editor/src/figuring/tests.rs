@@ -246,3 +246,34 @@ fn the_page_of_a_figure_changes_nothing_by_being_shown_and_is_walked_by_keys() {
     assert!(stood.contains(&Part::Joint("root".to_owned())), "{stood:?}");
     assert!(!benched.document().is_unsaved());
 }
+
+#[test]
+fn a_changed_figure_is_drafted_for_the_stage_until_it_is_undone_and_nothing_is_written() {
+    let mut benched = Benched::with_a_figure();
+
+    let on_disk = benched.written();
+
+    benched.document().take_what_is_drafted_of_figures();
+    benched
+        .bench
+        .changes_the_figure(CHANGES_A_FIGURE, None, |figure| {
+            figure.joints.get_mut("piece 1").expect("a joint").at[0] += 0.5;
+        });
+
+    let drafted = benched.document().take_what_is_drafted_of_figures();
+
+    assert!(matches!(&drafted[..], [(file, Some(_))] if file == PERSON));
+    assert!(
+        benched
+            .document()
+            .take_what_is_drafted_of_figures()
+            .is_empty()
+    );
+    assert_eq!(benched.written(), on_disk);
+
+    benched.document().undo();
+
+    let drafted = benched.document().take_what_is_drafted_of_figures();
+
+    assert!(matches!(&drafted[..], [(file, None)] if file == PERSON));
+}

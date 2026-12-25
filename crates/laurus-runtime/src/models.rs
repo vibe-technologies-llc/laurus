@@ -21,7 +21,7 @@ use std::{
 use bevy_ecs::world::{EntityRef, World as Entities};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{
-    Begun, Follows, Library, Light, Made, Model, NoSuchVariant, Pages, Rig, Wanted,
+    Begun, Figure, Follows, Library, Light, Made, Model, NoSuchVariant, Pages, Rig, Wanted, files,
 };
 use laurus_color::{Chromaticity, Primaries};
 use laurus_core::{Morph, span};
@@ -201,6 +201,7 @@ struct Bringer {
     eye: Eye,
     eye_on_clips: Eye,
     clips_held_over: Mutex<BTreeMap<String, HeldOver>>,
+    figure_drafts: Mutex<BTreeMap<String, Arc<str>>>,
     lack_a_variant: Mutex<BTreeSet<Dress>>,
 }
 
@@ -229,6 +230,7 @@ pub struct Models {
     clips_outdated: BTreeSet<String>,
     materials: Materials,
     unseen: BTreeSet<(Dress, Guise)>,
+    draft_faults: Vec<(String, Error)>,
 }
 
 impl Guise {
@@ -1258,7 +1260,20 @@ impl Bringer {
         self.eye.on(&asked.file);
 
         let file = self.roots.found(&asked.file)?;
-        let links = laurus_asset::links_of(&file).unwrap_or_default();
+        let draft = self
+            .figure_drafts
+            .lock()
+            .get(&asked.file)
+            .cloned()
+            .filter(|_| files::pack_around(&file).is_none());
+
+        let links = match &draft {
+            Some(text) => Figure::read(text)
+                .map(|figure| figure.files_beside(&file))
+                .unwrap_or_default(),
+
+            None => laurus_asset::links_of(&file).unwrap_or_default(),
+        };
 
         self.eye.on_what_it_links_to(&asked.file, links);
 
@@ -1278,20 +1293,27 @@ impl Bringer {
             (true, false, _) => Reads::WhatMoves,
             _ => Reads::AllOfIt,
         };
-        let cooked = laurus_asset::begun(&file, &library, &|head, mesh, pages| {
-            reads.pages(head, mesh, pages)
-        })
-        .map_err(|source| Error::Asset { source })?;
+        let mut begun = match &draft {
+            Some(text) => laurus_asset::drafted_figure(&file, text, &library)
+                .map_err(|source| Error::Asset { source })?,
 
-        tracing::info!(
-            model = %file.display(),
-            cooked = cooked.made == Made::JustNow,
-            meshes = cooked.it.model.meshes.len(),
-            placings = cooked.it.model.placings.len(),
-            "brought in a model"
-        );
+            None => {
+                let cooked = laurus_asset::begun(&file, &library, &|head, mesh, pages| {
+                    reads.pages(head, mesh, pages)
+                })
+                .map_err(|source| Error::Asset { source })?;
 
-        let mut begun = cooked.it;
+                tracing::info!(
+                    model = %file.display(),
+                    cooked = cooked.made == Made::JustNow,
+                    meshes = cooked.it.model.meshes.len(),
+                    placings = cooked.it.model.placings.len(),
+                    "brought in a model"
+                );
+
+                cooked.it
+            }
+        };
 
         let pieces = if casts.is_empty() {
             Vec::new()
@@ -1639,6 +1661,7 @@ impl Models {
                 eye,
                 eye_on_clips,
                 clips_held_over: Mutex::default(),
+                figure_drafts: Mutex::default(),
                 lack_a_variant: Mutex::default(),
             }),
             written_again,
@@ -1657,7 +1680,33 @@ impl Models {
             since_it_shed: Duration::MAX,
             changes: 0,
             unseen: BTreeSet::new(),
+            draft_faults: Vec::new(),
         }
+    }
+
+    pub fn drafts_a_figure(&mut self, file: &str, draft: Option<Arc<str>>, forms: &Forms) {
+        let is_as_it_was = {
+            let mut drafts = self.bringer.figure_drafts.lock();
+
+            if drafts.get(file) == draft.as_ref() {
+                true
+            } else {
+                match draft {
+                    Some(text) => drafts.insert(file.to_owned(), text),
+                    None => drafts.remove(file),
+                };
+
+                false
+            }
+        };
+
+        if !is_as_it_was {
+            self.is_to_be_read_again(file, forms);
+        }
+    }
+
+    pub fn take_draft_faults(&mut self) -> Vec<(String, Error)> {
+        mem::take(&mut self.draft_faults)
     }
 
     pub fn bring_all(
@@ -1944,7 +1993,7 @@ impl Models {
 
         for need in lacking {
             if let Err(error) = self.brings_unseen(&need, entities) {
-                self.leave_out(need.asked.file, &error);
+                self.leave_out_and_keep_why(need.asked.file, error);
             }
         }
 
@@ -2364,14 +2413,19 @@ impl Models {
     fn hear_what_was_written_again(&mut self, entities: &Entities) {
         while let Ok(file) = self.written_again.try_recv() {
             tracing::info!(file, "a model was written again");
-            self.bringer.forgets_what_it_lacked(&file);
-            self.missing.remove(&file);
-            self.only_moves.remove(&file);
-            self.is_outdated(&file, entities.resource::<Forms>());
+            self.is_to_be_read_again(&file, entities.resource::<Forms>());
+        }
+    }
 
-            if let Some(coming) = self.coming.as_mut().filter(|coming| coming.file == file) {
-                coming.is_outdated = true;
-            }
+    fn is_to_be_read_again(&mut self, file: &str, forms: &Forms) {
+        self.bringer.forgets_what_it_lacked(file);
+        self.missing.remove(file);
+        self.only_moves.remove(file);
+        self.unseen.retain(|(dress, _)| dress.file != file);
+        self.is_outdated(file, forms);
+
+        if let Some(coming) = self.coming.as_mut().filter(|coming| coming.file == file) {
+            coming.is_outdated = true;
         }
     }
 
@@ -2435,7 +2489,15 @@ impl Models {
         }
 
         if let Err(error) = taken_in {
-            self.leave_out(file, &error);
+            self.leave_out_and_keep_why(file, error);
+        }
+    }
+
+    fn leave_out_and_keep_why(&mut self, file: String, error: Error) {
+        self.leave_out(file.clone(), &error);
+
+        if self.bringer.figure_drafts.lock().contains_key(&file) {
+            self.draft_faults.push((file, error));
         }
     }
 

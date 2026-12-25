@@ -214,6 +214,12 @@ fn stands_as_it_is_edited(stage: &mut Stage, document: &Document) -> Result<()> 
         stage.shapes(&drawn.file, &drawn.heights);
     }
 
+    for drafted in document.changed_figures() {
+        stage
+            .drafts_a_figure(&drafted.stands.file, Some(&drafted.says))
+            .map_err(runtime)?;
+    }
+
     for drafted in document.changed_materials() {
         stage.drafts_a_material(&drafted.stands.file, Some(drafted.says));
     }
