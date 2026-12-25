@@ -359,8 +359,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Editor
 
 - [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
-- [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, and films, which stand still; a pointer over buttons, typed text and several players, in a test and on a tape;
-  claims about a picture; which scripts and lines no test came to; and cases played beside one another, where they go one after another now. A scene or a model that lies among the tests is packed by an export with the rest of the project.
+- [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, films, which stand still, and claims about a picture; and
+  the rows of the Tests pane, the dots beside lines no case came to and a tape of what is pressed and typed in a real window, by an input method and a screen reader too, looked at.
 - [L] **A run played again and gone through** (`scene.md`, `script.md`): a tape is played by tests alone (`game-tests.md`), and holds what was asked and not what came of it. Whoever makes a game records a run, has the last of one kept beside a crash, and goes back and forth through it in the editor, looking about freely, at
   every part as it was and at what scripts did then. Nothing leaves the machine.
 - [S] **Tools of a project's own, looked at** (`tools.md`): the pane, the hammer and the button in the log on a card. Refusals are worded for an agent and read oddly to a person, and what a tool takes by `use` from a pack added while the editor is open is found only once the project is opened again.
