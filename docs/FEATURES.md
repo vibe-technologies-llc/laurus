@@ -286,7 +286,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code.
 - [S] **Regions asked for by scripts, tried on a card** (`regions.md`): the tests of `crates/laurus-runtime/tests/regions.rs` need one and never ran since. Left: those run, and what fades and stutters as one is brought in and let go looked at.
 - [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; held or pressed once set by a script; and a tape that hears again the press `bind` waited for.
-- [M] **What a ray met, and which part of a body** (`physics.md`, `script.md`): `ray` gives the entity, the place and the facing. Left: what it is made of, as the ear already guesses (`sound.md`), and the limb of a figure that stands, by the shapes it falls limp in.
+- [S] **A limb held out is hit too** (`physics.md`, *Ragdolls*): a ray goes on against the limbs of a figure that stands only once it meets the round shape it walks in, so a hand at its side or an arm held wide is shot through. Left: how far its limbs reach, known without posing them, asked first.
 - [M] **Weight that rests on something** (`physics.md`, `breaking.md`): nothing says how many kilograms stand on a plate, through a heap too, and only a blow breaks. Left: a verb that asks, and a weight past which a thing gives way.
 
 ## Animation
