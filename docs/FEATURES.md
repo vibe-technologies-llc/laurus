@@ -276,7 +276,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **The next scene made ready while this one plays** (`scene.md`): `go_to` opens a scene once the frame is done, behind a still `waiting` panel. Left: one read ahead, how far it is and whether it failed told to scripts, and gone over to when they say, the old one
   heard and seen meanwhile.
 - [S] **Which pass a lost card stood in** (`scene.md`, *Crashes*): a report of a lost card has the scene, the card and the last lines of the log, and not the pass of the frame that was being done; and no real loss has been seen to leave one.
-- [M] **Updates of an exported game that are small** (`scene.md`, *Exporting*): it is not known how much of `game.laurus` moves as one asset changes. Left: that measured, and what did not change kept where it lay in the last export.
 
 ## Scripts
 
