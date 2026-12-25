@@ -119,6 +119,25 @@ spot = { inner = 20.0, outer = 45.0 }
 - **`[flat]` makes a scene 2D**: views look down -Z showing `high` metres; `sprite`, `flipbook` and `tilemap` stand in it
   (`2d.md`).
 
+## Hidden
+
+**`hidden` (`Hidden`, `is_hidden`) takes an entity and all that hangs from it, however deep, out of what is seen**: the
+G-buffer, every ray, raster lighting, every other view. Lamps, murks, particles, decals, films on a sheet, cables, crowds and
+water go too; a hidden sheet of water neither tints an eye under it nor muffles an ear, so the two never part. All else goes on:
+it is solid, heard, scripted, animated and met by rays that scripts cast. A panel has `shown` and heeds neither.
+
+- **One derived mark, `OutOfSight`, says it on each entity** (`hidden.rs`), and all that draws asks `Without<OutOfSight>`. It
+  stands for two reasons, the part and a far region (`Afar`, `regions.md`), which only `is_far_from_all` and `is_near_again`
+  set: neither shows what the other hides. **Whatever draws a new kind asks for this mark; what loads or steps it asks for
+  `Afar`**, so a hidden thing stays loaded and is there at once.
+- **Set only where something changed** (`what_is_hidden_goes_out_of_sight`): a `Hidden` by tick, one taken away by a hook, a
+  hanging by an observer that heeds only what is marked or hangs from what is. The reason is read up the parents, then the
+  tree below is walked. It runs before each step, before the frame is settled and in an edited world. With nothing hidden it
+  costs about 2 µs at 10 000 entities; hiding 1000 at once about 1.3 ms (an unoptimised build).
+- One that goes leaves its slots, so its history goes; one that comes back has new ones and a `Standing` told as changed, so
+  no motion is told from where it was.
+- The scene's own parts (`Whole`) are never hidden, and a mark is never stored.
+
 ## Headless scenarios
 
 `Scenario::open` starts a scene with bindings, prefabs, regions and scripts, no window or GPU. `advance` feeds events through

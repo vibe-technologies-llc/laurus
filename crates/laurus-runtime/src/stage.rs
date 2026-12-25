@@ -91,6 +91,7 @@ use crate::{
     films::{Films, Shows, Video},
     finer::FinerLevels,
     game::{Asked, Bound, Game, Goes, Revealed, Seat},
+    hidden::{OutOfSight, is_in_sight},
     interface::{Pointing, Screen},
     jolts::as_it_is_shaken,
     lamps::{PatternsOfLamps, Thrown},
@@ -121,7 +122,7 @@ use crate::{
     reading::reads_the_game,
     record::Record,
     regions::{
-        Afar, Following, LooksFrom, Most, Regions, Room, from_where_one_looks, where_it_truly_is,
+        Following, LooksFrom, Most, Regions, Room, from_where_one_looks, where_it_truly_is,
         with_the_regions,
     },
     rivers::Rivers,
@@ -463,6 +464,35 @@ fn wind_of(wind: &scene::Wind, blown_before: DVec2, passed: f64, seconds: f64) -
         blown: blown_before + toward.as_dvec2() * f64::from(wind.speed) * passed,
         seconds,
     }
+}
+
+pub(crate) fn lamps_into(
+    world: &mut Everything,
+    of_lamps: &PatternsOfLamps,
+    lamps: &mut Vec<Lamp>,
+) {
+    let mut standing = world
+        .query_filtered::<(Entity, &scene::Lamp, Option<&Spot>, &Standing), Without<OutOfSight>>();
+
+    lamps.extend(
+        standing
+            .iter(world)
+            .filter_map(|(entity, lamp, spot, standing)| {
+                let thrown = of_lamps.thrown_by(entity, lamp, spot)?;
+
+                Some(lamp_of(lamp, spot, standing, thrown))
+            }),
+    );
+}
+
+pub(crate) fn murks_into(world: &mut Everything, murks: &mut Vec<Murk>) {
+    let mut standing = world.query_filtered::<(&scene::Murk, &Standing), Without<OutOfSight>>();
+
+    murks.extend(
+        standing
+            .iter(world)
+            .map(|(murk, standing)| murk_of(murk, standing)),
+    );
 }
 
 fn lamp_of(
@@ -2501,7 +2531,7 @@ impl Stage {
             .extend(pointed_out.of.iter().map(|(_, colour)| *colour));
 
         let mut standing_screens =
-            world.query_filtered::<(Entity, &Standing), (With<Video>, Without<Afar>)>();
+            world.query_filtered::<(Entity, &Standing), (With<Video>, Without<OutOfSight>)>();
 
         let screens: Vec<(Entity, Placing)> = standing_screens
             .iter(world)
@@ -2517,15 +2547,22 @@ impl Stage {
                 (terrains, waters, rivers, &screens),
                 LaidFlat { sprites, shapes },
             );
-            shown
-                .placed
-                .follow_what_is_laid_along(along.shown().chain(cables.shown()));
+            shown.placed.follow_what_is_laid_along(
+                along
+                    .shown()
+                    .chain(cables.shown())
+                    .filter(|((entity, _), _)| is_in_sight(world, *entity)),
+            );
         }
 
         shown.lamps.extend(shown.placed.lamps());
-        shown
-            .lamps
-            .extend(along.shown().flat_map(|(_, shown)| &shown.lamps).copied());
+        shown.lamps.extend(
+            along
+                .shown()
+                .filter(|((entity, _), _)| is_in_sight(world, *entity))
+                .flat_map(|(_, shown)| &shown.lamps)
+                .copied(),
+        );
 
         for (entity, outline) in all_that_hangs_from(world, pointed_out) {
             shown.outlined.extend(
@@ -2549,24 +2586,8 @@ impl Stage {
 
         drop(strews);
 
-        let mut standing_lamps = world
-            .query_filtered::<(Entity, &scene::Lamp, Option<&Spot>, &Standing), Without<Afar>>();
-
-        shown.lamps.extend(standing_lamps.iter(world).filter_map(
-            |(entity, lamp, spot, standing)| {
-                let thrown = of_lamps.thrown_by(entity, lamp, spot)?;
-
-                Some(lamp_of(lamp, spot, standing, thrown))
-            },
-        ));
-
-        let mut standing_murks = world.query_filtered::<(&scene::Murk, &Standing), Without<Afar>>();
-
-        shown.murks.extend(
-            standing_murks
-                .iter(world)
-                .map(|(murk, standing)| murk_of(murk, standing)),
-        );
+        lamps_into(world, of_lamps, &mut shown.lamps);
+        murks_into(world, &mut shown.murks);
 
         emitters_into(
             world,

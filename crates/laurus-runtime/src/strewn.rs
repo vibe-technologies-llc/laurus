@@ -26,6 +26,7 @@ use laurus_scene::{Row, Standing, Strewn};
 use crate::{
     error::{Error, Result},
     hands::IN_ITS_TIME,
+    hidden::is_in_sight,
     regions::Afar,
     roots::Roots,
     strewn::{
@@ -1018,7 +1019,12 @@ impl Strewing {
     }
 
     pub fn stood_into(&self, entities: &Entities, angle_of_a_pixel: f32, crowds: &mut Vec<Crowd>) {
-        for (entity, held) in &self.held {
+        let seen = self
+            .held
+            .iter()
+            .filter(|(entity, _)| is_in_sight(entities, **entity));
+
+        for (entity, held) in seen {
             let Some(field) = held.seen() else {
                 continue;
             };

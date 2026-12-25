@@ -20,7 +20,7 @@ use laurus_scene::{River, Standing, Water};
 use crate::{
     cutscenes::points_of,
     error::{Error, Result},
-    regions::Afar,
+    hidden::OutOfSight,
     water::{Filled, dressed},
 };
 
@@ -31,7 +31,7 @@ const DEEPER_THAN_ANY_TROUGH: f64 = 2.0;
 struct Asked {
     river: River,
     points: Vec<DVec3>,
-    is_afar: bool,
+    is_unseen: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -300,7 +300,7 @@ impl Laid {
     }
 
     fn shows(&mut self, waters: &[(&Water, &Standing)], white: White, world: &mut World) {
-        let Some(course) = self.course.as_ref().filter(|_| !self.asked.is_afar) else {
+        let Some(course) = self.course.as_ref().filter(|_| !self.asked.is_unseen) else {
             return;
         };
         let shown = shown_of(course, waters);
@@ -337,11 +337,11 @@ impl Rivers {
     }
 
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
-        let mut rivers = entities.query::<(Entity, &River, Has<Afar>)>();
+        let mut rivers = entities.query::<(Entity, &River, Has<OutOfSight>)>();
 
         let asked: BTreeMap<Entity, Asked> = rivers
             .iter(entities)
-            .map(|(entity, river, is_afar)| {
+            .map(|(entity, river, is_unseen)| {
                 let points = points_of(entities, entity)
                     .into_iter()
                     .map(|(_, at)| at)
@@ -352,7 +352,7 @@ impl Rivers {
                     Asked {
                         river: river.clone(),
                         points,
-                        is_afar,
+                        is_unseen,
                     },
                 )
             })
@@ -382,7 +382,7 @@ impl Rivers {
             self.are_joined(world);
         }
 
-        let mut waters = entities.query_filtered::<(&Water, &Standing), Without<Afar>>();
+        let mut waters = entities.query_filtered::<(&Water, &Standing), Without<OutOfSight>>();
 
         let waters: Vec<(&Water, &Standing)> = waters.iter(entities).collect();
 

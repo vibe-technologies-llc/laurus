@@ -97,8 +97,8 @@ pub use crate::{
     part::{Look, Part, Wrong, refusal},
     parts::{
         ACES_CCT, Block, BlockSort, COMES_ASKED, COMES_NEAR, Clouds, DISC, Decal, Dress, Effect,
-        FRAME, FRAMES_A_SIDE, Flat, FlatShape, Flipbook, Fog, Grain, Ground, KnownAs, LINE, LOG_C3,
-        Lamp, Model, Murk, OnStriking, POLYGON, Parallax, Particles, Place, Point, Profile,
+        FRAME, FRAMES_A_SIDE, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden, KnownAs, LINE,
+        LOG_C3, Lamp, Model, Murk, OnStriking, POLYGON, Parallax, Particles, Place, Point, Profile,
         RECTANGLE, Region, River, Road, Row, Shines, Sky, Spot, Sprite, Static, Strewn, Terrain,
         Tilemap, View, Water, Wind,
     },

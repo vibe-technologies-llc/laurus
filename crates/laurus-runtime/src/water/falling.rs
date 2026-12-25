@@ -11,6 +11,7 @@ use laurus_physics::{Basin, Basins, Past, Physics, Ran};
 use laurus_render::{MeshId, ParcelId, Placing, Shape, Stillness, World};
 
 use super::{Filled, dressed};
+use crate::hidden::is_in_sight;
 
 const PARTS_DOWN: usize = 20;
 const SIDES_OF_A_ROPE: usize = 12;
@@ -368,7 +369,11 @@ impl Falls {
         let gravity = physics.weighs_down();
         let mut before = mem::take(&mut self.of);
 
-        for (whose, ran) in basins.streams() {
+        let seen = basins
+            .streams()
+            .filter(|((opening, _), _)| is_in_sight(entities, *opening));
+
+        for (whose, ran) in seen {
             let Some(falling) = Falling::of(ran, lands_at(ran, physics), gravity) else {
                 continue;
             };

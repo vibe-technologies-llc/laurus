@@ -49,8 +49,8 @@ use crate::{
     breaking::flat::{Asunder, DrawnPiece, FlatCuttings, FlatPieces, Parting, PicturesCut},
     error::{Error, Result},
     hands::SOON,
+    hidden::OutOfSight,
     parallax::Layers,
-    regions::Afar,
     roots::Roots,
     sprites::{
         sheet::{InFrames, Sheet},
@@ -1331,7 +1331,7 @@ impl Sprites {
 
     fn follows_the_tilemaps(&mut self, entities: &mut Entities, world: &mut World) {
         let mut tilemaps =
-            entities.query_filtered::<(Entity, &Tilemap, &Standing), Without<Afar>>();
+            entities.query_filtered::<(Entity, &Tilemap, &Standing), Without<OutOfSight>>();
 
         let asked: BTreeMap<Entity, (Tilemap, Standing)> = tilemaps
             .iter(entities)

@@ -9,7 +9,7 @@ use laurus_render::Fog;
 use laurus_scene::{Clock, River, Standing, Water};
 
 use crate::{
-    regions::Afar,
+    hidden::OutOfSight,
     rivers,
     water::{Filled, Sounded, filled, half_of, lies_in, sea_in},
 };
@@ -92,9 +92,9 @@ impl Sheet {
 
 impl Depths {
     pub fn of(world: &mut World) -> Self {
-        let mut waters = world.query_filtered::<(Entity, &Water, &Standing), Without<Afar>>();
-        let mut basins = world.query_filtered::<(Entity, &Basin), Without<Afar>>();
-        let mut rivers = world.query_filtered::<(Entity, &River), Without<Afar>>();
+        let mut waters = world.query_filtered::<(Entity, &Water, &Standing), Without<OutOfSight>>();
+        let mut basins = world.query_filtered::<(Entity, &Basin), Without<OutOfSight>>();
+        let mut rivers = world.query_filtered::<(Entity, &River), Without<OutOfSight>>();
 
         let shores = world.get_resource::<Shores>();
         let open: Vec<Sheet> = waters

@@ -131,6 +131,17 @@ crate::part! {
 }
 
 crate::part! {
+    "hidden" => Hidden says "Takes a thing and all that hangs from it out of what is seen: no eye, mirror or shadow shows it, while it goes on being solid, heard and scripted. A panel is hidden by its own `shown` instead." {
+        is_hidden: bool = true, Kind::Flag, "Whether it is hidden now.";
+    },
+    shown: {
+        "" [
+            is_hidden as "Hidden",
+        ]
+    }
+}
+
+crate::part! {
     "terrain" => Terrain says "Ground shaped by a picture of heights, standing around its entity's place." {
         heights: String = String::new(), Kind::Text, "The picture of heights, from black for the lowest to white for the highest.";
         across: f32 = 1000.0, Kind::number(1.0, 1e5, "m"), "How far across its longer side is, in metres.";

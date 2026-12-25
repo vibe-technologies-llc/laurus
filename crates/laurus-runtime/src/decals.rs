@@ -21,7 +21,7 @@ pub use self::{
     },
     pictured::PicturesOfDecals,
 };
-use crate::{films::Video, pictured::Pictured, regions::Afar};
+use crate::{films::Video, hidden::OutOfSight, pictured::Pictured};
 
 const DEGREES_IT_FADES_OVER_AS_IT_LEANS: f32 = 15.0;
 const DEEPEST_LOOKED: usize = 64;
@@ -135,7 +135,7 @@ fn laid(decal: &Decal, shows: f32, standing: &Standing, look: Look, falls_on: Fa
 
 pub fn decals_into(world: &mut Entities, pictures: &PicturesOfDecals, all: &mut Vec<Laid>) {
     let mut standing = world
-        .query_filtered::<(Entity, &Decal, &Standing, Option<&Id>, Option<&Fading>), Without<Afar>>(
+        .query_filtered::<(Entity, &Decal, &Standing, Option<&Id>, Option<&Fading>), Without<OutOfSight>>(
         );
 
     let mut found: Vec<_> = standing

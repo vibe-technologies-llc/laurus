@@ -35,6 +35,7 @@ pub use crate::particles::{
 };
 use crate::{
     game::STEP,
+    hidden::{OutOfSight, is_in_sight},
     parallax::Layers,
     particles::{
         effects::Playing,
@@ -314,9 +315,10 @@ pub fn emitters_into(
 ) {
     let clock = *world.resource::<Clock>();
     let tried = world.resource::<TriedOut>().owed.div_duration_f64(STEP);
-    let mut all = world.query_filtered::<(Entity, &Particles, &Standing, &Trail), Without<Afar>>();
+    let mut all =
+        world.query_filtered::<(Entity, &Particles, &Standing, &Trail), Without<OutOfSight>>();
     let mut effects =
-        world.query_filtered::<(Entity, &Effect, &Standing, &Playing), Without<Afar>>();
+        world.query_filtered::<(Entity, &Effect, &Standing, &Playing), Without<OutOfSight>>();
 
     let is_flat = world
         .query_filtered::<(), (With<Flat>, With<Whole>)>()
@@ -356,7 +358,9 @@ pub fn emitters_into(
     };
     let splash_of = |entity: Entity, particles: &Particles| -> Option<Splash> {
         let named = Id::new(&particles.splashes)?;
-        let of = known.found_from(world.get(entity), &named)?;
+        let of = known
+            .found_from(world.get(entity), &named)
+            .filter(|of| is_in_sight(world, *of))?;
         let drops = world.get::<Particles>(of)?;
 
         let splash = shown(of, drops, world.get(of)?, world.get(of)?);

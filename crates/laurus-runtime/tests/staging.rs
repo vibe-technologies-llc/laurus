@@ -20,7 +20,7 @@ use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, account_into, captured, exported, packed_beside, without_a_window,
 };
-use laurus_scene::{Clock, Id, Known, Model, Place, Standing};
+use laurus_scene::{Clock, Hidden, Id, Known, Model, Place, Standing};
 
 use crate::gpu_is_skipped;
 
@@ -506,6 +506,74 @@ fn what_a_game_moves_is_moved_in_the_picture() {
 
     assert!(glows());
     assert!(!glows());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+fn turns(clock: Res<'_, Clock>, mut all: Query<'_, '_, &mut Hidden>) {
+    for mut hidden in &mut all {
+        hidden.is_hidden = clock.frames % 2 == 0;
+    }
+}
+
+struct TurnedEachFrame;
+
+impl Plugin for TurnedEachFrame {
+    fn plugged(&self, into: &mut Game) -> Result<()> {
+        into.every_frame(Phase::Think, turns);
+
+        Ok(())
+    }
+}
+
+#[test]
+fn what_is_hidden_is_out_of_the_picture_and_is_whole_in_the_first_it_comes_back_in() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let scene = SCENE.replace("nits = 100.0 }", "nits = 100.0 }\nhidden = {}");
+
+    fs::write(scratch.path("scene.toml"), scene).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::with(&[&TurnedEachFrame]).expect("a game"),
+    )
+    .expect("a staged scene");
+    let into = scratch.path("shown.png");
+
+    let mut glows = || {
+        let capture = Capture {
+            view: None,
+            size: Size {
+                width: 33,
+                height: 33,
+            },
+            frames: 1,
+            filming: Filming::Settled,
+            hdr: false,
+            upscalers: None,
+            accounts: false,
+            counts_rays: false,
+            peeks_at: None,
+            into: &into,
+        };
+
+        captured(&gpu, &mut stage, &capture).expect("a capture");
+        stage.advance(Duration::from_millis(16));
+
+        let (info, pixels) = shown(&into);
+
+        pixels[16 * info.line_size + 16 * 3] > 200
+    };
+
+    let seen: Vec<bool> = (0..6).map(|_| glows()).collect();
+
+    assert!(seen.windows(2).all(|two| two[0] != two[1]), "{seen:?}");
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 

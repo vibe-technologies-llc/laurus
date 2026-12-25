@@ -10,11 +10,16 @@ use bevy_ecs::{
 use laurus_physics::Breaks;
 use laurus_scene::{Rows, Standing};
 
-use crate::regions::Afar;
+use crate::hidden::OutOfSight;
 
 type Asked<P, F> = (
-    Query<'static, 'static, (Entity, Ref<'static, P>, Ref<'static, Standing>), (Without<Afar>, F)>,
-    Query<'static, 'static, Entity, (With<P>, With<Standing>, Without<Afar>, F)>,
+    Query<
+        'static,
+        'static,
+        (Entity, Ref<'static, P>, Ref<'static, Standing>),
+        (Without<OutOfSight>, F),
+    >,
+    Query<'static, 'static, Entity, (With<P>, With<Standing>, Without<OutOfSight>, F)>,
 );
 
 pub struct Followed<P: Component, F: ArchetypeFilter + 'static = ()> {
@@ -135,7 +140,7 @@ mod tests {
     use laurus_scene::{Sprite, Standing};
 
     use super::{Followed, Turned};
-    use crate::{Game, regions::Afar};
+    use crate::{Game, hidden::OutOfSight};
 
     const MANY: usize = 10_000;
     const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -177,11 +182,11 @@ mod tests {
         let at_rest = after_a_frame(&mut game, &|_| {});
         let as_one_turns = after_a_frame(&mut game, &|entities| frame_of(entities, all[7], 3));
         let as_two_go = after_a_frame(&mut game, &|entities| {
-            entities.entity_mut(all[8]).insert(Afar);
+            entities.entity_mut(all[8]).insert(OutOfSight::default());
             entities.despawn(all[9]);
         });
         let as_one_comes_back = after_a_frame(&mut game, &|entities| {
-            entities.entity_mut(all[8]).remove::<Afar>();
+            entities.entity_mut(all[8]).remove::<OutOfSight>();
             entities
                 .get_mut::<Standing>(all[8])
                 .expect("a standing")

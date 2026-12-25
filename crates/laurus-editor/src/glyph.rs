@@ -14,6 +14,7 @@ const PARTS: [(&str, Icon); 129] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
+    ("hidden", Icon::Unseen),
     ("known_as", Icon::Words),
     ("terrain", Icon::Terrain),
     ("ground", Icon::Paint),

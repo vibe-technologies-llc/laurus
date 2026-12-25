@@ -78,6 +78,7 @@ use crate::{
     films::{self, Video},
     flooding::{self, water_goes_on},
     heading::{Heads, sprites_are_mirrored_the_way_they_head, who_goes_is_headed_there},
+    hidden::{marks_are_known, what_is_hidden_goes_out_of_sight},
     holdings::{Holding, Holdings},
     interface::{
         self, CARRIES, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress,
@@ -421,6 +422,7 @@ impl Default for Game {
         world.init_resource::<FlatCuttings>();
         world.init_resource::<Blows>();
         Askers::listen_in(&mut world);
+        marks_are_known(&mut world);
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
         world.init_resource::<TriedOut>();
@@ -640,8 +642,12 @@ impl Default for Game {
                 .chain(),
         );
         fixed.add_systems(
-            (remembers_where_it_was, clips_were_asked_for)
+            (
+                what_is_hidden_goes_out_of_sight,
+                (remembers_where_it_was, clips_were_asked_for),
+            )
                 .told()
+                .chain()
                 .in_set(BeforeAStep),
         );
         fixed.add_systems(
@@ -848,11 +854,18 @@ impl Default for Game {
                 .chain()
                 .in_set(Moving),
         );
+        frame.add_systems(
+            what_is_hidden_goes_out_of_sight
+                .told()
+                .after(Scripted::Thinks)
+                .before(Phase::Move),
+        );
         frame.add_systems((cloths_hang, cables_hang).told().chain().in_set(Hanging));
         still.add_systems(
             (
                 waters_are_sounded_at_rest(),
                 (
+                    what_is_hidden_goes_out_of_sight,
                     motions_hold_still,
                     flipbooks_show,
                     everything_stands,

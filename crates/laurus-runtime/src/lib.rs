@@ -73,6 +73,7 @@ mod hands;
 mod heading;
 #[cfg(target_os = "linux")]
 mod held;
+mod hidden;
 #[cfg(target_os = "linux")]
 mod holdings;
 #[cfg(target_os = "linux")]

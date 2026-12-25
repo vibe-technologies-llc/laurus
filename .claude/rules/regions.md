@@ -86,9 +86,10 @@ was asked is one of three, kept by id apart from the region, so it lasts while a
 
 ## While it is edited
 
-Everything is unfolded, but far regions are `Afar`: no models loaded or drawn, lamps out. What a script `bring`s is
-unfolded whole. While playing, an edit goes to the region if here, else into what is kept (`regions/edited.rs`,
-`scene.md`), and it does not come before refolded (`is_out_of_date`). `Reaches` draws rings in the view.
+Everything is unfolded, but far regions are `Afar`: no models loaded, and `OutOfSight` with what is hidden (`scene.md`).
+What a script `bring`s is unfolded whole. While playing, an edit goes to the region if here, else into what is kept
+(`regions/edited.rs`, `scene.md`), and it does not come before refolded (`is_out_of_date`). `Reaches` draws rings in the
+view.
 
 ## Far from the origin
 

@@ -18,10 +18,10 @@ use crate::{
     along::Shown,
     breaking::flat::Asunder,
     cloths::Draped,
+    hidden::OutOfSight,
     models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
     parallax::Layers,
-    regions::Afar,
     rivers::Rivers,
     shapes::Shapes,
     sprites::{Followed, Sprites},
@@ -59,11 +59,11 @@ type Sheets<'a> = (
     &'a Rivers,
     &'a [(Entity, Placing)],
 );
-type Shows = (With<Model>, With<Standing>, Without<Afar>);
+type Shows = (With<Model>, With<Standing>, Without<OutOfSight>);
 type Carries = (Has<Body>, Has<Walker>);
 type Hanging<'w, 's> = Query<'w, 's, (Option<&'static ChildOf>, Carries)>;
 type Asked = (
-    Query<'static, 'static, MayStandOtherwise, Without<Afar>>,
+    Query<'static, 'static, MayStandOtherwise, Without<OutOfSight>>,
     Query<'static, 'static, Entity, Shows>,
     Hanging<'static, 'static>,
 );
@@ -365,7 +365,7 @@ impl Placed {
         }
 
         if are_dressed_otherwise {
-            let mut all = entities.query_filtered::<Showing<'_>, Without<Afar>>();
+            let mut all = entities.query_filtered::<Showing<'_>, Without<OutOfSight>>();
 
             let mut hanging = SystemState::<Hanging<'static, 'static>>::new(entities);
 
@@ -454,7 +454,7 @@ impl Placed {
 
     fn follow_the_tilemaps(&mut self, entities: &mut Entities, sprites: &Sprites) {
         let mut standing_tilemaps =
-            entities.query_filtered::<(Entity, &Standing), (With<Tilemap>, Without<Afar>)>();
+            entities.query_filtered::<(Entity, &Standing), (With<Tilemap>, Without<OutOfSight>)>();
 
         let seconds = entities
             .get_resource::<Tide>()
@@ -483,11 +483,12 @@ impl Placed {
         (terrains, waters, rivers, screens): Sheets<'_>,
     ) {
         let mut standing_terrains =
-            entities.query_filtered::<(Entity, &Standing), (With<Terrain>, Without<Afar>)>();
+            entities.query_filtered::<(Entity, &Standing), (With<Terrain>, Without<OutOfSight>)>();
         let mut standing_waters =
-            entities.query_filtered::<(Entity, &Standing), (With<Water>, Without<Afar>)>();
+            entities.query_filtered::<(Entity, &Standing), (With<Water>, Without<OutOfSight>)>();
 
-        let mut standing_rivers = entities.query_filtered::<Entity, (With<River>, Without<Afar>)>();
+        let mut standing_rivers =
+            entities.query_filtered::<Entity, (With<River>, Without<OutOfSight>)>();
 
         let mut stood = mem::take(&mut self.sheets);
 

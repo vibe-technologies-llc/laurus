@@ -23,7 +23,7 @@ use self::falling::Falls;
 use crate::{
     error::{Error, Result},
     game::STEP,
-    regions::Afar,
+    hidden::OutOfSight,
     stage::LOST_WHERE_NOTHING_IS_MADE_OUT,
 };
 
@@ -303,7 +303,8 @@ impl Waters {
         self.stirred = stirs_in(entities);
         self.share_of_a_step = entities.resource::<Clock>().share_of_a_step;
 
-        let mut waters = entities.query_filtered::<(Entity, &Water, &Standing), Without<Afar>>();
+        let mut waters =
+            entities.query_filtered::<(Entity, &Water, &Standing), Without<OutOfSight>>();
         let shores = entities.resource::<Shores>();
 
         let asked: BTreeMap<Entity, Asked> = waters
@@ -327,7 +328,7 @@ impl Waters {
     }
 
     fn follow_the_rooms(&mut self, entities: &mut Entities, world: &mut World) {
-        let mut parts = entities.query_filtered::<&Basin, Without<Afar>>();
+        let mut parts = entities.query_filtered::<&Basin, Without<OutOfSight>>();
 
         let of_the_part = |(entity, room): (Entity, &Room)| {
             let water = lies_in(parts.get(entities, entity).ok()?, room);

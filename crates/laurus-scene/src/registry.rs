@@ -18,9 +18,9 @@ use crate::{
     moment::of_every,
     part::{Part, Wrong},
     parts::{
-        Block, Clouds, Decal, Effect, Flat, FlatShape, Flipbook, Fog, Grain, Ground, KnownAs, Lamp,
-        Model, Murk, Parallax, Particles, Place, Point, Profile, Region, River, Road, Row, Sky,
-        Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
+        Block, Clouds, Decal, Effect, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden,
+        KnownAs, Lamp, Model, Murk, Parallax, Particles, Place, Point, Profile, Region, River,
+        Road, Row, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     scene::Parts as WrittenParts,
     showing::Group,
@@ -286,6 +286,7 @@ impl Default for Registry {
             .with::<Place>()
             .with::<Model>()
             .with::<Static>()
+            .with::<Hidden>()
             .with::<KnownAs>()
             .with::<Terrain>()
             .with::<Ground>()
