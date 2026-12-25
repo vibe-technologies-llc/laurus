@@ -1,3 +1,4 @@
+mod before;
 mod called;
 mod head;
 mod midstride;
@@ -34,8 +35,11 @@ use laurus_scene::{
 use laurus_script::{Dice, Later, Resumes, Said, Telling, Waiting};
 use toml::{Table, Value};
 
-use self::scribe::{Order, Scribe};
 pub(crate) use self::taking::table_of;
+use self::{
+    before::{BEFORE, before, next},
+    scribe::{Order, Scribe},
+};
 pub use self::{
     called::Heard,
     head::Head,
@@ -235,13 +239,23 @@ impl Saves {
         };
         let now = SystemTime::now();
 
+        let kept_alone = |path: &Path| {
+            let save = path.with_extension("");
+
+            (path.extension()? == BEFORE && !save.exists()).then_some(save)
+        };
+
         let mut all: Vec<_> = found
             .flatten()
             .filter_map(|entry| {
                 let path = entry.path();
-                let slot = path.file_stem()?.to_str()?;
+                let save = match kept_alone(&path) {
+                    Some(save) => save,
+                    None => path,
+                };
+                let slot = save.file_stem()?.to_str()?;
 
-                (path.extension()? == EXTENSION && Id::new(slot).is_some())
+                (save.extension()? == EXTENSION && Id::new(slot).is_some())
                     .then(|| (slot.to_owned(), entry))
             })
             .take(MOST_SAVES)
@@ -271,7 +285,37 @@ impl Saves {
     }
 
     pub fn head_of(&self, slot: &Id) -> Head {
-        Head::read(&self.path(slot))
+        let path = self.path(slot);
+        let head = Head::read(&path);
+
+        if head == Head::default() {
+            Head::read(&before(&path))
+        } else {
+            head
+        }
+    }
+
+    pub(crate) fn read(
+        &self,
+        slot: &Id,
+        registry: &Registry,
+        holdings: &Holdings,
+    ) -> Result<Saved> {
+        let path = self.path(slot);
+
+        Saved::read(&path, registry, holdings).or_else(|newest| {
+            let Ok(saved) = Saved::read(&before(&path), registry, holdings) else {
+                return Err(newest);
+            };
+
+            tracing::warn!(
+                error = &newest as &dyn std::error::Error,
+                %slot,
+                "the save does not read, and the one before it is loaded"
+            );
+
+            Ok(saved)
+        })
     }
 
     pub fn writes(
@@ -317,16 +361,20 @@ impl Saves {
             return false;
         }
 
+        let path = self.path(slot);
+
         if self.is_only_looked_into {
-            return self.path(slot).is_file();
+            return path.is_file() || before(&path).is_file();
         }
 
         self.scribe.waits_until_done_with(slot);
 
-        let path = self.path(slot);
-
         fs::remove_file(path.with_extension(PICTURED_AS)).ok();
-        fs::remove_file(path).is_ok()
+        fs::remove_file(next(&path)).ok();
+
+        let was_kept = fs::remove_file(before(&path)).is_ok();
+
+        fs::remove_file(path).is_ok() || was_kept
     }
 }
 

@@ -9,7 +9,6 @@ use bevy_ecs::{
     query::{AnyOf, Has, With, Without},
     world::{Mut, World},
 };
-use laurus_asset::write_whole;
 use laurus_input::Player;
 use laurus_physics::{
     Body, Driving, Embodied, LiesSoft, Limbs, Midstride, Moving, Physics, SleepsOn, Softened,
@@ -27,6 +26,7 @@ use super::{
     NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS,
     SHELTERED, SOFTS, STEER, STEERED, STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED,
     TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES, WEIGHED,
+    before::written_over,
     head::{headed_save, says_written},
     midstride, names_what_has_none, three, time_played, track_written, weighed,
 };
@@ -889,7 +889,7 @@ impl Taken {
             });
         }
 
-        write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
+        written_over(path, text.as_bytes())
     }
 }
 

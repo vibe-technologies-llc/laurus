@@ -455,6 +455,10 @@ begun. A game's very first scene ends the game with the error.
   at `saves/<project>/<slot>.toml`. Loading opens the scene anew and applies it, so later scene edits show wherever the game
   changed nothing. Made entities get ids (`made-1`); those on their way out are left out (`on_their_way_out`). A broken save
   leaves the game running.
+- **A save written over is kept once** (`saves/before.rs`): the new one is written whole beside it, the old one renamed to
+  `<slot>.toml.before` and the new one into its place, so a crash leaves a whole save at any moment. One that does not read
+  is never renamed over the one before. Where the newest does not read or is gone, the one before is listed under the slot
+  and loaded, which is logged. Removing a save removes both. No menu or verb names the one before.
 - **A save says what it holds at its start** (`saves/head.rs`): after `head_bytes`, that many bytes of TOML with `scene`,
   `time_played` and `says`, so a list reads at most `MOST_BYTES_READ` of each file. In the file and not beside it: one rename
   writes and one removal takes both, so none is torn from or older than its save. A torn or oversized head is not known and

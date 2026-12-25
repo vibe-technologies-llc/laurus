@@ -327,6 +327,12 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the save {} could not be put in place, with the one before it kept beside it", path.display())]
+    KeepingTheSaveBefore {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("the save {} would be {bytes} bytes long, which could not be loaded again", path.display())]
     SaveTooLarge { path: PathBuf, bytes: u64 },
     #[error("what the game recorded could not be read from {}", path.display())]

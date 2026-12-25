@@ -1879,11 +1879,9 @@ impl Stage {
     pub(crate) fn saved(&self, slot: &Id) -> Result<(PathBuf, Saved)> {
         self.saves.wait_for(slot);
 
-        let saved = Saved::read(
-            &self.saves.path(slot),
-            self.game.registry(),
-            self.game.world.resource(),
-        )?;
+        let saved = self
+            .saves
+            .read(slot, self.game.registry(), self.game.world.resource())?;
 
         Ok((self.roots.found(&saved.scene)?, saved))
     }
