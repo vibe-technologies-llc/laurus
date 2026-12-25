@@ -47,6 +47,7 @@ version = 1
 place.at = [0.0, 0.5, 0.0]
 lamp = { lumens = 7.0, kelvin = 1800.0 }
 "#;
+const WORDS: &str = "laurus = \"words\"\nversion = 1\n\n[greet]\nhello = \"Hello\"\n";
 const PROGRAM: &str = "#!/bin/sh\necho \"$1\" > ../asked\ncp \"$2\" ../tried.laurus\n";
 const MAY_BE_RUN: u32 = 0o755;
 const WAITS: usize = 2000;
@@ -86,7 +87,7 @@ fn exports(root: &Path, project: &str) {
             ("walk/project.toml", project),
             ("walk/first.toml", FIRST),
             ("walk/hut.toml", HUT),
-            ("walk/words/en.toml", "[greet]\nhello = \"Hello\"\n"),
+            ("walk/words/en.toml", WORDS),
             ("program", PROGRAM),
         ],
     );
