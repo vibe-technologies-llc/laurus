@@ -7,7 +7,7 @@ use crate::{
     emphasis::{Emphasis, Emphasised},
     faces::{Faces, Line},
     interface::Interface,
-    parts::{Field, GRID, MOST_TYPED, Panel, Picture, WRAPS, Words},
+    parts::{END, Field, GRID, MIDDLE, MOST_TYPED, Panel, Picture, START, WRAPS, Words},
     speech::{
         Lack, Language, Said, Saying, Speech, Tongue, Vocabulary,
         gettext::Catalogue,
@@ -460,9 +460,12 @@ fn rows_grids_and_sheets_of_any_numbers_are_laid_out_and_drawn() {
         let mut interface = Interface::default();
 
         let holds = [WRAPS, GRID][usize::from(bytes.first().is_some_and(|byte| byte % 2 == 1))];
+        let stands = [START, MIDDLE, END][usize::from(bytes.get(1).map_or(0, |byte| byte % 3))];
+
         let above = world
             .spawn(Panel {
                 holds: holds.to_owned(),
+                rows_stand: stands.to_owned(),
                 columns: word_at_byte(bytes, 1) as i32,
                 wide: Some(length_at_byte(bytes, 5)).filter(|wide| *wide > 1.0),
                 gap: length_at_byte(bytes, 9),

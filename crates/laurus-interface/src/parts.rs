@@ -39,6 +39,7 @@ const MOST_COLUMNS: i32 = 100;
 const COLUMNS: Kind = Kind::number(1.0, MOST_COLUMNS as f64, "");
 const TURNED: Kind = Kind::number(-360.0, 360.0, "°");
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
+const ROWS_STAND: [&str; 3] = [START, MIDDLE, END];
 const FILLS: [&str; 4] = [ACROSS, DOWN, UP, AROUND];
 const RASTERIZED: &str = "rasterized";
 const TRACED: &str = "traced";
@@ -78,6 +79,7 @@ laurus_scene::part! {
         gap: f32 = 0.0, LENGTH, "How much room lies between what it holds.";
         within: f32 = 0.0, LENGTH, "How much room lies between what it holds and its own edge.";
         apart: f32 = 0.0, LENGTH, "How much room lies around it, between it and what lies beside it.";
+        rows_stand: String = START.to_owned(), Kind::OneOf(&ROWS_STAND), "Where a row that is not full stands where what it holds goes on in rows or in a grid: at the start, the middle or the end.";
         within_across: Option<f32> = None, LENGTH, "How much room lies between what it holds and its left and right edge; nothing is as much as above and below.";
         apart_across: Option<f32> = None, LENGTH, "How much room lies to the left and right of it; nothing is as much as above and below.";
         colour: [f32; 3] = [0.02, 0.02, 0.025], Kind::Colour, "The colour it is filled with.";
@@ -89,7 +91,7 @@ laurus_scene::part! {
         called_key: String = String::new(), Kind::Text, "The key that name is looked up by in the tables of each language.";
         speaks_up: bool = false, Kind::Flag, "Whether a screen reader says it at once as it comes or changes, as it would a notice.";
     },
-    looks: [stands, holds, columns, gathers, wide, high, share, fills, gap, within, apart, within_across, apart_across, colour, opacity, shines, round, mirrors],
+    looks: [stands, holds, columns, gathers, rows_stand, wide, high, share, fills, gap, within, apart, within_across, apart_across, colour, opacity, shines, round, mirrors],
     shown: {
         "" [
             shown,
@@ -101,6 +103,7 @@ laurus_scene::part! {
             holds as "Direction",
             columns in 1.0 .. 12.0,
             gathers as "Align",
+            rows_stand as "Short rows",
             gap in 0.0 .. 100.0,
             within as "Padding" in 0.0 .. 100.0,
             within_across as "Padding across" in 0.0 .. 100.0,

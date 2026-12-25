@@ -45,7 +45,9 @@ use crate::{
     emphasis::{Emphasised, UNEMPHASISED},
     faces::{Faces, Inked, Line, Shaped, Span, Unwritten, high_of_a_row},
     filled::{Fill, Filled, Ring},
-    laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
+    laid::{
+        Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape, settles_widths,
+    },
     parts::{
         ACROSS, Alternative, Aside, Bar, Button, Choice, Drags, END, Eyepiece, Field, Followed,
         GRID, Label, MIDDLE, OVER, Panel, Picture, Pointer, START, STRETCHED, Scrolls, Slider,
@@ -435,6 +437,13 @@ impl Scale {
                 .scrolls
                 .as_ref()
                 .map(|scrolls| self.pixels(scrolls.at)),
+            rows_stand: match panel.rows_stand.as_str() {
+                MIDDLE => 0.5,
+                END => 1.0,
+                _ => 0.0,
+            },
+            is_given_a_width: false,
+            holds_rows_that_turn: false,
         }
     }
 
@@ -1586,6 +1595,18 @@ impl Interface {
             block.shape = scale.shape(shown);
         }
 
+        let parents_first: Vec<usize> = all_of_it
+            .iter()
+            .filter(|ordered| !ordered.closes)
+            .map(|ordered| ordered.block)
+            .collect();
+        let on_the_screen = tops
+            .iter()
+            .filter(|top| matches!(top.at, StandsAt::TheScreen))
+            .map(|top| top.block);
+
+        settles_widths(&mut blocks, on_the_screen, &parents_first);
+
         for ordered in &all_of_it {
             let shown = &shown[ordered.block];
 
@@ -1611,7 +1632,7 @@ impl Interface {
                 to: room,
                 air: whole.pixels(AIR_AROUND_WORDS),
             }),
-            grown_to: HashMap::new(),
+            sized: HashMap::new(),
             words: |block: usize, room: f32, letters: Letters| {
                 let shown = &shown[block];
                 let scale = match letters {

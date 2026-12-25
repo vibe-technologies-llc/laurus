@@ -55,11 +55,17 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
 ## Rows that wrap, and grids
 
 - `wraps` lays children across at their own size and goes on in the next row where the width is used up; a child wider than the
-  row is alone. **Only a `wide` or `share` of its own breaks rows**: without one it is one row, even where stretched or filling,
-  since it was measured so.
+  row is alone.
+- Rows break at a `wide` or `share` of its own, or at a width it is **given**: stretched by a `down` parent, `fills` in an
+  `across`, `over` or `grid` one, or `fills` standing on the screen (`settles_widths`). Else it is one row.
+- **Where a width and what is in it go by each other, two passes settle it in one layout** (`high_once_as_wide_as`): the width is
+  that of the contents measured at the room offered (rows going on there), then heights are measured again at that width, and
+  at their shares in an `across`. A width that is said or given is used at once. Such blocks are remembered by room (`sized`),
+  or nesting would double the work each level.
 - `grid` has `columns` equal columns over its width; without one of its own the widest child sets every column. A child's
   `share` is of its cell and `fills` takes the whole cell.
 - In both, a row is as high as its highest and `gathers` places each child up and down in it, as `across` does in its panel.
+- `rows_stand` puts a row that is not full (a grid's last, too) at the `start`, `middle` or `end`, mirrored right to left.
 - Both scroll downwards, mirror as `across` does, and grow with larger words.
 
 ## Styles
@@ -83,7 +89,7 @@ A style **is an entity** with part `style`; `wears = "look/health"` names it.
 - `WORDS` (to twice) shapes all words larger (`Interface::writes_larger`); world and pictures do not grow.
 - A sized panel grows by what larger words lack (`grown` in `laid.rs`), keeping up to `AIR_AROUND_WORDS` of slack, never past the
   screen; a `share` stays. At 1x nothing changes.
-- Rows that `fills` part by need (`shared_by_need`). `grown_to` memoises within one `Laying`, or deep nesting re-lays
+- Rows that `fills` part by need (`shared_by_need`). `sized` memoises within one `Laying`, or deep nesting re-lays
   exponentially.
 - **The factor is on the tape** (`Pointing`'s `words_are_larger_by`), so replays press where the player saw.
 - Edited and captured scenes are as authored. The menu rewrites itself and keeps the choice in sight.
@@ -303,8 +309,10 @@ A field with `lines` over one (secrets have one):
   game's; rebindable.
 - Open, carried and pointed state is the `Interface`'s, never saved; tapes reproduce it.
 - While editing, asides and hidden pages show when selected (`Interface::looks_into`).
-- Cost is layout of every row, twice a frame: 1000 rows 1.3 ms, 10 000 16 ms; drawing skips unseen
-  (`is_scrolled_out_of_sight`). So thousands are brought in parts.
+- **A list costs by its length, scrolled or still**: every row is read from the world, ordered and laid out twice a frame, about
+  2.5 ms at 1000 rows and 30 to 50 ms at 10 000 (`what_a_long_list_costs_a_frame`); drawing skips unseen
+  (`is_scrolled_out_of_sight`). Past `MOST_BLOCKS` entities of the interface the rest are left out, possibly the list itself.
+  So thousands are brought in parts.
 
 ## Letters on the screen
 

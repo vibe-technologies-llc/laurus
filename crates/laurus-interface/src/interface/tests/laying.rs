@@ -107,6 +107,181 @@ fn rows_that_wrap_without_a_width_of_their_own_are_one_row() {
     assert_eq!(lies(&interface, row).size, [2540.0, 20.0]);
 }
 
+fn hung_from(world: &mut World, above: Entity, rank: i32, panel: Panel) -> Entity {
+    world.spawn((Panel { rank, ..panel }, ChildOf(above))).id()
+}
+
+fn top(world: &mut World, panel: Panel) -> Entity {
+    world.spawn(panel).id()
+}
+
+fn keys(world: &mut World, row: Entity, wide: f32, count: i32) -> Vec<Entity> {
+    (0..count)
+        .map(|rank| hung_from(world, row, rank, of_size(wide, 20.0)))
+        .collect()
+}
+
+#[test]
+fn rows_stretched_to_a_width_go_on_at_it_and_the_panel_around_is_as_high_as_they_come_to() {
+    let mut world = World::new();
+
+    let column = top(&mut world, held("down", Some(250.0)));
+    let row = hung_from(&mut world, column, 0, held("wraps", None));
+    let below = hung_from(&mut world, column, 1, of_size(30.0, 30.0));
+    let children = keys(&mut world, row, 100.0, 3);
+
+    let interface = laid(&mut world);
+
+    assert_eq!(
+        places(&interface, &children),
+        [[0.0, 0.0], [110.0, 0.0], [0.0, 30.0]]
+    );
+    assert_eq!(lies(&interface, row).size, [250.0, 50.0]);
+    assert_eq!(lies(&interface, below).at, [0.0, 60.0]);
+    assert_eq!(lies(&interface, column).size, [250.0, 90.0]);
+}
+
+#[test]
+fn rows_that_are_neither_stretched_nor_filling_stay_one_row() {
+    let mut world = World::new();
+
+    let column = top(
+        &mut world,
+        Panel {
+            gathers: "start".to_owned(),
+            ..held("down", Some(250.0))
+        },
+    );
+    let row = hung_from(&mut world, column, 0, held("wraps", None));
+    let children = keys(&mut world, row, 100.0, 3);
+
+    let interface = laid(&mut world);
+
+    assert_eq!(lies(&interface, children[2]).at, [220.0, 0.0]);
+    assert_eq!(lies(&interface, row).size, [320.0, 20.0]);
+}
+
+#[test]
+fn rows_that_fill_go_on_at_what_they_are_left_and_the_row_around_is_as_high_as_they_are() {
+    let mut world = World::new();
+
+    let across = top(&mut world, held("across", Some(360.0)));
+    let beside = hung_from(&mut world, across, 0, of_size(100.0, 10.0));
+    let row = hung_from(
+        &mut world,
+        across,
+        1,
+        Panel {
+            fills: true,
+            ..held("wraps", None)
+        },
+    );
+    let children = keys(&mut world, row, 100.0, 4);
+
+    let interface = laid(&mut world);
+
+    assert_eq!(lies(&interface, beside).size, [100.0, 10.0]);
+    assert_eq!(lies(&interface, row).size, [250.0, 50.0]);
+    assert_eq!(lies(&interface, children[2]).at, [110.0, 30.0]);
+    assert_eq!(lies(&interface, across).size, [360.0, 50.0]);
+}
+
+#[test]
+fn two_fillers_that_share_a_row_without_a_width_are_as_high_as_at_their_shares() {
+    let mut world = World::new();
+
+    let above = top(&mut world, held("down", None));
+    let across = hung_from(&mut world, above, 0, held("across", None));
+    let filler = Panel {
+        fills: true,
+        ..held("wraps", None)
+    };
+
+    let short = hung_from(&mut world, across, 0, filler.clone());
+    let long = hung_from(&mut world, across, 1, filler);
+    let below = hung_from(&mut world, above, 1, of_size(10.0, 10.0));
+
+    keys(&mut world, short, 40.0, 1);
+    keys(&mut world, long, 100.0, 3);
+
+    let interface = laid(&mut world);
+
+    let high = lies(&interface, long).size[1];
+
+    assert_eq!(
+        lies(&interface, long).size[0],
+        lies(&interface, short).size[0]
+    );
+    assert!(high > 20.0, "{high}");
+    assert_eq!(lies(&interface, across).size[1], high);
+    assert_eq!(lies(&interface, below).at[1], high + 10.0);
+}
+
+#[test]
+fn rows_go_on_anew_in_the_same_layout_once_the_panel_around_them_is_narrower() {
+    let mut world = World::new();
+
+    let above = top(&mut world, held("down", None));
+    let column = hung_from(&mut world, above, 0, held("down", None));
+    let row = hung_from(&mut world, column, 0, held("wraps", None));
+    let below = hung_from(&mut world, column, 1, of_size(30.0, 30.0));
+    let children = keys(&mut world, row, 100.0, 3);
+    let mut interface = laid(&mut world);
+
+    assert_eq!(lies(&interface, children[2]).at, [220.0, 0.0]);
+    assert_eq!(lies(&interface, below).at, [0.0, 30.0]);
+
+    world.get_mut::<Panel>(column).expect("a panel").wide = Some(215.0);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    assert_eq!(lies(&interface, children[2]).at, [0.0, 30.0]);
+    assert_eq!(lies(&interface, below).at, [0.0, 60.0]);
+}
+
+#[test]
+fn rows_given_the_width_of_a_wider_sibling_leave_no_room_below_for_rows_they_do_not_have() {
+    let mut world = World::new();
+
+    let top_of_all = top(&mut world, held("across", None));
+    let column = hung_from(&mut world, top_of_all, 0, held("down", None));
+    let row = hung_from(&mut world, column, 0, held("wraps", None));
+    let wider = hung_from(&mut world, column, 1, of_size(2500.0, 30.0));
+    let children = keys(&mut world, row, 800.0, 3);
+
+    let interface = laid(&mut world);
+
+    assert_eq!(lies(&interface, children[2]).at, [1620.0, 0.0]);
+    assert_eq!(lies(&interface, wider).at, [0.0, 30.0]);
+    assert_eq!(lies(&interface, column).size, [2500.0, 60.0]);
+}
+
+#[test]
+fn rows_that_are_not_full_stand_where_it_is_said() {
+    let lefts = |holds: &str, rows_stand: &str| {
+        let above = Panel {
+            rows_stand: rows_stand.to_owned(),
+            columns: 2,
+            ..held(holds, Some(250.0))
+        };
+        let children = vec![of_size(100.0, 40.0); 3];
+
+        let (mut world, _, children) = around(above, children);
+        let interface = laid(&mut world);
+
+        places(&interface, &children)
+            .iter()
+            .map(|at| at[0])
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(lefts("wraps", "start"), [0.0, 110.0, 0.0]);
+    assert_eq!(lefts("wraps", "middle"), [20.0, 130.0, 75.0]);
+    assert_eq!(lefts("wraps", "end"), [40.0, 150.0, 150.0]);
+    assert_eq!(lefts("grid", "start"), [0.0, 130.0, 0.0]);
+    assert_eq!(lefts("grid", "middle"), [0.0, 130.0, 65.0]);
+    assert_eq!(lefts("grid", "end"), [0.0, 130.0, 130.0]);
+}
+
 #[test]
 fn what_gathers_moves_each_row_as_across_does() {
     let lower = |gathers: &str| {
@@ -315,6 +490,38 @@ fn from_right_to_left_rows_and_grids_are_turned_round() {
             "{holds}"
         );
     }
+}
+
+#[test]
+fn from_right_to_left_a_row_that_is_not_full_stands_at_the_other_side() {
+    let above = Panel {
+        rows_stand: "end".to_owned(),
+        ..held("wraps", Some(250.0))
+    };
+
+    let (mut world, row, children) = around(above, vec![of_size(100.0, 40.0); 3]);
+    let words = Vocabulary::read("laurus = \"words\"\nversion = 1\nplay = \"x\"");
+    let speech = Speech::of(
+        vec![Tongue {
+            language: "ar",
+            of_the_game: vec![Arc::new(words.expect("words"))],
+            of_the_engine: None,
+        }],
+        None,
+        Default::default(),
+    );
+
+    world.insert_resource(speech.speaking(Some("ar")));
+
+    let interface = laid(&mut world);
+    let from = lies(&interface, row).at[0];
+
+    let lefts: Vec<f32> = places(&interface, &children)
+        .iter()
+        .map(|at| at[0] - from)
+        .collect();
+
+    assert_eq!(lefts, [110.0, 0.0, 0.0]);
 }
 
 #[test]
