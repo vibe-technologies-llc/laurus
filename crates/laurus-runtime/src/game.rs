@@ -106,8 +106,9 @@ use crate::{
     motion::{
         self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Landing, Latecomers, Mark, Matchings,
         Morph, Motion, Over, Reach, Repertoire, Rigs, Space, State, Swing, Value, Way, Worn,
-        a_step_asks_for_clips, clips_were_asked_for, landings_are_felt, landings_are_led,
-        motions_go_on, motions_hold_still, strides_are_taken, swings_feel_a_step,
+        a_step_asks_for_clips, a_step_opens_ways, clips_were_asked_for, landings_are_felt,
+        landings_are_led, motions_go_on, motions_hold_still, strides_are_taken, swings_feel_a_step,
+        ways_were_opened,
     },
     music::{self, HeardOfMusic, Layer, Music, music_goes_on_unheard, scripts_hear_the_beat},
     navigation::{
@@ -676,6 +677,7 @@ impl Default for Game {
                 what_is_told_to_goes_in_a_step,
                 what_breaks_at_rest_waits_longer,
                 (remembers_where_it_was, clips_were_asked_for),
+                ways_were_opened,
             )
                 .told()
                 .chain()
@@ -838,6 +840,7 @@ impl Default for Game {
             (
                 what_is_told_to_goes.told(),
                 a_step_asks_for_clips.told(),
+                a_step_opens_ways.told(),
                 views_pan.told().run_if(any_with_component::<Pans>),
             )
                 .chain()

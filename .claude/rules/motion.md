@@ -108,7 +108,7 @@ A motion whose `clip` names states (their `of`) plays a graph (`graph.rs`), one 
   the first by name.
 - **A `way` leads `from` a state, or from any but its own `to`**. Outer graphs' ways come before inner, then lower `rank`;
   the first that holds is taken. `ended` waits for the clip's end and `marked` for a mark; those are asked after the clips
-  move, the others before. A frame takes at most one way before and one after, so a graph never runs round in a frame.
+  move, the others before. A step takes at most one way of each kind, so a graph never runs round in one.
 - **A `value` is a number, flag, trigger or colour**, so network and save carry it as any part (colour is for
   `effects.md`; no condition reads it). **A trigger is kept until a way fires on it, which takes it back.**
 - **A condition is clauses joined by `and`** (`condition.rs`): a name, `not` a name, or a comparison with a number. Empty
@@ -169,7 +169,14 @@ replays a graph and two frame rates end alike (`a_graph_ends_where_it_would_what
 
 **A clip a step asks for begins with that step**, not with the frame the step falls in (`a_step_asks_for_clips`, `AskedFor`): a
 frame of two steps would else be up to two steps ahead of a short one through all of the blend, and what swings after would
-stray. One asked for between frames begins with the next (`clips_were_asked_for`). A way of a graph is still asked by frames.
+stray. One asked for between frames begins with the next (`clips_were_asked_for`).
+
+**A way of a graph is taken with the step that opened it** (`a_step_opens_ways`), or with the step an end or a mark falls in,
+at its very moment and by what held before that step (`Foreseen`), so a landing in the step still has its clip. What is
+written between frames is heeded by the next step (`ways_were_opened`). Clips still go by frames: a step only asks, of figures
+whose state has ways out (`Awaits`), whether one is open or due, and leads those alone to itself, `Meanwhile` keeping what
+the frame then need not do again. A `state` a script writes is obeyed by the frame, and body travel through a way that
+`fades` strays by up to half a frame's, as a frame's travel is shared by where the fade ends.
 
 A thousand figures with a graph of two states and a space of three gaits take about 1.0 ms of a frame against 0.5 ms
 playing one clip each (`what_a_crowd_with_a_graph_each_costs`).
@@ -244,8 +251,10 @@ A `swing` child names a joint; it and all below (or `to`) lag behind the clips a
   springs were refused: soft or bursting by step length, and sagging by bone count. Stiffer than
   `TIMES_ITS_WEIGHT_IT_HOLDS_AT_MOST` does nothing. It works about its root, so it is alike far from the origin.
 - **It goes by fixed steps and is shown by frames** (`swings_feel_a_step`), alike to the bit standing still; on a runner
-  within `METRES_APART_AT_ANOTHER_FRAME_RATE`, just after a hard halt in wind too. Where the clips themselves jump from one step
-  to the next, as the end of the sample's `turn` does, it is thrown and strays further for about half a second.
+  within `METRES_APART_AT_ANOTHER_FRAME_RATE`, just after a hard halt in wind too. Where a clip leaps from one
+  step to the next, as the end of the sample's `turn` does, it feels the pose of the step itself and not one between two
+  frames (`settled_as_it_leapt`), within `METRES_APART_WHERE_A_CLIP_LEAPS`. A frame that falls on the very end of a loop
+  shows its last pose or its first, as rounding has it.
 - **A root that leaps takes the chain along** (`leaps`: a change of going or a turn past a radian no body makes), only one
   step in a row, so a quick halt is felt over a few. It is at rest from the first frame and costs a comparison unmoved.
 - **It is kept out of the limbs**, the ragdoll's capsules (`limbs_of`), at each step and again in the shown pose

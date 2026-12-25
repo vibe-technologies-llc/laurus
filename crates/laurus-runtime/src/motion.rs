@@ -13,6 +13,7 @@ mod parts;
 mod posture;
 mod shaped;
 mod space;
+mod steps;
 mod swings;
 
 use std::{
@@ -56,6 +57,7 @@ pub use self::{
     },
     posture::{Matches, Posture},
     shaped::VERBS as VERBS_OF_MORPHS,
+    steps::{a_step_opens_ways, ways_were_opened},
     swings::{Hung, Swings, swings_feel_a_step},
 };
 use self::{
@@ -1422,6 +1424,12 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     repertoires_are_read(world, &rigs);
 
+    for entity in &wait {
+        if let Some(mut posture) = world.get_mut::<Posture>(*entity) {
+            posture.bypass_change_detection().is_let_be();
+        }
+    }
+
     let strides = strides_of_each(world);
     let share = world.resource::<Clock>().share_of_a_step;
     let shown_at = world.resource::<Clock>().steps as f64 + f64::from(share);
@@ -1492,7 +1500,10 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                             }
 
                             _ => Paced {
-                                strides: strides.get(&whose).map_or(&[], Vec::as_slice),
+                                strides: strides
+                                    .get(&whose)
+                                    .and_then(|strides| strides.get(posture.strides_gone()..))
+                                    .unwrap_or_default(),
                                 each: STEP.as_secs_f32(),
                                 ahead: STEP.as_secs_f32() * share,
                                 shown_at: Some(shown_at),
@@ -1500,7 +1511,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                         };
 
                         if limp.contains(&whose) {
-                            posture.bypass_change_detection().passages.clear();
+                            posture.bypass_change_detection().is_let_be();
 
                             return (entity, false, Followed::default());
                         }

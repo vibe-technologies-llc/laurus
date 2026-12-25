@@ -108,8 +108,26 @@ fn as_a_number(set: bool) -> f32 {
     if set { 1.0 } else { 0.0 }
 }
 
+impl Value {
+    pub(super) fn as_a_number(&self) -> f32 {
+        if self.is == NUMBER {
+            self.number
+        } else {
+            as_a_number(self.set)
+        }
+    }
+
+    pub(super) fn as_a_flag(&self) -> bool {
+        if self.is == NUMBER {
+            self.number != 0.0
+        } else {
+            self.set
+        }
+    }
+}
+
 impl Walked {
-    fn number(&self, name: &str) -> Option<f32> {
+    pub(super) fn number(&self, name: &str) -> Option<f32> {
         match name {
             GOING_ALONG => Some(self.along),
             GOING_ACROSS => Some(self.across),
@@ -118,7 +136,7 @@ impl Walked {
         }
     }
 
-    fn is_set(&self, name: &str) -> Option<bool> {
+    pub(super) fn is_set(&self, name: &str) -> Option<bool> {
         match name {
             ON_FOOT => Some(self.on_foot),
             IN_THE_AIR => Some(self.in_the_air),
@@ -162,11 +180,7 @@ impl Steering<'_> {
 impl Values for Steering<'_> {
     fn number(&self, name: &str) -> f32 {
         if let Some(value) = self.value(name) {
-            return if value.is == NUMBER {
-                value.number
-            } else {
-                as_a_number(value.set)
-            };
+            return value.as_a_number();
         }
 
         self.own(name)
@@ -176,11 +190,7 @@ impl Values for Steering<'_> {
 
     fn is_set(&self, name: &str) -> bool {
         if let Some(value) = self.value(name) {
-            return if value.is == NUMBER {
-                value.number != 0.0
-            } else {
-                value.set
-            };
+            return value.as_a_flag();
         }
 
         self.own(name)
@@ -258,7 +268,7 @@ impl<'a> Below<'a> {
         self.descended(first.into_iter().collect(), names)
     }
 
-    fn graph_at(graph: &'a str, path: &[&'a State], level: usize) -> &'a str {
+    fn graph_at<'s>(graph: &'s str, path: &'s [&'a State], level: usize) -> &'s str {
         level
             .checked_sub(1)
             .and_then(|above| path.get(above))
@@ -267,7 +277,7 @@ impl<'a> Below<'a> {
 
     fn switched(
         &self,
-        graph: &'a str,
+        graph: &str,
         path: &[&'a State],
         level: usize,
         to: &str,
@@ -282,31 +292,34 @@ impl<'a> Below<'a> {
         Some(self.descended(switched, std::iter::empty()))
     }
 
+    pub fn ways_out<'s>(
+        &'s self,
+        graph: &'s str,
+        path: &'s [&'a State],
+    ) -> impl Iterator<Item = (usize, &'a Way)> + 's {
+        path.iter().enumerate().flat_map(move |(level, state)| {
+            let of = Self::graph_at(graph, path, level);
+
+            self.ways
+                .iter()
+                .copied()
+                .filter(move |way| {
+                    way.of == of
+                        && (way.from == state.name || (way.from.is_empty() && way.to != state.name))
+                })
+                .map(move |way| (level, way))
+        })
+    }
+
     pub fn way_out(
         &self,
-        graph: &'a str,
+        graph: &str,
         path: &[&'a State],
         steering: &Steering<'_>,
         moment: Moment<'_>,
         heeded: &mut Heeded,
     ) -> Option<Taken<'a>> {
-        let mut ways: Vec<(usize, &'a Way)> = path
-            .iter()
-            .enumerate()
-            .flat_map(|(level, state)| {
-                let of = Self::graph_at(graph, path, level);
-
-                self.ways
-                    .iter()
-                    .copied()
-                    .filter(move |way| {
-                        way.of == of
-                            && (way.from == state.name
-                                || (way.from.is_empty() && way.to != state.name))
-                    })
-                    .map(move |way| (level, way))
-            })
-            .collect();
+        let mut ways: Vec<(usize, &'a Way)> = self.ways_out(graph, path).collect();
 
         ways.sort_by_key(|(level, way)| (*level, way.rank));
 

@@ -768,6 +768,46 @@ script.file = "leads.rhai"
 }
 
 #[test]
+fn a_state_whose_end_leads_out_of_it_lands_before_it_is_left_at_any_frame_rate() {
+    let graph = r#"
+[entities.vaults]
+parent = "figure"
+state = { of = "body", name = "vaults", plays = "vault", begins = true, loops = false }
+
+[entities.stands]
+parent = "figure"
+state = { of = "body", name = "stands", plays = "stand" }
+
+[entities.leaves]
+parent = "figure"
+way = { of = "body", from = "vaults", to = "stands", ended = true, over = 0.2 }
+"#;
+
+    for figure in [A_WALKER, A_MODEL] {
+        let figure = figure.replace("clip = \"vault\"", "clip = \"body\"");
+
+        for ends in [1.48, 1.49, 1.4933, 1.5] {
+            let lands = landing(&format!(
+                "clip = \"vault\", to = [0.7, 0.01, -1.4], bearing = 25.0, ends = {ends}"
+            ));
+
+            for rate in FRAME_RATES {
+                let (mut game, _) = begun(&[THE_GROUND, &figure, graph, &lands]);
+
+                for _ in 0..(2.0 * rate) as usize {
+                    game.advance(frame(rate));
+                }
+
+                let gone = body(&game).at.distance(DVec3::new(0.7, 0.01, -1.4));
+
+                assert_eq!(told(&game), "landed;", "{ends} {rate}");
+                assert!((gone - (1.5 - ends)).abs() < 0.002, "{ends} {rate}: {gone}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_state_of_a_graph_lands_as_its_clip_is_played() {
     let graph = r#"
 [entities.stands]

@@ -158,6 +158,10 @@ impl Strides {
         mem::take(&mut self.taken)
     }
 
+    pub fn so_far(&self) -> &[Stride] {
+        &self.taken
+    }
+
     fn takes(&mut self, number: u64, seen: Option<Going>) {
         let body = seen.map(|seen| {
             let share = share_eased(STEP.as_secs_f32(), SECONDS_A_TURN_IS_TOLD_BY);

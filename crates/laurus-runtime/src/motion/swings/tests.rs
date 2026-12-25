@@ -20,7 +20,7 @@ use toml::Table;
 use super::{Chains, Swing, Swings, scale_of};
 use crate::{
     cloths::{Weaves, framed},
-    game::{Game, Taped},
+    game::{Game, STEP, Taped},
     models::woven::woven,
     motion::{GoesOnAlone, HeldAt, HeldClip, Posture, Rigs, shown_now},
     ragdolls::Ragdoll,
@@ -44,6 +44,7 @@ const CHAINS: [(&str, usize); 4] = [
     ("strap", 3),
 ];
 const METRES_APART_AT_ANOTHER_FRAME_RATE: f64 = 0.08;
+const METRES_APART_WHERE_A_CLIP_LEAPS: f64 = 0.01;
 const METRES_THAT_ARE_ROUNDING: f64 = 1e-4;
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
@@ -270,6 +271,62 @@ fn who_runs_halts_and_turns_is_followed_alike_at_every_frame_rate_at_bones_as_lo
                     is.distance(*was) < METRES_APART_AT_ANOTHER_FRAME_RATE,
                     "{frame:?} {step} {tip}: {}",
                     is.distance(*was)
+                );
+            }
+        }
+    }
+}
+
+fn plays_exactly_to(game: &mut Game, frame: impl Fn(u64) -> Duration, steps: u64) {
+    let until = STEP * steps as u32;
+
+    loop {
+        let clock = *game.world.resource::<Clock>();
+        let left = until.saturating_sub(clock.since_the_start);
+
+        if left.is_zero() {
+            break;
+        }
+
+        game.advance(frame(clock.frames).min(left));
+    }
+}
+
+#[test]
+fn where_a_clip_leaps_what_swings_is_thrown_alike_at_every_frame_rate() {
+    let the_loop_ends_at = 796;
+    let moments: Vec<u64> = (716..=860)
+        .step_by(2)
+        .filter(|step| *step != the_loop_ends_at)
+        .collect();
+    let uneven = |number: u64| Duration::from_micros(4_000 + number * 7_919 % 29_000);
+    let rates: [&dyn Fn(u64) -> Duration; 4] = [&|_| SLOWEST, &|_| A_SIXTIETH, &|_| FAST, &uneven];
+
+    let of_each = rates.map(|frame| {
+        let (mut game, _) = sample();
+
+        let seen: Vec<[DVec3; 4]> = moments
+            .iter()
+            .map(|steps| {
+                plays_exactly_to(&mut game, frame, *steps);
+                TIPS.map(|tip| within(&game, "runner", tip))
+            })
+            .collect();
+
+        no_script_failed(&game);
+        seen
+    });
+
+    let [_, at_sixty, _, _] = &of_each;
+
+    for (rate, seen) in of_each.iter().enumerate() {
+        for ((is, was), step) in seen.iter().zip(at_sixty).zip(&moments) {
+            for (tip, (is, was)) in TIPS.iter().zip(is.iter().zip(was)) {
+                let apart = is.distance(*was);
+
+                assert!(
+                    apart < METRES_APART_WHERE_A_CLIP_LEAPS,
+                    "{tip} at {step} of rate {rate}: {apart}"
                 );
             }
         }

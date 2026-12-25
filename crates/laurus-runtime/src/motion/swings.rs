@@ -40,6 +40,7 @@ const LONGEST_A_CLIP_IS_LOOKED_AT_IN_PASSING: f32 = 0.25;
 const SHARE_OF_A_SCALE_THAT_IS_ROUNDING: f64 = 1e-4;
 const METRES_OF_THE_MODEL_A_CHAIN_IS_LONGER_THAN_TO_MEET_SOLIDS: f32 = 0.25;
 const METRES_LOOKED_AROUND_A_CHAIN: f64 = 0.5;
+const STEPS_A_POSE_IS_AHEAD_OF_WHAT_SWINGS: f64 = 1.0;
 const TURNS_ONE_CHAIN_FLUTTERS_APART_FROM_THE_NEXT: f64 = 0.381_966;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -642,7 +643,13 @@ impl Swinging {
         }
     }
 
-    fn feels(&mut self, step: &AStep, now: &Now, (was, is): (&[Affine3A], &[Affine3A])) {
+    fn feels(
+        &mut self,
+        step: &AStep,
+        now: &Now,
+        (was, is): (&[Affine3A], &[Affine3A]),
+        leapt: Option<&[Affine3A]>,
+    ) {
         let passed = now.at - self.shown_at;
         let share = if passed > 0.0 {
             ((step.number - self.shown_at) / passed).clamp(0.0, 1.0)
@@ -653,11 +660,14 @@ impl Swinging {
 
         let share = if is_of_another_stance { 0.0 } else { share };
         let within = Within {
-            stood: Stood {
-                was,
-                is,
-                share: if was == is { 1.0 } else { share as f32 },
-            },
+            stood: leapt.filter(|_| !is_of_another_stance).map_or(
+                Stood {
+                    was,
+                    is,
+                    share: if was == is { 1.0 } else { share as f32 },
+                },
+                Stood::still,
+            ),
             figure: step
                 .figure
                 .unwrap_or_else(|| between(&self.figure, &now.figure, share)),
@@ -677,7 +687,8 @@ impl Swinging {
             return;
         }
 
-        let nothing_moves_it = was == is
+        let nothing_moves_it = leapt.is_none()
+            && was == is
             && within.figure == self.felt_at
             && step.airs.are_still()
             && step.nearby == self.near
@@ -711,7 +722,12 @@ impl Swinging {
         self.goes_by = goes_by;
     }
 
-    fn follows(&mut self, now: &Now, stands: &[Affine3A]) -> Option<Vec<Affine3A>> {
+    fn follows(
+        &mut self,
+        now: &Now,
+        stands: &[Affine3A],
+        as_it_leapt: impl Fn(f64) -> Option<Vec<Affine3A>>,
+    ) -> Option<Vec<Affine3A>> {
         let was = mem::take(&mut self.stood);
         let is_new = was.len() != stands.len();
         let is_as_it_was = was == stands && self.is_at_rest();
@@ -726,7 +742,9 @@ impl Swinging {
         self.is_followed_to(now);
 
         while let Some(step) = self.steps.pop_front_if(|step| step.number <= now.at) {
-            self.feels(&step, now, (&was, stands));
+            let leapt = as_it_leapt(step.number + STEPS_A_POSE_IS_AHEAD_OF_WHAT_SWINGS);
+
+            self.feels(&step, now, (&was, stands), leapt.as_deref());
         }
 
         let has_moved = self.swung.iter().any(|swung| swung.was != swung.is);
@@ -867,7 +885,7 @@ impl Swinging {
                 is_in_a_plane: false,
             })
             .collect();
-        self.follows(&now, stands)
+        self.follows(&now, stands, |_| None)
     }
 
     fn middle_at(&self, truly: &DAffine3) -> Option<DVec3> {
@@ -1175,7 +1193,7 @@ fn how_each_is_looked_at(world: &mut World) -> EntityHashMap<(DAffine3, Option<f
 
 fn each_is_swung(
     world: &mut World,
-    swings_on: impl Fn(Entity, &mut Swinging, &[Affine3A]) -> Option<Vec<Affine3A>> + Sync,
+    swings_on: impl Fn(Entity, &mut Swinging, &Posture) -> Option<Vec<Affine3A>> + Sync,
 ) {
     let mut figures = world.query_filtered::<(Entity, &mut Posture, &mut Swings), Without<Afar>>();
 
@@ -1190,7 +1208,7 @@ fn each_is_swung(
                     return;
                 };
 
-                if let Some(swung) = swings_on(entity, swinging, posture.settled())
+                if let Some(swung) = swings_on(entity, swinging, &posture)
                     && posture.bypass_change_detection().swings(Some(swung))
                 {
                     posture.set_changed();
@@ -1205,16 +1223,18 @@ pub(super) fn what_hangs_swings(world: &mut World, is_played: bool, held_alone: 
     if is_played {
         let now = how_each_is_seen(world);
 
-        each_is_swung(world, |entity, swinging, stands| {
-            swinging.follows(now.get(&entity)?, stands)
+        each_is_swung(world, |entity, swinging, posture| {
+            swinging.follows(now.get(&entity)?, posture.settled(), |step| {
+                posture.settled_as_it_leapt(step)
+            })
         });
     } else {
         let looked_at = how_each_is_looked_at(world);
 
-        each_is_swung(world, |entity, swinging, stands| {
+        each_is_swung(world, |entity, swinging, posture| {
             let (figure, passed) = *looked_at.get(&entity)?;
 
-            swinging.holds_still(figure, stands, passed)
+            swinging.holds_still(figure, posture.settled(), passed)
         });
     }
 }
