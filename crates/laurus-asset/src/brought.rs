@@ -6,7 +6,10 @@ pub mod smoothed;
 pub mod told;
 pub mod welded;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use crate::{
     error::Result,
@@ -14,13 +17,14 @@ use crate::{
     files,
     folder::length_and_time_of,
     gltf::{self, GltfSourced, data::Source},
-    library::{Cooked, Library},
+    library::{Cooked, Library, shelf::MODELS},
     model::{
         BYTES_OF_A_NAME, Model,
         pages::{Begun, HowFar},
     },
     obj::{self, ObjSourced},
     plain::Plain,
+    rig::Rig,
     tidied::Tidied,
 };
 
@@ -135,6 +139,20 @@ pub fn clips_of(path: &Path) -> Result<Option<Vec<String>>> {
         Format::Gltf => gltf::clips_of(path).map(Some),
         Format::Obj => Ok(Some(Vec::new())),
     }
+}
+
+pub fn rig_once_cooked(path: &Path, library: &Library) -> Result<Option<Arc<Rig>>> {
+    let cooked = if files::pack_around(path).is_some() {
+        path.to_owned()
+    } else {
+        library.path_of_model(&name_of_a_model(path)?)
+    };
+
+    if !files::is_file(&cooked) {
+        return Ok(None);
+    }
+
+    Ok(Some(Arc::clone(&MODELS.in_pages(&cooked)?.head.rig)))
 }
 
 pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {

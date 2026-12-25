@@ -16,7 +16,7 @@ fn asked_for(what: &Path) -> Result<PathBuf> {
 }
 
 pub fn checked(what: &Path) -> Result<()> {
-    let uses = Uses::of(&asked_for(what)?, &Folders::of_this_person()?.sources)?;
+    let uses = Uses::of(&asked_for(what)?, &Folders::of_this_person()?)?;
     let broken = uses.how_many_are_broken();
     let mut out = stdout().lock();
 

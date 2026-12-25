@@ -552,7 +552,7 @@ fn a_project_is_cooked_ahead_and_checked_with_what_aseprite_wrote() {
     };
     let first = cooks();
     let again = cooks();
-    let checked = Uses::of(&scratch.0, &folders.sources).expect("what uses what");
+    let checked = Uses::of(&scratch.0, &folders).expect("what uses what");
 
     let unread: Vec<_> = checked
         .found

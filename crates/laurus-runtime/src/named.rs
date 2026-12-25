@@ -1,4 +1,5 @@
 pub mod scripts;
+pub mod tables;
 #[cfg(test)]
 mod tests;
 

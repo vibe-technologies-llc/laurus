@@ -4,7 +4,7 @@ use std::{
 };
 
 use laurus_asset::{Picture, Plain, as_small_webp};
-use laurus_runtime::{Finding, Found, Tie, Uses, pack_made};
+use laurus_runtime::{Finding, Found, Tie, Uses, cooked_ahead, pack_made};
 
 use crate::staging::Scratch;
 
@@ -97,7 +97,7 @@ impl Made {
     }
 
     fn checked_at(&self, asked: &Path) -> Uses {
-        Uses::of(asked, &self.scratch.folders().sources).expect("what uses what")
+        Uses::of(asked, &self.scratch.folders()).expect("what uses what")
     }
 
     fn checked(&self) -> Uses {
@@ -559,6 +559,10 @@ cutscene = {}
 parent = "scene"
 act = { of = "figure", clip = "curtsies" }
 
+[entities.sits]
+parent = "figure"
+landing = { clip = "sits-down" }
+
 [entities.lone]
 motion.clip = "of-no-model"
 "#,
@@ -570,6 +574,7 @@ motion.clip = "of-no-model"
         [
             "scenes/mill.toml:11: waves: hums is no clip of models/figure.glb",
             "scenes/mill.toml:22: act: curtsies is no clip of models/figure.glb",
+            "scenes/mill.toml:26: sits: sits-down is no clip of models/figure.glb",
         ]
     );
 }
@@ -667,13 +672,7 @@ fn a_scene_in_no_project_is_checked_beside_its_own_folder() {
         said(&made.checked_at(&made.folder.join("lone.toml")).found),
         ["lone.toml:6: a: hum.ogg is named and is not there"]
     );
-    assert!(
-        Uses::of(
-            &made.folder.join("none.toml"),
-            &made.scratch.folders().sources
-        )
-        .is_err()
-    );
+    assert!(Uses::of(&made.folder.join("none.toml"), &made.scratch.folders()).is_err());
 }
 
 fn sources_that_are_fetched_apart(found: &Found) -> bool {
@@ -698,11 +697,18 @@ fn nothing_in_the_scenes_of_this_repository_is_broken() {
     let mut looked_at = 0;
 
     for place in projects.chain([scenes.clone()]) {
-        let uses = Uses::of(&place, &scratch.folders().sources).expect("what uses what");
+        let uses = Uses::of(&place, &scratch.folders()).expect("what uses what");
         let broken: Vec<Found> = uses
             .found
             .into_iter()
-            .filter(|found| found.is.is_broken() && !sources_that_are_fetched_apart(found))
+            .filter(|found| {
+                let is_new_to_say = matches!(
+                    found.is,
+                    Finding::NoEntitySeemsSought { .. } | Finding::NotKnownUntilCooked
+                );
+
+                (found.is.is_broken() || is_new_to_say) && !sources_that_are_fetched_apart(found)
+            })
             .collect();
 
         assert!(
@@ -716,4 +722,262 @@ fn nothing_in_the_scenes_of_this_repository_is_broken() {
     }
 
     assert!(looked_at > 4);
+}
+
+const A_READER: &str = "fn begins() {\n    let rows = table_of(\"rows.toml\");\n}\n";
+const ROWS: &str = r#"guard = "models/box.glb"
+next = "more.toml"
+words = "not a file, nor a name."
+bare = "models/nowhere.glb"
+
+[miller]
+model.file = "models/gone.glb"
+"#;
+const MORE_ROWS: &str = r#"back = "rows.toml"
+
+[[waves]]
+sound.file = """groan.ogg
+lost.ogg"""
+"#;
+const WEARS_A_SCRIPT: &str = "\n[entities.clerk]\nscript.file = \"reads.rhai\"\n";
+
+fn the_figure_and_its_clips(clips: &[(&str, &str)]) -> Made {
+    let made = Made::of_a_scene(
+        "\n[entities.miller]\nmodel.file = \"models/figure.glb\"\n",
+        &[("models/figure.glb", &Plain::Figure.as_glb())],
+    );
+
+    for (name, text) in clips {
+        made.write(&format!("models/figure.clips/{name}.toml"), text.as_bytes());
+    }
+
+    made
+}
+
+fn clip(said: &str) -> String {
+    format!("laurus = \"clip\"\nversion = 1\n{said}")
+}
+
+impl Made {
+    fn cooked(&self) {
+        let cooked = cooked_ahead(&self.folder, &self.scratch.folders(), |_| {}).expect("cooked");
+
+        assert_eq!(cooked.failed, 0);
+    }
+}
+
+#[test]
+fn what_a_table_a_script_reads_names_is_used_and_is_missed_only_where_a_field_holds_it() {
+    let made = Made::of_a_scene(
+        WEARS_A_SCRIPT,
+        &[
+            ("scenes/reads.rhai", A_READER.as_bytes()),
+            ("scenes/rows.toml", ROWS.as_bytes()),
+            ("scenes/more.toml", MORE_ROWS.as_bytes()),
+            ("models/box.glb", &Plain::Box.as_glb()),
+            ("sounds/groan.ogg", b"a groan"),
+            ("scenes/groan.ogg", b"a groan"),
+        ],
+    );
+
+    let uses = made.checked();
+    let broken: Vec<String> = said(&uses.found)
+        .into_iter()
+        .filter(|said| said.ends_with("is not there"))
+        .collect();
+
+    assert_eq!(
+        broken,
+        [
+            "scenes/more.toml:5: lost.ogg is named at waves.0.sound.file and is not there",
+            "scenes/rows.toml:7: models/gone.glb is named at miller.model.file and is not there",
+        ]
+    );
+    assert_eq!(namers(&uses, "models/box.glb"), ["scenes/rows.toml:1"]);
+    assert_eq!(namers(&uses, "scenes/groan.ogg"), ["scenes/more.toml:4"]);
+    assert_eq!(
+        namers(&uses, "scenes/rows.toml"),
+        ["scenes/more.toml:1", "scenes/reads.rhai:2"]
+    );
+}
+
+#[test]
+fn a_table_nothing_reads_names_nothing_that_is_missed() {
+    let made = Made::of_a_scene("", &[("scenes/rows.toml", ROWS.as_bytes())]);
+
+    let told = made.told();
+
+    assert!(
+        !told.iter().any(|said| said.ends_with("is not there")),
+        "{told:#?}"
+    );
+}
+
+#[test]
+fn a_made_clip_is_checked_for_the_clip_it_is_made_of_and_the_joints_it_names_once_cooked() {
+    let made = the_figure_and_its_clips(&[
+        (
+            "leans",
+            &clip(
+                "lasts = 1.0\ntravels = \"nose\"\n\n[pairs]\n\"left arm\" = \"right wing\"\n\n[joints.tail]\nturn = \"0 0 0 0\"\n",
+            ),
+        ),
+        ("hops", &clip("from = { clip = \"moonwalk\" }\n")),
+        (
+            "walks",
+            &clip("from = { clip = \"walk\" }\n\n[joints.\"left arm\"]\nturn = \"0 0 0 0\"\n"),
+        ),
+        (
+            "borrows",
+            &clip("from = { file = \"models/box.glb\", clip = \"walk\" }\n"),
+        ),
+    ]);
+
+    made.write("models/box.glb", &Plain::Box.as_glb());
+
+    let before = made.told();
+
+    assert!(
+        before.iter().any(|said| said
+            == "models/figure.glb: what clips and joints it has is not known until it is cooked"),
+        "{before:#?}"
+    );
+    assert!(
+        !before.iter().any(|said| said.contains("no joint")),
+        "{before:#?}"
+    );
+    assert!(
+        before.contains(
+            &"models/figure.clips/hops.toml:3: moonwalk is no clip of models/figure.glb".to_owned()
+        ),
+        "{before:#?}"
+    );
+    assert!(
+        before.contains(
+            &"models/figure.clips/borrows.toml:3: walk is no clip of models/box.glb".to_owned()
+        ),
+        "{before:#?}"
+    );
+
+    made.cooked();
+
+    let uses = made.checked();
+    let of_joints: Vec<String> = said(&uses.found)
+        .into_iter()
+        .filter(|said| said.contains("no joint") || said.contains("until it is cooked"))
+        .collect();
+
+    assert_eq!(
+        of_joints,
+        [
+            "models/figure.clips/leans.toml:4: nose is no joint of models/figure.glb",
+            "models/figure.clips/leans.toml:7: right wing is no joint of models/figure.glb",
+            "models/figure.clips/leans.toml:9: tail is no joint of models/figure.glb",
+        ]
+    );
+}
+
+#[test]
+fn the_clips_of_an_fbx_are_told_to_be_unknown_until_it_is_cooked_and_checked_after() {
+    let made = Made::of_a_scene(
+        r#"
+[entities.miller]
+model.file = "models/moves.fbx"
+motion.clip = "Walk"
+motion.next = "Leap"
+
+[entities.other]
+model.file = "models/moves.fbx"
+motion.clip = "Fly"
+"#,
+        &[(
+            "models/moves.fbx",
+            include_bytes!("../../laurus-asset/tests/brought/moves.fbx"),
+        )],
+    );
+
+    let before = made.checked();
+
+    assert_eq!(
+        before.how_many_are_broken(),
+        0,
+        "{:#?}",
+        said(&before.found)
+    );
+    assert_eq!(
+        said(&before.found)
+            .into_iter()
+            .filter(|said| said.contains("cooked"))
+            .collect::<Vec<_>>(),
+        ["models/moves.fbx: what clips and joints it has is not known until it is cooked"]
+    );
+
+    made.cooked();
+
+    let after: Vec<String> = made
+        .told()
+        .into_iter()
+        .filter(|said| said.contains("clip"))
+        .collect();
+
+    assert_eq!(
+        after,
+        [
+            "scenes/mill.toml:7: miller: Leap is no clip of models/moves.fbx",
+            "scenes/mill.toml:11: other: Fly is no clip of models/moves.fbx",
+        ]
+    );
+}
+
+fn sought(script: &str, more: &[(&str, &[u8])]) -> Vec<String> {
+    let scene = "\n[entities.clerk]\nscript.file = \"reads.rhai\"\n\n[entities.lamp]\nplace = {}\nknown_as = { names = [\"light\"] }\n\n[entities.sack]\nfrom = \"prefabs/sack.toml\"\n";
+    let made = Made::of_a_scene(
+        scene,
+        &[
+            ("scenes/reads.rhai", script.as_bytes()),
+            (
+                "prefabs/sack.toml",
+                self::scene("\n[entities.cloth]\nplace = {}\n").as_bytes(),
+            ),
+        ],
+    );
+
+    for (file, bytes) in more {
+        made.write(file, bytes);
+    }
+
+    made.told()
+        .into_iter()
+        .filter(|said| said.contains("find asks for"))
+        .collect()
+}
+
+#[test]
+fn an_id_a_worn_script_finds_that_nothing_is_called_is_told_and_fails_no_check() {
+    let script = "fn begins() {\n    find(\"lamp\");\n    find(\"light\");\n    find(\"cloth\");\n    find(\"sack/cloth\");\n    find(\"marker\");\n    find(\"made-3\");\n    make(\"marker\");\n    find(\"lampp\");\n}\n";
+
+    let told = sought(script, &[]);
+
+    assert_eq!(
+        told,
+        ["scenes/reads.rhai:9: find asks for lampp, and no entity seems to be called that"]
+    );
+}
+
+#[test]
+fn an_id_is_left_alone_where_it_may_be_worked_out_or_the_script_is_worn_by_nothing() {
+    let worked_out =
+        "fn begins() {\n    let n = 1;\n    make(`ball-${n}`);\n    find(\"lampp\");\n}\n";
+    let brought = "fn begins() {\n    let file = \"x.toml\";\n    bring(file, vec(0, 0, 0));\n    find(\"lampp\");\n}\n";
+    let unworn = "fn begins() {\n    find(\"lampp\");\n}\n";
+
+    assert!(sought(worked_out, &[]).is_empty());
+    assert!(sought(brought, &[]).is_empty());
+    assert!(
+        sought(
+            "fn begins() {}\n",
+            &[("scenes/spare.rhai", unworn.as_bytes())]
+        )
+        .is_empty()
+    );
 }

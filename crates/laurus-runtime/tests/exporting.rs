@@ -988,3 +988,85 @@ fn what_an_export_says_it_holds_adds_up_to_its_folder_and_names_where_it_came_fr
         Some(sizes.files().len())
     );
 }
+
+#[test]
+fn what_a_table_names_is_packed_with_its_own_files_and_a_ring_of_tables_ends() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::write(
+        project.join("first.toml"),
+        "laurus = \"scene\"\nversion = 1\n\n[entities.clerk]\nscript = { file = \"reads.rhai\" }\n",
+    )
+    .expect("a scene");
+    fs::write(
+        project.join("reads.rhai"),
+        "fn begins() {\n    let rows = table_of(\"rows.toml\");\n}\n",
+    )
+    .expect("a script");
+    fs::write(
+        project.join("rows.toml"),
+        "guard = \"models/things.obj\"\nnext = \"more.toml\"\nwords = \"not a file, nor a name.\"\nlost = \"models/lost.glb\"\n",
+    )
+    .expect("a table");
+    fs::write(
+        scratch.path("sources/more.toml"),
+        "back = \"rows.toml\"\nagain = \"more.toml\"\nhum = \"hum.ogg\"\n",
+    )
+    .expect("a table");
+    fs::write(scratch.path("sources/hum.ogg"), "a hum").expect("a sound");
+    fs::create_dir_all(scratch.path("sources/models")).expect("a folder");
+
+    for (file, bytes) in [
+        (
+            "things.obj",
+            &include_bytes!("../../laurus-asset/tests/brought/things.obj")[..],
+        ),
+        (
+            "things.mtl",
+            include_bytes!("../../laurus-asset/tests/brought/things.mtl"),
+        ),
+        (
+            "checks.png",
+            include_bytes!("../../laurus-asset/tests/brought/checks.png"),
+        ),
+        (
+            "bumps.png",
+            include_bytes!("../../laurus-asset/tests/brought/bumps.png"),
+        ),
+        (
+            "rough.png",
+            include_bytes!("../../laurus-asset/tests/brought/rough.png"),
+        ),
+    ] {
+        fs::write(scratch.path("sources/models").join(file), bytes).expect("a file");
+    }
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+    let game = into.join("game.laurus");
+    let pack = Pack::opened(&game).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    for name in ["rows.toml", "more.toml", "hum.ogg", "models/things.obj"] {
+        assert!(named.contains(&name), "{name}: {named:?}");
+    }
+
+    assert_eq!(made.missing.iter().collect::<Vec<_>>(), ["models/lost.glb"]);
+
+    fs::remove_dir_all(scratch.path("sources")).expect("the sources, gone");
+
+    let brought = imported(
+        &game.join("models/things.obj"),
+        &Library::in_folder(scratch.path("another-library")),
+    )
+    .expect("the model, from the pack");
+
+    assert!(!brought.it.textures.is_empty());
+}

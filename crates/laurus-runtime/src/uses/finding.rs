@@ -75,11 +75,15 @@ pub enum Unread {
 pub enum Finding {
     DoesNotRead { why: Arc<Unread> },
     NoSuchFile { file: String },
+    NoSuchFileInATable { key: String, file: String },
     NoSuchPack { name: String },
     NoSuchEntity { field: String, id: String },
     ChangesNothing { id: Id },
     NoSuchClip { clip: String, model: String },
     NoSuchWords { key: String },
+    NoSuchJoint { joint: String, model: String },
+    NotKnownUntilCooked,
+    NoEntitySeemsSought { id: String },
     NothingNamesIt,
     HoldsTheSameAs { file: String, bytes: u64 },
     RecordedFasterThanPlayed { rate: u32, played: u32 },
@@ -107,13 +111,17 @@ impl Finding {
         match self {
             Self::DoesNotRead { .. }
             | Self::NoSuchFile { .. }
+            | Self::NoSuchFileInATable { .. }
+            | Self::NoSuchJoint { .. }
             | Self::NoSuchPack { .. }
             | Self::NoSuchEntity { .. }
             | Self::ChangesNothing { .. }
             | Self::NoSuchClip { .. }
             | Self::NoSuchWords { .. } => true,
 
-            Self::NothingNamesIt
+            Self::NotKnownUntilCooked
+            | Self::NoEntitySeemsSought { .. }
+            | Self::NothingNamesIt
             | Self::HoldsTheSameAs { .. }
             | Self::RecordedFasterThanPlayed { .. }
             | Self::WiderThanShown { .. } => false,
@@ -170,6 +178,13 @@ impl fmt::Display for Finding {
                 formatter.write_str(" is named and is not there")
             }
 
+            Self::NoSuchFileInATable { key, file } => {
+                on_one_line(formatter, file)?;
+                formatter.write_str(" is named at ")?;
+                on_one_line(formatter, key)?;
+                formatter.write_str(" and is not there")
+            }
+
             Self::NoSuchPack { name } => {
                 write!(formatter, "the pack {name} is used and is not there")
             }
@@ -193,6 +208,21 @@ impl fmt::Display for Finding {
             Self::NoSuchWords { key } => {
                 on_one_line(formatter, key)?;
                 formatter.write_str(" is a key of words that no table has")
+            }
+
+            Self::NoSuchJoint { joint, model } => {
+                on_one_line(formatter, joint)?;
+                write!(formatter, " is no joint of {model}")
+            }
+
+            Self::NotKnownUntilCooked => {
+                formatter.write_str("what clips and joints it has is not known until it is cooked")
+            }
+
+            Self::NoEntitySeemsSought { id } => {
+                formatter.write_str("find asks for ")?;
+                on_one_line(formatter, id)?;
+                formatter.write_str(", and no entity seems to be called that")
             }
 
             Self::NothingNamesIt => formatter.write_str("nothing names it"),

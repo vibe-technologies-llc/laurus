@@ -5,7 +5,7 @@ use std::{
     thread::Builder,
 };
 
-use laurus_runtime::Uses;
+use laurus_runtime::{Folders, Uses};
 
 use crate::error::{Error, Result};
 
@@ -14,7 +14,7 @@ const CHECKER: &str = "laurus-checker";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AsItStands {
     pub place: PathBuf,
-    pub sources: PathBuf,
+    pub folders: Folders,
     pub listing: u64,
     pub changes: u64,
 }
@@ -47,7 +47,7 @@ impl Checking {
         let is_wanted = mem::take(&mut self.is_wanted);
         let is_elsewhere = |of: &AsItStands| {
             now.as_ref()
-                .is_none_or(|now| (&now.place, &now.sources) != (&of.place, &of.sources))
+                .is_none_or(|now| (&now.place, &now.folders) != (&of.place, &of.folders))
         };
 
         if self
@@ -79,10 +79,10 @@ impl Checking {
             return;
         };
         let (says, came) = channel();
-        let (place, sources) = (of.place.clone(), of.sources.clone());
+        let (place, folders) = (of.place.clone(), of.folders.clone());
 
         let begun = Builder::new().name(CHECKER.to_owned()).spawn(move || {
-            says.send(Uses::of(&place, &sources)).ok();
+            says.send(Uses::of(&place, &folders)).ok();
         });
 
         match begun {

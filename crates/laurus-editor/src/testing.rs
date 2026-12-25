@@ -204,7 +204,7 @@ impl Testing {
         let is_wanted = mem::take(&mut self.is_wanted);
         let is_elsewhere = |of: &AsItStands| {
             now.as_ref().is_none_or(|now| {
-                (&now.as_it_stands.place, &now.as_it_stands.sources) != (&of.place, &of.sources)
+                (&now.as_it_stands.place, &now.as_it_stands.folders) != (&of.place, &of.folders)
             })
         };
 

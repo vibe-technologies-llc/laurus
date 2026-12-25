@@ -24,7 +24,10 @@ use crate::{
     motion::Condition,
     named::{
         files_named_in,
-        scripts::{How as InScript, looks_like_a_file, named_in_a_script, tables_named_in},
+        scripts::{
+            EntitiesInAScript, How as InScript, entities_in_a_script, looks_like_a_file,
+            named_in_a_script, tables_named_in,
+        },
     },
     packs::MANIFEST,
     project::FILE,
@@ -69,6 +72,7 @@ pub struct Naming {
     pub names: Names,
     pub line: Option<usize>,
     pub entity: Option<Id>,
+    pub key: Option<String>,
     pub is_thrown: bool,
 }
 
@@ -87,13 +91,15 @@ pub struct Read {
     pub wrong: Vec<(Option<usize>, Unread)>,
     pub recorded_at: Option<u32>,
     pub tables: Vec<String>,
+    pub entities: EntitiesInAScript,
 }
 
 impl Naming {
-    fn at(line: Option<usize>, names: Names) -> Self {
+    pub const fn at(line: Option<usize>, names: Names) -> Self {
         Self {
             names,
             line,
+            key: None,
             entity: None,
             is_thrown: false,
         }
@@ -108,7 +114,7 @@ impl Naming {
 }
 
 impl Read {
-    const fn of(is: Is) -> Self {
+    pub fn of(is: Is) -> Self {
         Self {
             is,
             scene: None,
@@ -117,6 +123,7 @@ impl Read {
             wrong: Vec::new(),
             recorded_at: None,
             tables: Vec::new(),
+            entities: EntitiesInAScript::default(),
         }
     }
 
@@ -168,6 +175,7 @@ fn may_name(lines: &Lines<'_>) -> Vec<Naming> {
             names: Names::Maybe(piece.text.to_owned()),
             line: Some(piece.line),
             entity: piece.entity.and_then(Id::new),
+            key: None,
             is_thrown: false,
         })
         .collect()
@@ -519,6 +527,7 @@ fn a_script(text: &str) -> Read {
         names,
         wrong,
         tables: tables_named_in(text),
+        entities: entities_in_a_script(text),
         ..Read::of(Is::Written)
     }
 }
@@ -615,6 +624,12 @@ fn or_why_not<T>(read: laurus_asset::Result<T>) -> Read {
         Ok(_) => Read::of(Is::Other),
         Err(source) => Read::of(Is::Other).but(Unread::Asset { source }),
     }
+}
+
+pub fn is_a_table_at(path: &Path, registry: &Registry, within: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension == "toml")
+        && read("", path, (registry, within)).is == Is::Unknown
 }
 
 pub fn read(name: &str, path: &Path, around: (&Registry, &Path)) -> Read {

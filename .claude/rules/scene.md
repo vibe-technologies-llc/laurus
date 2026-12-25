@@ -213,7 +213,8 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   lines lack which language (`Voicing`, `Exported::voices_lacking`); only lines voiced in some other, or `sound`s of group
   `voices`, are owed one.
 - **A script's quoted texts that look like files are packed** (`files_named_by`, `files_used_by`, `looks_like_a_file`: no space,
-  a known extension) and read in turn. A scene named by a bare word is not seen.
+  a known extension) and read in turn, and so are those of a table a script reads (`script.md`, *Tables of a project*). A scene
+  named by a bare word is not seen.
 - A `.desktop` entry and icons are written and nothing is installed (`entry_written`). The spec wants absolute paths, so **the
   entry names the folder as exported**: move it and export again. `StartupWMClass` is `APPLICATION`. Icons are written with
   straight alpha.
@@ -242,12 +243,20 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - **Naming is wide, missing is narrow.** Any TOML text or quoted script text that names a file counts as use. Missing is told
   only for `FIELDS`, model links, Slang imports, and script `use`, set `FIELDS` or the first word of `play`, `bring`, `go_to`,
   `table_of` unless put together (`How::ToBeThere`). Remarks name nothing.
-- A TOML file of no kind that a script reads by `table_of` is checked as a table, not told as of no kind (`Unread::Table`).
+- A TOML file of no kind that a script reads by `table_of`, or that such a table names, is checked as a table, not told as of
+  no kind (`Unread::Table`). What a table names counts as use; missing is told, with the key, only under a key that is a
+  `FIELDS` field (`model.file`).
 - A finding is data (`Found`); `Finding::is_broken` (missing or unreadable) fails the command, unused and oversize only tell.
   Order is stable.
 - Named and missing: files, packs, unreadable scripts and prefabs, ids, changes to what is not in a placed prefab, clips,
-  `words` keys. A prefab's outward names are told only if no placing scene has them. A scene with a prefab missing has its ids
-  and clips checked once mended. Not looked at: ids in scripts, FBX clips.
+  the clip and joints of a made clip, `words` keys. A prefab's outward names are told only if no placing scene has them. A
+  scene with a prefab missing has its ids and clips checked once mended.
+- **What only cooking tells is said to be unknown** (`NotKnownUntilCooked`, once a model, no fault): the clips of an FBX and
+  the joints of any model are read from the library (`rig_once_cooked`), never cooked by the check.
+- **An id a script finds is only remarked on** (`NoEntitySeemsSought`), and only for a whole quoted `find` in a script a scene
+  wears, over a whole project. Any scene, prefab, `known_as`, `name` or literal `make` whose last word matches silences it, and
+  nothing is said at all where one script makes or brings what is worked out, brings from outside the project, a scene does not
+  read, or the game has a program of its own.
 - **"Nothing names it" is no proof** (names built at run time), so nothing is deleted or offered for deletion by it. It is said
   only within a project or folder, of kinds only ever named; word tables, packs, `definitions/`, hidden files, tests and tapes,
   companions (voices, subtitles, clips, links) and nested projects are left out.

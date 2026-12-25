@@ -18,6 +18,10 @@ const DEFINES: &str = "fn";
 const REACHES_INTO: [&str; 2] = [".", "?."];
 
 const READS_A_TABLE: &str = "table_of";
+const FINDS: &str = "find";
+const MAKES: &str = "make";
+const BRINGS: &str = "bring";
+const NAMES: &str = "also_known_as";
 
 pub const VERBS_OF_FILES: [&str; 4] = ["play", "bring", "go_to", READS_A_TABLE];
 
@@ -32,6 +36,20 @@ pub struct InAScript {
     pub text: String,
     pub line: usize,
     pub how: How,
+}
+
+#[derive(Debug, Default)]
+pub struct EntitiesInAScript {
+    pub sought: Vec<(String, usize)>,
+    pub made: Vec<String>,
+    pub brought: Vec<String>,
+    pub are_made_unforeseen: bool,
+}
+
+enum Given<'a> {
+    Nothing,
+    Literal(&'a str),
+    WorkedOut,
 }
 
 struct Reading<'a> {
@@ -55,7 +73,7 @@ pub fn looks_like_a_file(text: &str) -> bool {
             || EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
 }
 
-fn lines_of(text: &str) -> Vec<String> {
+pub(super) fn lines_of(text: &str) -> Vec<String> {
     text.replace(A_LINE_ENDS_IN_A_TEXT, "\n")
         .lines()
         .map(|line| line.trim().to_owned())
@@ -131,6 +149,27 @@ impl Reading<'_> {
             && !self.defines(verb)
     }
 
+    fn literal_at(&self, at: usize) -> Option<&str> {
+        self.said(at).strip_prefix('"')?.strip_suffix('"')
+    }
+
+    fn first_given_to(&self, call: usize) -> Given<'_> {
+        if self.said(call + 2) == ")" {
+            return Given::Nothing;
+        }
+
+        match self.literal_at(call + 2) {
+            Some(literal) if matches!(self.said(call + 3), ")" | ",") => Given::Literal(literal),
+            _ => Given::WorkedOut,
+        }
+    }
+
+    fn names_given_to(&self, call: usize) -> impl Iterator<Item = &str> {
+        (call + 2..self.tokens.len())
+            .take_while(|at| self.said(*at) != ")")
+            .filter_map(|at| self.literal_at(at))
+    }
+
     fn certainly_named(&self, at: usize) -> Vec<InAScript> {
         let is_whole = END_A_VALUE.contains(&self.said(at + 1)) || at + 1 == self.tokens.len();
         let quoted = self
@@ -178,6 +217,50 @@ impl<'a> Reading<'a> {
     fn texts(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.tokens.len()).filter(|at| self.tokens[*at].sort == Sort::Text)
     }
+}
+
+pub fn entities_in_a_script(source: &str) -> EntitiesInAScript {
+    let reading = Reading::of(source);
+    let mut told = EntitiesInAScript::default();
+
+    for at in 0..reading.tokens.len() {
+        let verb = reading.said(at);
+
+        if !matches!(verb, FINDS | MAKES | BRINGS | NAMES)
+            || reading.said(at + 1) != "("
+            || reading.before(at, 1) == DEFINES
+            || reading.defines(verb)
+        {
+            continue;
+        }
+
+        if verb == NAMES {
+            told.made
+                .extend(reading.names_given_to(at).map(str::to_owned));
+
+            continue;
+        }
+
+        let is_called_on_something = REACHES_INTO.contains(&reading.before(at, 1));
+
+        match (verb, reading.first_given_to(at)) {
+            (MAKES | BRINGS, _) if is_called_on_something => told.are_made_unforeseen = true,
+            _ if is_called_on_something => {}
+
+            (FINDS, Given::Literal(id)) => {
+                let line = where_in(source, reading.tokens[at + 2].span.start).line;
+
+                told.sought.push((id.to_owned(), line));
+            }
+
+            (MAKES, Given::Literal(id)) => told.made.push(id.to_owned()),
+            (BRINGS, Given::Literal(file)) => told.brought.push(file.to_owned()),
+            (MAKES | BRINGS, Given::WorkedOut) => told.are_made_unforeseen = true,
+            _ => {}
+        }
+    }
+
+    told
 }
 
 pub fn tables_named_in(source: &str) -> Vec<String> {

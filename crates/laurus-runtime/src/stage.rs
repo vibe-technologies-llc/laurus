@@ -168,7 +168,7 @@ pub struct Reach {
     pub within: [Vec3; 2],
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders {
     pub sources: PathBuf,
     pub library: PathBuf,

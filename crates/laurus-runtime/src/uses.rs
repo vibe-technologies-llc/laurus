@@ -2,8 +2,10 @@ mod finding;
 #[cfg(test)]
 mod fuzzed;
 mod lines;
+mod made;
 mod placed;
 mod read;
+mod sought;
 #[cfg(test)]
 mod tests;
 
@@ -14,29 +16,36 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::{files, size_of_a_picture};
+use laurus_asset::{Library, files, size_of_a_picture};
 use laurus_audio::RATE;
 use laurus_core::{is_named_as_a_model, span};
 use laurus_scene::{Id, Registry, Scene, folder_of_the_clips_of, name_of_a_made_clip};
 use rayon::prelude::*;
 
 pub use self::finding::{Finding, Found, Namer, Tie, Unread, Where};
+pub(crate) use self::read::is_a_table_at;
 use self::{
     lines::Lines,
-    placed::{Said, what_scenes_lack},
+    made::what_made_clips_lack,
+    placed::{ClipsOfModels, EntitiesSeen, OfScenes, Said, what_scenes_lack},
     read::{Is, Names, Naming, Read, read},
+    sought::what_scripts_seek,
 };
 use crate::{
     error::{Error, Result},
     game::Game,
     gathered::{files_in, is_of_a_test, named_within},
     lamps::MOST_ACROSS_A_THROWN_PICTURE,
-    named::scripts::looks_like_a_file,
+    named::{
+        scripts::{How, looks_like_a_file},
+        tables::named_in_a_table,
+    },
     packs::{PACKS, packs_in},
     project::{FILE, Opened},
     project_tables::table_at,
     roots::{Roots, roots_around},
     speech::speech_within,
+    stage::Folders,
     subtitles::{may_be_subtitled, names_beside},
     voices::beside_each,
 };
@@ -70,6 +79,7 @@ struct Looking<'a> {
     opened: Option<&'a Opened>,
     sources: &'a Path,
     also_beside: BTreeSet<PathBuf>,
+    library: &'a Library,
 }
 
 #[derive(Default)]
@@ -82,6 +92,7 @@ struct Sorted {
     brought_in_by_scripts: BTreeSet<String>,
     models: BTreeSet<String>,
     tables: BTreeSet<String>,
+    followed: BTreeSet<String>,
 }
 
 type Reads = BTreeMap<String, Read>;
@@ -153,17 +164,27 @@ impl Looking<'_> {
 
 impl Sorted {
     fn lacks(&mut self, by: &str, naming: &Naming, file: String) {
+        let is = match &naming.key {
+            Some(key) => Finding::NoSuchFileInATable {
+                key: key.clone(),
+                file,
+            },
+
+            None => Finding::NoSuchFile { file },
+        };
+
         self.found.push(Found {
             at: where_it_is(by, naming),
-            is: Finding::NoSuchFile { file },
+            is,
         });
     }
 
     fn takes_what_is_named(&mut self, looking: &Looking<'_>, by: &str, read: &Read) {
         let path = looking.folder.join(by);
-        let is_a_script = Path::new(by)
-            .extension()
-            .is_some_and(|extension| extension == SCRIPT);
+        let is_a_script = self.tables.contains(by)
+            || Path::new(by)
+                .extension()
+                .is_some_and(|extension| extension == SCRIPT);
         let mut known: HashMap<&str, Option<String>> = HashMap::new();
 
         for file in &read.tables {
@@ -424,6 +445,16 @@ fn with_their_lines(folder: &Path, lacking: Vec<(Said, Finding)>) -> Vec<Found> 
         .collect()
 }
 
+fn not_cooked_yet(models: BTreeSet<String>) -> Vec<Found> {
+    models
+        .into_iter()
+        .map(|model| Found {
+            at: Where::of(&model),
+            is: Finding::NotKnownUntilCooked,
+        })
+        .collect()
+}
+
 fn recorded_too_fast(reads: &Reads) -> Vec<Found> {
     reads
         .iter()
@@ -583,6 +614,76 @@ impl<'a> Gone<'a> {
         }
 
         self.reads.extend(read);
+        self.follows_its_tables();
+    }
+
+    fn follows_its_tables(&mut self) {
+        while let Some(table) = self
+            .sorted
+            .tables
+            .iter()
+            .find(|table| !self.sorted.followed.contains(*table))
+            .cloned()
+        {
+            self.sorted.followed.insert(table.clone());
+            self.follows(&table);
+        }
+    }
+
+    fn follows(&mut self, table: &str) {
+        let path = self.looking.folder.join(table);
+
+        let Ok(said) = table_at(&path) else {
+            return;
+        };
+
+        let text = files::read_to_string(&path).unwrap_or_default();
+        let lines = Lines::of(&text);
+        let names: Vec<Naming> = named_in_a_table(&said)
+            .into_iter()
+            .map(|named| {
+                let line = lines.naming(&[], &named.text);
+                let names = match named.how {
+                    How::ToBeThere => Names::AFile(named.text),
+                    How::AsAnyText => Names::Maybe(named.text),
+                };
+
+                Naming {
+                    key: Some(named.key),
+                    ..Naming::at(line, names)
+                }
+            })
+            .collect();
+
+        for naming in &names {
+            let (Names::AFile(file) | Names::Maybe(file)) = &naming.names else {
+                continue;
+            };
+
+            if let Resolved::Within(named) = self.looking.resolved(&path, file)
+                && self.is_a_table(&named)
+            {
+                self.sorted.tables.insert(named);
+            }
+        }
+
+        let read = Read {
+            names,
+            ..Read::of(Is::Unknown)
+        };
+
+        self.sorted.takes_what_is_named(&self.looking, table, &read);
+    }
+
+    fn is_a_table(&self, file: &str) -> bool {
+        match self.reads.get(file) {
+            Some(read) => file.ends_with(TEXT) && read.is == Is::Unknown,
+            None => is_a_table_at(
+                &self.looking.folder.join(file),
+                &self.registry,
+                self.looking.folder,
+            ),
+        }
     }
 
     fn goes_on_from(&mut self, scene: String) {
@@ -607,11 +708,12 @@ impl<'a> Gone<'a> {
         }
     }
 
-    fn lacks(&mut self) -> Vec<Found> {
+    fn lacks(&mut self) -> (Vec<Found>, EntitiesSeen) {
         let Looking {
             folder,
             opened,
             sources,
+            library,
             ..
         } = self.looking;
         let scenes = self
@@ -628,16 +730,26 @@ impl<'a> Gone<'a> {
             scenes,
         };
 
-        let in_scenes = what_scenes_lack(&over, &self.sorted.brought_in_by_scripts);
+        let clips = ClipsOfModels::of_the_library(library);
+        let OfScenes {
+            lacking,
+            uncooked,
+            entities,
+        } = what_scenes_lack(&over, &self.sorted.brought_in_by_scripts, &clips);
+        let made = what_made_clips_lack(&self.looking, &self.reads, &self.sorted, &clips);
 
-        [
+        let found = [
             mem::take(&mut self.sorted.found),
             what_does_not_read(folder, &mut self.reads, &self.sorted),
             keys_no_table_has(&self.looking, &self.reads),
-            with_their_lines(folder, in_scenes),
+            with_their_lines(folder, lacking),
+            not_cooked_yet(uncooked),
+            made,
             recorded_too_fast(&self.reads),
         ]
-        .concat()
+        .concat();
+
+        (found, entities)
     }
 
     fn whole(mut self) -> Uses {
@@ -646,8 +758,12 @@ impl<'a> Gone<'a> {
         self.sorted.ties_voices(&self.reads);
         self.sorted.ties_clips(&self.reads);
 
+        let (lacking, entities) = self.lacks();
+        let sought = what_scripts_seek(&self.looking, &self.reads, &self.sorted, &entities);
+
         let found = [
-            self.lacks(),
+            lacking,
+            sought,
             thrown_too_wide(folder, &self.sorted),
             held_twice(folder, &self.reads, &self.sorted.linked),
             named_by_nothing(&self.reads, &self.sorted, opened),
@@ -667,7 +783,9 @@ impl Uses {
         Self { found, named_by }
     }
 
-    pub fn of(asked: &Path, sources: &Path) -> Result<Self> {
+    pub fn of(asked: &Path, folders: &Folders) -> Result<Self> {
+        let sources = folders.sources.as_path();
+        let library = Library::in_folder(&folders.library);
         let _checks = span("work out what uses what");
         let asked = path::absolute(asked).unwrap_or_else(|_| asked.to_owned());
 
@@ -693,6 +811,7 @@ impl Uses {
             opened: opened.as_ref(),
             sources,
             also_beside: BTreeSet::new(),
+            library: &library,
         };
 
         if is_whole {
@@ -722,7 +841,7 @@ impl Uses {
             gone.goes_on_from(scene);
         }
 
-        let found = gone.lacks();
+        let (found, _) = gone.lacks();
 
         Ok(Self::told(found, gone.sorted.named_by))
     }

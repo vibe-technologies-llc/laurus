@@ -23,13 +23,15 @@ use crate::{
     models::{broken::looked_through_as_written, made::FilesOfClips},
     named::{
         files_named_in,
-        scripts::{How, looks_like_a_file, named_in_a_script},
+        scripts::{How, looks_like_a_file, named_in_a_script, tables_named_in},
+        tables::named_in_a_table,
     },
     packs::{PACKS, is_a_pack, is_cooked},
     particles::picture_of_particles,
     pictured::Pictured,
     prefabs::PrefabFiles,
     project::Opened,
+    project_tables::table_at,
     rehearsal::{SCRIPT, tape::TAPE},
     roots::{Roots, roots_around},
     shared_values::SharedValues,
@@ -38,6 +40,7 @@ use crate::{
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     subtitles::{may_be_subtitled, names_beside},
     terrains::pictures_of,
+    uses::is_a_table_at,
     voices::Voices,
     watch::Eye,
     workshop::{CodeDrafts, Texts, drafts_by_nodes},
@@ -81,6 +84,7 @@ struct Gathering<'a> {
     sources: &'a Path,
     registry: Registry,
     in_the_sources: Voices,
+    tables: Vec<PathBuf>,
     gathered: Gathered,
 }
 
@@ -690,11 +694,15 @@ impl Gathering<'_> {
             Is::Authored => self.authored(&path),
 
             Is::Script => {
-                let named = files::read_to_string(&path)
-                    .map(|text| files_named_by(&text))
-                    .unwrap_or_default();
+                let text = files::read_to_string(&path).unwrap_or_default();
+                let roots = self.roots_around(&path);
 
-                self.takes_what_is_asked_for(&self.roots_around(&path), named);
+                self.tables.extend(
+                    tables_named_in(&text)
+                        .iter()
+                        .filter_map(|file| found_among(&roots, file)),
+                );
+                self.takes_what_is_asked_for(&roots, files_named_by(&text));
             }
 
             Is::MadeClip => {
@@ -711,6 +719,35 @@ impl Gathering<'_> {
             }
 
             Is::Model | Is::Plain => {}
+        }
+    }
+
+    fn follows_its_tables(&mut self) {
+        let mut followed = BTreeSet::new();
+
+        while let Some(path) = self.tables.pop() {
+            if !followed.insert(path.clone()) {
+                continue;
+            }
+
+            let Ok(table) = table_at(&path) else {
+                continue;
+            };
+
+            let roots = self.roots_around(&path);
+            let named: BTreeSet<String> = named_in_a_table(&table)
+                .into_iter()
+                .map(|named| named.text)
+                .collect();
+
+            let further: Vec<PathBuf> = named
+                .iter()
+                .filter_map(|file| found_among(&roots, file))
+                .filter(|found| is_a_table_at(found, &self.registry, &self.opened.folder))
+                .collect();
+
+            self.tables.extend(further);
+            self.takes_what_is_asked_for(&roots, named);
         }
     }
 
@@ -817,6 +854,7 @@ impl Gathered {
                 Roots::of(&sources.join(GAME), None, sources),
                 Eye::default(),
             ),
+            tables: Vec::new(),
             gathered: Self::default(),
         };
 
@@ -826,6 +864,7 @@ impl Gathered {
 
         gathering.takes_the_files_it_lists();
         gathering.takes_what_its_packs_hold();
+        gathering.follows_its_tables();
 
         gathering.gathered
     }

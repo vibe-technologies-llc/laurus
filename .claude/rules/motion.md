@@ -331,7 +331,8 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 - **A mirror is told by name pairs and rest positions** (`Rig::sides`), each joint taking the other's change from its own
   rest, so differently laid bones mirror as seen. Morph weights swap too.
 - **What makes no sense is left out and said, the model's own clips stay** (`NoClipToMakeItFrom`, `NoJointInCommon`). A
-  missing joint is logged once and passed over.
+  missing joint is logged once and passed over. `laurus check` tells both ahead (`scene.md`, *What uses a file, and what is
+  broken*).
 - **Files are watched** (`Models`): the rig is re-read off the frame, meshes stay, postures are remade and go on from their
   `seconds`. `HeldOver` lays the editor's held clips over the files (`holds_clips`), in the same frame.
 - **A clip being made is shown alone** (`Stage::shows_a_clip_alone`): no layers, gaits, reaches or feet, else they would be

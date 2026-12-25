@@ -931,7 +931,7 @@ fn check_script(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> 
 
 fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     let asked_of = given.says(FILE).map(|file| held.inside(file)).transpose()?;
-    let uses = Uses::of(&held.project.folder, &held.folders.sources)?;
+    let uses = Uses::of(&held.project.folder, &held.folders)?;
 
     let mut told = match asked_of {
         Some((file, _)) => telling::who_names(&uses, &file, &page(given)),

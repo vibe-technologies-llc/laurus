@@ -13,6 +13,7 @@ use crate::{
     gathered::Gathered,
     named::{FIELDS, NamedAs},
     project::Opened,
+    stage::Folders,
 };
 
 const fn ends_in(takes: NamedAs) -> &'static str {
@@ -133,8 +134,21 @@ fn an_export_and_a_check_miss_the_same_files_in_every_field_that_names_one() {
     assert_eq!(exported.missing, names);
 }
 
+pub fn folders_with(sources: &Path) -> Folders {
+    let beside = |name: &str| sources.join(name);
+
+    Folders {
+        sources: sources.to_owned(),
+        library: beside("library"),
+        settings: beside("settings"),
+        saves: beside("saves"),
+        upscalers: beside("upscalers"),
+        packs: beside("packs"),
+    }
+}
+
 fn missed(project: &Path, sources: &Path) -> BTreeSet<String> {
-    Uses::of(project, sources)
+    Uses::of(project, &folders_with(sources))
         .expect("what uses what")
         .found
         .into_iter()
@@ -168,7 +182,7 @@ fn a_story_is_checked_for_where_it_leads_what_it_weighs_and_the_words_it_names()
     scratch.write("project/talk.toml", A_TALK.as_bytes());
     scratch.write("project/people.toml", PEOPLE.as_bytes());
 
-    let of_the_talk: Vec<String> = Uses::of(&project, &sources)
+    let of_the_talk: Vec<String> = Uses::of(&project, &folders_with(&sources))
         .expect("what uses what")
         .found
         .iter()

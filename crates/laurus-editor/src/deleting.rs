@@ -101,7 +101,7 @@ impl Bench {
                 || document.path().to_owned(),
                 |project| project.folder.clone(),
             ),
-            sources: self.folders.sources.clone(),
+            folders: self.folders.clone(),
             listing: self.files.revision(),
             changes: self.versions.times_changed(),
         });
@@ -117,7 +117,7 @@ impl Bench {
             .map(|project| Now {
                 as_it_stands: AsItStands {
                     place: project.folder.clone(),
-                    sources: self.folders.sources.clone(),
+                    folders: self.folders.clone(),
                     listing: self.files.revision(),
                     changes: self.versions.times_changed(),
                 },

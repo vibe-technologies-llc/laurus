@@ -154,7 +154,7 @@ fn check_tells_a_table_a_script_reads_that_is_missing_or_cannot_be_taken_and_no_
     }
 
     let folders = scratch.folders();
-    let uses = Uses::of(&scratch.path("project"), &folders.sources).expect("looked through");
+    let uses = Uses::of(&scratch.path("project"), &folders).expect("looked through");
 
     let of_the_scenes: Vec<(String, String)> = uses
         .found

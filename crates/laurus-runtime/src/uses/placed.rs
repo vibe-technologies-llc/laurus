@@ -1,14 +1,15 @@
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use laurus_asset::clips_of;
+use laurus_asset::{Library, clips_of, rig_once_cooked};
 use laurus_scene::{Amiss, Id, Kind, Parts, Scene, Written};
 use parking_lot::Mutex;
 use rayon::prelude::*;
-use toml::Table;
+use toml::{Table, Value};
 
 use super::{Over, finding::Finding};
 use crate::{
@@ -23,8 +24,11 @@ const CLIPS_OF: &str = "clips_of";
 const ACT: &str = "act";
 const OF: &str = "of";
 const CLIP: &str = "clip";
+const KNOWN_AS: &str = "known_as";
+const NAMES: &str = "names";
+const NAME: &str = "name";
 const BETWEEN_CLIPS: char = ',';
-const NAME_A_CLIP: [(&str, &str); 10] = [
+const NAME_A_CLIP: [(&str, &str); 11] = [
     (MOTION, CLIP),
     (MOTION, "next"),
     ("over", "from"),
@@ -33,6 +37,7 @@ const NAME_A_CLIP: [(&str, &str); 10] = [
     ("state", "plays"),
     (ACT, CLIP),
     ("mark", CLIP),
+    ("landing", CLIP),
     ("ragdoll", "rises_with"),
     ("intent", "plays"),
 ];
@@ -56,6 +61,20 @@ pub struct Said {
 struct OfOne {
     told: Vec<Told>,
     changes_nothing: Vec<(String, Id)>,
+    uncooked: BTreeSet<String>,
+    entities: EntitiesSeen,
+}
+
+#[derive(Default)]
+pub struct EntitiesSeen {
+    pub called: BTreeSet<String>,
+    pub are_all_known: bool,
+}
+
+pub struct OfScenes {
+    pub lacking: Vec<(Said, Finding)>,
+    pub uncooked: BTreeSet<String>,
+    pub entities: EntitiesSeen,
 }
 
 #[derive(Clone, Debug)]
@@ -64,18 +83,32 @@ pub struct Told {
     pub is: Option<Finding>,
 }
 
-type NamesOfClips = Option<Arc<BTreeSet<String>>>;
+#[derive(Clone)]
+pub enum CameWith {
+    Clips(Arc<BTreeSet<String>>),
+    NotCookedYet,
+    Unreadable,
+}
 
-#[derive(Default)]
-pub struct ClipsOfModels(Mutex<HashMap<PathBuf, NamesOfClips>>);
+pub enum KnownClips {
+    Every(BTreeSet<String>),
+    NotCookedYet,
+    Unreadable,
+}
+
+pub struct ClipsOfModels<'a> {
+    library: &'a Library,
+    known: Mutex<HashMap<PathBuf, CameWith>>,
+}
 
 struct Around<'a> {
     over: &'a Over<'a>,
     prefabs: &'a PrefabFiles,
     roots: &'a Roots,
-    clips: &'a ClipsOfModels,
+    clips: &'a ClipsOfModels<'a>,
     scene: &'a Scene,
     played_by_name: BTreeSet<&'a str>,
+    uncooked: RefCell<BTreeSet<String>>,
 }
 
 fn text<'a>(parts: &'a Parts, (part, field): (&str, &str)) -> Option<&'a str> {
@@ -86,26 +119,54 @@ fn text<'a>(parts: &'a Parts, (part, field): (&str, &str)) -> Option<&'a str> {
         .filter(|held| !held.is_empty())
 }
 
-impl ClipsOfModels {
-    fn that_came_with(&self, path: &Path) -> NamesOfClips {
-        if let Some(known) = self.0.lock().get(path) {
+impl<'a> ClipsOfModels<'a> {
+    pub fn of_the_library(library: &'a Library) -> Self {
+        Self {
+            library,
+            known: Mutex::default(),
+        }
+    }
+
+    pub fn that_came_with(&self, path: &Path) -> CameWith {
+        if let Some(known) = self.known.lock().get(path) {
             return known.clone();
         }
 
-        let named = clips_of(path)
-            .ok()
-            .flatten()
-            .map(|clips| Arc::new(BTreeSet::from_iter(clips)));
+        let came_with = match clips_of(path) {
+            Ok(Some(clips)) => CameWith::Clips(Arc::new(BTreeSet::from_iter(clips))),
+            Ok(None) => self.of_the_cooked(path),
+            Err(_) => CameWith::Unreadable,
+        };
 
-        self.0.lock().insert(path.to_owned(), named.clone());
-        named
+        self.known.lock().insert(path.to_owned(), came_with.clone());
+        came_with
     }
 
-    fn of(&self, model: &str, roots: &Roots) -> Option<BTreeSet<String>> {
-        let came_with_it = self.that_came_with(&roots.found(model).ok()?)?;
-        let made = FilesOfClips::beside(model, roots).files.into_keys();
+    fn of_the_cooked(&self, path: &Path) -> CameWith {
+        match rig_once_cooked(path, self.library) {
+            Ok(Some(rig)) => CameWith::Clips(Arc::new(
+                rig.clips.iter().map(|clip| clip.name.clone()).collect(),
+            )),
+            Ok(None) => CameWith::NotCookedYet,
+            Err(_) => CameWith::Unreadable,
+        }
+    }
 
-        Some(came_with_it.iter().cloned().chain(made).collect())
+    fn of(&self, model: &str, roots: &Roots) -> KnownClips {
+        let Ok(path) = roots.found(model) else {
+            return KnownClips::Unreadable;
+        };
+
+        match self.that_came_with(&path) {
+            CameWith::Clips(came_with_it) => {
+                let made = FilesOfClips::beside(model, roots).files.into_keys();
+
+                KnownClips::Every(came_with_it.iter().cloned().chain(made).collect())
+            }
+
+            CameWith::NotCookedYet => KnownClips::NotCookedYet,
+            CameWith::Unreadable => KnownClips::Unreadable,
+        }
     }
 }
 
@@ -146,7 +207,7 @@ impl<'a> Around<'a> {
             .find(|id| self.scene.entities.contains_key(id) || self.scene.strays.contains_key(id))
     }
 
-    fn figure_at_or_above(&self, id: &Id) -> Option<&Written> {
+    fn figure_at_or_above(&self, id: &Id) -> Option<&'a Written> {
         let mut at = id.clone();
 
         for _ in 0..HIGHEST {
@@ -162,16 +223,33 @@ impl<'a> Around<'a> {
         None
     }
 
-    fn clips_known_to(&self, id: &Id) -> Option<(String, BTreeSet<String>)> {
+    fn not_cooked_yet(&self, model: &str) {
+        let named = self
+            .roots
+            .found(model)
+            .ok()
+            .and_then(|path| named_within(self.over.folder, &path))
+            .unwrap_or_else(|| model.to_owned());
+
+        self.uncooked.borrow_mut().insert(named);
+    }
+
+    fn clips_known_to(&self, id: &Id) -> Option<(&str, BTreeSet<String>, Vec<&str>)> {
         let figure = self.figure_at_or_above(id)?;
         let model = text(&figure.parts, (MODEL, FILE))?;
-        let mut clips = self.clips.of(model, self.roots)?;
+        let other = text(&figure.parts, (MOTION, CLIPS_OF));
+        let mut clips = BTreeSet::new();
+        let mut uncooked = Vec::new();
 
-        if let Some(other) = text(&figure.parts, (MOTION, CLIPS_OF)) {
-            clips.extend(self.clips.of(other, self.roots)?);
+        for model in [Some(model), other].into_iter().flatten() {
+            match self.clips.of(model, self.roots) {
+                KnownClips::Every(known) => clips.extend(known),
+                KnownClips::NotCookedYet => uncooked.push(model),
+                KnownClips::Unreadable => return None,
+            }
         }
 
-        Some((model.to_owned(), clips))
+        Some((model, clips, uncooked))
     }
 
     fn entities_named(
@@ -227,17 +305,27 @@ impl<'a> Around<'a> {
                 } else {
                     id.clone()
                 };
-                let (model, clips) = self.clips_known_to(&plays)?;
+                let (model, clips, uncooked) = self.clips_known_to(&plays)?;
 
-                let lacks = held
+                let not_found = held
                     .split(BETWEEN_CLIPS)
                     .map(str::trim)
                     .filter(|clip| !clip.is_empty() && !clips.contains(held))
-                    .find(|clip| !clips.contains(*clip) && !self.played_by_name.contains(clip))
-                    .map(|clip| Finding::NoSuchClip {
+                    .find(|clip| !clips.contains(*clip) && !self.played_by_name.contains(clip));
+                let lacks = match not_found {
+                    Some(_) if !uncooked.is_empty() => {
+                        for model in uncooked {
+                            self.not_cooked_yet(model);
+                        }
+
+                        None
+                    }
+
+                    not_found => not_found.map(|clip| Finding::NoSuchClip {
                         clip: clip.to_owned(),
-                        model,
-                    });
+                        model: model.to_owned(),
+                    }),
+                };
 
                 Some((part, field, held, lacks))
             })
@@ -283,7 +371,35 @@ impl<'a> Around<'a> {
     }
 }
 
-fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModels) -> OfOne {
+fn called_in<'a>(scene: &'a Scene) -> impl Iterator<Item = String> + 'a {
+    let ids = scene
+        .entities
+        .keys()
+        .chain(scene.strays.keys())
+        .map(|id| id.as_str().to_owned());
+    let names = scene.entities.values().flat_map(|written| {
+        written
+            .parts
+            .iter()
+            .flat_map(|(part, table)| {
+                let known_as = (part == KNOWN_AS)
+                    .then(|| table.get(NAMES).and_then(Value::as_array))
+                    .flatten();
+                let named = table.get(NAME).and_then(Value::as_str);
+
+                known_as
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .chain(named)
+            })
+            .map(str::to_owned)
+    });
+
+    ids.chain(names)
+}
+
+fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModels<'_>) -> OfOne {
     let roots = Roots::of(path, over.opened, over.sources);
     let mut prefabs = PrefabFiles::within(roots.clone());
 
@@ -307,6 +423,7 @@ fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModel
             })
             .collect(),
         scene: &unfolded.scene,
+        uncooked: RefCell::default(),
     };
     let changes_nothing = unfolded
         .amiss
@@ -320,23 +437,35 @@ fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModel
         })
         .collect();
 
+    let told = around.told(path);
+    let entities = EntitiesSeen {
+        called: called_in(&unfolded.scene).chain(called_in(scene)).collect(),
+        are_all_known: true,
+    };
+
     OfOne {
-        told: around.told(path),
+        told,
         changes_nothing,
+        uncooked: around.uncooked.take(),
+        entities,
     }
 }
 
 pub fn what_scenes_lack(
     over: &Over<'_>,
     are_brought_in_by_scripts: &BTreeSet<String>,
-) -> Vec<(Said, Finding)> {
-    let clips = ClipsOfModels::default();
-
+    clips: &ClipsOfModels<'_>,
+) -> OfScenes {
     let told: Vec<OfOne> = over
         .scenes
         .par_iter()
-        .map(|(file, scene)| told_of_one(over, &over.folder.join(file), scene, &clips))
+        .map(|(file, scene)| told_of_one(over, &over.folder.join(file), scene, clips))
         .collect();
+    let mut uncooked = BTreeSet::new();
+    let mut entities = EntitiesSeen {
+        called: BTreeSet::new(),
+        are_all_known: true,
+    };
 
     let mut held_somewhere = BTreeSet::new();
     let mut lacking = BTreeMap::new();
@@ -345,8 +474,14 @@ pub fn what_scenes_lack(
     for OfOne {
         told,
         changes_nothing,
+        uncooked: not_cooked,
+        entities: seen,
     } in told
     {
+        uncooked.extend(not_cooked);
+        entities.called.extend(seen.called);
+        entities.are_all_known &= seen.are_all_known;
+
         for Told { said, is } in told {
             match is {
                 None => {
@@ -377,5 +512,10 @@ pub fn what_scenes_lack(
     });
 
     found.extend(of_what_is_whole);
-    found
+
+    OfScenes {
+        lacking: found,
+        uncooked,
+        entities,
+    }
 }

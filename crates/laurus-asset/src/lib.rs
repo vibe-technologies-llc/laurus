@@ -44,7 +44,9 @@ pub use crate::{
     aseprite::{Amiss, Bound, Film, Goes, Tag},
     blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},
     breaking::{Cutout, Cutting, FlatChip, Uncut},
-    brought::{begun, clips_of, imported, links_of, name_of_a_model, plain_cooked},
+    brought::{
+        begun, clips_of, imported, links_of, name_of_a_model, plain_cooked, rig_once_cooked,
+    },
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
     error::{Coded, Error, Part, Result, Unsupported},

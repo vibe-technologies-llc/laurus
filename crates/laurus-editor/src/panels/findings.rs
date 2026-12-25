@@ -25,6 +25,7 @@ const IS_NO_PROOF: &str = "It is not seen where a script puts a name together as
 enum Sort {
     Broken,
     Unused,
+    Remarked,
     Larger,
 }
 
@@ -64,11 +65,12 @@ pub struct Findings {
 }
 
 impl Sort {
-    const ALL: [Self; 3] = [Self::Broken, Self::Unused, Self::Larger];
+    const ALL: [Self; 4] = [Self::Broken, Self::Unused, Self::Larger, Self::Remarked];
 
     const fn of(finding: &Finding) -> Self {
         match finding {
             Finding::NothingNamesIt => Self::Unused,
+            Finding::NotKnownUntilCooked | Finding::NoEntitySeemsSought { .. } => Self::Remarked,
             finding if finding.is_broken() => Self::Broken,
             _ => Self::Larger,
         }
@@ -79,13 +81,14 @@ impl Sort {
             Self::Broken => "Broken",
             Self::Unused => "Named by nothing",
             Self::Larger => "Larger than need be",
+            Self::Remarked => "Worth a look",
         }
     }
 
     const fn icon(self) -> Icon {
         match self {
             Self::Broken => Icon::Failure,
-            Self::Unused => Icon::Notice,
+            Self::Unused | Self::Remarked => Icon::Notice,
             Self::Larger => Icon::Gauge,
         }
     }
@@ -93,7 +96,7 @@ impl Sort {
     const fn tone(self) -> Color32 {
         match self {
             Self::Broken => look::WRONG,
-            Self::Unused => look::QUIET,
+            Self::Unused | Self::Remarked => look::QUIET,
             Self::Larger => look::WARNING,
         }
     }
@@ -472,5 +475,33 @@ impl Findings {
         {
             bench.asks.push(row.asks());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_runtime::Finding;
+
+    use super::Sort;
+
+    #[test]
+    fn a_remark_is_listed_to_be_looked_at_and_not_as_broken_or_too_large() {
+        let remarks = [
+            Finding::NotKnownUntilCooked,
+            Finding::NoEntitySeemsSought {
+                id: "lampp".to_owned(),
+            },
+        ];
+        let of_a_table = Finding::NoSuchFileInATable {
+            key: "guard".to_owned(),
+            file: "gone.glb".to_owned(),
+        };
+
+        assert!(
+            remarks
+                .iter()
+                .all(|finding| Sort::of(finding) == Sort::Remarked)
+        );
+        assert!(Sort::of(&of_a_table) == Sort::Broken);
     }
 }

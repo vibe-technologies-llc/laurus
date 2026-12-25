@@ -219,6 +219,9 @@ them, never outside.
   rhai counts them, `DEEPEST_VALUE`.
 - Read once and kept (at most `MOST_TABLES_KEPT`), handed out as a copy. A name written as text in a script is read as that
   script is (`tables_named_in`), so at the opening of a scene off the frame thread; a computed one when asked.
+- **What a table names is taken as a script's quoted text is** (`named_in_a_table`): a text that looks like a file, found
+  beside the table, the project or the sources, is packed and counted as used, and a table it names is followed, each once. Only
+  tables named whole in a `table_of` are begun from.
 - A rewritten file is what the next call gives; a broken rewrite leaves the old one and is logged. A script hears of nothing.
 - A refusal (`TableFault`) is logged once per read, and **uncaught it does not switch the script off**
   (`leaves_the_script_on`): it ends that call, and is put in `Faults` once per script and message.

@@ -2,7 +2,7 @@ use std::fs;
 
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
-use super::Uses;
+use super::{Uses, tests::folders_with};
 
 const NAMING: &str = r#"laurus = "scene"
 version = 1
@@ -60,12 +60,27 @@ fn starts() {
     play("a.ogg", me.place.at, 60.0);
     go_to("naming.toml");
     me.model.file = "text.gltf";
+    let rows = table_of("text.toml");
 }
 "#;
 const MODEL: &str = r#"{"asset":{"version":"2.0"},"images":[{"uri":"text.png"},{"uri":"../a.png"}],"animations":[{"name":"walk","channels":[],"samplers":[]}]}"#;
 const SURFACE: &str = "import laurus;\n#include \"text.slang\"\n";
 
-const NAMES: [&str; 8] = [
+const A_TABLE: &str = r#"model.file = "text.gltf"
+next = "text.toml"
+hum = "a.ogg"
+"#;
+const A_MADE_CLIP: &str = r#"laurus = "clip"
+version = 1
+from = { clip = "walk" }
+travels = "hips"
+
+[joints.tail]
+turn = "0 0 0 0"
+"#;
+
+const NAMES: [&str; 9] = [
+    "text.clips/nods.toml",
     "text.toml",
     "text.rhai",
     "text.slang",
@@ -108,6 +123,7 @@ fn a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time() {
     let folder = scratch.path("made");
 
     fs::create_dir_all(folder.join("words")).expect("a folder");
+    fs::create_dir_all(folder.join("text.clips")).expect("a folder");
     fs::write(folder.join("naming.toml"), NAMING).expect("a scene");
 
     let seeds = [
@@ -118,6 +134,8 @@ fn a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time() {
         MODEL,
         SURFACE,
         NAMING,
+        A_TABLE,
+        A_MADE_CLIP,
     ];
 
     Fuzzer::of_text(seeds, WORDS).texts(|text| {
@@ -126,7 +144,7 @@ fn a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time() {
         }
 
         let told = || {
-            let uses = Uses::of(&folder, scratch.folder()).expect("what uses what");
+            let uses = Uses::of(&folder, &folders_with(scratch.folder())).expect("what uses what");
 
             for found in &uses.found {
                 let lines = if found.at.file == "naming.toml" {
