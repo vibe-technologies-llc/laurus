@@ -365,6 +365,8 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         }
 
         within(ui, look::PAD, |ui| {
+            bench.variables.show(ui);
+
             if let Some(beside) = in_the_game.here() {
                 let keeps = beside::added_rows(ui, beside);
 

@@ -49,6 +49,7 @@ use crate::{
     offering::Offering,
     panels::{
         beside::{Keeps, Made, beside},
+        variables::Variables,
         viewport::bounds_of,
     },
     rooms::Rooms,
@@ -110,6 +111,8 @@ pub enum Ask {
     Play,
     Stop,
     OneMoreJoins,
+    HoldOrLetGo,
+    LeadOnByAStep,
     OneLeaves(Joined),
     KeysGoTo(Option<Joined>),
     PlayOver(usize),
@@ -277,6 +280,8 @@ pub struct Bench {
     pub answers_git_at_once: bool,
     pub asks: Vec<Ask>,
     pub plays: bool,
+    pub is_held: bool,
+    pub variables: Variables,
     pub seats: Seats,
     pub shows: Showing,
     pub divided: Divided,
@@ -400,6 +405,8 @@ impl Bench {
             answers_git_at_once: false,
             asks: Vec::new(),
             plays: false,
+            is_held: false,
+            variables: Variables::default(),
             seats: Seats::default(),
             shows: Showing::default(),
             divided: Divided::default(),
@@ -822,6 +829,7 @@ impl Bench {
 
     pub fn begins_to_play(&mut self) {
         self.plays = true;
+        self.is_held = false;
         self.made = Made::default();
     }
 

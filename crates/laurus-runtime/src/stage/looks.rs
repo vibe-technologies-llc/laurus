@@ -30,6 +30,16 @@ pub struct Looks {
 }
 
 impl Stage {
+    pub(crate) fn looks_from_aside(&self, view: View) -> Looks {
+        let steady = self.as_it_is_looked_at(view);
+
+        Looks {
+            view: self.as_the_person_has_it(steady),
+            steady,
+            looking: looking_at(&self.game.world, None, steady.position),
+        }
+    }
+
     pub(crate) fn looks_or(&self, otherwise: View) -> Looks {
         let eye = self.watched().unwrap_or(otherwise);
         let filmed = self.filmed(Some(eye));

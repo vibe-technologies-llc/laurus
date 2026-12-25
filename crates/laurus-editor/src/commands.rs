@@ -429,6 +429,22 @@ pub const PLAY: Command = asks(
     |bench, _| bench.asks.push(bench.what_playing_asks()),
 )
 .hinted("While playing, Esc releases the pointer, then stops");
+pub const HOLD_STILL: Command = asks(
+    "Hold the game still or let it go on",
+    "Ctrl+F5",
+    Icon::Pause,
+    Needs::AGameThatRuns,
+    |bench, _| bench.asks.push(Ask::HoldOrLetGo),
+)
+.hinted("Nothing of the game goes on, nor hears of it, while it is held");
+pub const LEADS_ON_BY_A_STEP: Command = asks(
+    "Lead the game on by one step",
+    "Ctrl+Shift+F5",
+    Icon::NextLine,
+    Needs::AGameThatRuns,
+    |bench, _| bench.asks.push(Ask::LeadOnByAStep),
+)
+.hinted("One fixed step of the game, which is then held");
 pub const ONE_MORE_JOINS: Command = asks(
     "One more joins the game",
     "Shift+F5",
@@ -695,8 +711,10 @@ pub const SMALLER_SNAP_STEP: Command = asks(
 )
 .hinted("The next smaller step in metres that moving snaps to");
 
-pub const ALL: [Command; 69] = [
+pub const ALL: [Command; 71] = [
     PLAY,
+    HOLD_STILL,
+    LEADS_ON_BY_A_STEP,
     ONE_MORE_JOINS,
     KEYS_TO_THE_NEXT,
     RUNS_ON,
@@ -769,9 +787,36 @@ pub const ALL: [Command; 69] = [
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, env, process};
 
-    use super::ALL;
+    use laurus_runtime::Folders;
+
+    use super::{ALL, HOLD_STILL, LEADS_ON_BY_A_STEP};
+    use crate::{bench::Bench, log::Messages};
+
+    #[test]
+    fn a_game_is_held_and_led_on_only_while_one_plays() {
+        let folder = env::temp_dir().join(format!("laurus-editor-held-{}", process::id()));
+        let folders = Folders {
+            sources: folder.clone(),
+            library: folder.clone(),
+            settings: folder.clone(),
+            saves: folder.clone(),
+            upscalers: folder.clone(),
+            packs: folder.join("packs"),
+        };
+        let mut bench = Bench::new(Messages::default(), folders);
+
+        for command in [HOLD_STILL, LEADS_ON_BY_A_STEP] {
+            assert!(!command.is_possible(&bench), "{}", command.said);
+        }
+
+        bench.begins_to_play();
+
+        for command in [HOLD_STILL, LEADS_ON_BY_A_STEP] {
+            assert!(command.is_possible(&bench), "{}", command.said);
+        }
+    }
 
     #[test]
     fn no_two_commands_are_called_alike_or_asked_for_by_the_same_keys() {

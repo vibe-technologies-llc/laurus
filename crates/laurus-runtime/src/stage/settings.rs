@@ -355,6 +355,10 @@ impl Stage {
     }
 
     pub(crate) fn rumbles(&self) -> Rumble {
+        if self.is_held() {
+            return Rumble::default();
+        }
+
         felt_in(&self.game.world, self.setting(RUMBLE))
     }
 

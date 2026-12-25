@@ -29,6 +29,7 @@ use crate::{
     runs::Runs,
     said::Said,
     script::Script,
+    shown::{Showing, Shown},
     token::ME,
     tongue::{Handle, Host, Shared, Taken, engine, given, is_halted_by, said, weight},
     verb::Verb,
@@ -884,6 +885,12 @@ pub fn script_keeps(world: &World, of: Entity) -> BTreeMap<String, Said> {
         .get::<Running>(of)
         .map(Running::variables)
         .unwrap_or_default()
+}
+
+pub fn script_shows(world: &World, of: Entity) -> Option<Shown> {
+    let running = world.get::<Running>(of)?;
+
+    Some(Showing::over(world).keeps(&running.keeps))
 }
 
 pub fn script_keeps_the(world: &World, of: Entity, variable: &str) -> Option<Said> {

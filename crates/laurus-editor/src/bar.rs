@@ -8,9 +8,10 @@ use laurus_runtime::{Volumes, settings::Page};
 use crate::{
     bench::{Ask, Bench},
     commands::{
-        CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, EXPORT, NEW_MATERIAL, NEW_PROJECT,
-        NEW_SCENE, ONE_MORE_JOINS, OPEN, OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT,
-        RUN_TESTS, SAVE, SAVE_AS, SETTINGS, SHARED_VALUES, UNDO,
+        CHECK, CLOSE_PROJECT, CLOSE_SCENE, CUT_INTO_REGIONS, Command, EXPORT, HOLD_STILL,
+        LEADS_ON_BY_A_STEP, NEW_MATERIAL, NEW_PROJECT, NEW_SCENE, ONE_MORE_JOINS, OPEN,
+        OPENS_FIRST, PROJECT_SETTINGS, QUIT, REDO, RESET_LAYOUT, RUN_TESTS, SAVE, SAVE_AS,
+        SETTINGS, SHARED_VALUES, UNDO,
     },
     decorations,
     dock::{
@@ -83,11 +84,21 @@ pub fn bar(ui: &mut Ui, bench: &mut Bench, docks: &Docks, framing: Framing) -> O
                 let joins = play
                     .with_max_x(play.left() - look::SMALL)
                     .with_min_x(play.left() - look::SMALL - look::CONTROL);
+                let steps = joins.translate(vec2(-(look::SMALL + look::CONTROL), 0.0));
+                let holds = steps.translate(vec2(-(look::SMALL + look::CONTROL), 0.0));
+
+                let leftmost = if bench.plays { holds } else { joins };
                 let free = whole
                     .with_min_x(ui.cursor().left() + look::PAD)
-                    .with_max_x(joins.left() - look::PAD);
+                    .with_max_x(leftmost.left() - look::PAD);
 
                 finds_anything(ui, bench, field_within(whole, free));
+
+                if bench.plays {
+                    command_button(ui, bench, held_or_not(bench), holds);
+                    command_button(ui, bench, LEADS_ON_BY_A_STEP, steps);
+                }
+
                 join_button(ui, bench, joins);
                 play_button(ui, bench, play);
             });
@@ -410,6 +421,38 @@ fn join_button(ui: &mut Ui, bench: &mut Bench, within: Rect) {
 
     if response.clicked() {
         bench.asks.push(Ask::OneMoreJoins);
+    }
+}
+
+fn held_or_not(bench: &Bench) -> Command {
+    if bench.is_held {
+        Command {
+            icon: Icon::Play,
+            ..HOLD_STILL
+        }
+    } else {
+        HOLD_STILL
+    }
+}
+
+fn command_button(ui: &mut Ui, bench: &mut Bench, command: Command, within: Rect) {
+    let is_possible = command.is_possible(bench);
+
+    let response = ui
+        .scope_builder(UiBuilder::new().max_rect(within), |ui| {
+            ui.add_enabled_ui(is_possible, |ui| {
+                look::icon_button(ui, command.icon, command.said)
+            })
+            .inner
+        })
+        .inner
+        .on_hover_text(format!(
+            "{} ({})\n{}",
+            command.said, command.keys, command.says
+        ));
+
+    if response.clicked() {
+        (command.does)(bench, ui.ctx());
     }
 }
 

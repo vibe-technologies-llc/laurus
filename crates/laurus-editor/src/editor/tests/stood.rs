@@ -4,10 +4,10 @@ use std::{
 };
 
 use egui::accesskit::Action;
-use laurus_platform::{Key, Press};
+use laurus_platform::{Key, Modifiers, Press};
 use laurus_scene::Clock;
 
-use super::{Driven, FRAME, aloud::SHIFT, id, key_event, looks::WINDOWS};
+use super::{CONTROL, Driven, FRAME, aloud::SHIFT, id, key_event, looks::WINDOWS};
 use crate::{
     bench::Ask,
     editor::Editor,
@@ -627,4 +627,64 @@ fn a_key_held_as_the_game_stood_still_is_let_go_and_the_game_has_the_keys_again_
 
     assert_eq!(driven.stood_at(), None);
     assert!(driven.editor.is_in_the_game);
+}
+
+#[test]
+fn a_game_at_a_mark_is_neither_held_nor_led_on_and_the_debugger_stays_in_charge() {
+    let Some(mut driven) = Driven::standing_at_a_mark("stands-unheld", WHERE_IT_COUNTS) else {
+        return;
+    };
+
+    let stood = driven.stood_at();
+
+    driven.press_with(CONTROL, Key::F5);
+    driven.press_with(
+        Modifiers {
+            shift: true,
+            ..CONTROL
+        },
+        Key::F5,
+    );
+
+    assert!(!driven.editor.bench.is_held);
+    assert!(!driven.stage.is_held());
+    assert_eq!(driven.stood_at(), stood);
+}
+
+#[test]
+fn a_step_that_meets_a_mark_stands_there_and_is_held_once_it_has_run_on() {
+    let Some(mut driven) = Driven::with_two_carts("stands-stepped-into") else {
+        return;
+    };
+
+    driven.editor.opens_a_script(CART).expect("a script");
+    driven.frame(&[]);
+    driven.press(Key::F5);
+    driven.press_with(CONTROL, Key::F5);
+    driven.marks_line(WHERE_IT_COUNTS);
+    driven.press_with(
+        Modifiers {
+            shift: true,
+            ..CONTROL
+        },
+        Key::F5,
+    );
+    driven.waits_for(|driven| driven.stood_at().is_some());
+
+    let tab = driven.editor.bench.scripts.front_mut().expect("a script");
+
+    tab.marks_or_not(WHERE_IT_COUNTS);
+    driven.frame(&[]);
+    driven.press(Key::F5);
+
+    assert_eq!(driven.stood_at(), None);
+    assert!(driven.stage.is_held());
+    assert!(!driven.editor.is_in_the_game);
+
+    let held = driven.clock();
+
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert_eq!(driven.clock(), held);
 }

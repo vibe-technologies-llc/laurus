@@ -272,6 +272,23 @@ control comes from `look.rs`.
 - **Unworked views are raster-lit, one frame in three, and rest once still**; one showing an aspect is lit as the game. Worst
   about 3 ms of card time and 90 to 200 MB each (*What another eye sees* in `interface.md`).
 
+## Holding a game still
+
+A game played here is held and led on (Ctrl+F5, Ctrl+Shift+F5, beside Play, in the palette), only while one plays and none
+stands at a mark (`holds_still`, `leads_on_by_a_step`, `stage/holding.rs`).
+
+- **The hold is the stage's, not the game's**: nothing of the game runs and `is_paused` stays false. Sounds are as at a mark, no
+  rumble, keys let go, edits wait like a mark's, and nothing is caught up. It goes over to a scene begun while held; stopping or
+  playing ends it.
+- **A step is one frame holding one fixed step** (`Goes::ByOneStep`), whatever the pace, and is drawn as that step, not between
+  two. A game paused by itself takes none. A step asked while regions or ground still come waits for them. A step meeting a mark
+  stands there and is held once it has run on. After a step the game is one step ahead of its frames.
+- **What is drawn goes on being followed** (`stays_held`), so streaming and fades finish. The view leaves the game's eye by the
+  pointer (orbit, pan, wheel, flying); a click chooses. Regions are brought in only for a scene still coming.
+- With several at play all are held and each led by a step, as a mark stops all of them.
+- **The inspector lists what the chosen entity's script keeps** (`panels/variables.rs`, `script_shows`, cut as a mark's values),
+  read only, looked at four times a second, at most `MOST_ROWS` rows. Not at a mark, where the Scripts pane says.
+
 ## Several at play
 
 The editor hosts and up to `MOST_WHO_JOIN` join (`together.rs`), by Shift+F5. A script that asks to host or join here is refused,

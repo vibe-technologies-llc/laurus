@@ -3,6 +3,7 @@ mod consoled;
 mod edits;
 mod eyes;
 mod halted;
+mod holding;
 mod listening;
 mod looks;
 mod panels;
@@ -43,7 +44,7 @@ use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide, Unfolded,
     Value, Whole,
 };
-use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep};
+use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep, script_shows};
 
 #[cfg(test)]
 pub(crate) use self::looks::looking_at;
@@ -86,7 +87,7 @@ use crate::{
     error::{Error, Result},
     films::{Films, Shows, Video},
     finer::FinerLevels,
-    game::{Asked, Bound, Game, Revealed, Seat},
+    game::{Asked, Bound, Game, Goes, Revealed, Seat},
     interface::{Pointing, Screen},
     jolts::as_it_is_shaken,
     lamps::{PatternsOfLamps, Thrown},
@@ -274,6 +275,7 @@ pub struct Stage {
     written_again: Receiver<String>,
     halts: Vec<Halt>,
     attending: Option<Attending>,
+    hold: holding::Hold,
 }
 
 #[derive(Clone)]
@@ -1034,6 +1036,7 @@ impl Stage {
             written_again,
             halts: Vec::new(),
             attending: None,
+            hold: holding::Hold::default(),
         };
 
         if opened_to == OpenedTo::Play {
@@ -1060,6 +1063,7 @@ impl Stage {
 
     fn leaves_the_pointer_free(&self) -> bool {
         self.stands_still().is_some()
+            || self.is_held()
             || self.is_its_console_open()
             || self.game.world.resource::<Interface>().takes_the_keys()
     }
@@ -1073,7 +1077,9 @@ impl Stage {
     }
 
     pub(crate) fn takes_the_pointer_to_look_around(&self) -> bool {
-        !self.leaves_the_pointer_free() && self.game.world.resource::<Seat>().watches.is_none()
+        self.is_held()
+            || !self.leaves_the_pointer_free()
+                && self.game.world.resource::<Seat>().watches.is_none()
     }
 
     pub const fn is_still(&self) -> bool {
@@ -1398,6 +1404,8 @@ impl Stage {
 
         self.terrains.is_to_be_felt_at_once();
 
+        self.hold = holding::Hold::default();
+
         let set_aside = self.plays(played, None, game)?;
 
         if let Some(edited) = &mut self.edited {
@@ -1509,7 +1517,7 @@ impl Stage {
         self.screen.shows_another_game();
         self.captions.starts_over();
         self.heeds_the_marks();
-        self.advance(Duration::ZERO);
+        self.takes_up_a_scene_as_it_was_held();
 
         Ok(before)
     }
@@ -1877,6 +1885,7 @@ impl Stage {
         self.gives_up_where_it_stands();
         self.closes_its_console();
         self.attending = None;
+        self.hold = holding::Hold::default();
 
         let Some(edited) = &mut self.edited else {
             return;
@@ -1937,6 +1946,35 @@ impl Stage {
             return;
         }
 
+        if self.waits_where_it_is_held() {
+            self.stays_held(passed);
+
+            return;
+        }
+
+        let waits = self.follows_its_regions(passed);
+        let goes = if waits {
+            Goes::AsTimeSays(Duration::ZERO)
+        } else {
+            self.goes_as_it_is_held(passed)
+        };
+
+        self.tells_scripts_what_is_set();
+        self.steps(goes);
+
+        if self.stands_still().is_none() {
+            self.takes_what_scripts_set();
+        }
+
+        self.hears_what_its_maker_asks();
+        self.its_console_is_answered();
+
+        if self.stands_still().is_none() {
+            self.gather(passed);
+        }
+    }
+
+    fn follows_its_regions(&mut self, passed: Duration) -> bool {
         let mut waits = self.waits_for_regions;
 
         self.follows_the_regions(passed, |follows, regions, world| {
@@ -1950,19 +1988,8 @@ impl Stage {
         let waits = waits || (self.waits_for_regions && lacks_a_form);
 
         self.waits_for_regions = waits;
-        self.tells_scripts_what_is_set();
-        self.steps(if waits { Duration::ZERO } else { passed });
 
-        if self.stands_still().is_none() {
-            self.takes_what_scripts_set();
-        }
-
-        self.hears_what_its_maker_asks();
-        self.its_console_is_answered();
-
-        if self.stands_still().is_none() {
-            self.gather(passed);
-        }
+        waits
     }
 
     fn hears_what_its_maker_asks(&mut self) {
@@ -2049,7 +2076,7 @@ impl Stage {
             return Some(*at);
         }
 
-        if self.is_still() {
+        if self.is_still() || self.is_held() {
             return self.looked_at;
         }
 
@@ -2645,7 +2672,7 @@ impl Stage {
             return;
         }
 
-        if self.stands_still().is_some() {
+        if self.stands_still().is_some() || self.keeps_still() {
             self.holds_its_sounds(desk, (&ears, volume));
 
             return;
@@ -2852,6 +2879,12 @@ impl Stage {
 
     pub fn texts_of_a_script(&self, file: &str) -> BTreeMap<String, String> {
         self.scripts.with_all_they_use([file])
+    }
+
+    pub fn kept_by_the_script_of(&self, id: &Id) -> Option<laurus_script::Shown> {
+        let entity = self.game.world.get_resource::<Known>()?.entity(id)?;
+
+        script_shows(&self.game.world, entity)
     }
 
     pub fn variables_of(&self, script: &str) -> Vec<(String, Value)> {

@@ -201,6 +201,12 @@ pub fn status(ui: &mut Ui, bench: &mut Bench, told: &Told, is_in_the_game: bool,
                             look::ACCENT,
                             "F5 runs on, Esc stops the game",
                         )
+                    } else if bench.is_held {
+                        (
+                            "Held still",
+                            look::ACCENT,
+                            "Ctrl+F5 lets it go, Ctrl+Shift+F5 leads it on a step",
+                        )
                     } else if is_in_the_game && bench.is_the_console_open {
                         (
                             "Playing",

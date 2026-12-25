@@ -117,6 +117,7 @@ pub(crate) struct Playing {
     awaits_what_is_pasted: bool,
     awaits_what_is_selected: Option<[f32; 2]>,
     watched_before_it_stood: Option<(Option<Entity>, Option<View>)>,
+    held_eye: Option<View>,
 }
 
 struct Sounding {
@@ -283,6 +284,7 @@ impl Playing {
             awaits_what_is_pasted: false,
             awaits_what_is_selected: None,
             watched_before_it_stood: None,
+            held_eye: None,
         }
     }
 
@@ -382,6 +384,16 @@ impl Playing {
             }
         }
 
+        if self.stage.keeps_still() {
+            self.looks_about_while_held(events, passed);
+
+            return;
+        }
+
+        if !self.stage.is_held() {
+            self.held_eye = None;
+        }
+
         self.stage.follow_the_mouse();
         self.stage.follow_the_stick();
         self.stage.follow_the_motion();
@@ -443,6 +455,30 @@ impl Playing {
         }
 
         self.walk.step(&asked, passed);
+    }
+
+    fn looks_about_while_held(&mut self, events: &[Event], passed: Duration) {
+        if self.held_eye.is_none() {
+            let eye = self.stage.watched().unwrap_or_else(|| self.walk.view());
+
+            self.walk.stand_at(eye);
+            self.held_eye = Some(eye);
+        }
+
+        self.stage.follow_the_mouse();
+        self.stage.follow_the_stick();
+        self.stage.follow_the_motion();
+
+        let controls = &mut self.stage.game.world.resource_mut::<Bound>().0;
+
+        for event in events {
+            controls.hear(event);
+        }
+
+        let asked = controls.since_the_last_frame();
+
+        self.walk.step(&asked, passed);
+        self.stage.advance(passed);
     }
 
     fn takes_what_was_pasted(
@@ -515,7 +551,12 @@ impl Playing {
     }
 
     pub(crate) fn looks(&self) -> Looks {
-        self.stage.looks_or(self.walk.view())
+        let flown = self.walk.view();
+
+        match self.held_eye {
+            Some(eye) if eye != flown => self.stage.looks_from_aside(flown),
+            _ => self.stage.looks_or(flown),
+        }
     }
 
     fn is_being_played(&self) -> bool {
@@ -525,6 +566,7 @@ impl Playing {
         goes_on
             && self.menu.is_none()
             && !self.stage.is_still()
+            && !self.stage.is_held()
             && self.stage.stands_still().is_none()
     }
 
@@ -1154,7 +1196,7 @@ impl Session {
         let size = self.renderer.size();
 
         let conditions = Conditions {
-            is_paused: stage.game.world.resource::<Clock>().is_paused,
+            is_paused: stage.game.world.resource::<Clock>().is_paused || stage.is_held(),
             is_in_a_menu: playing.menu.is_some(),
             is_stopped_in_a_script: stage.stands_still().is_some(),
             is_focused: self.is_focused,
@@ -1500,7 +1542,10 @@ impl Session {
 
                     if let Some(another) = overseen.plays_another {
                         rumble = another.rumbles;
-                    } else if self.is_focused && playing.stage.stands_still().is_none() {
+                    } else if self.is_focused
+                        && !playing.stage.is_held()
+                        && playing.stage.stands_still().is_none()
+                    {
                         rumble = playing.stage.rumbles();
                         of_one = felt_by_one(
                             &playing.stage.game.world,

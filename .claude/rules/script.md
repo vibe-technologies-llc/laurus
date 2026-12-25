@@ -157,7 +157,8 @@ an `Attended` a `Standstill` (`Level`s) and gets `Onward`.
   nothing unregistered.
 - With marks, `Stage::advance` hands the `Game` to a thread by value (`Attending`, `attending.rs`), which sends the `World` out
   while standing: nothing shared, no `unsafe`.
-- **Nothing moves while standing**, so no time is owed; sounds held, no rumble, keys let go; no save mid-call.
+- **Nothing moves while standing**, so no time is owed; sounds held, no rumble, keys let go; no save mid-call. The editor holds
+  a game between frames by the same manners, hearing no script (*Holding a game still* in `editor.md`).
 - `Stage::stop`, another scene or drop end the wait and join the thread. A script saved meanwhile finishes without stopping; marks
   of a rewritten file are dropped until given anew (`forgets_the_marks_in`).
 

@@ -845,10 +845,16 @@ impl Viewport {
         };
 
         if bench.plays {
-            self.is_flying = false;
+            let looks_about = bench.is_held && !self.is_in_the_game;
+
             self.posing.lets_go();
-            self.pointing = None;
-            self.passing.gives_up();
+
+            if !looks_about {
+                self.is_flying = false;
+                self.pointing = None;
+                self.passing.gives_up();
+            }
+
             self.would_stand = None;
             self.brushes.let_go(bench);
 
@@ -867,6 +873,10 @@ impl Viewport {
             }
 
             self.reaches_into_the_game(ui, &response, (bench, sight.stage), &camera);
+
+            if looks_about {
+                self.looks_about_a_held_game(ui, &response, (bench, sight), (&camera, &mut view));
+            }
 
             if !self.is_in_the_game {
                 over::bars(ui, bench, self.shown_in.shrink(look::PAD), views);
@@ -1559,6 +1569,36 @@ impl Viewport {
             if let Some(at) = camera.shows(stands) {
                 painter.circle_filled(at, look::RULE, look::ACCENT);
             }
+        }
+    }
+
+    fn looks_about_a_held_game(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        (bench, sight): (&mut Bench, &Sight<'_>),
+        (camera, view): (&Camera, &mut View),
+    ) {
+        self.answer(bench, sight, camera);
+
+        if !self.is_on_a_handle && self.moves(ui, response, camera, view, bench.orbit) {
+            *view = view.without_a_lens();
+            self.stands_at = Some(*view);
+        }
+
+        let alt = ui.input(|input| input.modifiers.alt);
+
+        if response.clicked()
+            && !alt
+            && !self.is_on_a_handle
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            let adds = ui.input(|input| input.modifiers.command || input.modifiers.shift);
+
+            self.pointing = Some(Pointing {
+                at,
+                why: Why::Choosing { adds, label: None },
+            });
         }
     }
 

@@ -39,5 +39,6 @@ pub mod tiling;
 pub mod timeline;
 pub mod touch;
 pub mod tree;
+pub mod variables;
 pub mod viewport;
 pub mod worn;

@@ -474,6 +474,7 @@ impl Stage {
         if !self.owes_the_game_a_change()
             || !self.plays_what_is_edited()
             || self.stands_still().is_some()
+            || self.keeps_still()
         {
             return Ok(());
         }

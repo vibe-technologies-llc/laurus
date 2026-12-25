@@ -166,6 +166,7 @@ use crate::{
 };
 
 pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const ALL_BUT_A_STEP: Duration = STEP.saturating_sub(Duration::from_nanos(1));
 pub(crate) const MOST_STEPS_IN_A_FRAME: usize = 8;
 const LONGEST_FRAME: Duration = Duration::from_millis(250);
 const FASTEST_PACE: f32 = 100.0;
@@ -296,6 +297,12 @@ pub struct Game {
     at_rest: Schedule,
     left_over: Duration,
     tape: Option<Vec<Taped>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Goes {
+    AsTimeSays(Duration),
+    ByOneStep,
 }
 
 pub(crate) fn pace_within_bounds(pace: f32) -> f32 {
@@ -1048,11 +1055,20 @@ impl Game {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        self.goes(Goes::AsTimeSays(passed));
+    }
+
+    pub(crate) fn goes(&mut self, goes: Goes) {
+        let passed = match goes {
+            Goes::AsTimeSays(passed) => passed,
+            Goes::ByOneStep => STEP,
+        };
+
         layers_come_back(&mut self.world);
         net::hears(&mut self.world, passed);
 
         let taped = self.ran(
-            passed,
+            goes,
             |game, _| net::asked_of_a_step(&mut game.world),
             |game| net::asked_of_a_frame(&mut game.world, passed),
         );
@@ -1088,7 +1104,7 @@ impl Game {
         is_spoken_as_asked(&mut self.world, taped.language);
         hears_voices_in(&mut self.world, taped.voices);
         self.ran(
-            taped.passed,
+            Goes::AsTimeSays(taped.passed),
             |game, step| {
                 game.world.resource_mut::<Led>().steps =
                     taped.led.get(step).cloned().unwrap_or_default();
@@ -1106,29 +1122,50 @@ impl Game {
         self.tape.take().unwrap_or_default()
     }
 
+    fn passed_in_a_frame(&mut self, really_passed: Duration) -> Duration {
+        let clock = *self.world.resource::<Clock>();
+
+        if clock.is_paused {
+            return Duration::ZERO;
+        }
+
+        let passed = really_passed.min(LONGEST_FRAME);
+        let slowed = slows_by_now(&mut self.world, passed);
+
+        self.world.resource_mut::<Clock>().slowed = slowed;
+
+        passed.mul_f32(pace_within_bounds(clock.pace) * slowed)
+    }
+
+    fn passed_in_one_step(&mut self) -> Duration {
+        if self.world.resource::<Clock>().is_paused {
+            return Duration::ZERO;
+        }
+
+        let slowed = slows_by_now(&mut self.world, STEP);
+
+        self.world.resource_mut::<Clock>().slowed = slowed;
+        self.left_over = Duration::ZERO;
+
+        STEP
+    }
+
     fn ran(
         &mut self,
-        really_passed: Duration,
+        goes: Goes,
         mut asked_of_a_step: impl FnMut(&mut Self, usize) -> Input,
         asked_of_the_frame: impl FnOnce(&mut Self) -> Input,
     ) -> Taped {
-        let clock = *self.world.resource::<Clock>();
         let music = music::is_told(&mut self.world);
         let is_pressed = self.world.resource::<Pointing>().has_pressed
             || self.world.resource::<Strokes>().has_something_asked();
 
-        choices::a_frame_passes(&mut self.world, really_passed, is_pressed);
-
-        let passed = if clock.is_paused {
-            Duration::ZERO
-        } else {
-            let passed = really_passed.min(LONGEST_FRAME);
-            let slowed = slows_by_now(&mut self.world, passed);
-
-            self.world.resource_mut::<Clock>().slowed = slowed;
-
-            passed.mul_f32(pace_within_bounds(clock.pace) * slowed)
+        let (passed, really_passed) = match goes {
+            Goes::AsTimeSays(really) => (self.passed_in_a_frame(really), really),
+            Goes::ByOneStep => (self.passed_in_one_step(), STEP),
         };
+
+        choices::a_frame_passes(&mut self.world, really_passed, is_pressed);
 
         let crouch_stays = *self.world.resource::<CrouchStays>();
         let also_looked = self.world.resource::<AlsoLooked>().clone();
@@ -1167,7 +1204,13 @@ impl Game {
             led.push(std::mem::take(&mut self.world.resource_mut::<Led>().steps));
         }
 
-        self.left_over = self.left_over.min(STEP);
+        let is_led_on = goes == Goes::ByOneStep && !passed.is_zero();
+
+        self.left_over = if is_led_on {
+            ALL_BUT_A_STEP
+        } else {
+            self.left_over.min(STEP)
+        };
 
         let frame = asked_of_the_frame(self);
         let pointing = self.world.resource::<Pointing>().clone();
@@ -1183,7 +1226,11 @@ impl Game {
         clock.passed_outside = really_passed;
         clock.since_the_start += passed;
         clock.frames += 1;
-        clock.share_of_a_step = self.left_over.div_duration_f32(STEP).min(1.0);
+        clock.share_of_a_step = if is_led_on {
+            1.0
+        } else {
+            self.left_over.div_duration_f32(STEP).min(1.0)
+        };
 
         self.world.resource_mut::<Asked>().0 = frame.clone();
         self.turns_the_tide();
@@ -1271,7 +1318,7 @@ mod tests {
     use laurus_scene::{Clock, Id, Kind, Place, Registered, Scene, Standing, Written};
     use toml::Table;
 
-    use super::{Asked, Bound, Fixed, Game, Phase, Plugin, STEP};
+    use super::{Asked, Bound, Fixed, Game, Goes, Phase, Plugin, STEP};
     use crate::error::{Error, Result};
 
     #[derive(Debug, Default, Resource)]
@@ -1354,6 +1401,71 @@ mod tests {
                 ("move", STEP * 2),
             ]
         );
+    }
+
+    fn place_of_the_cart(game: &mut Game) -> f64 {
+        let mut places = game.world.query::<&Place>();
+
+        places
+            .iter(&game.world)
+            .map(|place| place.at[0])
+            .next()
+            .expect("the cart")
+    }
+
+    #[test]
+    fn one_step_moves_what_moves_by_exactly_a_steps_way_however_long_the_frames_were() {
+        for each in [Duration::from_millis(1), STEP, Duration::from_millis(137)] {
+            let mut game = Game::with(&[&Drifting]).expect("a game");
+
+            game.begin(&with_a_cart()).expect("a scene");
+
+            for _ in 0..5 {
+                game.advance(each);
+            }
+
+            let before = place_of_the_cart(&mut game);
+            let clock = *game.world.resource::<Clock>();
+
+            game.goes(Goes::ByOneStep);
+
+            let led = *game.world.resource::<Clock>();
+            let way = place_of_the_cart(&mut game) - before;
+
+            assert!(
+                (way - STEP.as_secs_f64()).abs() < 1e-7,
+                "{way} after {each:?}"
+            );
+            assert_eq!(led.steps, clock.steps + 1);
+            assert_eq!(led.since_the_start, clock.since_the_start + STEP);
+            assert!((led.share_of_a_step - 1.0).abs() < f32::EPSILON);
+            assert!(!led.is_paused);
+
+            game.goes(Goes::ByOneStep);
+
+            assert_eq!(game.world.resource::<Clock>().steps, clock.steps + 2);
+        }
+    }
+
+    #[test]
+    fn a_step_takes_no_notice_of_the_pace_of_the_game_and_keeps_its_pause() {
+        let mut game = Game::with(&[&Drifting]).expect("a game");
+
+        game.begin(&with_a_cart()).expect("a scene");
+        game.world.resource_mut::<Clock>().pace = 0.25;
+        game.goes(Goes::ByOneStep);
+
+        assert_eq!(game.world.resource::<Clock>().steps, 1);
+
+        game.advance(Duration::ZERO);
+
+        assert_eq!(game.world.resource::<Clock>().steps, 1);
+
+        game.world.resource_mut::<Clock>().is_paused = true;
+        game.goes(Goes::ByOneStep);
+        game.advance(STEP);
+
+        assert_eq!(game.world.resource::<Clock>().steps, 1);
     }
 
     #[test]

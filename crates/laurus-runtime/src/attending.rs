@@ -8,7 +8,6 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
     thread::{self, Builder, JoinHandle},
-    time::Duration,
 };
 
 use bevy_ecs::world::World;
@@ -18,7 +17,7 @@ use parking_lot::Mutex;
 
 use crate::{
     error::{Error, Result},
-    game::{Bound, Game},
+    game::{Bound, Game, Goes},
     interface::Strokes,
 };
 
@@ -122,7 +121,7 @@ struct Lent {
 
 pub struct Attending {
     pub attended: Attended,
-    steps: Option<Sender<(Game, Duration)>>,
+    steps: Option<Sender<(Game, Goes)>>,
     goes_on: Option<Sender<(World, Onward)>>,
     told: Receiver<Told>,
     is_let_be: Arc<AtomicBool>,
@@ -131,10 +130,10 @@ pub struct Attending {
     has_stood: bool,
 }
 
-fn takes_steps(asked: &Receiver<(Game, Duration)>, tells: &Sender<Told>) {
-    for (mut game, passed) in asked {
+fn takes_steps(asked: &Receiver<(Game, Goes)>, tells: &Sender<Told>) {
+    for (mut game, goes) in asked {
         let stepped = panic::catch_unwind(AssertUnwindSafe(move || {
-            game.advance(passed);
+            game.goes(goes);
 
             game
         }));
@@ -224,14 +223,14 @@ impl Attending {
             .halt_at(halts.to_vec(), &self.attended);
     }
 
-    pub fn steps(&mut self, game: &mut Game, passed: Duration) {
+    pub fn steps(&mut self, game: &mut Game, goes: Goes) {
         let Some(steps) = &self.steps else {
             return;
         };
 
         self.is_let_be.store(false, Ordering::Release);
         self.has_stood = false;
-        steps.send((mem::replace(game, Game::empty()), passed)).ok();
+        steps.send((mem::replace(game, Game::empty()), goes)).ok();
         self.follows(game);
     }
 

@@ -47,6 +47,7 @@ mod following;
 mod free;
 mod git;
 mod graded;
+mod held;
 #[path = "../../../laurus-atspi/tests/hosted.rs"]
 mod hosted;
 mod hub;

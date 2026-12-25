@@ -6,6 +6,7 @@ use laurus_script::{Halt, Onward, Scripts, Standstill};
 use super::Stage;
 use crate::{
     attending::{Attending, with_the_clock_held},
+    game::Goes,
     music,
 };
 
@@ -90,10 +91,10 @@ impl Stage {
         }
     }
 
-    pub(super) fn steps(&mut self, passed: Duration) {
+    pub(super) fn steps(&mut self, goes: Goes) {
         match &mut self.attending {
-            Some(attending) if !self.halts.is_empty() => attending.steps(&mut self.game, passed),
-            _ => self.game.advance(passed),
+            Some(attending) if !self.halts.is_empty() => attending.steps(&mut self.game, goes),
+            _ => self.game.goes(goes),
         }
     }
 

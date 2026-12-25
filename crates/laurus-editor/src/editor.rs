@@ -96,8 +96,10 @@ pub struct Editor {
     leaves: bool,
     is_in_the_game: bool,
     was_in_the_game_as_it_stood: bool,
+    was_in_the_game_as_it_was_held: bool,
     together: Together,
     holds_shift: bool,
+    holds_control: bool,
     overheard: Overheard,
     stood_before_the_game: Option<View>,
     passed: Passed,
@@ -132,8 +134,10 @@ impl Editor {
             leaves: false,
             is_in_the_game: false,
             was_in_the_game_as_it_stood: false,
+            was_in_the_game_as_it_was_held: false,
             together: Together::default(),
             holds_shift: false,
+            holds_control: false,
             overheard: Overheard::default(),
             stood_before_the_game: None,
             passed: Passed::default(),
@@ -1274,6 +1278,22 @@ impl Editor {
                 }
             }
 
+            Ask::HoldOrLetGo => {
+                if let Some((stage, _)) = stage
+                    && self.can_be_held()
+                {
+                    self.holds_the_game(!self.bench.is_held, stage);
+                }
+            }
+
+            Ask::LeadOnByAStep => {
+                if let Some((stage, _)) = stage
+                    && self.can_be_held()
+                {
+                    self.leads_on_by_a_step(stage);
+                }
+            }
+
             Ask::OneMoreJoins => {
                 if let Some((stage, view)) = stage {
                     self.has_one_more_join(stage, view);
@@ -1322,6 +1342,7 @@ impl Editor {
                     stage.stop();
                     self.bench.scripts.stood = None;
                     self.bench.plays = false;
+                    self.bench.is_held = false;
                     self.is_in_the_game = false;
                     self.panels.viewport.stands_at = self.stood_before_the_game.take();
                 }
@@ -1672,7 +1693,37 @@ impl Editor {
         }
 
         self.together.has_the_keys_now(joined);
-        self.is_in_the_game = self.bench.plays && self.bench.scripts.stood.is_none();
+        self.is_in_the_game =
+            self.bench.plays && self.bench.scripts.stood.is_none() && !self.bench.is_held;
+    }
+
+    fn can_be_held(&self) -> bool {
+        self.bench.plays && self.bench.scripts.stood.is_none()
+    }
+
+    fn holds_the_game(&mut self, holds: bool, stage: &mut Stage) {
+        if self.bench.is_held != holds {
+            self.bench.is_held = holds;
+
+            if holds {
+                self.was_in_the_game_as_it_was_held = self.is_in_the_game;
+                self.is_in_the_game = false;
+            } else {
+                self.is_in_the_game = self.was_in_the_game_as_it_was_held;
+            }
+        }
+
+        for stage in iter::once(stage).chain(self.together.stages()) {
+            stage.holds_still(holds);
+        }
+    }
+
+    fn leads_on_by_a_step(&mut self, stage: &mut Stage) {
+        self.holds_the_game(true, stage);
+
+        for stage in iter::once(stage).chain(self.together.stages()) {
+            stage.leads_on_by_a_step();
+        }
     }
 
     fn goes_on_together(
@@ -1693,6 +1744,10 @@ impl Editor {
             self.together.stands_still();
 
             return;
+        }
+
+        for guest in self.together.stages() {
+            guest.holds_still(self.bench.is_held);
         }
 
         let network = network_over(watched.stage);
@@ -1770,6 +1825,7 @@ impl Editor {
             .map_err(|source| Error::Runtime { source });
 
         if self.bench.tried(played).is_some() {
+            stage.holds_still(false);
             self.bench.begins_to_play();
             self.is_in_the_game = true;
             self.was_in_the_game_as_it_stood = false;
@@ -1783,7 +1839,7 @@ impl Editor {
         self.bench.scripts.stood = None;
         self.sees_whether_the_game_stands(stage);
 
-        if self.bench.scripts.stood.is_none() && onward == Onward::RunsOn {
+        if self.bench.scripts.stood.is_none() && onward == Onward::RunsOn && !self.bench.is_held {
             self.is_in_the_game = self.was_in_the_game_as_it_stood;
         }
     }
@@ -2247,11 +2303,33 @@ impl Editor {
         ))
     }
 
+    fn follows_what_is_kept(&mut self, around: &Around<'_>) {
+        let stage = around
+            .watched
+            .as_ref()
+            .map(|watched| &*watched.stage)
+            .filter(|stage| self.bench.plays && stage.stands_still().is_none());
+        let chosen = (self.bench.chosen.len() == 1)
+            .then(|| self.bench.chosen.first())
+            .flatten()
+            .filter(|_| stage.is_some());
+
+        self.bench.variables.follows(chosen, stage, around.passed);
+    }
+
     fn follows_shift(&mut self, events: &[Event]) {
         for event in events {
             match event {
-                Event::Modified(held) => self.holds_shift = held.shift,
-                Event::Focused(false) => self.holds_shift = false,
+                Event::Modified(held) => {
+                    self.holds_shift = held.shift;
+                    self.holds_control = held.control;
+                }
+
+                Event::Focused(false) => {
+                    self.holds_shift = false;
+                    self.holds_control = false;
+                }
+
                 _ => {}
             }
         }
@@ -2272,11 +2350,16 @@ impl Editor {
                 Event::Key {
                     key: Key::F5,
                     press: Press::Pressed,
-                } => self.bench.asks.push(if self.holds_shift {
-                    Ask::OneMoreJoins
-                } else {
-                    self.bench.what_playing_asks()
-                }),
+                } => {
+                    let asked = match (self.holds_control, self.holds_shift) {
+                        (true, true) => Ask::LeadOnByAStep,
+                        (true, false) => Ask::HoldOrLetGo,
+                        (false, true) => Ask::OneMoreJoins,
+                        (false, false) => self.bench.what_playing_asks(),
+                    };
+
+                    self.bench.asks.push(asked);
+                }
 
                 Event::Key {
                     key: GIVES_THE_KEYS_TO_THE_NEXT,
@@ -2751,6 +2834,7 @@ impl Overseer for Editor {
 
         self.takes_in_files();
         self.bench.moves_what_was_undone();
+        self.follows_what_is_kept(&around);
 
         if let Some(packs) = self
             .bench

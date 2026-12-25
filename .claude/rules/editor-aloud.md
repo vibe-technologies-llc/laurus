@@ -62,6 +62,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - **A held brush is led by arrows, Space being the stroke** (`panels/guided.rs`), through the pointer's own stroke
   (`Walked`). A ramp is Space at each end, not held. A brush led by keys is never out of sight; the pointer leads again once it moves. Work
   that goes on with Space up says `waits`, which keeps Escape for it (`rooms.md`).
+- Ctrl+F5 holds the game that plays or lets it go, Ctrl+Shift+F5 leads it on by a step, in or out of the game; the buttons
+  beside Play and the palette say the same. What a script keeps is told row by row in the inspector.
 - **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, shown in settings; add new ones there.
 - Menu or Shift+F10 asks for a menu.
 - **What is dropped has a way by keys**: materials from menus and inspector rows (`materials.md`), shared values by

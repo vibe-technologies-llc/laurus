@@ -1,6 +1,6 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use laurus_scene::{Id, Name, Registry};
-use rhai::{Dynamic, FnPtr};
+use rhai::{Dynamic, FnPtr, Scope};
 
 use crate::{
     said::Said,
@@ -121,6 +121,20 @@ impl<'a> Showing<'a> {
 
     pub fn shows(&mut self, name: &str, held: &Dynamic) -> Shown {
         self.shows_within(name, held, DEEPEST_SHOWN)
+    }
+
+    pub fn keeps(&mut self, keeps: &Scope<'_>) -> Shown {
+        let mut each: Vec<(String, &Dynamic)> = keeps
+            .iter_raw()
+            .filter(|(_, is_constant, _)| !is_constant)
+            .map(|(name, _, held)| (name.to_owned(), held))
+            .collect();
+
+        each.reverse();
+
+        let says = counted(each.len(), "variable", "variables");
+
+        self.many(says, each.into_iter(), DEEPEST_SHOWN)
     }
 
     fn many<'b>(

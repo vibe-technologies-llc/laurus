@@ -398,7 +398,7 @@ mod tests {
     use laurus_script::{Faults, Said, Script, Scripts};
 
     use super::{Kept, Wish, Wished};
-    use crate::game::Game;
+    use crate::game::{Game, Goes};
 
     const A_TENTH: Duration = Duration::from_millis(100);
 
@@ -451,6 +451,39 @@ mod tests {
         }
 
         assert!(game.world.resource::<Clock>().since_the_start > stood_still);
+    }
+
+    #[test]
+    fn a_game_led_on_by_one_step_counts_one_step_and_one_frame_and_is_not_paused() {
+        let mut game = played(
+            r#"
+            let steps = 0;
+            let frames = 0;
+
+            fn each_step(seconds) {
+                steps += 1;
+                keep("steps", steps);
+            }
+
+            fn each_frame(seconds) {
+                frames += 1;
+                keep("frames", frames);
+            }
+            "#,
+            3,
+        );
+        let counted = |game: &Game, name: &str| match game.world.resource::<Kept>().0.get(name) {
+            Some(Said::Count(count)) => *count,
+            other => panic!("{name} is {other:?}"),
+        };
+
+        let [steps, frames] = ["steps", "frames"].map(|name| counted(&game, name));
+
+        game.goes(Goes::ByOneStep);
+
+        assert_eq!(counted(&game, "steps"), steps + 1);
+        assert_eq!(counted(&game, "frames"), frames + 1);
+        assert!(!game.world.resource::<Clock>().is_paused);
     }
 
     #[test]
