@@ -1,22 +1,26 @@
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::{iter, mem, path::Path};
 
 use bevy_ecs::{
     change_detection::DetectChanges,
     component::Component,
     entity::Entity,
+    hierarchy::ChildOf,
     query::Without,
+    resource::Resource,
     system::{Commands, Query, Res, ResMut},
     world::{Mut, World as Entities},
 };
 use laurus_core::is_named_as_aseprite;
 use laurus_scene::{Clips, Clock, Flipbook, Part, Sprite};
-use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb, a_script_wrote};
+use laurus_script::{
+    Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, a_script_wrote, scripts_answer_each,
+};
 
 use super::tags::{Played, TagsOfFiles};
-use crate::regions::Afar;
+use crate::{regions::Afar, verbs::tells_it_and_all_above};
 
 const SPRITE: (&str, Takes) = ("sprite", Takes::Entity);
 
@@ -59,7 +63,17 @@ pub struct Leafed {
     read: Option<(String, Option<Clips>)>,
     clip: String,
     seconds: f32,
+    come_by: Option<u64>,
 }
+
+#[derive(Debug, Default)]
+struct Went {
+    words: Vec<String>,
+    finished: Option<String>,
+}
+
+#[derive(Debug, Default, Resource)]
+pub struct Finished(Vec<(Entity, String)>);
 
 impl Leafed {
     fn of(flipbook: &Flipbook) -> Self {
@@ -67,6 +81,7 @@ impl Leafed {
             read: None,
             clip: flipbook.clip.clone(),
             seconds: flipbook.seconds,
+            come_by: None,
         }
     }
 
@@ -82,9 +97,40 @@ impl Leafed {
                 .ok();
 
             self.read = Some((text.to_owned(), clips));
+            self.come_by = None;
         }
 
         self.read.as_ref().and_then(|(_, clips)| clips.as_ref())
+    }
+
+    fn comes_by(&mut self, clip: &Played, from_seconds: f32, to_seconds: f32) -> Vec<String> {
+        let Played::Written(clip) = clip else {
+            return Vec::new();
+        };
+
+        let from = self.come_by.unwrap_or_else(|| {
+            if from_seconds == 0.0 {
+                0
+            } else {
+                clip.frames_reached(from_seconds) + 1
+            }
+        });
+        let to = from.max(clip.frames_reached(to_seconds) + 1);
+
+        self.come_by = Some(to);
+
+        clip.words_come_by(from..to).map(str::to_owned).collect()
+    }
+
+    fn goes_back_by_whole_rounds(&mut self, clip: &Played, unwrapped: f32, wrapped: f32) {
+        let Played::Written(clip) = clip else {
+            return;
+        };
+
+        let rounds = ((unwrapped - wrapped) / clip.seconds()).round() as u64;
+        let frames = rounds * u64::from(clip.frames());
+
+        self.come_by = self.come_by.map(|come_by| come_by.saturating_sub(frames));
     }
 
     fn clip_named(
@@ -108,11 +154,17 @@ fn has_the_tags_of(flipbook: &Flipbook, picture: &str) -> bool {
 }
 
 fn is_another_clip(flipbook: &mut Mut<'_, Flipbook>, leafed: &mut Leafed) {
+    let was_set_with_it = flipbook.seconds.to_bits() != leafed.seconds.to_bits();
+
+    if was_set_with_it {
+        leafed.come_by = None;
+    }
+
     if flipbook.clip == leafed.clip {
         return;
     }
 
-    let was_set_with_it = flipbook.seconds.to_bits() != leafed.seconds.to_bits();
+    leafed.come_by = None;
 
     if !was_set_with_it && flipbook.seconds != 0.0 {
         flipbook.seconds = 0.0;
@@ -126,17 +178,30 @@ fn goes_on(
     leafed: &mut Leafed,
     clip: Played,
     passed: f32,
-) -> Played {
-    let seconds = flipbook.seconds + passed;
+) -> (Played, Went) {
+    let before = flipbook.seconds;
+    let seconds = before + passed;
+
+    let mut went = Went {
+        words: leafed.comes_by(&clip, before, seconds),
+        finished: None,
+    };
 
     if !clip.has_ended_at(seconds) {
         flipbook.seconds = if clip.loops() {
-            seconds.rem_euclid(clip.seconds())
+            let wrapped = seconds.rem_euclid(clip.seconds());
+
+            leafed.goes_back_by_whole_rounds(&clip, seconds, wrapped);
+            wrapped
         } else {
             seconds
         };
 
-        return clip;
+        return (clip, went);
+    }
+
+    if !clip.has_ended_at(before) {
+        went.finished = Some(clip.name().to_owned());
     }
 
     let next = (!flipbook.next.is_empty())
@@ -148,15 +213,17 @@ fn goes_on(
             next.name().clone_into(&mut flipbook.clip);
             flipbook.seconds = 0.0;
             next.name().clone_into(&mut leafed.clip);
+            leafed.come_by = None;
+            went.words.extend(leafed.comes_by(&next, 0.0, 0.0));
 
-            next
+            (next, went)
         }
 
         None => {
             flipbook.plays = false;
             flipbook.seconds = clip.seconds();
 
-            clip
+            (clip, went)
         }
     }
 }
@@ -166,13 +233,18 @@ fn leafs(
     sprite: &mut Mut<'_, Sprite>,
     (leafed, tags): (&mut Leafed, &mut TagsOfFiles),
     passed: Option<f32>,
-) {
+) -> Went {
     is_another_clip(flipbook, leafed);
+
+    let mut went = Went::default();
 
     if let Some(clip) = leafed.clip_named((flipbook, &sprite.picture, tags), &flipbook.clip) {
         let clip = match passed {
             Some(passed) if flipbook.plays => {
-                goes_on((flipbook, &sprite.picture, tags), leafed, clip, passed)
+                let (clip, gone) = goes_on((flipbook, &sprite.picture, tags), leafed, clip, passed);
+
+                went = gone;
+                clip
             }
 
             _ => clip,
@@ -185,6 +257,7 @@ fn leafs(
     }
 
     leafed.seconds = flipbook.seconds;
+    went
 }
 
 fn each_leafs<'a>(
@@ -192,34 +265,60 @@ fn each_leafs<'a>(
     tags: &mut TagsOfFiles,
     flipbooks: impl Iterator<Item = Leafing<'a>>,
     passed: Option<f32>,
-) {
+) -> Vec<(Entity, Went)> {
+    let mut gone = Vec::new();
+
     for (entity, mut flipbook, mut sprite, leafed) in flipbooks {
-        match leafed {
+        let went = match leafed {
             Some(mut leafed) => leafs(&mut flipbook, &mut sprite, (&mut leafed, tags), passed),
 
             None => {
                 let mut leafed = Leafed::of(&flipbook);
 
-                leafs(&mut flipbook, &mut sprite, (&mut leafed, tags), passed);
+                let went = leafs(&mut flipbook, &mut sprite, (&mut leafed, tags), passed);
+
                 commands.entity(entity).insert(leafed);
+                went
             }
+        };
+
+        if !went.words.is_empty() || went.finished.is_some() {
+            gone.push((entity, went));
         }
     }
+
+    gone
 }
 
 pub fn flipbooks_turn(
     clock: Res<'_, Clock>,
     mut tags: ResMut<'_, TagsOfFiles>,
+    mut finished: ResMut<'_, Finished>,
     mut commands: Commands<'_, '_>,
     mut flipbooks: Query<'_, '_, Leaves, Without<Afar>>,
 ) {
     tags.follows_its_files();
-    each_leafs(
+
+    let mut gone = each_leafs(
         &mut commands,
         &mut tags,
         flipbooks.iter_mut(),
         Some(clock.seconds()),
     );
+
+    gone.sort_unstable_by_key(|(entity, _)| *entity);
+
+    for (entity, went) in gone {
+        if let Some(clip) = went.finished {
+            finished.0.push((entity, clip));
+        }
+
+        commands.queue(move |world: &mut Entities| {
+            for word in &went.words {
+                tells_it_and_all_above(world, entity, word);
+            }
+        });
+    }
 }
 
 pub fn flipbooks_show(
@@ -239,6 +338,27 @@ pub fn flipbooks_show(
         }),
         None,
     );
+}
+
+pub fn scripts_hear_what_flipbooks_finished(world: &mut Entities) {
+    let finished = mem::take(&mut world.resource_mut::<Finished>().0);
+
+    if finished.is_empty() {
+        return;
+    }
+
+    let each = finished
+        .into_iter()
+        .flat_map(|(sprite, clip)| {
+            iter::successors(Some(sprite), |one| {
+                world.get::<ChildOf>(*one).map(ChildOf::parent)
+            })
+            .map(|of| (of, vec![Said::Text(clip.clone()), Said::Entity(sprite)]))
+            .collect::<Vec<_>>()
+        })
+        .collect();
+
+    scripts_answer_each(world, Hook::Finishes, each);
 }
 
 fn a_sprite(world: &Entities, call: &Call<'_>) -> Result<Entity, Refusal> {

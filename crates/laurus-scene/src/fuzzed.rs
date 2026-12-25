@@ -12,7 +12,10 @@ use toml::{Table, Value};
 use crate::{
     any_of::AnyOf,
     changes::Changes,
-    clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
+    clips::{
+        Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND,
+        MOST_WORDS_A_CLIP,
+    },
     cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
     effect::{EffectFile, GIVEN_AT_ITS_BIRTH, Given, Gives, Others, tests::SPARKLER},
     error::Result,
@@ -293,7 +296,8 @@ swing = { by = "the wind", times = [1, nan] }
 "#;
 const MOST_TURNS_ANSWERED: usize = 16;
 const CORNERS: &str = "0 0, 4 0, 4 2.5, 2 1, -1e1 3, 0 0";
-const CLIPS: &str = "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once\n";
+const CLIPS: &str =
+    "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once hits@10 lands@9\nstep 0-3 4 foot@1\n";
 const KEYS: &str = "\n0 0.5\n1.5 90 in-out\n\n4 -3e2 hold\n=====\n0 1 0 0.5\n2 0 1 0.5 out\n=====\n1 true\n2.5 false\n=====\n0 \"a b.png\" hold\n2 \"\\\"\\\\\"\n";
 const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
 const BETWEEN_FILES: &str = "=====\n";
@@ -453,7 +457,25 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
     Fuzzer::of_text(
         [CLIPS],
         [
-            " ", "\n", "\r\n", "-", "0", "1023", "1024", "0.5", "1e3", "NaN", "inf", "once", "walk",
+            " ",
+            "\n",
+            "\r\n",
+            "-",
+            "0",
+            "1023",
+            "1024",
+            "0.5",
+            "1e3",
+            "NaN",
+            "inf",
+            "once",
+            "walk",
+            "@",
+            "hits@0",
+            "hits@6",
+            "a@b@3",
+            "@1",
+            "hits@1024",
         ]
         .map(str::to_owned),
     )
@@ -470,6 +492,11 @@ fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
                     && clip.from.max(clip.to) < MOST_FRAMES
                     && clip.frame_at(1e6) < MOST_FRAMES
                     && clip.seconds() < 1e6
+                    && clip.words.len() <= MOST_WORDS_A_CLIP
+                    && clip.words.iter().all(|word| {
+                        (clip.from.min(clip.to)..=clip.from.max(clip.to)).contains(&word.frame)
+                    })
+                    && clip.words_come_by(0..32).count() <= 32 * MOST_WORDS_A_CLIP
             }));
         }
 

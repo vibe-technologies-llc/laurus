@@ -144,7 +144,10 @@ use crate::{
         Sound, engine::Engine, storm::Storm, treatments::Treats, turns::Played, ways::GivesWay,
     },
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
-    sprites::{self, TagsOfFiles, flipbooks_show, flipbooks_turn},
+    sprites::{
+        self, Finished, TagsOfFiles, flipbooks_show, flipbooks_turn,
+        scripts_hear_what_flipbooks_finished,
+    },
     stage::{HeldByHand, what_is_held_stays_in_hand},
     stories::{
         self, Come, STORY, Shown as ShownOfStories, Stories, Story, StoryFiles, Voiced, in_a_story,
@@ -423,6 +426,7 @@ impl Default for Game {
         world.init_resource::<StoryFiles>();
         world.init_resource::<ProjectTables>();
         world.init_resource::<TagsOfFiles>();
+        world.init_resource::<Finished>();
         world.init_resource::<Stories>();
         world.init_resource::<Come>();
         world.init_resource::<Voiced>();
@@ -734,7 +738,14 @@ impl Default for Game {
                 .chain()
                 .in_set(Scripted::Decides),
         );
-        fixed.add_systems(scripts_feel_what_touches.told().in_set(Scripted::Answers));
+        fixed.add_systems(
+            (
+                scripts_feel_what_touches.told(),
+                scripts_hear_what_flipbooks_finished.told(),
+            )
+                .chain()
+                .in_set(Scripted::Answers),
+        );
         fixed.add_systems(
             (
                 a_step_asks_for_clips.told(),

@@ -147,7 +147,7 @@ pub enum Error {
     #[error("a shape has more than {most} corners")]
     TooManyCorners { most: usize },
     #[error(
-        "line {line} of a flipbook is no clip: a name, its frames as 0-7, a rate and maybe once are"
+        "line {line} of a flipbook is no clip: a name, its frames as 0-7, a rate, maybe once and words as hit@4 are"
     )]
     NotAClip { line: usize },
     #[error(
@@ -167,8 +167,23 @@ pub enum Error {
         least: f32,
         most: f32,
     },
-    #[error("{word} ends line {line} of a flipbook, where only once may")]
+    #[error(
+        "{word} follows the rate in line {line} of a flipbook, where only once or words as hit@4 may"
+    )]
     NotOnce { line: usize, word: String },
+    #[error("{word} in line {line} of a flipbook is no word at a frame: one as hit@4 is")]
+    NotAWordAtAFrame { line: usize, word: String },
+    #[error(
+        "{word} in line {line} of a flipbook is at a frame its clip of {from}-{to} does not show"
+    )]
+    WordOffItsClip {
+        line: usize,
+        word: String,
+        from: u32,
+        to: u32,
+    },
+    #[error("line {line} of a flipbook says more than {most} words")]
+    TooManyWords { line: usize, most: usize },
     #[error("a flipbook has two clips called {name}")]
     ClipTwice { name: String },
     #[error("a flipbook holds more than {most} clips")]

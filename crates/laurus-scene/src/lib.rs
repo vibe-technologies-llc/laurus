@@ -59,7 +59,7 @@ pub use crate::{
     changes::Changes,
     clips::{
         Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND,
-        SHARE_OF_A_FRAME_FORGIVEN,
+        MOST_WORDS_A_CLIP, SHARE_OF_A_FRAME_FORGIVEN, Word,
     },
     clock::{Clock, Tide},
     curve::{CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT},

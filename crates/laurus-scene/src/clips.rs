@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, fmt::Write};
+use std::{collections::BTreeSet, fmt::Write, ops::Range};
 
 use crate::{
     error::{Error, Result},
@@ -9,8 +9,10 @@ pub const MOST_CLIPS: usize = 256;
 pub const MOST_FRAMES: u32 = 1024;
 pub const MOST_FRAMES_A_SECOND: f32 = 1000.0;
 pub const LEAST_FRAMES_A_SECOND: f32 = 0.01;
+pub const MOST_WORDS_A_CLIP: usize = 64;
 const ONCE: &str = "once";
 const THROUGH: char = '-';
+const AT: char = '@';
 pub const SHARE_OF_A_FRAME_FORGIVEN: f64 = 1e-3;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +22,13 @@ pub struct Clip {
     pub to: u32,
     pub rate: f32,
     pub loops: bool,
+    pub words: Vec<Word>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Word {
+    pub says: String,
+    pub frame: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -61,31 +70,73 @@ fn rate_of(line: usize, word: &str) -> Result<f32> {
         })
 }
 
+fn word_of(line: usize, written: &str, [from, to]: [u32; 2]) -> Result<Word> {
+    let not_a_word = || Error::NotAWordAtAFrame {
+        line,
+        word: written.to_owned(),
+    };
+    let (says, frame) = written
+        .rsplit_once(AT)
+        .filter(|(says, _)| !says.is_empty())
+        .ok_or_else(not_a_word)?;
+
+    let frame = frame.parse::<u32>().map_err(|_| not_a_word())?;
+
+    if !(from.min(to)..=from.max(to)).contains(&frame) {
+        return Err(Error::WordOffItsClip {
+            line,
+            word: written.to_owned(),
+            from,
+            to,
+        });
+    }
+
+    Ok(Word {
+        says: says.to_owned(),
+        frame,
+    })
+}
+
 impl Clip {
     fn read(line: usize, text: &str) -> Result<Self> {
-        let words: Vec<&str> = text.split_whitespace().collect();
+        let mut said = text.split_whitespace();
 
-        let (name, frames, rate, loops) = match words.as_slice() {
-            [name, frames, rate] => (name, frames, rate, true),
-            [name, frames, rate, ONCE] => (name, frames, rate, false),
+        let (Some(name), Some(frames), Some(rate)) = (said.next(), said.next(), said.next()) else {
+            return Err(Error::NotAClip { line });
+        };
+        let mut rest = said.peekable();
 
-            [_, _, _, word] => {
-                return Err(Error::NotOnce {
+        let loops = rest.next_if_eq(&ONCE).is_none();
+
+        if loops && let Some(word) = rest.peek().filter(|word| !word.contains(AT)) {
+            return Err(Error::NotOnce {
+                line,
+                word: (*word).to_owned(),
+            });
+        }
+
+        let [from, to] = frames_of(line, frames)?;
+        let rate = rate_of(line, rate)?;
+        let mut words = Vec::new();
+
+        for written in rest {
+            if words.len() == MOST_WORDS_A_CLIP {
+                return Err(Error::TooManyWords {
                     line,
-                    word: (*word).to_owned(),
+                    most: MOST_WORDS_A_CLIP,
                 });
             }
 
-            _ => return Err(Error::NotAClip { line }),
-        };
-        let [from, to] = frames_of(line, frames)?;
+            words.push(word_of(line, written, [from, to])?);
+        }
 
         Ok(Self {
-            name: (*name).to_owned(),
+            name: name.to_owned(),
             from,
             to,
-            rate: rate_of(line, rate)?,
+            rate,
             loops,
+            words,
         })
     }
 
@@ -93,15 +144,14 @@ impl Clip {
         self.from.abs_diff(self.to) + 1
     }
 
-    fn frames_reached(&self, seconds: f32) -> u64 {
+    pub fn frames_reached(&self, seconds: f32) -> u64 {
         let reached = f64::from(seconds.max(0.0)) * f64::from(self.rate);
 
         (reached + SHARE_OF_A_FRAME_FORGIVEN) as u64
     }
 
-    pub fn frame_at(&self, seconds: f32) -> u32 {
+    fn frame_reached(&self, reached: u64) -> u32 {
         let frames = u64::from(self.frames());
-        let reached = self.frames_reached(seconds);
 
         let along = if self.loops {
             reached % frames
@@ -114,6 +164,27 @@ impl Clip {
         } else {
             self.from - along
         }
+    }
+
+    pub fn frame_at(&self, seconds: f32) -> u32 {
+        self.frame_reached(self.frames_reached(seconds))
+    }
+
+    pub fn words_come_by(&self, reached: Range<u64>) -> impl Iterator<Item = &str> {
+        let last = if self.loops {
+            reached.end
+        } else {
+            reached.end.min(u64::from(self.frames()))
+        };
+
+        (reached.start..last).flat_map(|reached| {
+            let frame = self.frame_reached(reached);
+
+            self.words
+                .iter()
+                .filter(move |word| word.frame == frame)
+                .map(|word| word.says.as_str())
+        })
     }
 
     pub fn has_ended_at(&self, seconds: f32) -> bool {
@@ -178,6 +249,10 @@ impl Clips {
                 write!(text, " {ONCE}").ok();
             }
 
+            for word in &clip.words {
+                write!(text, " {}{AT}{}", word.says, word.frame).ok();
+            }
+
             text.push('\n');
         }
 
@@ -187,7 +262,7 @@ impl Clips {
 
 #[cfg(test)]
 mod tests {
-    use super::{Clips, MOST_CLIPS};
+    use super::{Clips, MOST_CLIPS, MOST_WORDS_A_CLIP};
     use crate::error::Error;
 
     const WALKS_AND_JUMPS: &str = "\nwalk 0-7 12\n\nidle 8 2\njump 11-9 10 once\n";
@@ -229,6 +304,56 @@ mod tests {
         assert!(!jump.has_ended_at(0.29));
         assert!(jump.has_ended_at(0.3));
         assert_eq!(jump.frame_at(5.0), 9);
+    }
+
+    #[test]
+    fn words_are_read_at_frames_of_the_sheet_and_written_as_they_were() {
+        let clips = Clips::read("swing 4-9 12 once hits@6 grunts@6 ends@9\nstep 8-1 8 a@b@8")
+            .expect("clips");
+
+        let swing = clips.named("swing").expect("a swing");
+        let step = clips.named("step").expect("a step");
+
+        assert_eq!(
+            swing.words_come_by(0..100).collect::<Vec<_>>(),
+            ["hits", "grunts", "ends"]
+        );
+        assert_eq!(step.words_come_by(0..17).collect::<Vec<_>>(), ["a@b"; 3]);
+        assert_eq!(Clips::read(&clips.written()).expect("clips"), clips);
+    }
+
+    #[test]
+    fn a_word_that_is_not_at_a_frame_the_clip_shows_is_refused_with_its_line() {
+        let refused = |text: &str| Clips::read(text).expect_err("a refusal");
+
+        assert!(matches!(
+            refused("swing 4-9 12 hits@3"),
+            Error::WordOffItsClip { line: 1, word, from: 4, to: 9 } if word == "hits@3"
+        ));
+        assert!(matches!(
+            refused("swing 9-4 12 hits@10"),
+            Error::WordOffItsClip { .. }
+        ));
+        assert!(matches!(
+            refused("\nswing 4-9 12 once hits"),
+            Error::NotAWordAtAFrame { line: 2, word } if word == "hits"
+        ));
+        assert!(matches!(
+            refused("swing 4-9 12 hits@5 once"),
+            Error::NotAWordAtAFrame { word, .. } if word == "once"
+        ));
+        assert!(matches!(
+            refused("swing 4-9 12 @5"),
+            Error::NotAWordAtAFrame { .. }
+        ));
+        assert!(matches!(
+            refused("swing 4-9 12 hits@x"),
+            Error::NotAWordAtAFrame { .. }
+        ));
+        assert!(matches!(
+            refused(&format!("a 0 1{}", " w@0".repeat(MOST_WORDS_A_CLIP + 1))),
+            Error::TooManyWords { line: 1, .. }
+        ));
     }
 
     #[test]

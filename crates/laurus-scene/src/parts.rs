@@ -1049,7 +1049,7 @@ crate::part! {
 
 crate::part! {
     "flipbook" => Flipbook says "Plays clips of the sheet of the sprite beside it." {
-        clips: String = String::new(), Kind::Text, "The clips, a line each: a name, its frames, its rate, and once where it does not loop; left empty, they are the tags given in Aseprite.";
+        clips: String = String::new(), Kind::Text, "The clips, a line each: a name, its frames, its rate, once where it does not loop, and words told at frames, as hit@6; left empty, they are the tags given in Aseprite.";
         clip: String = String::new(), Kind::Text, "The clip that is playing.";
         plays: bool = true, Kind::Flag, "Whether it is playing.";
         seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "How far into the clip it is, in seconds.";

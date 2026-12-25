@@ -22,6 +22,7 @@ pub enum Hook {
     SetsDown,
     PutsBack,
     StandsOn,
+    Finishes,
 }
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
@@ -30,7 +31,7 @@ const OTHER_AND_BLOW: &[(&str, Takes)] = &[("other", Takes::Entity), ("blow", Ta
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -51,6 +52,7 @@ impl Hook {
         Self::SetsDown,
         Self::PutsBack,
         Self::StandsOn,
+        Self::Finishes,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -75,6 +77,7 @@ impl Hook {
             Self::SetsDown => "sets_down",
             Self::PutsBack => "puts_back",
             Self::StandsOn => "stands_on",
+            Self::Finishes => "finishes",
         }
     }
 
@@ -100,6 +103,7 @@ impl Hook {
             Self::WouldTake => &[("thing", Takes::Entity), ("place", Takes::Entity)],
             Self::SetsDown => &[("thing", Takes::Entity), ("place", Takes::Anything)],
             Self::StandsOn => &[("what", Takes::Text), ("button", Takes::Entity)],
+            Self::Finishes => &[("clip", Takes::Text), ("sprite", Takes::Entity)],
         }
     }
 
@@ -196,6 +200,10 @@ impl Hook {
             Self::StandsOn => {
                 "Called once each time a button comes to be stood on, by keys, pad or pointer, on it and on all it hangs from, with what it tells and the button."
             }
+
+            Self::Finishes => {
+                "Called once as a clip of a flipbook that does not loop is done, on the sprite and on all it hangs from, with the clip's name and the sprite, before a clip that follows begins; what loops or is replaced first never is."
+            }
         }
     }
 
@@ -254,6 +262,10 @@ impl Hook {
 
             Self::StandsOn => {
                 "fn stands_on(what, button) {\n    play(\"thud.ogg\", stands_at(me), -18);\n}"
+            }
+
+            Self::Finishes => {
+                "fn finishes(clip, sprite) {\n    if clip == \"swing\" {\n        play_frames(sprite, \"idle\");\n    }\n}"
             }
         }
     }

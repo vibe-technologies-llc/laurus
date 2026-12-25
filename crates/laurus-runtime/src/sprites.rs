@@ -36,7 +36,9 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 
 pub use crate::sprites::{
-    flipbooks::{VERBS, flipbooks_show, flipbooks_turn},
+    flipbooks::{
+        Finished, VERBS, flipbooks_show, flipbooks_turn, scripts_hear_what_flipbooks_finished,
+    },
     followed::{Followed, FollowedAsItBreaks},
     painting::VERBS as PAINTING_VERBS,
     tags::TagsOfFiles,

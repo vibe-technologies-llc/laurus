@@ -10,6 +10,7 @@ use std::{
 use bevy_ecs::entity::Entity;
 use laurus_asset::{Cells, Goes, Tag};
 use laurus_scene::{Clock, Flipbook, Sprite};
+use laurus_script::{Script, Scripts};
 use parking_lot::Mutex;
 
 use super::{Played, TaggedClip, TagsOfFiles};
@@ -332,6 +333,46 @@ fn a_tag_that_ends_goes_on_with_the_next_or_stops() {
     assert!(!flipbook_of(&game, stops).plays);
     assert_eq!(flipbook_of(&game, goes_on).clip, "walk");
     assert!(frame_of(&game, goes_on) < 2);
+}
+
+#[test]
+fn a_tag_repeated_to_and_fro_says_it_is_done_once_and_one_that_loops_never() {
+    let scratch = Scratch::new();
+
+    scratch.write(
+        FILE,
+        &film(&TIMES, &[("swing", [0, 2], 2, 2), ("walk", [0, 1], 0, 0)]),
+    );
+
+    let mut game = scratch.game();
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read(
+            "counts.rhai",
+            "fn finishes(clip, sprite) { sprite.sprite.layer += 1; }",
+        )
+        .expect("a script");
+
+    let counted = |clip: &str| {
+        (
+            drawn(clip),
+            Script {
+                file: "counts.rhai".to_owned(),
+                ..Script::default()
+            },
+        )
+    };
+    let swings = game.world.spawn(counted("swing")).id();
+    let walks = game.world.spawn(counted("walk")).id();
+
+    frames_by_the_step(&mut game, swings, 90);
+
+    let layer_of = |game: &Game, figure| game.world.get::<Sprite>(figure).expect("a sprite").layer;
+
+    assert_eq!(layer_of(&game, swings), 1);
+    assert_eq!(layer_of(&game, walks), 0);
+    assert!(!flipbook_of(&game, swings).plays);
 }
 
 #[test]
