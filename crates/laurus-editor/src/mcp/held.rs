@@ -126,7 +126,9 @@ impl Held {
         folders: Folders,
         messages: Messages,
     ) -> crate::error::Result<Self> {
-        let runtime = |source| Error::Runtime { source };
+        let runtime = |source| Error::Runtime {
+            source: Box::new(source),
+        };
         let named = Opened::at(project).map_err(runtime)?;
         let folder =
             named

@@ -2,11 +2,15 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::BufReader,
+    os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
 };
 
 use laurus_asset::{Heights, Library, Made, Pack, Plain, imported};
-use laurus_runtime::{Game, SpokenIn, Stage, exported, scene_asked_for};
+use laurus_runtime::{
+    Content, Error, Exported, Game, NotShipped, Opened, SpokenIn, Stage, Unrunnable, exported,
+    exported_with, scene_asked_for,
+};
 
 use crate::{
     gpu_is_skipped,
@@ -716,4 +720,271 @@ fn a_model_brought_in_from_another_program_is_packed_cooked_and_without_what_it_
         assert_eq!([here.made, there.made], [Made::Before; 2]);
         assert!(here.it == there.it);
     }
+}
+
+const THE_WORKSPACE_OF_ITS_OWN: &str = "[workspace]\n";
+
+fn a_stand_in(engine: &str) -> Vec<u8> {
+    let machine: u16 = if cfg!(target_arch = "aarch64") {
+        183
+    } else {
+        62
+    };
+    let mut program = b"\x7fELF\x02\x01\x01\x00".to_vec();
+
+    program.resize(16, 0);
+    program.extend(2_u16.to_le_bytes());
+    program.extend(machine.to_le_bytes());
+    program.extend([0; 40]);
+
+    if !engine.is_empty() {
+        program.extend(format!("\x01laurus-engine {engine}\x02").into_bytes());
+    }
+
+    program
+}
+
+fn a_program(path: &Path, bytes: &[u8], mode: u32) {
+    fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+    fs::write(path, bytes).expect("a program");
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("its permissions");
+}
+
+fn a_package(folder: &Path, main: &str, build: Option<&str>) {
+    fs::create_dir_all(folder.join("src")).expect("a package");
+    fs::write(
+        folder.join("Cargo.toml"),
+        format!("[package]\nname = \"stand-in\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{THE_WORKSPACE_OF_ITS_OWN}"),
+    )
+    .expect("a manifest");
+    fs::write(folder.join("src/main.rs"), main).expect("a source");
+
+    if let Some(build) = build {
+        fs::write(folder.join("build.rs"), build).expect("a build script");
+    }
+}
+
+fn bytes_in(folder: &Path) -> u64 {
+    fs::read_dir(folder)
+        .expect("a folder")
+        .map(|entry| {
+            let entry = entry.expect("an entry");
+            let metadata = entry.metadata().expect("what it is");
+
+            if metadata.is_dir() {
+                bytes_in(&entry.path())
+            } else {
+                metadata.len()
+            }
+        })
+        .sum()
+}
+
+fn exported_as(
+    scratch: &Scratch,
+    project: &Path,
+    given: Option<&Path>,
+) -> (laurus_runtime::Result<Exported>, Vec<String>) {
+    let mut told = Vec::new();
+
+    let made = exported_with(
+        project,
+        &scratch.path("export"),
+        &scratch.folders(),
+        (&scratch.path("program"), given),
+        &mut |line| told.push(line.to_owned()),
+    );
+
+    (made, told)
+}
+
+fn why_refused(made: laurus_runtime::Result<Exported>) -> NotShipped {
+    match made {
+        Err(Error::Program(why)) => *why,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_program_of_its_own_is_packed_in_place_of_the_plain_one_with_its_permissions() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, &format!("{PROJECT}program = \"bin/game\"\n"));
+    let of_the_project = a_stand_in(env!("CARGO_PKG_VERSION"));
+    let given = scratch.path("elsewhere/other");
+
+    a_program(&project.join("bin/game"), &of_the_project, 0o750);
+    a_program(&given, &a_stand_in(""), 0o711);
+
+    for (named, bytes, mode) in [
+        (None, of_the_project.clone(), 0o750),
+        (Some(given.as_path()), a_stand_in(""), 0o711),
+    ] {
+        let (made, _) = exported_as(&scratch, &project, named);
+        let made = made.expect("an export");
+        let runs = made.folder.join("a-game-of-mine");
+        let pack = Pack::opened(&made.folder.join("game.laurus")).expect("the pack");
+
+        assert_eq!(fs::read(&runs).expect("the program"), bytes);
+        assert_eq!(
+            fs::metadata(&runs).expect("it").permissions().mode() & 0o777,
+            mode
+        );
+        assert!(!pack.names().any(|name| name == "bin/game"));
+    }
+}
+
+#[test]
+fn what_is_no_program_of_this_engine_is_refused_and_nothing_is_written() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let given = scratch.path("given");
+
+    for (bytes, mode, unrunnable) in [
+        (b"a program".to_vec(), 0o755, Some(Unrunnable::NoHeader)),
+        (a_stand_in(""), 0o644, Some(Unrunnable::NotExecutable)),
+        (a_stand_in("99.0.0"), 0o755, None),
+    ] {
+        a_program(&given, &bytes, mode);
+
+        let (made, _) = exported_as(&scratch, &project, Some(&given));
+
+        match (why_refused(made), unrunnable) {
+            (NotShipped::NotAProgram { why, .. }, Some(expected)) => assert_eq!(why, expected),
+            (NotShipped::AnotherEngine { found, .. }, None) => assert_eq!(&*found, "99.0.0"),
+            (other, _) => panic!("{other:?}"),
+        }
+
+        assert!(!scratch.path("export").exists());
+    }
+
+    let (made, _) = exported_as(&scratch, &project, Some(&scratch.path("nothing")));
+
+    assert!(matches!(
+        why_refused(made),
+        NotShipped::NotAProgram {
+            why: Unrunnable::NoFile,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_program_the_project_names_outside_its_folder_is_refused() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, &format!("{PROJECT}program = \"../program\"\n"));
+
+    let (made, _) = exported_as(&scratch, &project, None);
+
+    assert!(matches!(made, Err(Error::Project { .. })), "{made:?}");
+}
+
+#[test]
+fn a_package_the_project_names_is_built_as_it_is_exported_and_not_as_it_is_opened() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, &format!("{PROJECT}program_package = \"game\"\n"));
+    let marker = scratch.path("built");
+
+    a_package(
+        &project.join("game"),
+        "fn main() {}\n",
+        Some(&format!(
+            "fn main() {{\n    std::fs::write({marker:?}, \"\").unwrap();\n}}\n"
+        )),
+    );
+
+    Opened::at(&project).expect("a project");
+
+    assert!(!marker.exists());
+    assert!(!project.join("game/target").exists());
+
+    let (made, told) = exported_as(&scratch, &project, None);
+    let made = made.expect("an export");
+    let pack = Pack::opened(&made.folder.join("game.laurus")).expect("the pack");
+
+    assert!(marker.exists());
+    assert!(!told.is_empty());
+    assert!(!pack.names().any(|name| name.starts_with("game/")));
+    assert_eq!(
+        fs::read(made.folder.join("a-game-of-mine")).expect("the program"),
+        fs::read(project.join("game/target/release/stand-in")).expect("what was built")
+    );
+}
+
+#[test]
+fn a_package_that_does_not_build_stops_the_export_with_what_cargo_said() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, &format!("{PROJECT}program_package = \"game\"\n"));
+
+    a_package(&project.join("game"), "fn main() { nothing }\n", None);
+
+    let (made, told) = exported_as(&scratch, &project, None);
+
+    assert!(matches!(why_refused(made), NotShipped::BuildFailed { .. }));
+    assert!(told.iter().any(|line| line.contains("nothing")), "{told:?}");
+    assert!(!scratch.path("export").exists());
+
+    fs::remove_dir_all(project.join("game")).expect("no package");
+
+    let (made, _) = exported_as(&scratch, &project, None);
+
+    assert!(matches!(why_refused(made), NotShipped::NoPackage { .. }));
+}
+
+#[test]
+fn what_an_export_says_it_holds_adds_up_to_its_folder_and_names_where_it_came_from() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+
+    a_badge(&project.join("badge.png"), 64);
+    fs::write(
+        project.join("first.toml"),
+        "laurus = \"scene\"\nversion = 1\n\n[entities.mark]\nsprite = { picture = \"badge.png\" }\n",
+    )
+    .expect("a scene");
+    fs::write(project.join("one.ogg"), "the same tune").expect("a sound");
+    fs::write(project.join("two.ogg"), "the same tune").expect("a sound");
+
+    let (made, _) = exported_as(&scratch, &project, None);
+    let made = made.expect("an export");
+    let sizes = &made.sizes;
+
+    assert_eq!(sizes.whole(), bytes_in(&made.folder));
+    assert_eq!(
+        sizes.by_kind().iter().map(|(_, bytes)| bytes).sum::<u64>(),
+        sizes.whole()
+    );
+    assert!(
+        sizes
+            .files()
+            .is_sorted_by(|one, other| one.bytes >= other.bytes)
+    );
+
+    let named = |name: &str| {
+        sizes
+            .files()
+            .iter()
+            .find(|file| file.name == name)
+            .unwrap_or_else(|| panic!("{name} in {:?}", sizes.files()))
+    };
+
+    assert_eq!(named("two.ogg").same_as.as_deref(), Some("one.ogg"));
+    assert_eq!(named("a-game-of-mine").kind, Content::Program);
+    assert!(sizes.files().iter().any(|file| {
+        file.name.starts_with("cooked/")
+            && file.kind == Content::Textures
+            && file.sources == ["badge.png"]
+    }));
+
+    let written = scratch.path("sizes.json");
+
+    sizes.written(&written).expect("written");
+
+    let written: serde_json::Value =
+        serde_json::from_slice(&fs::read(written).expect("the sizes")).expect("JSON");
+
+    assert_eq!(written["bytes"], sizes.whole());
+    assert_eq!(
+        written["files"].as_array().map(Vec::len),
+        Some(sizes.files().len())
+    );
 }

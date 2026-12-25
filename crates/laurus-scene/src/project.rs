@@ -17,6 +17,8 @@ const NAME: &str = "name";
 const OPENS: &str = "opens";
 const ICON: &str = "icon";
 const WAITING: &str = "waiting";
+const PROGRAM: &str = "program";
+const PROGRAM_PACKAGE: &str = "program_package";
 const FLIGHT: &str = "flight";
 const MAKING_AIDS: &str = "making_aids";
 const FRAMES_A_SECOND: &str = "frames_a_second";
@@ -51,6 +53,8 @@ pub struct Project {
     pub opens: Option<String>,
     pub icon: Option<String>,
     pub waiting: Option<String>,
+    pub program: Option<String>,
+    pub program_package: Option<String>,
     pub flight: bool,
     pub making_aids: bool,
     pub frames_a_second: Option<f32>,
@@ -82,6 +86,8 @@ impl Default for Project {
             opens: None,
             icon: None,
             waiting: None,
+            program: None,
+            program_package: None,
             flight: true,
             making_aids: false,
             frames_a_second: None,
@@ -289,6 +295,21 @@ impl Project {
         let opens = file_within(&mut says, OPENS)?;
         let icon = file_within(&mut says, ICON)?;
         let waiting = file_within(&mut says, WAITING)?;
+        let program = file_within(&mut says, PROGRAM)?;
+        let program_package = file_within(&mut says, PROGRAM_PACKAGE)?;
+        let is_the_project_itself = program_package.as_deref().is_some_and(|package| {
+            !Path::new(package)
+                .components()
+                .any(|part| matches!(part, Component::Normal(_)))
+        });
+
+        if is_the_project_itself || program.is_some() && program_package.is_some() {
+            return Err(Error::SaysWrong {
+                kind: KIND,
+                key: PROGRAM_PACKAGE,
+            });
+        }
+
         let values = file_within(&mut says, VALUES)?;
         let tests = file_within(&mut says, TESTS)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
@@ -300,6 +321,8 @@ impl Project {
             opens,
             icon,
             waiting,
+            program,
+            program_package,
             flight: said(&mut says, FLIGHT, |said| said.as_bool())?.unwrap_or(true),
             making_aids: said(&mut says, MAKING_AIDS, |said| said.as_bool())?.unwrap_or_default(),
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
@@ -334,6 +357,8 @@ impl Project {
             (OPENS, &self.opens),
             (ICON, &self.icon),
             (WAITING, &self.waiting),
+            (PROGRAM, &self.program),
+            (PROGRAM_PACKAGE, &self.program_package),
             (VALUES, &self.values),
             (TESTS, &self.tests),
             (LANGUAGE, &self.language),
@@ -389,6 +414,49 @@ impl Project {
 mod tests {
     use super::{Lighting, Project, is_a_pack_name};
     use crate::error::Error;
+
+    #[test]
+    fn a_project_names_a_program_or_a_package_to_build_but_not_both_nor_one_outside() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let read = |more: &str| Project::read(&format!("{older}{more}"));
+
+        let program = read("program = \"bin/walk\"\n").expect("a program");
+        let package = read("program_package = \"game\"\n").expect("a package");
+        let neither = read("").expect("neither");
+
+        assert_eq!(program.program.as_deref(), Some("bin/walk"));
+        assert_eq!(package.program_package.as_deref(), Some("game"));
+        assert!(!neither.written().contains("program"));
+
+        for project in [program, package] {
+            assert_eq!(
+                Project::read(&project.written()).expect("a project"),
+                project
+            );
+        }
+
+        for wrong in [
+            "program = \"a\"\nprogram_package = \"b\"",
+            "program_package = \".\"",
+            "program_package = \"\"",
+        ] {
+            assert!(
+                matches!(read(wrong), Err(Error::SaysWrong { .. })),
+                "{wrong}"
+            );
+        }
+
+        for wrong in [
+            "program = \"../walk\"",
+            "program = \"/usr/bin/walk\"",
+            "program_package = \"../game\"",
+        ] {
+            assert!(
+                matches!(read(wrong), Err(Error::LeadsOut { .. })),
+                "{wrong}"
+            );
+        }
+    }
 
     #[test]
     fn a_project_is_read_as_it_was_written_with_what_is_not_known_of_it() {

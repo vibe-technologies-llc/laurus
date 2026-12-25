@@ -20,7 +20,9 @@ const LEAST_WIDTH: NonZeroU32 = NonZeroU32::new(960).unwrap();
 const LEAST_HEIGHT: NonZeroU32 = NonZeroU32::new(600).unwrap();
 
 fn runtime(source: Failed) -> Error {
-    Error::Runtime { source }
+    Error::Runtime {
+        source: Box::new(source),
+    }
 }
 
 fn request() -> Request {

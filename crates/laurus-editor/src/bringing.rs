@@ -403,8 +403,9 @@ impl Bringing {
 
                 Came::Pack { pack, kept } => {
                     self.packs.retain(|coming| *coming != pack);
-                    self.kept
-                        .push(kept.map_err(|source| Error::Runtime { source }));
+                    self.kept.push(kept.map_err(|source| Error::Runtime {
+                        source: Box::new(source),
+                    }));
 
                     continue;
                 }

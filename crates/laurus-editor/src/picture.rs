@@ -154,7 +154,9 @@ pub fn taken(
     stands: &Stands,
     into: &Path,
 ) -> Result<()> {
-    let runtime = |source| Error::Runtime { source };
+    let runtime = |source| Error::Runtime {
+        source: Box::new(source),
+    };
     let folders = Folders::of_this_person().map_err(runtime)?;
     let scene = &scene_asked_for(scene).map_err(runtime)?;
 

@@ -56,7 +56,9 @@ fn read(path: &Path) -> Result<Option<Arc<MadeClip>>> {
 
     read_a_made_clip(path)
         .map(|clip| Some(Arc::new(clip)))
-        .map_err(|source| Error::Runtime { source })
+        .map_err(|source| Error::Runtime {
+            source: Box::new(source),
+        })
 }
 
 fn keeps_what_changed<V: Clone + PartialEq>(

@@ -163,7 +163,9 @@ impl Document {
 
         self.prefabs
             .copied(&scene, &self.registry)
-            .map_err(|source| Error::Runtime { source })
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })
     }
 
     fn may_give_way(&self, taking: &Taking) -> std::result::Result<(), Unstood> {

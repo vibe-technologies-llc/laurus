@@ -299,6 +299,13 @@ impl Opened {
             .join(self.project.tests.as_deref().unwrap_or(TESTED_IN))
     }
 
+    pub(crate) fn is_of_its_program(&self, path: &Path) -> bool {
+        [&self.project.program, &self.project.program_package]
+            .into_iter()
+            .flatten()
+            .any(|said| path.starts_with(self.folder.join(said)))
+    }
+
     pub fn scenes(&self) -> PathBuf {
         self.folder.join(SCENES)
     }

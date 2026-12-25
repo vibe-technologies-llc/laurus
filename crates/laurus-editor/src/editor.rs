@@ -80,6 +80,18 @@ const ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN: u32 = 3;
 const FRAMES_UNTIL_A_STILL_VIEW_RESTS: u32 = 32;
 const GIVES_THE_KEYS_TO_THE_NEXT: Key = Key::F4;
 
+fn program_said(project: &Path) -> Option<String> {
+    let opened = Opened::at(project).ok()?;
+
+    match (&opened.project.program, &opened.project.program_package) {
+        (Some(file), _) => Some(format!("Packs the program {file}")),
+        (None, Some(package)) => Some(format!(
+            "Builds the package {package} with cargo, then packs the program it makes"
+        )),
+        (None, None) => None,
+    }
+}
+
 pub struct Editor {
     face: Face,
     pub(crate) docks: Docks,
@@ -229,7 +241,9 @@ impl Editor {
 
         match last {
             Some(scene) => Ok(scene.to_owned()),
-            None => scene_asked_for(asked_for).map_err(|source| Error::Runtime { source }),
+            None => scene_asked_for(asked_for).map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            }),
         }
     }
 
@@ -439,7 +453,9 @@ impl Editor {
             }
 
             Err(source) => {
-                self.bench.messages.complain(&Error::Runtime { source });
+                self.bench.messages.complain(&Error::Runtime {
+                    source: Box::new(source),
+                });
 
                 None
             }
@@ -980,7 +996,13 @@ impl Editor {
     }
 
     fn finishes_exporting(&mut self) {
-        let Some(finished) = self.bench.exporting.finishes() else {
+        for line in self.bench.exporting.said() {
+            self.bench.messages.say(Level::INFO, line);
+        }
+
+        let finished = self.bench.exporting.finishes();
+
+        let Some(finished) = finished else {
             return;
         };
 
@@ -1010,6 +1032,10 @@ impl Editor {
                 finished.into.display()
             ),
         );
+
+        if self.dialog.is_none() {
+            self.dialog = Some(Dialog::Exported(Box::new(exported.sizes)));
+        }
     }
 
     fn does(&mut self, ask: Ask, stage: Option<(&mut Stage, View)>) {
@@ -1067,8 +1093,15 @@ impl Editor {
 
             Ask::Export => {
                 if self.unless_unsaved(Ask::Export) {
+                    let program = self
+                        .bench
+                        .project
+                        .as_ref()
+                        .and_then(|opened| program_said(&opened.folder));
+
                     self.dialog = Some(Dialog::Export {
                         typed: String::new(),
+                        program,
                     });
                 }
             }
@@ -1113,11 +1146,10 @@ impl Editor {
 
             Ask::ReloadBindings => {
                 if let Some((stage, _)) = stage {
-                    self.bench.tried(
-                        stage
-                            .reload_bindings()
-                            .map_err(|source| Error::Runtime { source }),
-                    );
+                    self.bench
+                        .tried(stage.reload_bindings().map_err(|source| Error::Runtime {
+                            source: Box::new(source),
+                        }));
                 }
             }
 
@@ -1643,7 +1675,9 @@ impl Editor {
             Wish::Save { slot, by, says } => stage.save_saying(slot, Some(*by), says.as_ref()),
             Wish::Load { slot, .. } => stage.load(slot, game),
         };
-        let granted = granted.map_err(|source| Error::Runtime { source });
+        let granted = granted.map_err(|source| Error::Runtime {
+            source: Box::new(source),
+        });
 
         if self.bench.tried(granted).is_none() {
             stage.says_it_could_not(wish);
@@ -1809,7 +1843,9 @@ impl Editor {
             }
 
             if let Err(source) = stage.change(handed, &changed) {
-                self.bench.messages.complain(&Error::Runtime { source });
+                self.bench.messages.complain(&Error::Runtime {
+                    source: Box::new(source),
+                });
             }
         }
     }
@@ -1823,7 +1859,9 @@ impl Editor {
 
         let played = stage
             .play(Game::default())
-            .map_err(|source| Error::Runtime { source });
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            });
 
         if self.bench.tried(played).is_some() {
             stage.holds_still(false);
@@ -1930,7 +1968,9 @@ impl Editor {
 
             Ok(opened)
         });
-        let changed = changed.map_err(|source| Error::Runtime { source });
+        let changed = changed.map_err(|source| Error::Runtime {
+            source: Box::new(source),
+        });
 
         if let Some(opened) = self.bench.tried(changed) {
             self.bench.project = Some(opened);
@@ -1970,7 +2010,9 @@ impl Editor {
 
         let used = Opened::at(&opened.folder)
             .and_then(|mut opened| opened.uses_packs(packs).map(|()| opened))
-            .map_err(|source| Error::Runtime { source });
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            });
 
         if let Some(opened) = self.bench.tried(used) {
             self.bench.project = Some(opened);
@@ -2002,7 +2044,9 @@ impl Editor {
             return;
         };
 
-        let read = Opened::at(&opened.folder).map_err(|source| Error::Runtime { source });
+        let read = Opened::at(&opened.folder).map_err(|source| Error::Runtime {
+            source: Box::new(source),
+        });
 
         if let Some(opened) = self.bench.tried(read) {
             let lettering = Lettering::among(&self.bench.files, &opened.folder);
@@ -2036,7 +2080,9 @@ impl Editor {
 
             Answer::New(word) => {
                 let path = self.bench.scene_named(&word);
-                let begun = begin_a_scene(&path).map_err(|source| Error::Runtime { source });
+                let begun = begin_a_scene(&path).map_err(|source| Error::Runtime {
+                    source: Box::new(source),
+                });
 
                 if self.bench.tried(begun).is_some() {
                     self.to_open = Some(path);
@@ -2048,8 +2094,10 @@ impl Editor {
                 name,
                 folder,
             }) => {
-                let begun = Opened::begun(&folder, &name, template)
-                    .map_err(|source| Error::Runtime { source });
+                let begun =
+                    Opened::begun(&folder, &name, template).map_err(|source| Error::Runtime {
+                        source: Box::new(source),
+                    });
 
                 if self.bench.tried(begun).is_some() {
                     self.goes_to(&folder);
@@ -3003,7 +3051,9 @@ impl Overseer for Editor {
             }
 
             if let Some(source) = watched.stage.take_why_it_was_not_saved() {
-                self.bench.messages.complain(&Error::Runtime { source });
+                self.bench.messages.complain(&Error::Runtime {
+                    source: Box::new(source),
+                });
             }
         }
 
@@ -3032,7 +3082,9 @@ impl Overseer for Editor {
                 .stage
                 .shows_where_one_walks(self.bench.shows.where_one_walks)
             {
-                self.bench.messages.complain(&Error::Runtime { source });
+                self.bench.messages.complain(&Error::Runtime {
+                    source: Box::new(source),
+                });
             }
 
             watched

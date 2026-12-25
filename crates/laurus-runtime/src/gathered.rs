@@ -9,8 +9,8 @@ use laurus_core::is_named_as_a_model;
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
     CastFile, Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles,
-    Registry, Resolved, Scene, Sky, Spot, Sprite, StoryFile, Tilemap, Value, effect::EffectFile,
-    file_of_a_made_clip, name_of_a_made_clip,
+    Registry, Resolved, Scene, Sky, Spot, Sprite, StoryFile, Terrain, Tilemap, Value,
+    effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
 };
 
 use crate::{
@@ -56,6 +56,7 @@ pub struct Gathered {
     pub spoken: BTreeSet<String>,
     pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pub missing: BTreeSet<String>,
+    pub terrain: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -587,6 +588,18 @@ impl Gathering<'_> {
 
         let roots = self.roots_around(path);
 
+        for terrain in scene
+            .entities
+            .values()
+            .filter_map(|entity| entity.part::<Terrain>())
+        {
+            self.gathered.terrain.extend(
+                [terrain.heights, terrain.holes]
+                    .into_iter()
+                    .filter(|file| !file.is_empty()),
+            );
+        }
+
         for picture in pictures_cooked_for(&scene, &roots) {
             if let Some(found) = found_among_all(&roots, &picture) {
                 self.gathered.pictures.entry(found).or_insert(picture.file);
@@ -773,6 +786,7 @@ impl Gathered {
         files_in(&opened.folder, but_not, 0, &mut found)?;
         found.retain(|path| !path.starts_with(opened.definitions()));
         found.retain(|path| !is_of_a_test(path, &opened.tests()));
+        found.retain(|path| !opened.is_of_its_program(path));
         found.sort();
 
         let mut linked = BTreeSet::new();

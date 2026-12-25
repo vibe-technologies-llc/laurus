@@ -508,9 +508,9 @@ impl Bench {
         };
 
         let project = project.clone();
-        let linked = project
-            .links_a_pack(pack)
-            .map_err(|source| Error::Runtime { source });
+        let linked = project.links_a_pack(pack).map_err(|source| Error::Runtime {
+            source: Box::new(source),
+        });
 
         match self.tried(linked) {
             Some(Some(name)) => self.uses_a_pack_kept(name),
@@ -1492,7 +1492,9 @@ impl Bench {
 
             Keeps::Made(id) => stage
                 .copied_out_of_the_game(&id)
-                .map_err(|source| Error::Runtime { source })
+                .map_err(|source| Error::Runtime {
+                    source: Box::new(source),
+                })
                 .and_then(|text| {
                     let Some(text) = text else {
                         return Ok(());

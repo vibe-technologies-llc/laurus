@@ -43,7 +43,7 @@ pub const HELP: &str =
 laurus serve <scene> [--port n] [--network ...]
 laurus rendezvous [--port n]
 laurus new <folder>
-laurus export [project] [--out folder]
+laurus export [project] [--out folder] [--program file] [--sizes file.json]
 laurus cook [project]
 laurus check [project|scene]
 laurus pack <folder> [--name name] [--out file.laurus]
@@ -107,6 +107,12 @@ folder scenes one stands in, and writes it to scenes/pictures.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
+The program is this one unless --program names another, anywhere, or the project.toml names one of
+its own as program, or a cargo package in its folder as program_package, which is then built in
+release as it is exported, and only then. Such a program is checked to be one this system can run
+and not built against another version of laurus, by reading it and never by running it. At the end
+it says how large the whole is, by kind, and which files are largest; --sizes writes every file of
+it with its size and what it was made from.
 
 Pack makes a pack of a folder, one file of everything in it that a project can take in, its models
 cooked, with what it holds and where each file came from: what pack.toml in the folder says of the
@@ -323,6 +329,8 @@ pub enum Asked {
     Export {
         project: PathBuf,
         into: PathBuf,
+        program: Option<PathBuf>,
+        sizes: Option<PathBuf>,
     },
 
     Cook {
@@ -472,6 +480,8 @@ struct Options {
     from: Option<PathBuf>,
     tape: Option<PathBuf>,
     name: Option<String>,
+    program: Option<PathBuf>,
+    sizes: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
     removes: bool,
@@ -764,6 +774,8 @@ impl Options {
                 "--in" => options.from = Some(value()?.into()),
                 "--tape" => options.tape = Some(value()?.into()),
                 "--name" => options.name = Some(value()?),
+                "--program" => options.program = Some(value()?.into()),
+                "--sizes" => options.sizes = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
@@ -1020,6 +1032,8 @@ impl Asked {
 
                 Ok(Self::Export {
                     into: options.out.unwrap_or_else(|| project.join(EXPORT)),
+                    program: options.program,
+                    sizes: options.sizes,
                     project,
                 })
             }
@@ -1609,6 +1623,8 @@ mod tests {
         let exported = |project: &str, into: &str| Asked::Export {
             project: project.into(),
             into: into.into(),
+            program: None,
+            sizes: None,
         };
 
         let here = asked("export").expect("the project here");

@@ -481,7 +481,7 @@ pub enum Error {
     #[error("the engine failed")]
     Runtime {
         #[source]
-        source: laurus_runtime::Error,
+        source: Box<laurus_runtime::Error>,
     },
 }
 

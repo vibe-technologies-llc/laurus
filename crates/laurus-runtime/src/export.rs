@@ -19,8 +19,10 @@ use crate::{
     error::{Error, Result},
     gathered::{Gathered, named_within},
     packs::{PACKS, manifest_of, manifests_beside_what_they_say, packs_in},
+    program::{self, NotShipped},
     project::Opened,
     settings::understood,
+    sizes::{Content, Sizes, Sources},
     stage::Folders,
     voices::Voicing,
 };
@@ -41,6 +43,7 @@ pub struct Exported {
     pub bytes: u64,
     pub missing: BTreeSet<String>,
     pub voices_lacking: BTreeMap<Language, BTreeSet<String>>,
+    pub sizes: Sizes,
 }
 
 fn voicing_of(gathered: &mut Gathered, opened: &Opened) -> Voicing {
@@ -109,12 +112,15 @@ pub fn packed_beside(program: &Path) -> Option<PathBuf> {
     Some(pack)
 }
 
-pub(crate) fn cooked_for_a_pack(
-    gathered: Gathered,
-    library: &Library,
-) -> Result<BTreeMap<String, PathBuf>> {
+pub(crate) struct Cooked {
+    pub(crate) packed: BTreeMap<String, PathBuf>,
+    pub(crate) sources: BTreeMap<String, BTreeSet<String>>,
+}
+
+pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result<Cooked> {
     let all = to_cook(&gathered);
     let mut packed = gathered.plain;
+    let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     for (one, done) in all.iter().zip(all_cooked(&all, library, |_, _| {})) {
         let shelved = match done {
@@ -146,12 +152,18 @@ pub(crate) fn cooked_for_a_pack(
 
         for path in beside {
             if let Some(name) = named_within(library.folder(), &path) {
-                packed.insert(format!("{COOKED}/{name}"), path);
+                let name = format!("{COOKED}/{name}");
+
+                sources
+                    .entry(name.clone())
+                    .or_default()
+                    .insert(one.named.clone());
+                packed.insert(name, path);
             }
         }
     }
 
-    Ok(packed)
+    Ok(Cooked { packed, sources })
 }
 
 fn credited(said: &mut String, credit: &Credit) {
@@ -258,50 +270,124 @@ fn licences_written(
     write_whole(&path, &[said.as_bytes()]).map_err(|source| Error::Asset { source })
 }
 
+fn made_absolute(path: &Path) -> Result<PathBuf> {
+    path::absolute(path).map_err(|source| Error::ReadingAFolder {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn refused(source: NotShipped) -> Error {
+    Error::Program(Box::new(source))
+}
+
+fn program_to_pack(
+    opened: &Opened,
+    plain: &Path,
+    given: Option<&Path>,
+    told: &mut dyn FnMut(&str),
+) -> Result<PathBuf> {
+    let chosen = match (
+        given,
+        &opened.project.program,
+        &opened.project.program_package,
+    ) {
+        (Some(given), _, _) => made_absolute(given)?,
+        (None, Some(file), _) => opened.folder.join(file),
+
+        (None, None, Some(package)) => {
+            program::built(&opened.folder.join(package), told).map_err(refused)?
+        }
+
+        (None, None, None) => return Ok(plain.to_owned()),
+    };
+
+    program::checked(&chosen).map_err(refused)?;
+
+    Ok(chosen)
+}
+
+fn is_the_same_file(one: &Path, other: &Path) -> bool {
+    let found = |path| fs::canonicalize(path).ok();
+
+    found(one).is_some_and(|one| Some(one) == found(other))
+}
+
 pub fn exported(
     project: &Path,
     into: &Path,
     folders: &Folders,
     program: &Path,
 ) -> Result<Exported> {
-    let absolute = |path: &Path| {
-        path::absolute(path).map_err(|source| Error::ReadingAFolder {
-            path: path.to_owned(),
-            source,
-        })
-    };
-    let into = &absolute(into)?;
+    exported_with(project, into, folders, (program, None), &mut |_| {})
+}
 
-    let opened = Opened::at(&absolute(project)?)?;
+pub fn exported_with(
+    project: &Path,
+    into: &Path,
+    folders: &Folders,
+    (plain, given): (&Path, Option<&Path>),
+    told: &mut dyn FnMut(&str),
+) -> Result<Exported> {
+    let into = &made_absolute(into)?;
+
+    let opened = Opened::at(&made_absolute(project)?)?;
     let first = opened.first_scene()?;
 
     if !files::is_file(&first) {
         return Err(Error::NoSuchFile { path: first });
     }
 
+    let program = program_to_pack(&opened, plain, given, told)?;
     let library = Library::in_folder(&folders.library);
 
     let mut gathered = Gathered::of(&opened, &folders.sources, Some(into))?;
 
+    gathered
+        .plain
+        .retain(|_, path| !is_the_same_file(path, &program));
+
     let missing = mem::take(&mut gathered.missing);
+    let terrain = mem::take(&mut gathered.terrain);
     let voicing = voicing_of(&mut gathered, &opened);
     let beside = manifests_beside_what_they_say(&opened, &gathered);
 
-    let packed: Vec<Packing> = cooked_for_a_pack(gathered, &library)?
+    let cooked = cooked_for_a_pack(gathered, &library)?;
+    let sources = Sources {
+        of: cooked.sources,
+        terrain,
+    };
+    let packed: Vec<Packing> = cooked
+        .packed
         .into_iter()
         .map(|(name, from)| Packing { name, from })
         .collect();
 
-    let bytes =
-        Pack::written(&into.join(GAME), &packed).map_err(|source| Error::Asset { source })?;
+    let pack = into.join(GAME);
+    let bytes = Pack::written(&pack, &packed).map_err(|source| Error::Asset { source })?;
     let runs = into.join(program_of(&opened.project.name));
 
     licences_written(&opened, beside, into)?;
-    fs::copy(program, &runs).map_err(|source| Error::CopyingTheProgram {
-        path: runs.clone(),
-        source,
-    })?;
-    entry_written(&opened, into, &runs)?;
+
+    if !is_the_same_file(&program, &runs) {
+        fs::copy(&program, &runs).map_err(|source| Error::CopyingTheProgram {
+            path: runs.clone(),
+            source,
+        })?;
+    }
+
+    let written = entry_written(&opened, into, &runs)?;
+    let licences = into.join(LICENCES);
+    let mut others: Vec<(&Path, Content)> = written
+        .iter()
+        .map(|path| (path.as_path(), Content::Rest))
+        .collect();
+
+    if licences.is_file() {
+        others.push((&licences, Content::Rest));
+    }
+
+    let sizes = Sizes::measured(&pack, &sources, &runs, &others)?;
 
     Ok(Exported {
         folder: into.to_owned(),
@@ -309,5 +395,6 @@ pub fn exported(
         bytes,
         missing,
         voices_lacking: voicing.lacking,
+        sizes,
     })
 }

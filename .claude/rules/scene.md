@@ -185,9 +185,26 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 
 ### Exporting
 
-- **`laurus export` makes a folder that runs by itself** (`exported`): the program and `game.laurus`, a pack of the project but
+- **`laurus export` makes a folder that runs by itself** (`exported`): a program and `game.laurus`, a pack of the project but
   for what is hidden, linked to by a model, itself an export or in `definitions/`. A program with no scene plays the pack
   beside it (`packed_beside`).
+- **The program is the plain `laurus`, or one of the game's own** (`exported_with`): `--program <file>`, anywhere, before
+  `program` in `project.toml`, a finished one, or `program_package`, a folder of a cargo package (both kept inside the project
+  as any path there, not both, and the package not the project itself). A package is built by `cargo build --release` with an
+  argument list, no shell, its progress told line by line, and the one binary it makes is packed (none or several are refused).
+  **Only an export builds or runs anything**: opening, checking and cooking a project read these two as paths. Neither the
+  program nor the package's folder is packed or checked as a file of the game, so keep its `target` inside it. The export
+  dialogue says what will be packed or built before it begins, and the plain program beside the editor is not needed then.
+- **A program of the game's own is read, never run** (`NotShipped`): an ELF of 64 bits for this processor with leave to be run
+  (`Unrunnable`), copied with its permissions. **Another version of the engine is refused only where its stamp is found**:
+  every program that makes a `Game` holds `laurus-engine` and the version of the runtime between two bytes no text has. A
+  program with none is taken, and **two builds of one version are not told apart**. The plain program is not checked.
+- **An export says what takes the room** (`Sizes`): every file it wrote, each entry of `game.laurus` as stored (compressed),
+  its index, the program, icons, entry and licences, by kind, adding up to the byte. Files already in the folder that this
+  export did not write are not counted. A cooked file shared by several sources is one entry naming them all; entries holding
+  the same bytes under two names are each counted and say which the other is. The kind goes by the name and, for heights and
+  holes, by the terrain that names them. `laurus export` prints it with the largest, `--sizes` writes all of it as JSON, and
+  the editor shows the same totals and largest when an export is done.
 - **What lies outside the project comes too**, under the name asked for, from `sources`, with subtitles and the clips and
   models they are from (`video.md`, `motion.md`). What is not found is said and stops nothing.
 - Voices of every language go with their line unless `voices` lists some (one a scene names still goes). The export says which

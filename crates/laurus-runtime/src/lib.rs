@@ -142,6 +142,7 @@ mod particles;
 #[cfg(target_os = "linux")]
 mod preferences;
 #[cfg(target_os = "linux")]
+mod program;
 mod project;
 #[cfg(target_os = "linux")]
 mod project_tables;
@@ -181,8 +182,9 @@ mod shooting;
 #[cfg(target_os = "linux")]
 mod sighting;
 #[cfg(target_os = "linux")]
-mod sketches;
+mod sizes;
 #[cfg(target_os = "linux")]
+mod sketches;
 mod skies;
 #[cfg(target_os = "linux")]
 mod sliced;
@@ -280,7 +282,7 @@ pub use crate::{
     cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     decals::facing_out,
     error::{Error, Result},
-    export::{ADDED, Exported, LICENCES, exported, packed_beside},
+    export::{ADDED, Exported, LICENCES, exported, exported_with, packed_beside},
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Systems, Taped},
     guest::{Arriving, During, Guest, Has},
@@ -327,6 +329,7 @@ pub use crate::{
     portrait::{Fitting, PIXELS_ACROSS_A_PORTRAIT, Portrait, Portraits},
     prefabs::PrefabFiles,
     preferences::Volumes,
+    program::{NotShipped, Unrunnable},
     project::{DEFINED_IN, Opened, TESTED_IN, Template, begin_a_scene, making_of, scene_asked_for},
     ragdolls::{Aimed, ray, ray_all},
     reading::{Aloud, Overheard, is_asked_of_what_is_played},
@@ -350,6 +353,7 @@ pub use crate::{
     session::{Session, Step},
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     shooting::{FilmShot, Reached, Shooting, Subject, Wrapped, shoots_a_film},
+    sizes::{Content, Sizes, Stored},
     solid_lines::{
         Lines, SIDES_OF_A_WHOLE_TURN, Segment, arc, lines_of_a_bulk, lines_of_a_joint,
         lines_of_a_tread, ring, turn_about,

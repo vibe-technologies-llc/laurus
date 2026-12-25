@@ -1351,7 +1351,9 @@ impl Document {
     }
 
     fn follows_its_scenes(&mut self, files: &BTreeSet<String>) -> Result<bool> {
-        let runtime = |source| Error::Runtime { source };
+        let runtime = |source| Error::Runtime {
+            source: Box::new(source),
+        };
         let on_disk = what_is_at(&self.path);
         let is_written_elsewhere = on_disk.is_some() && on_disk != self.on_disk;
 
@@ -1507,7 +1509,9 @@ impl Document {
         let scene = self
             .prefabs
             .pasted(&kept.text, &self.registry)
-            .map_err(|source| Error::Runtime { source })?;
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })?;
 
         for drawn in &kept.pictures {
             self.pictures.takes_up(drawn)?;
@@ -1742,7 +1746,9 @@ impl Document {
 
         self.prefabs
             .copied(&scene, &self.registry)
-            .map_err(|source| Error::Runtime { source })
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })
     }
 
     pub fn paste(&mut self, text: &str) -> Result<BTreeSet<Id>> {
@@ -1769,7 +1775,9 @@ impl Document {
         let scene = self
             .prefabs
             .pasted(text, &self.registry)
-            .map_err(|source| Error::Runtime { source })?;
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })?;
 
         let tops: Vec<Id> = scene
             .entities

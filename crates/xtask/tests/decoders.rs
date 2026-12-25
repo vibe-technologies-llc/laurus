@@ -133,6 +133,7 @@ const PROJECTS: &[&str] = &[
 ];
 const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
+const PROGRAMS: &[&str] = &["a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither"];
 const KEYS_OF_LANES: &[&str] = &["keys_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const MADE_CLIPS: &[&str] = &[
     "a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused",
@@ -543,6 +544,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
     ("laurus-runtime/src/materials.rs", TriedBy(MATERIALS)),
     ("laurus-runtime/src/particles/brought.rs", TriedBy(EFFECTS)),
+    ("laurus-runtime/src/program.rs", TriedBy(PROGRAMS)),
     ("laurus-runtime/src/models/made.rs", TriedBy(MADE_CLIPS)),
     (
         "laurus-runtime/src/lips/families.rs",

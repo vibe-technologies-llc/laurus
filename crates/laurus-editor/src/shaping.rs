@@ -919,7 +919,9 @@ impl Stroking {
                 document.takes_in_a_picture(&land.drawn_in, &land.path, || {
                     stage
                         .picture_of_a_ground(&land.drawn_in)
-                        .map_err(|source| Error::Runtime { source })
+                        .map_err(|source| Error::Runtime {
+                            source: Box::new(source),
+                        })
                 })?;
 
                 land.drawn_in.clone()

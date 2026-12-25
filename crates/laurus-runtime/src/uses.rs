@@ -106,6 +106,7 @@ fn files_of(folder: &Path, opened: Option<&Opened>) -> Result<BTreeMap<String, P
                 .as_ref()
                 .is_some_and(|are| path.starts_with(are))
         })
+        .filter(|path| !opened.is_some_and(|opened| opened.is_of_its_program(path)))
         .filter_map(|path| Some((named_within(folder, &path)?, path)))
         .collect();
     let others: Vec<String> = named

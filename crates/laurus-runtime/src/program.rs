@@ -1,0 +1,347 @@
+use std::{
+    env,
+    ffi::OsString,
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Read},
+    path::{Path, PathBuf},
+    process::{Command, ExitStatus, Stdio},
+    thread,
+};
+
+use serde_json::Value;
+
+const STAMP_BEGINS: &[u8] = b"\x01laurus-engine ";
+const STAMP_ENDS: u8 = 2;
+const LONGEST_VERSION: usize = 32;
+const BYTES_READ_AT_ONCE: usize = 1 << 20;
+const OURS: &str = env!("CARGO_PKG_VERSION");
+
+pub(crate) const STAMP: &str = concat!("\x01laurus-engine ", env!("CARGO_PKG_VERSION"), "\x02");
+
+const CARGO: &str = "cargo";
+const CARGO_OF_THE_ENVIRONMENT: &str = "CARGO";
+const MANIFEST_OF_A_PACKAGE: &str = "Cargo.toml";
+
+const ELF: &[u8] = b"\x7fELF";
+const BYTES_OF_THE_HEADER_LOOKED_AT: usize = 20;
+const OF_64_BITS: u8 = 2;
+const LITTLE_ENDIAN: u8 = 1;
+const AN_EXECUTABLE: u16 = 2;
+const A_SHARED_OBJECT: u16 = 3;
+const X86_64: u16 = 62;
+const AARCH64: u16 = 183;
+const RISC_V: u16 = 243;
+
+#[derive(Debug, thiserror::Error)]
+pub enum NotShipped {
+    #[error("the program {} could not be read", path.display())]
+    Unreadable {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is no program this system can run", path.display())]
+    NotAProgram {
+        path: PathBuf,
+        #[source]
+        why: Unrunnable,
+    },
+    #[error("{} is built against laurus {found}, and this is laurus {}", path.display(), env!("CARGO_PKG_VERSION"))]
+    AnotherEngine { path: PathBuf, found: Box<str> },
+    #[error("there is no package to build at {}", path.display())]
+    NoPackage { path: PathBuf },
+    #[error("cargo could not be started to build {}", package.display())]
+    BuildingNotStarted {
+        package: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("what cargo said of building {} could not be read", package.display())]
+    ReadingTheBuild {
+        package: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("cargo could not build {}: {status}", package.display())]
+    BuildFailed {
+        package: PathBuf,
+        status: ExitStatus,
+    },
+    #[error("building {} made no program", package.display())]
+    BuildMadeNoProgram { package: PathBuf },
+    #[error("building {} made {} programs, and a game is one", package.display(), programs.len())]
+    BuildMadeSeveralPrograms {
+        package: PathBuf,
+        programs: Vec<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unrunnable {
+    #[error("there is no file there")]
+    NoFile,
+    #[error("it may not be run, having no execute permission")]
+    NotExecutable,
+    #[error("it has no header of a program")]
+    NoHeader,
+    #[error("it is not a program of 64 bits with the low byte first")]
+    OfAnotherShape,
+    #[error("it is an object or a dump, not a program")]
+    NotToBeRun,
+    #[error("it is made for another processor, number {machine}")]
+    ForAnotherProcessor { machine: u16 },
+}
+
+const fn processor_here() -> Option<u16> {
+    if cfg!(target_arch = "x86_64") {
+        Some(X86_64)
+    } else if cfg!(target_arch = "aarch64") {
+        Some(AARCH64)
+    } else if cfg!(target_arch = "riscv64") {
+        Some(RISC_V)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn unrunnable_by_its_header(header: &[u8]) -> Option<Unrunnable> {
+    if header.len() < BYTES_OF_THE_HEADER_LOOKED_AT || !header.starts_with(ELF) {
+        return Some(Unrunnable::NoHeader);
+    }
+
+    if header[4] != OF_64_BITS || header[5] != LITTLE_ENDIAN {
+        return Some(Unrunnable::OfAnotherShape);
+    }
+
+    let kind = u16::from_le_bytes([header[16], header[17]]);
+    let machine = u16::from_le_bytes([header[18], header[19]]);
+
+    if kind != AN_EXECUTABLE && kind != A_SHARED_OBJECT {
+        return Some(Unrunnable::NotToBeRun);
+    }
+
+    processor_here()
+        .filter(|here| *here != machine)
+        .map(|_| Unrunnable::ForAnotherProcessor { machine })
+}
+
+fn version_at(bytes: &[u8]) -> Option<&str> {
+    let rest = bytes.strip_prefix(STAMP_BEGINS)?;
+    let length = rest
+        .iter()
+        .take(LONGEST_VERSION + 1)
+        .position(|byte| *byte == STAMP_ENDS)?;
+
+    let version = &rest[..length];
+
+    let is_one = version.first().is_some_and(u8::is_ascii_digit)
+        && version
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".+-".contains(byte));
+
+    std::str::from_utf8(version).ok().filter(|_| is_one)
+}
+
+pub(crate) fn engines_in(mut program: impl Read) -> io::Result<Vec<String>> {
+    let longest = STAMP_BEGINS.len() + LONGEST_VERSION + 1;
+    let mut held: Vec<u8> = Vec::new();
+    let mut found = Vec::new();
+
+    loop {
+        let before = held.len();
+
+        program
+            .by_ref()
+            .take(BYTES_READ_AT_ONCE as u64)
+            .read_to_end(&mut held)?;
+
+        let is_the_end = held.len() == before;
+        let looked_to = if is_the_end {
+            held.len()
+        } else {
+            held.len().saturating_sub(longest)
+        };
+
+        for at in 0..looked_to {
+            if held[at] == STAMP_BEGINS[0]
+                && let Some(version) = version_at(&held[at..])
+                && !found.iter().any(|known| known == version)
+            {
+                found.push(version.to_owned());
+            }
+        }
+
+        if is_the_end {
+            return Ok(found);
+        }
+
+        held.drain(..looked_to);
+    }
+}
+
+#[cfg(unix)]
+fn may_be_run(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    metadata.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn may_be_run(_: &fs::Metadata) -> bool {
+    true
+}
+
+pub(crate) fn checked(program: &Path) -> Result<(), NotShipped> {
+    let reading = |source| NotShipped::Unreadable {
+        path: program.to_owned(),
+        source,
+    };
+    let refused = |why| NotShipped::NotAProgram {
+        path: program.to_owned(),
+        why,
+    };
+
+    let metadata = match fs::metadata(program) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        Ok(_) => return Err(refused(Unrunnable::NoFile)),
+
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Err(refused(Unrunnable::NoFile));
+        }
+
+        Err(error) => return Err(reading(error)),
+    };
+    let mut file = File::open(program).map_err(reading)?;
+    let mut header = Vec::new();
+
+    file.by_ref()
+        .take(BYTES_OF_THE_HEADER_LOOKED_AT as u64)
+        .read_to_end(&mut header)
+        .map_err(reading)?;
+
+    if let Some(why) = unrunnable_by_its_header(&header) {
+        return Err(refused(why));
+    }
+
+    if !may_be_run(&metadata) {
+        return Err(refused(Unrunnable::NotExecutable));
+    }
+
+    let engines = engines_in(header.as_slice().chain(file)).map_err(reading)?;
+
+    match engines.first() {
+        Some(found) if !engines.iter().any(|engine| engine == OURS) => {
+            Err(NotShipped::AnotherEngine {
+                path: program.to_owned(),
+                found: found.as_str().into(),
+            })
+        }
+
+        _ => Ok(()),
+    }
+}
+
+fn cargo() -> OsString {
+    env::var_os(CARGO_OF_THE_ENVIRONMENT).unwrap_or_else(|| CARGO.into())
+}
+
+fn program_said_by(message: &str, manifest: &Path) -> Option<PathBuf> {
+    let message: Value = serde_json::from_str(message).ok()?;
+    let is_ours = message["reason"] == "compiler-artifact"
+        && message["manifest_path"]
+            .as_str()
+            .is_some_and(|said| fs::canonicalize(said).is_ok_and(|said| said == manifest))
+        && message["target"]["kind"]
+            .as_array()
+            .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"));
+
+    message["executable"]
+        .as_str()
+        .filter(|_| is_ours)
+        .map(PathBuf::from)
+}
+
+pub(crate) fn built(package: &Path, told: &mut dyn FnMut(&str)) -> Result<PathBuf, NotShipped> {
+    let manifest = package.join(MANIFEST_OF_A_PACKAGE);
+    let manifest = fs::canonicalize(&manifest).map_err(|_| NotShipped::NoPackage {
+        path: manifest.clone(),
+    })?;
+    let reading = |source| NotShipped::ReadingTheBuild {
+        package: package.to_owned(),
+        source,
+    };
+
+    let mut child = Command::new(cargo())
+        .args(["build", "--release", "--color", "never"])
+        .args(["--message-format", "json-render-diagnostics"])
+        .arg("--manifest-path")
+        .arg(&manifest)
+        .current_dir(package)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|source| NotShipped::BuildingNotStarted {
+            package: package.to_owned(),
+            source,
+        })?;
+
+    let messages = child.stdout.take();
+    let progress = child.stderr.take();
+
+    let programs = thread::scope(|scope| {
+        let programs = scope.spawn(|| {
+            let mut programs = Vec::new();
+
+            if let Some(messages) = messages {
+                for line in BufReader::new(messages).split(b'\n') {
+                    let line = line?;
+
+                    programs.extend(program_said_by(&String::from_utf8_lossy(&line), &manifest));
+                }
+            }
+
+            Ok::<_, io::Error>(programs)
+        });
+
+        if let Some(progress) = progress {
+            for line in BufReader::new(progress).split(b'\n') {
+                let Ok(line) = line else {
+                    break;
+                };
+
+                told(&String::from_utf8_lossy(&line));
+            }
+        }
+
+        programs
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    });
+    let status = child.wait().map_err(reading)?;
+
+    if !status.success() {
+        return Err(NotShipped::BuildFailed {
+            package: package.to_owned(),
+            status,
+        });
+    }
+
+    let mut programs = programs.map_err(reading)?;
+
+    match programs.len() {
+        0 => Err(NotShipped::BuildMadeNoProgram {
+            package: package.to_owned(),
+        }),
+
+        1 => Ok(programs.remove(0)),
+
+        _ => Err(NotShipped::BuildMadeSeveralPrograms {
+            package: package.to_owned(),
+            programs,
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests;

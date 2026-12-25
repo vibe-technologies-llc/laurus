@@ -147,37 +147,45 @@ fn of_usual_sides(icons: Vec<Icon>) -> Vec<Icon> {
     if usual.is_empty() { icons } else { usual }
 }
 
-pub fn icons_written(opened: &Opened, into: &Path) -> Result<PathBuf> {
+pub fn icons_written(opened: &Opened, into: &Path) -> Result<Vec<PathBuf>> {
     let icons = of_usual_sides(icon_of(Some(opened)));
 
-    let mut largest = None;
+    let mut written = Vec::new();
 
     for icon in &icons {
         let path = into.join(ICONS).join(format!("{0}x{0}.png", icon.side()));
 
         write_whole(&path, &[&encoded(icon)?]).map_err(|source| Error::Asset { source })?;
 
-        if largest.as_ref().is_none_or(|(side, _)| icon.side() > *side) {
-            largest = Some((icon.side(), path));
-        }
+        written.push((icon.side(), path));
     }
 
-    largest
-        .map(|(_, path)| path)
-        .ok_or_else(|| Error::NoIconToWrite {
+    written.sort();
+
+    if written.is_empty() {
+        return Err(Error::NoIconToWrite {
             folder: into.to_owned(),
-        })
+        });
+    }
+
+    Ok(written.into_iter().map(|(_, path)| path).collect())
 }
 
-pub fn entry_written(opened: &Opened, into: &Path, program: &Path) -> Result<PathBuf> {
-    let icon = icons_written(opened, into)?;
-    let entry = desktop_entry(&opened.project.name, program, &icon)?;
+pub fn entry_written(opened: &Opened, into: &Path, program: &Path) -> Result<Vec<PathBuf>> {
+    let mut written = icons_written(opened, into)?;
+
+    let largest = written.last().ok_or_else(|| Error::NoIconToWrite {
+        folder: into.to_owned(),
+    })?;
+    let entry = desktop_entry(&opened.project.name, program, largest)?;
 
     let path = program.with_extension("desktop");
 
     write_whole(&path, &[entry.as_bytes()]).map_err(|source| Error::Asset { source })?;
 
-    Ok(path)
+    written.push(path);
+
+    Ok(written)
 }
 
 #[cfg(test)]

@@ -397,6 +397,22 @@ impl Pack {
         self.entries.get(name).map(|entry| entry.bytes)
     }
 
+    pub fn stored_bytes_of(&self, name: &str) -> Option<u64> {
+        self.entries.get(name).map(|entry| {
+            entry
+                .chunks
+                .iter()
+                .map(|chunk| u64::from(chunk.stored))
+                .sum()
+        })
+    }
+
+    pub fn digests_of(&self, name: &str) -> Option<Vec<[u8; 32]>> {
+        self.entries
+            .get(name)
+            .map(|entry| entry.chunks.iter().map(|chunk| chunk.digest).collect())
+    }
+
     pub fn file(&self, name: &str) -> io::Result<PackedFile> {
         let entry = self.entries.get(name).ok_or(io::ErrorKind::NotFound)?;
 

@@ -5,7 +5,7 @@ use laurus_render::RefusedCode;
 use laurus_scene::nodes::Fault;
 use laurus_shader::{Error as Uncompiled, Message, Severity};
 
-use crate::{backend, rehearsal::tape::Unplayable};
+use crate::{backend, program::NotShipped, rehearsal::tape::Unplayable};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -314,6 +314,14 @@ pub enum Error {
     },
     #[error("no icon of {} has a size worth writing", folder.display())]
     NoIconToWrite { folder: PathBuf },
+    #[error(transparent)]
+    Program(Box<NotShipped>),
+    #[error("how large {} is could not be read", path.display())]
+    MeasuringTheExport {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("the program could not be copied to {}", path.display())]
     CopyingTheProgram {
         path: PathBuf,

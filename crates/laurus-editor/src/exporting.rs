@@ -5,7 +5,7 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
-use laurus_runtime::{Exported, Folders, exported};
+use laurus_runtime::{Exported, Folders, Opened, exported_with};
 
 use crate::error::{Error, Result};
 
@@ -15,6 +15,7 @@ const GAME: &str = "laurus";
 struct Going {
     into: PathBuf,
     came: Receiver<laurus_runtime::Result<Exported>>,
+    lines: Receiver<String>,
     thread: JoinHandle<()>,
 }
 
@@ -37,6 +38,12 @@ fn game_beside_the_editor() -> Option<PathBuf> {
             .parent()?
             .join(format!("{GAME}{}", env::consts::EXE_SUFFIX)),
     )
+}
+
+fn has_its_own_program(project: &Path) -> bool {
+    Opened::at(project).is_ok_and(|opened| {
+        opened.project.program.is_some() || opened.project.program_package.is_some()
+    })
 }
 
 fn stopped(source: io::Error) -> Error {
@@ -68,28 +75,48 @@ impl Exporting {
             });
         }
 
-        let program = self
-            .program
-            .clone()
-            .filter(|program| program.is_file())
-            .ok_or_else(|| Error::NoGameToExport {
-                path: self.program.clone().unwrap_or_default(),
-            })?;
+        let program = self.program.clone().unwrap_or_default();
+
+        if !program.is_file() && !has_its_own_program(&project) {
+            return Err(Error::NoGameToExport { path: program });
+        }
 
         let (says, came) = channel();
+        let (says_a_line, lines) = channel();
         let goes_into = into.clone();
 
         let thread = Builder::new()
             .name(EXPORTER.to_owned())
             .spawn(move || {
-                says.send(exported(&project, &goes_into, &folders, &program))
-                    .ok();
+                let done = exported_with(
+                    &project,
+                    &goes_into,
+                    &folders,
+                    (&program, None),
+                    &mut |line| {
+                        says_a_line.send(line.to_owned()).ok();
+                    },
+                );
+
+                says.send(done).ok();
             })
             .map_err(stopped)?;
 
-        self.going = Some(Going { into, came, thread });
+        self.going = Some(Going {
+            into,
+            came,
+            lines,
+            thread,
+        });
 
         Ok(())
+    }
+
+    pub fn said(&self) -> Vec<String> {
+        self.going
+            .iter()
+            .flat_map(|going| going.lines.try_iter())
+            .collect()
     }
 
     pub fn finishes(&mut self) -> Option<Finished> {

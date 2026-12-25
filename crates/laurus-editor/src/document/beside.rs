@@ -217,7 +217,7 @@ impl Document {
             self.forgets_what_was_undone();
 
             Error::Runtime {
-                source: laurus_runtime::Error::Placing { source },
+                source: Box::new(laurus_runtime::Error::Placing { source }),
             }
         })
     }

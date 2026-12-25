@@ -47,6 +47,7 @@ use crate::{
     },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
+    program::{STAMP, engines_in, unrunnable_by_its_header},
     project::Opened,
     project_tables::{table_at, table_in},
     record::{self, Record},
@@ -1790,6 +1791,35 @@ fn a_mark_of_any_words_names_a_report_in_its_folder_or_none() {
             }
 
             ended => Verdict::refused_for(&ended),
+        }
+    });
+}
+
+#[test]
+fn a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither() {
+    let stand_in = [
+        &b"\x7fELF\x02\x01\x01\x00\0\0\0\0\0\0\0\0\x02\x00"[..],
+        &if cfg!(target_arch = "aarch64") {
+            183_u16
+        } else {
+            62
+        }
+        .to_le_bytes(),
+        STAMP.as_bytes(),
+    ]
+    .concat();
+
+    Fuzzer::of_bytes([stand_in.as_slice()]).each(|bytes| {
+        let engines = engines_in(bytes).expect("bytes in memory are read");
+
+        assert!(engines.iter().all(|engine| {
+            engine.len() <= 32 && engine.starts_with(|first: char| first.is_ascii_digit())
+        }));
+
+        if unrunnable_by_its_header(bytes).is_none() {
+            Verdict::Taken
+        } else {
+            Verdict::REFUSED
         }
     });
 }

@@ -163,7 +163,9 @@ pub fn called(player: Player) -> String {
 }
 
 fn runtime(source: laurus_runtime::Error) -> Error {
-    Error::Runtime { source }
+    Error::Runtime {
+        source: Box::new(source),
+    }
 }
 
 fn differs(before: &Scene, now: &Scene) -> Changed {

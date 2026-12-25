@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{hint::black_box, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -125,6 +125,7 @@ use crate::{
     players::{self, WhoPlayed, players_come_and_go},
     prefabs::PrefabFiles,
     preferences::Volumes,
+    program::STAMP,
     project_tables::{self, ProjectTables},
     ragdolls::{
         self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
@@ -329,6 +330,8 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
 
 impl Default for Game {
     fn default() -> Self {
+        black_box(STAMP);
+
         let mut world = World::new();
         let mut frame = scheduled(Runs::Frame);
         let mut fixed = scheduled(Runs::Fixed);

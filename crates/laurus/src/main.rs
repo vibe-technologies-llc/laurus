@@ -11,6 +11,8 @@ mod network;
 #[cfg(target_os = "linux")]
 mod shelved;
 #[cfg(target_os = "linux")]
+mod shipped;
+#[cfg(target_os = "linux")]
 mod shot;
 #[cfg(target_os = "linux")]
 mod tested;
@@ -42,11 +44,11 @@ mod here {
         NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score, Scored,
         Server, Session, Size, Spent, SpokenIn, Stage, Step, Streaming, Template, Timed,
         Validation, VoicedIn, account_into, block_into, captured, captured_metered,
-        costs_of_a_stage_played, definitions_written, exported, hills_into, key_of_this_person,
-        network_played_over, pack_made, packed_beside, plain_into, plant_into, reference_written,
-        rendezvous_of_this_person, sample_pictured, scene_asked_for,
-        scored as scored_against_the_truth, settings::name_of_a_language, upscaler_taken_in,
-        upscalers_for, window_for, without_a_window_beside,
+        costs_of_a_stage_played, definitions_written, exported_with, hills_into,
+        key_of_this_person, network_played_over, pack_made, packed_beside, plain_into, plant_into,
+        reference_written, rendezvous_of_this_person, sample_pictured, scene_asked_for,
+        scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
+        without_a_window_beside,
     };
 
     use crate::{
@@ -56,6 +58,7 @@ mod here {
         filming::{self, filming_of, grain_told},
         looking::Looking,
         shelved::{cooked, swept},
+        shipped::told_of_an_export,
         shot::{shot, spoken_in},
         tested::tested,
         worded::{Translating, worded},
@@ -382,26 +385,26 @@ mod here {
                 );
             }
 
-            Asked::Export { project, into } => {
-                let program = env::current_exe().map_err(|source| Error::NotKnown { source })?;
+            Asked::Export {
+                project,
+                into,
+                program,
+                sizes,
+            } => {
+                let plain = env::current_exe().map_err(|source| Error::NotKnown { source })?;
 
-                let exported = exported(&project, &into, &Folders::of_this_person()?, &program)?;
+                let exported = exported_with(
+                    &project,
+                    &into,
+                    &Folders::of_this_person()?,
+                    (&plain, program.as_deref()),
+                    &mut |line| eprintln!("{line}"),
+                )?;
 
-                println!(
-                    "{}: {} files in {} MB",
-                    exported.folder.display(),
-                    exported.files,
-                    exported.bytes >> 20
-                );
+                print!("{}", told_of_an_export(&exported));
 
-                for file in &exported.missing {
-                    println!("{file} is asked for and was not found");
-                }
-
-                for (language, files) in &exported.voices_lacking {
-                    for file in files {
-                        println!("{file} has no voice in {}", name_of_a_language(language));
-                    }
+                if let Some(sizes) = sizes {
+                    exported.sizes.written(&sizes)?;
                 }
             }
 

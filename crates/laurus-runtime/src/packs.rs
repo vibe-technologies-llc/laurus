@@ -238,7 +238,7 @@ pub fn pack_made(
         gathered.plain.remove(&format!("{under}/{MANIFEST}"));
     }
 
-    let packed = cooked_for_a_pack(gathered, &Library::in_folder(&folders.library))?;
+    let packed = cooked_for_a_pack(gathered, &Library::in_folder(&folders.library))?.packed;
     let manifest = listed_as_packed(
         manifest,
         &beside,

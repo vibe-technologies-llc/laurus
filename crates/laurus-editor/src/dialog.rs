@@ -11,7 +11,7 @@ use egui::{
 };
 use laurus_git::{Heavy, Lock, Spare, Tracks};
 use laurus_platform::Event;
-use laurus_runtime::{Namer, Rate, Template};
+use laurus_runtime::{Namer, Rate, Sizes, Template};
 use laurus_scene::{Id as EntityId, Project, Windowed};
 
 use crate::{
@@ -39,6 +39,7 @@ use crate::{
 
 const BUTTON: egui::Vec2 = vec2(72.0, look::SECTION);
 const NUMBER: f32 = 96.0;
+const LARGEST_SHOWN: usize = 10;
 const HEAVY_FILES_NAMED: usize = 8;
 const CANNOT_BE_UNDONE: &str = "Discarding changes cannot be undone.";
 const SHARE_OF_WHAT_NAMES_IT: f32 = 0.4;
@@ -80,7 +81,9 @@ pub enum Dialog {
     },
     Export {
         typed: String,
+        program: Option<String>,
     },
+    Exported(Box<Sizes>),
     Recording {
         typed: String,
     },
@@ -265,17 +268,25 @@ impl Dialog {
                         Answer::SaveAs,
                     ),
 
-                    Self::Export { typed } => named(
+                    Self::Export { typed, program } => named(
                         ui,
                         (
                             "Export the project",
-                            "Makes a folder that runs by itself, with all the game needs",
+                            &match program {
+                                Some(program) => format!(
+                                    "Makes a folder that runs by itself, with all the game needs. {program}."
+                                ),
+                                None => "Makes a folder that runs by itself, with all the game needs"
+                                    .to_owned(),
+                            },
                         ),
                         "Export",
                         "Folder to export into",
                         typed,
                         Answer::Export,
                     ),
+
+                    Self::Exported(sizes) => shipped(ui, sizes),
 
                     Self::Recording { typed } => named(
                         ui,
@@ -332,6 +343,29 @@ impl Dialog {
 
         modal.inner.or(given_up.then_some(Answer::Never))
     }
+}
+
+fn shipped(ui: &mut Ui, sizes: &Sizes) -> Option<Answer> {
+    headed(
+        ui,
+        &format!("The export is {}", sized(sizes.whole())),
+        "What takes the room",
+    );
+
+    for (kind, bytes) in sizes.by_kind() {
+        ui.label(format!("{}  {}", sized(bytes), kind.name()));
+    }
+
+    look::rule(ui);
+
+    for file in sizes.largest(LARGEST_SHOWN) {
+        let said = format!("{}  {}", sized(file.bytes), file.said());
+
+        ui.add(egui::Label::new(RichText::new(&said).color(look::TEXT)).truncate())
+            .on_hover_text(said);
+    }
+
+    answered(ui, |ui| confirm(ui, "Close", true).then_some(Answer::Never))
 }
 
 fn headed(ui: &mut Ui, title: &str, line: &str) {

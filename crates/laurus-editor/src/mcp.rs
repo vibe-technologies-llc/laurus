@@ -187,7 +187,9 @@ fn output_kept_for_answers() -> Result<File> {
 
 pub fn served(messages: Messages, project: &Path) -> Result<()> {
     let to = output_kept_for_answers()?;
-    let folders = Folders::of_this_person().map_err(|source| Error::Runtime { source })?;
+    let folders = Folders::of_this_person().map_err(|source| Error::Runtime {
+        source: Box::new(source),
+    })?;
     let mut speaking = Speaking::over(Held::over(project, folders, messages)?);
 
     let halts = Halts::default();
