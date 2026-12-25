@@ -582,6 +582,11 @@ Lines marked here stop a game played here (*Standing still at a mark* in `script
   no half condition stops the game.
 - **A mark follows its line** by a diff (`lines_led`), and to the text the game runs (`text_played_of`).
 - Marks are per person, in `editor.toml`, never in the project.
+- **Every mark is listed** under the tabs while there is one (`panels/scripts/marked.rs`, `scripts/every_mark.rs`), by file
+  and line: folded at first, a press opens it there, Delete or the cross lets one go, `LETS_ALL_MARKS_GO` all. One whose
+  file is gone or whose line runs nothing is dim and says so.
+- **A value is typed anew in the standing pane** (Enter or a click on it), set by Enter or leaving the field, left by
+  Escape; what is not of its kind is refused in words. Its ask goes before any other of the frame.
 - Stopped (`Stood`, `panels/scripts/standing.rs`): focus stays, so values can be watched. The game gives the keys back and regains
   them; its wishes (scene, save) wait. F10, F11, Shift+F11, Escape, Stop; commands in `HELD`.
 

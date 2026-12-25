@@ -16,19 +16,22 @@ use egui::{
     vec2,
 };
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
-use laurus_scene::Registry;
+use laurus_scene::{Registry, ecs::entity::Entity};
+use laurus_script::{Hook, Level, Onward, Settable, Shown, Simple, Standstill};
 
 use super::{
-    MATCHES_CASE, REPLACES, REPLACES_ALL, TAKES_WHOLE_WORDS, Writing,
+    ALL_THE_MARKS, MATCHES_CASE, REPLACES, REPLACES_ALL, TAKES_WHOLE_WORDS, THE_MARKS, TYPED_ANEW,
+    WHAT_IS_HELD, Writing,
     everywhere::{CLOSES_THE_SEARCH_IN_ALL, FOUND_IN_SCRIPTS, REPLACES_IN_ALL, SEARCHES_ALL},
 };
 use crate::{
+    aloud,
     bench::{Ask, Bench},
     dialog::{Answer, Dialog, REPLACES_EVERYWHERE},
     document::Document,
     log::Messages,
     look,
-    scripts::marks::Mark,
+    scripts::{marks::Mark, stood::Stood},
     shortcuts::shortcuts,
 };
 
@@ -40,6 +43,7 @@ const CONTROL: Modifiers = Modifiers {
     command: true,
 };
 const CART: &str = "let lamp = 1;\nlamp + lamp;\n";
+const LAMPS: &str = "fn lights() {\n    let lamp = 1;\n    lamp + lamp\n}\n";
 const SETTLES_IN: usize = 3;
 const MOST_WAITS: usize = 500;
 
@@ -492,6 +496,326 @@ fn replace_in_all_asks_first_and_changes_nothing_until_it_is_said() {
     pane.waits_for_the_search();
 
     assert!(pane.is_told("No matches"));
+
+    pane.closes();
+}
+
+impl Pane {
+    fn asks_of(&mut self, said: &str, action: Action) {
+        let target = self
+            .told
+            .as_ref()
+            .and_then(|told| {
+                told.nodes
+                    .iter()
+                    .find(|(_, node)| node.label().is_some_and(|label| label.starts_with(said)))
+            })
+            .map(|(id, _)| *id)
+            .unwrap_or_else(|| panic!("nothing is called {said}: {:?}", self.labels()));
+
+        self.frame(vec![Event::AccessKitActionRequest(ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node: target,
+            data: None,
+        })]);
+        self.settles();
+    }
+
+    fn clicks_the_cross_of(&mut self, said: &str) {
+        let bounds = self
+            .told
+            .as_ref()
+            .and_then(|told| {
+                told.nodes.iter().find_map(|(_, node)| {
+                    node.label()
+                        .filter(|label| label.starts_with(said))
+                        .and_then(|_| node.bounds())
+                })
+            })
+            .unwrap_or_else(|| panic!("nothing is called {said}: {:?}", self.labels()));
+        let at = Pos2::new(
+            bounds.x1 as f32 - 8.0,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        );
+        let pressed = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+
+        self.frame(vec![Event::PointerMoved(at)]);
+        self.frame(vec![pressed(true)]);
+        self.frame(vec![pressed(false)]);
+        self.settles();
+    }
+
+    fn marked_in_both() -> Self {
+        let mut pane = Self::new();
+
+        let cart = pane.folder.join("scripts/cart.rhai");
+        let dock = pane.folder.join("scripts/dock.rhai");
+
+        fs::write(&cart, LAMPS).expect("a script");
+        pane.bench.scripts.is_marked_with([
+            (dock, Mark::at(1)),
+            (cart.clone(), Mark::at(3)),
+            (cart, Mark::at(2)),
+        ]);
+        pane.settles();
+        pane.clicks(&format!("{THE_MARKS} (3)"));
+
+        pane
+    }
+
+    fn rows_of_marks(&self) -> Vec<String> {
+        let mut rows: Vec<String> = self
+            .labels()
+            .into_iter()
+            .filter(|label| label.starts_with("scripts/"))
+            .collect();
+
+        rows.sort();
+        rows.dedup();
+        rows
+    }
+
+    fn waits_for_what_is_said_of_marks(&mut self, said: &str) {
+        for _ in 0..MOST_WAITS {
+            if self.rows_of_marks().iter().any(|row| row.ends_with(said)) {
+                return;
+            }
+
+            thread::sleep(Duration::from_millis(5));
+            self.frame(Vec::new());
+        }
+
+        panic!("never said {said}: {:?}", self.rows_of_marks());
+    }
+
+    fn stands_with(&mut self, level: usize) {
+        let held = |name: &str, says: &str, takes| Shown {
+            name: name.to_owned(),
+            says: says.to_owned(),
+            takes,
+            ..Shown::default()
+        };
+        let call = |holds| Level {
+            function: "each_frame".to_owned(),
+            file: "scripts/cart.rhai".to_owned(),
+            line: 1,
+            holds,
+        };
+
+        let still = Standstill {
+            of: Entity::PLACEHOLDER,
+            hook: Hook::EachFrame,
+            made_of: Vec::new(),
+            levels: vec![
+                call(vec![held("steps", "0", Some(Settable::Whole))]),
+                call(vec![held("steps", "0", None)]),
+            ],
+            me: held("me", "cart", None),
+            is_lent: true,
+        };
+        let mut stood = Stood::of(still, None);
+
+        stood.level = level;
+        self.bench.scripts.stood = Some(stood);
+        self.opens_the_cart();
+        self.asks_were_taken();
+    }
+
+    fn types_into_the_first_held(&mut self, typed: &str) {
+        self.asks_of(WHAT_IS_HELD, Action::Focus);
+        self.presses(Modifiers::NONE, Key::Home);
+        self.presses(Modifiers::NONE, Key::Enter);
+        self.presses(CONTROL, Key::A);
+        self.types(typed);
+    }
+
+    fn is_typing_anew(&self) -> bool {
+        self.labels()
+            .iter()
+            .any(|label| label.starts_with(TYPED_ANEW))
+    }
+
+    fn set_to(&self) -> Vec<Simple> {
+        self.bench
+            .asks
+            .iter()
+            .filter_map(|ask| match ask {
+                Ask::GoOn(Onward::Sets { name, to }) if name == "steps" => Some(to.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn every_mark_is_listed_by_file_and_line_and_a_press_asks_to_open_it() {
+    let mut pane = Pane::marked_in_both();
+
+    pane.waits_for_what_is_said_of_marks("lamp + lamp");
+
+    assert_eq!(
+        pane.rows_of_marks(),
+        [
+            "scripts/cart.rhai:2: let lamp = 1;",
+            "scripts/cart.rhai:3: lamp + lamp",
+            "scripts/dock.rhai:1: // lamp by the dock, nothing runs on the line",
+        ]
+    );
+
+    let ordered: Vec<(&str, usize)> = pane
+        .bench
+        .scripts
+        .listing
+        .each
+        .iter()
+        .map(|mark| (mark.file.as_str(), mark.line))
+        .collect();
+
+    assert_eq!(
+        ordered,
+        [
+            ("scripts/cart.rhai", 2),
+            ("scripts/cart.rhai", 3),
+            ("scripts/dock.rhai", 1),
+        ]
+    );
+
+    pane.asks_were_taken();
+    pane.clicks("scripts/cart.rhai:3: lamp + lamp");
+
+    let folder = pane.folder.clone();
+    let opened = move |line| Ask::OpenAMark {
+        path: folder.join("scripts/cart.rhai"),
+        line,
+    };
+
+    assert!(
+        pane.bench.asks.contains(&opened(3)),
+        "{:?}",
+        pane.bench.asks
+    );
+
+    pane.asks_were_taken();
+    pane.asks_of(ALL_THE_MARKS, Action::Focus);
+    pane.presses(Modifiers::NONE, Key::Home);
+    pane.presses(Modifiers::NONE, Key::Enter);
+
+    assert_eq!(pane.bench.asks, [opened(2)]);
+
+    pane.closes();
+}
+
+#[test]
+fn a_mark_is_let_go_by_delete_by_its_cross_and_all_of_them_by_one_button() {
+    let mut pane = Pane::marked_in_both();
+
+    let folder = pane.folder.clone();
+    let gone = move |name: &str, line| Ask::LetsAMarkGo {
+        path: folder.join(name),
+        line,
+    };
+
+    pane.asks_were_taken();
+    pane.asks_of(ALL_THE_MARKS, Action::Focus);
+    pane.presses(Modifiers::NONE, Key::End);
+    pane.asks_were_taken();
+    pane.presses(Modifiers::NONE, Key::Delete);
+
+    assert_eq!(pane.bench.asks, [gone("scripts/dock.rhai", 1)]);
+
+    pane.asks_were_taken();
+    pane.clicks_the_cross_of("scripts/cart.rhai:3");
+
+    assert_eq!(pane.bench.asks, [gone("scripts/cart.rhai", 3)]);
+
+    pane.asks_were_taken();
+    pane.clicks("Let all marks go");
+
+    assert_eq!(pane.bench.asks, [Ask::LetsAllMarksGo]);
+
+    pane.bench.scripts.lets_go_of_every_mark();
+    pane.settles();
+
+    assert!(pane.rows_of_marks().is_empty());
+    assert!(!pane.is_told(&format!("{THE_MARKS} (0)")));
+
+    pane.closes();
+}
+
+#[test]
+fn a_mark_whose_file_is_gone_is_said_so() {
+    let mut pane = Pane::marked_in_both();
+
+    pane.waits_for_what_is_said_of_marks("lamp + lamp");
+    fs::remove_file(pane.folder.join("scripts/dock.rhai")).expect("a file gone");
+    pane.waits_for_what_is_said_of_marks("the file is gone");
+
+    pane.closes();
+}
+
+#[test]
+fn a_held_number_is_typed_anew_where_it_is_and_asked_of_the_game() {
+    let mut pane = Pane::new();
+
+    pane.stands_with(0);
+    pane.types_into_the_first_held("12");
+
+    assert!(pane.is_typing_anew());
+    assert!(pane.set_to().is_empty());
+
+    pane.presses(Modifiers::NONE, Key::Enter);
+
+    assert_eq!(pane.set_to(), [Simple::Whole(12)]);
+    assert!(!pane.is_typing_anew());
+
+    pane.asks_were_taken();
+    pane.types_into_the_first_held("14");
+    pane.asks_of(super::THE_CALLS, Action::Focus);
+
+    assert_eq!(pane.set_to(), [Simple::Whole(14)]);
+
+    pane.closes();
+}
+
+#[test]
+fn what_is_not_of_its_kind_is_refused_in_words_and_escape_asks_nothing() {
+    let mut pane = Pane::new();
+
+    aloud::is_read_from_now(&pane.context, true);
+    pane.stands_with(0);
+    pane.types_into_the_first_held("1.5");
+    pane.presses(Modifiers::NONE, Key::Enter);
+
+    assert!(pane.is_typing_anew());
+    assert!(pane.is_told("Not a whole number"));
+    assert!(pane.set_to().is_empty());
+
+    pane.presses(Modifiers::NONE, Key::Escape);
+
+    assert!(!pane.is_typing_anew());
+    assert!(pane.set_to().is_empty());
+    assert!(!pane.bench.asks.contains(&Ask::Stop));
+
+    pane.closes();
+}
+
+#[test]
+fn what_a_call_above_holds_is_not_typed_anew() {
+    let mut pane = Pane::new();
+
+    pane.stands_with(1);
+    pane.asks_of(WHAT_IS_HELD, Action::Focus);
+    pane.presses(Modifiers::NONE, Key::Home);
+    pane.presses(Modifiers::NONE, Key::Enter);
+
+    assert!(!pane.is_typing_anew());
+    assert!(pane.set_to().is_empty());
 
     pane.closes();
 }

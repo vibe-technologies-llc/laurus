@@ -1,5 +1,6 @@
 pub mod across;
 pub mod checking;
+pub mod every_mark;
 pub mod finding;
 pub mod heard;
 mod lines;
@@ -31,6 +32,7 @@ use crate::{
     error::Result,
     scripts::{
         checking::{As, AtADesk, Checking, Desk},
+        every_mark::Listing,
         heard::Hearing,
         marks::{Mark, Marks},
         reach::Reached,
@@ -84,6 +86,7 @@ pub struct Scripts {
     pub times_rewritten: u64,
     pub is_asked_what_first: bool,
     pub stood: Option<Stood>,
+    pub listing: Listing,
 }
 
 pub fn whole(path: &Path) -> PathBuf {
@@ -197,6 +200,8 @@ impl Scripts {
             };
             let text = found.held.as_ref().map(|held| held.text.as_str());
 
+            self.listing.hears_of(path, found.held.clone());
+
             if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.path == *path)
                 && tab.hears_of_its_file(text, found.looked_at, now)
             {
@@ -224,7 +229,17 @@ impl Scripts {
         }
 
         let named = self.reached.named.iter().cloned().map(Sought::Named);
-        let open = self.tabs.iter().map(|tab| Sought::At(tab.path.clone()));
+        let marked = self.marked_and_closed();
+
+        self.listing.texts.retain(|path, _| {
+            marked.contains(path) || self.tabs.iter().any(|tab| tab.path == *path)
+        });
+
+        let open = self
+            .tabs
+            .iter()
+            .map(|tab| Sought::At(tab.path.clone()))
+            .chain(marked.into_iter().map(Sought::At));
 
         self.shelf
             .wants(roots, named.chain(open).collect::<BTreeSet<_>>());
@@ -410,11 +425,9 @@ impl Scripts {
             return Ok(false);
         };
 
-        if self
-            .stood
-            .as_ref()
-            .is_some_and(|stood| stood.still == *still)
-        {
+        if let Some(stood) = self.stood.as_mut().filter(|stood| stood.is_where(still)) {
+            stood.still.clone_from(still);
+
             return Ok(false);
         }
 

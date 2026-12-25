@@ -7,12 +7,19 @@ use egui::accesskit::Action;
 use laurus_platform::{Key, Modifiers, Press};
 use laurus_scene::Clock;
 
-use super::{CONTROL, Driven, FRAME, aloud::SHIFT, id, key_event, looks::WINDOWS};
+use super::{
+    CONTROL, Driven, FRAME,
+    aloud::{SHIFT, labels, one_that_starts},
+    id, key_event,
+    looks::WINDOWS,
+};
 use crate::{
     bench::Ask,
     editor::Editor,
     log::Messages,
-    panels::scripts::{THE_CALLS, WHAT_IS_HELD, WHAT_IT_ASKS_FIRST},
+    panels::scripts::{
+        ALL_THE_MARKS, THE_CALLS, THE_MARKS, TYPED_ANEW, WHAT_IS_HELD, WHAT_IT_ASKS_FIRST,
+    },
 };
 
 const SCENE: &str = "laurus = \"scene\"
@@ -687,4 +694,318 @@ fn a_step_that_meets_a_mark_stands_there_and_is_held_once_it_has_run_on() {
     driven.frame(&[]);
 
     assert_eq!(driven.clock(), held);
+}
+
+impl Driven {
+    fn types_anew(&mut self, typed: &str) {
+        self.press_with_control(Key::KeyA);
+        self.types(typed);
+        self.press(Key::Enter);
+        self.frame(&[]);
+    }
+
+    fn types_anew_the_first_held(&mut self, typed: &str) {
+        self.asks_of(WHAT_IS_HELD, Action::Focus);
+        self.press(Key::Home);
+        self.press(Key::Enter);
+
+        assert!(
+            self.stands_on().starts_with(TYPED_ANEW),
+            "{}",
+            self.stands_on()
+        );
+
+        self.types_anew(typed);
+    }
+
+    fn told(&mut self) -> Vec<String> {
+        self.reads();
+
+        let told = self.reads();
+
+        labels(&told).into_iter().map(str::to_owned).collect()
+    }
+
+    fn marks_of_every_script(&mut self) -> Vec<(String, usize)> {
+        self.editor
+            .bench
+            .scripts
+            .marks_as_saved()
+            .into_iter()
+            .map(|(path, mark)| {
+                let file = path.file_name().expect("a name").to_string_lossy();
+
+                (file.into_owned(), mark.line)
+            })
+            .collect()
+    }
+
+    fn marked_in_both_and_closed(named: &str) -> Option<Self> {
+        let mut driven = Self::with_two_carts(named)?;
+
+        driven.editor.opens_a_script(HELPS).expect("a script");
+        driven.frame(&[]);
+        driven.marks_line(2);
+        driven.editor.opens_a_script(CART).expect("a script");
+        driven.frame(&[]);
+        driven.marks_line(WHERE_IT_IS_PUT);
+        driven.marks_line(WHERE_IT_COUNTS);
+        driven.editor.bench.scripts.closes_all();
+        driven.editor.opens_a_script(CART).expect("a script");
+        driven
+            .editor
+            .bench
+            .scripts
+            .closes(&driven.folder.join(CART));
+        driven.editor.opens_a_script(HELPS).expect("a script");
+        driven.frame(&[]);
+
+        Some(driven)
+    }
+
+    fn opens_the_list_of_marks(&mut self) {
+        let header = self
+            .finds(&format!("{THE_MARKS} (3)"))
+            .expect("the header of the marks");
+
+        self.click(header);
+        self.frame(&[]);
+        self.frame(&[]);
+    }
+
+    fn front_is(&self, file: &str) -> bool {
+        self.editor
+            .bench
+            .scripts
+            .front()
+            .is_some_and(|tab| tab.path.ends_with(file))
+    }
+}
+
+#[test]
+fn a_value_typed_where_the_game_stands_is_what_the_script_goes_on_with() {
+    let Some(mut driven) = Driven::standing_at_a_mark("stands-set", WHERE_IT_COUNTS) else {
+        return;
+    };
+
+    let since = driven.clock();
+
+    driven.types_anew_the_first_held("100");
+
+    assert_eq!(driven.held("steps"), "100");
+    assert_eq!(
+        driven.stood_at(),
+        Some(("each_frame".to_owned(), WHERE_IT_COUNTS))
+    );
+    assert_eq!(driven.clock(), since);
+
+    driven.press(Key::F10);
+
+    assert_eq!(driven.held("steps"), "101");
+}
+
+#[test]
+fn a_value_that_is_not_of_its_kind_is_refused_in_words_and_escape_leaves_it_as_it_was() {
+    let Some(mut driven) = Driven::standing_at_a_mark("stands-set-wrong", WHERE_IT_COUNTS) else {
+        return;
+    };
+
+    driven.types_anew_the_first_held("1.5");
+
+    assert_eq!(driven.held("steps"), "0");
+    assert!(driven.stands_on().starts_with(TYPED_ANEW));
+    assert!(driven.finds("Not a whole number").is_some());
+
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+
+    assert!(driven.editor.bench.plays);
+    assert_eq!(driven.held("steps"), "0");
+    assert!(driven.finds("Not a whole number").is_none());
+}
+
+#[test]
+fn what_a_call_above_holds_cannot_be_changed() {
+    let Some(mut driven) = Driven::standing_at_a_mark("stands-set-above", WHERE_IT_CALLS) else {
+        return;
+    };
+
+    driven.press(Key::F11);
+    driven.asks_of("each_frame: scripts/cart.rhai", Action::Focus);
+    driven.asks_of(THE_CALLS, Action::Focus);
+    driven.press(Key::ArrowDown);
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.stood_at(),
+        Some(("each_frame".to_owned(), WHERE_IT_CALLS))
+    );
+
+    driven.asks_of(WHAT_IS_HELD, Action::Focus);
+    driven.press(Key::Home);
+    driven.press(Key::Enter);
+
+    let told = driven.reads();
+
+    assert!(
+        !labels(&told)
+            .iter()
+            .any(|said| said.starts_with(TYPED_ANEW))
+    );
+    assert!(!driven.stands_on().starts_with(TYPED_ANEW));
+}
+
+#[test]
+fn every_mark_is_listed_in_order_and_opened_or_let_go_by_pointer_and_by_keys() {
+    let Some(mut driven) = Driven::marked_in_both_and_closed("marks-listed") else {
+        return;
+    };
+
+    driven.opens_the_list_of_marks();
+
+    let told = driven.told();
+    let mut listed: Vec<&String> = told
+        .iter()
+        .filter(|said| said.starts_with("scripts/"))
+        .collect();
+
+    listed.sort();
+    listed.dedup();
+
+    assert_eq!(
+        listed,
+        [
+            "scripts/cart.rhai:5: steps += 1;",
+            "scripts/cart.rhai:7: me.place = #{ at: vec(far, 0, 0) };",
+            "scripts/helps.rhai:2: let whole = by * 2;",
+        ]
+    );
+
+    let row = driven.finds("scripts/cart.rhai:7").expect("the row");
+
+    driven.click(row);
+    driven.frame(&[]);
+
+    assert!(driven.front_is(CART));
+    assert_eq!(driven.marked_lines(), [WHERE_IT_COUNTS, WHERE_IT_IS_PUT]);
+
+    driven.asks_of(ALL_THE_MARKS, Action::Focus);
+    driven.press(Key::End);
+    driven.press(Key::Enter);
+    driven.frame(&[]);
+
+    assert!(driven.front_is(HELPS));
+
+    driven.asks_of(ALL_THE_MARKS, Action::Focus);
+    driven.press(Key::Home);
+    driven.press(Key::Delete);
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.marks_of_every_script(),
+        [
+            ("helps.rhai".to_owned(), 2),
+            ("cart.rhai".to_owned(), WHERE_IT_IS_PUT)
+        ]
+    );
+
+    let told = driven.reads();
+    let (_, row) = one_that_starts(&told, "scripts/helps.rhai:2");
+    let bounds = row.bounds().expect("where the row is");
+    let cross = egui::pos2(
+        bounds.x1 as f32 - 8.0,
+        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+    );
+
+    driven.click(cross);
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.marks_of_every_script(),
+        [("cart.rhai".to_owned(), WHERE_IT_IS_PUT)]
+    );
+
+    driven.editor.bench.asks.push(Ask::LetsAllMarksGo);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert!(driven.marks_of_every_script().is_empty());
+    assert!(driven.finds(&format!("{THE_MARKS} (0)")).is_none());
+}
+
+#[test]
+fn a_mark_whose_file_is_gone_or_whose_line_runs_nothing_is_said_so() {
+    let Some(mut driven) = Driven::marked_in_both_and_closed("marks-lacking") else {
+        return;
+    };
+
+    fs::remove_file(driven.folder.join(HELPS)).expect("a file gone");
+    fs::write(
+        driven.folder.join(CART),
+        GOES.replace("    steps += 1;\n", "\n"),
+    )
+    .expect("a script");
+    driven.editor.bench.scripts.closes_all();
+    driven.editor.opens_a_script(CART).expect("a script");
+    driven
+        .editor
+        .bench
+        .scripts
+        .closes(&driven.folder.join(CART));
+    driven
+        .editor
+        .opens_a_script("scripts/cart.rhai")
+        .expect("a script");
+    driven.frame(&[]);
+    driven.opens_the_list_of_marks();
+    driven.waits_for(|driven| {
+        driven
+            .editor
+            .bench
+            .scripts
+            .listing
+            .each
+            .iter()
+            .filter(|mark| mark.lacks.is_some())
+            .count()
+            == 2
+    });
+
+    let told = driven.told();
+
+    assert!(
+        told.iter()
+            .any(|said| said.ends_with("nothing runs on the line")),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|said| said.ends_with("the file is gone")),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn a_mark_stops_in_a_script_the_scene_names_with_a_dot_in_front() {
+    let Some(mut driven) = Driven::with("stands-dotted", |folder| {
+        fs::create_dir_all(folder.join("scripts")).expect("a folder");
+        fs::write(
+            folder.join("scene.toml"),
+            SCENE.replace("\"scripts/", "\"./scripts/"),
+        )
+        .expect("a scene");
+        fs::write(folder.join(CART), GOES).expect("a script");
+        fs::write(folder.join(HELPS), HELPS_IT).expect("a script");
+    }) else {
+        return;
+    };
+
+    driven.editor.opens_a_script(CART).expect("a script");
+    driven.frame(&[]);
+    driven.marks_line(WHERE_IT_COUNTS);
+    driven.plays_until_it_stands();
+
+    assert_eq!(
+        driven.stood_at(),
+        Some(("each_frame".to_owned(), WHERE_IT_COUNTS))
+    );
 }

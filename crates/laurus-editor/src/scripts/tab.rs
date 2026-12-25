@@ -321,6 +321,14 @@ impl Tab {
             .collect();
     }
 
+    pub fn lets_go_of_the_mark_at(&mut self, line: usize) {
+        self.marks.retain(|mark| mark.line != line);
+    }
+
+    pub fn lets_go_of_every_mark(&mut self) {
+        self.marks.clear();
+    }
+
     pub const fn is_stopped_at(&self) -> bool {
         matches!(self.tongue, Tongue::Rhai)
     }

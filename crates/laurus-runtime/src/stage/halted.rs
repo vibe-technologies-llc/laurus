@@ -1,6 +1,7 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use laurus_audio::{Desk, Ears};
+use laurus_core::is_one_file;
 use laurus_script::{Halt, Onward, Scripts, Standstill};
 
 use super::Stage;
@@ -57,8 +58,11 @@ impl Stage {
     pub(super) fn forgets_the_marks_in(&mut self, written_again: &BTreeSet<String>) {
         let before = self.halts.len();
 
-        self.halts
-            .retain(|halt| !written_again.contains(&halt.file));
+        self.halts.retain(|halt| {
+            !written_again
+                .iter()
+                .any(|written| is_one_file(written, &halt.file))
+        });
 
         if self.halts.len() < before {
             self.heeds_the_marks();

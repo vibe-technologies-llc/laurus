@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     sync::{
         Arc,
@@ -14,11 +15,11 @@ use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 
 use crate::{
     About, Attended, Halt, Halts, Hook, Onward, Outcome, OwnTool, Result, Resumes, Said, Script,
-    Scripting, Scripts, Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS, VERBS_OF_TOOLS,
-    defined_in, faults_of, files_used_by, own_tools::tests::Desk, quoted_in, script_keeps,
-    scripts_answer_each, scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step,
-    scripts_hear, span_of, trials::tests::Stand, used_in, what_is_wrong_with_a_condition,
-    where_it_halts,
+    Scripting, Scripts, Settable, Simple, Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS,
+    VERBS_OF_TOOLS, defined_in, faults_of, files_used_by, own_tools::tests::Desk, quoted_in,
+    script_keeps, scripts_answer_each, scripts_are_known, scripts_begin, scripts_each_frame,
+    scripts_each_step, scripts_hear, span_of, tongue::LONGEST_TEXT, trials::tests::Stand, used_in,
+    what_is_wrong_with_a_condition, where_it_halts,
 };
 
 const SHIPPED: [&str; 4] = [
@@ -131,7 +132,11 @@ const LINES: [&str; 6] = [
 ];
 const MOST_STANDS: usize = 24;
 const MOST_CASES: usize = 3;
-const WAYS_ON: [Onward; 4] = [
+const WAYS_ON: [Onward; 5] = [
+    Onward::Sets {
+        name: Cow::Borrowed("speed"),
+        to: Simple::Whole(7),
+    },
     Onward::IntoACall,
     Onward::ToTheNextLine,
     Onward::OutOfTheCall,
@@ -297,7 +302,7 @@ impl Stood {
                     assert!(!still.levels.is_empty(), "{still:?}");
 
                     match counts.fetch_add(1, Ordering::Relaxed) {
-                        stood if stood < MOST_STANDS => WAYS_ON[stood % WAYS_ON.len()],
+                        stood if stood < MOST_STANDS => WAYS_ON[stood % WAYS_ON.len()].clone(),
                         _ => Onward::RunsOn,
                     }
                 }),
@@ -613,6 +618,19 @@ fn a_mark_on_any_line_of_any_text_goes_to_one_of_its_lines_and_any_condition_is_
         }
 
         what_is_wrong_with_a_condition(text);
+
+        for takes in [
+            Settable::Whole,
+            Settable::Number,
+            Settable::Flag,
+            Settable::Text(String::new()),
+        ] {
+            match takes.reads(text) {
+                Ok(Simple::Number(number)) => assert!(number.is_finite(), "{number}"),
+                Ok(Simple::Text(read)) => assert!(read.len() <= LONGEST_TEXT, "{}", read.len()),
+                Ok(Simple::Whole(_) | Simple::Flag(_)) | Err(_) => {}
+            }
+        }
 
         Verdict::Taken
     });

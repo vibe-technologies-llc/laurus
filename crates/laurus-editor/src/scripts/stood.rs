@@ -27,6 +27,20 @@ impl Stood {
         }
     }
 
+    pub fn is_where(&self, still: &Standstill) -> bool {
+        let places = |still: &Standstill| {
+            still
+                .levels
+                .iter()
+                .map(|level| (level.function.clone(), level.file.clone(), level.line))
+                .collect::<Vec<_>>()
+        };
+
+        self.still.of == still.of
+            && self.still.hook == still.hook
+            && places(&self.still) == places(still)
+    }
+
     pub fn looked_at(&self) -> Option<&Level> {
         self.still.levels.get(self.level)
     }

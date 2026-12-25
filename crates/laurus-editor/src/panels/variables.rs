@@ -99,6 +99,7 @@ mod tests {
 
     fn named(name: &str, says: &str, within: Vec<Shown>, left_out: usize) -> Shown {
         Shown {
+            takes: None,
             name: name.to_owned(),
             says: says.to_owned(),
             within,

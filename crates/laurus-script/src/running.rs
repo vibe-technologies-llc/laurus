@@ -15,6 +15,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
+use laurus_core::is_one_file;
 use laurus_scene::{Clock, EvenAtRest, Value, is_out_of_play};
 use parking_lot::Mutex;
 use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope, ScriptFnMetadata};
@@ -428,7 +429,12 @@ impl Scripts {
     }
 
     pub fn text_of(&self, file: &str) -> Option<Arc<str>> {
-        let written = self.files.get(file)?.as_ref()?;
+        let written = self.files.get(file).and_then(Option::as_ref).or_else(|| {
+            self.files
+                .iter()
+                .filter(|(named, _)| is_one_file(named, file))
+                .find_map(|(_, written)| written.as_ref())
+        })?;
 
         Some(Arc::clone(&written.text))
     }

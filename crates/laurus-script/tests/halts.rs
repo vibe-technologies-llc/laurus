@@ -1,8 +1,8 @@
 use std::{collections::VecDeque, mem, sync::Arc, thread, time::Duration};
 
 use laurus_script::{
-    Attended, Dice, Halt, Halts, Hook, Onward, Said, Script, Scripts, Shown, Standstill, Told,
-    script_keeps_the, what_is_wrong_with_a_condition, where_it_halts,
+    Attended, Dice, Halt, Halts, Hook, Onward, Said, Script, Scripts, Settable, Shown, Simple,
+    Standstill, Told, Unfit, script_keeps_the, what_is_wrong_with_a_condition, where_it_halts,
 };
 use parking_lot::Mutex;
 
@@ -10,6 +10,9 @@ use crate::stood::Stood;
 
 const FILE: &str = "a.rhai";
 const HELPS: &str = "helps.rhai";
+const NEXT: Onward = Onward::ToTheNextLine;
+const INTO: Onward = Onward::IntoACall;
+const OUT: Onward = Onward::OutOfTheCall;
 
 struct Attending {
     attended: Attended,
@@ -163,11 +166,7 @@ fn a_mark_in_a_file_that_is_used_stops_there_and_the_calls_name_their_file_and_l
 
 #[test]
 fn next_goes_over_calls_into_goes_within_and_out_comes_back_to_who_called() {
-    let next = Onward::ToTheNextLine;
-    let into = Onward::IntoACall;
-    let out = Onward::OutOfTheCall;
-
-    let (_, over) = nested(&[(FILE, 11, None)], &[next, next, next]);
+    let (_, over) = nested(&[(FILE, 11, None)], &[NEXT, NEXT, NEXT]);
 
     assert_eq!(
         over.lines(),
@@ -180,7 +179,7 @@ fn next_goes_over_calls_into_goes_within_and_out_comes_back_to_who_called() {
 
     let (_, within) = nested(
         &[(FILE, 11, None)],
-        &[into, next, next, into, into, out, into, out],
+        &[INTO, NEXT, NEXT, INTO, INTO, OUT, INTO, OUT],
     );
 
     assert_eq!(
@@ -466,8 +465,7 @@ fn begins() {
     }
 }
 ";
-    let next = Onward::ToTheNextLine;
-    let attending = Attending::who_says(&[next, next, Onward::RunsOn, Onward::GivenUp]);
+    let attending = Attending::who_says(&[NEXT, NEXT, Onward::RunsOn, Onward::GivenUp]);
     let (mut stood, one) = Stood::with(text);
 
     attending.marks(&mut stood, &[(FILE, 5, None)]);
@@ -564,4 +562,153 @@ fn each_frame(seconds) {
         ]
     );
     assert_eq!(where_it_halts("fn a( {", 1), Halts::NotRead);
+}
+
+fn sets(name: &'static str, to: Simple) -> Onward {
+    Onward::Sets {
+        name: name.into(),
+        to,
+    }
+}
+
+fn kept_of(stood: &mut Stood, name: &str) -> Option<Said> {
+    let one = stood
+        .world
+        .query_filtered::<bevy_ecs::entity::Entity, bevy_ecs::query::With<Script>>()
+        .single(&stood.world)
+        .expect("the one there is");
+
+    script_keeps_the(&stood.world, one, name)
+}
+
+#[test]
+fn a_variable_set_where_the_game_stands_is_what_the_script_goes_on_with_and_is_read_back() {
+    let (mut stood, attending) = nested(&[(FILE, 5, None)], &[sets("a", Simple::Whole(100))]);
+
+    let seen = attending.take();
+
+    assert_eq!(seen.len(), 3);
+    assert_eq!(
+        shown(&seen[0].levels[0].holds, "a").takes,
+        Some(Settable::Whole)
+    );
+    assert_eq!(shown(&seen[0].levels[0].holds, "a").says, "1");
+    assert_eq!(shown(&seen[1].levels[0].holds, "a").says, "100");
+    assert_eq!(seen[1].levels[0].line, seen[0].levels[0].line);
+    assert_eq!(kept_of(&mut stood, "kept"), Some(Said::Count(207)));
+}
+
+#[test]
+fn a_variable_of_another_kind_a_constant_and_one_of_a_level_above_are_left_as_they_were() {
+    let attending = Attending::who_says(&[
+        sets("a", Simple::Number(100.0)),
+        sets("a", Simple::Text("100".to_owned())),
+        sets("kept", Simple::Whole(100)),
+        sets("one", Simple::Whole(100)),
+        sets("fixed", Simple::Whole(100)),
+        sets("large", Simple::Number(f64::INFINITY)),
+    ]);
+    let mut stood = Stood::default();
+
+    stood.write(
+        FILE,
+        "let kept = 1;
+
+fn adds(a) {
+    const fixed = 1;
+    let large = 1.5;
+
+    a + fixed + large.to_int()
+}
+
+fn each_frame(seconds) {
+    let one = 1;
+    kept += adds(one);
+}
+",
+    );
+    stood.put("one", FILE, &[]);
+    attending.marks(&mut stood, &[(FILE, 7, None)]);
+    stood.frames(1);
+    stood.nothing_went_wrong();
+
+    let seen = attending.take();
+    let last = &seen.last().expect("it stood").levels[0].holds;
+
+    assert_eq!(seen.len(), 7);
+    assert_eq!(shown(last, "a").says, "1");
+    assert_eq!(shown(last, "large").says, "1.5");
+    assert_eq!(shown(last, "fixed").takes, None);
+    assert!(
+        seen[0].levels[1]
+            .holds
+            .iter()
+            .all(|shown| shown.takes.is_none())
+    );
+    assert_eq!(kept_of(&mut stood, "kept"), Some(Said::Count(4)));
+}
+
+#[test]
+fn a_flag_and_a_line_of_text_can_be_set_and_what_cannot_be_read_as_its_kind_is_refused() {
+    let attending = Attending::who_says(&[
+        sets("on", Simple::Flag(true)),
+        sets("word", Simple::Text("late".to_owned())),
+    ]);
+    let mut stood = Stood::default();
+
+    stood.write(
+        FILE,
+        "let said = \"\";
+
+fn each_frame(seconds) {
+    let on = false;
+    let word = \"early\";
+    let many = [1];
+
+    if on { said += word; }
+}
+",
+    );
+    stood.put("one", FILE, &[]);
+    attending.marks(&mut stood, &[(FILE, 8, None)]);
+    stood.frames(1);
+    stood.nothing_went_wrong();
+
+    let seen = attending.take();
+    let first = &seen[0].levels[0].holds;
+
+    assert_eq!(shown(first, "on").takes, Some(Settable::Flag));
+    assert_eq!(
+        shown(first, "word").takes,
+        Some(Settable::Text("early".to_owned()))
+    );
+    assert_eq!(shown(first, "many").takes, None);
+    assert_eq!(
+        kept_of(&mut stood, "said"),
+        Some(Said::Text("late".to_owned()))
+    );
+
+    assert_eq!(Settable::Whole.reads(" 12 "), Ok(Simple::Whole(12)));
+    assert_eq!(Settable::Whole.reads("1.5"), Err(Unfit::NotAWholeNumber));
+    assert_eq!(Settable::Number.reads("2"), Ok(Simple::Number(2.0)));
+    assert_eq!(Settable::Number.reads("inf"), Err(Unfit::NotFinite));
+    assert_eq!(Settable::Number.reads("two"), Err(Unfit::NotANumber));
+    assert_eq!(Settable::Flag.reads("yes"), Err(Unfit::NotAFlag));
+    assert!(matches!(
+        Settable::Text(String::new()).reads(&"a".repeat(1 << 20)),
+        Err(Unfit::TooLong { .. })
+    ));
+}
+
+#[test]
+fn a_mark_written_another_way_stops_in_the_same_file_and_one_that_goes_up_does_not() {
+    for written in ["./a.rhai", ".//a.rhai"] {
+        let (_, attending) = nested(&[(written, 5, None)], &[]);
+
+        assert_eq!(attending.lines().len(), 2, "{written}");
+    }
+
+    let (_, attending) = nested(&[("b/../a.rhai", 5, None)], &[]);
+
+    assert_eq!(attending.lines(), []);
 }

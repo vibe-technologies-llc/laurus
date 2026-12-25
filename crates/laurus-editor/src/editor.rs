@@ -1438,6 +1438,14 @@ impl Editor {
                 }
             }
 
+            Ask::OpenAMark { path, line } => self.opens_at_a_mark(&path, line),
+
+            Ask::LetsAMarkGo { path, line } => {
+                self.bench.scripts.lets_go_of_a_mark(&path, line);
+            }
+
+            Ask::LetsAllMarksGo => self.bench.scripts.lets_go_of_every_mark(),
+
             Ask::LookAtTheCall(level) => {
                 let gone = self.bench.scripts.goes_to_the_call(level);
 
@@ -1965,12 +1973,30 @@ impl Editor {
         }
     }
 
+    fn opens_at_a_mark(&mut self, path: &Path, line: usize) {
+        let opened = self.bench.scripts.opens(path);
+
+        if self.bench.tried(opened).is_some()
+            && let Some(tab) = self.bench.scripts.front_mut()
+        {
+            let begins = tab.begins_at(line);
+
+            tab.selects = Some(begins..begins);
+            self.bench.scripts.is_open = true;
+        }
+    }
+
     fn goes_on(&mut self, onward: Onward, stage: &mut Stage) {
+        let runs_on = onward == Onward::RunsOn;
+
+        if !matches!(onward, Onward::Sets { .. }) {
+            self.bench.scripts.stood = None;
+        }
+
         stage.goes_on(onward);
-        self.bench.scripts.stood = None;
         self.sees_whether_the_game_stands(stage);
 
-        if self.bench.scripts.stood.is_none() && onward == Onward::RunsOn && !self.bench.is_held {
+        if self.bench.scripts.stood.is_none() && runs_on && !self.bench.is_held {
             self.is_in_the_game = self.was_in_the_game_as_it_stood;
         }
     }

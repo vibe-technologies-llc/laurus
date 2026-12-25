@@ -1,3 +1,4 @@
+mod changing;
 mod defined;
 mod definitions;
 mod error;
@@ -29,6 +30,7 @@ mod verbs;
 mod written;
 
 pub use crate::{
+    changing::{Settable, Simple, Unfit},
     defined::{Defined, Defines, defined_in},
     definitions::DEFINITIONS,
     error::{Error, Result, Where},

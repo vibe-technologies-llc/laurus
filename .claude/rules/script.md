@@ -163,6 +163,13 @@ The editor reads scripts through `laurus-script` alone; nothing runs and spans a
 Only the editor attends (`editor.md`, *Marks and standing still*). A `Halt` is file, line and `only_if`; `Scripts::halt_at` hands
 an `Attended` a `Standstill` (`Level`s) and gets `Onward`.
 
+- **A mark's file is compared made plain** (`is_one_file`, by `name_within` of `laurus-core`), so `./a.rhai` in a scene is
+  `a.rhai`; going up is another file.
+- **A variable of the innermost call may be set** (`Onward::Sets`, a `Simple`) while the call stands at a statement: no
+  constant, only a number, a flag or one line of text shown whole (`Settable`), never changing its kind, finite, within
+  `LONGEST_TEXT`. Nothing is run; the script stands again and the value is read back. Anything else, and one set where
+  `Standstill::is_lent` is false (a call that just came back), does nothing.
+
 - **A script stands before a statement**; marks are by rhai's statement places (`Runs`, `where_it_halts`), so a mark in a used
   file stops every user. Leaving a call returns to its line.
 - **Standing is no work**: the budget counts operations, not time; giving up is no fault.

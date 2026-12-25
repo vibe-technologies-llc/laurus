@@ -1,4 +1,5 @@
 mod everywhere;
+mod marked;
 mod marking;
 mod standing;
 
@@ -25,13 +26,15 @@ mod tests;
 
 use self::{
     everywhere::Everywhere,
+    marked::Every,
     marking::{Lines, Marking},
     standing::Standing,
 };
 #[cfg(test)]
 pub use self::{
+    marked::{ALL_THE_MARKS, THE_MARKS},
     marking::WHAT_IT_ASKS_FIRST,
-    standing::{THE_CALLS, WHAT_IS_HELD},
+    standing::{THE_CALLS, TYPED_ANEW, WHAT_IS_HELD},
 };
 use crate::{
     bench::{Ask, Bench},
@@ -94,6 +97,7 @@ pub struct Writing {
     lexed: Lately,
     marking: Marking,
     standing: Standing,
+    every: Every,
     nothing_runs_at: Option<usize>,
 }
 
@@ -501,7 +505,7 @@ impl Writing {
 
         scripts.surfaces_are_worked_out_at(desk);
         scripts.checks(now);
-        scripts.gathers(roots, now);
+        scripts.gathers(roots.clone(), now);
         ui.spacing_mut().item_spacing.y = 0.0;
 
         if std::mem::take(&mut scripts.is_to_search_all) {
@@ -527,7 +531,12 @@ impl Writing {
             }
         };
 
-        let whole = all.with_max_y(searches_in.top());
+        scripts.lists_every_mark(roots.as_ref());
+
+        let listed_in = all
+            .with_max_y(searches_in.top())
+            .with_min_y(searches_in.top() - self.every.high(scripts).min(all.height() * 0.5));
+        let whole = all.with_max_y(listed_in.top());
         let [writes_in, between, looks_up_in] =
             parted_for_the_reference(whole, scripts.shows_the_reference, look::hair(ui.ctx()));
 
@@ -550,6 +559,14 @@ impl Writing {
             ui.scope_builder(UiBuilder::new().max_rect(looks_up_in), |ui| {
                 ui.set_clip_rect(looks_up_in);
                 self.reference(ui, scripts, &scripting);
+            });
+        }
+
+        if listed_in.height() > 0.0 {
+            ui.scope_builder(UiBuilder::new().max_rect(listed_in), |ui| {
+                ui.set_clip_rect(listed_in);
+                look::rule(ui);
+                self.every.show(ui, scripts, &mut bench.asks);
             });
         }
 
@@ -805,7 +822,10 @@ impl Writing {
         if let Some(stood) = stood {
             ui.scope_builder(UiBuilder::new().max_rect(stands_in), |ui| {
                 look::rule(ui);
-                self.standing.show(ui, stood, asks);
+
+                if let Some(said) = self.standing.show(ui, stood, asks) {
+                    self.says = Some(said);
+                }
             });
         }
 

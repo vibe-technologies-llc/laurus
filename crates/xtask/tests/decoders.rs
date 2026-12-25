@@ -753,6 +753,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/tiles/laid.rs", TriedBy(TILES)),
     ("laurus-scene/src/value.rs", TriedBy(SCENES)),
     ("laurus-scene/src/wire.rs", TriedBy(TELLINGS)),
+    ("laurus-script/src/changing.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/said.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/script.rs", TriedBy(SCRIPTS)),
     ("laurus-script/src/tongue.rs", TriedBy(SCRIPTS)),

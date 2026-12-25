@@ -7,11 +7,12 @@ use std::{
     time::SystemTime,
 };
 
+use laurus_core::name_within;
 use parking_lot::Mutex;
 
 use crate::{
     error::{Error, Result},
-    pack::{Pack, PackedFile, name_within},
+    pack::{Pack, PackedFile},
     shipped::{Shipment, Shipped},
 };
 

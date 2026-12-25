@@ -1,9 +1,11 @@
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap},
     sync::Arc,
 };
 
 use bevy_ecs::{entity::Entity, world::World};
+use laurus_core::is_one_file;
 use parking_lot::Mutex;
 use rhai::{
     AST, ASTNode, CallFnOptions, Dynamic, Engine, EvalAltResult, EvalContext, Expr, Position, Stmt,
@@ -11,6 +13,7 @@ use rhai::{
 };
 
 use crate::{
+    changing::{Settable, Simple},
     error::{Where, words_of},
     hook::Hook,
     running::Program,
@@ -30,8 +33,9 @@ pub struct Halt {
     pub only_if: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Onward {
+    Sets { name: Cow<'static, str>, to: Simple },
     RunsOn,
     ToTheNextLine,
     IntoACall,
@@ -54,6 +58,7 @@ pub struct Standstill {
     pub made_of: Vec<String>,
     pub levels: Vec<Level>,
     pub me: Shown,
+    pub is_lent: bool,
 }
 
 pub type Attends = Arc<dyn Fn(&mut World, Standstill) -> Onward + Send + Sync>;
@@ -140,7 +145,7 @@ impl Reached {
                 )
             }));
 
-            for halt in halts.iter().filter(|halt| halt.file == file) {
+            for halt in halts.iter().filter(|halt| is_one_file(&halt.file, file)) {
                 if let Some((_, address)) = runs.first_from(halt.line) {
                     halted.entry(address).or_default().push(halt.clone());
                 }
@@ -242,6 +247,18 @@ fn held_in(context: &EvalContext<'_, '_, '_, '_, '_, '_>) -> Vec<(String, Dynami
     );
     held.reverse();
     held
+}
+
+fn sets(context: &mut EvalContext<'_, '_, '_, '_, '_, '_>, name: &str, to: &Simple) {
+    if name == THIS {
+        if let Some(this) = context.this_ptr_mut() {
+            to.is_put_into(this);
+        }
+    } else if name != ME
+        && let Some(held) = context.scope_mut().get_mut(name)
+    {
+        to.is_put_into(held);
+    }
 }
 
 fn asking(engine: &Engine, condition: &str) -> Result<AST, String> {
@@ -406,7 +423,17 @@ impl Halting {
         {
             innermost.holds = held_in(context)
                 .iter()
-                .map(|(name, held)| showing.shows(name, held))
+                .map(|(name, held)| {
+                    let mut shown = showing.shows(name, held);
+                    let may_change =
+                        name == THIS || context.scope().is_constant(name) == Some(false);
+
+                    if may_change {
+                        shown.takes = Settable::of(held);
+                    }
+
+                    shown
+                })
                 .collect();
         }
 
@@ -421,6 +448,7 @@ impl Halting {
                 .collect(),
             levels,
             me,
+            is_lent: context.is_some(),
         })
     }
 
@@ -452,7 +480,7 @@ impl Halting {
         };
 
         let seeks = match onward {
-            Onward::RunsOn => None,
+            Onward::RunsOn | Onward::Sets { .. } => None,
             Onward::ToTheNextLine => Some(Seeks::TheNextLine),
             Onward::IntoACall => Some(Seeks::ACall),
             Onward::OutOfTheCall => Some(Seeks::TheEndOfTheCall),
@@ -475,7 +503,7 @@ impl Halting {
 
     pub fn heeds(
         &self,
-        context: &EvalContext<'_, '_, '_, '_, '_, '_>,
+        context: &mut EvalContext<'_, '_, '_, '_, '_, '_>,
         event: DebuggerEvent<'_>,
         node: ASTNode<'_>,
     ) -> Result<DebuggerCommand, Box<EvalAltResult>> {
@@ -598,12 +626,25 @@ impl Halting {
 
         drop(state);
 
-        let Some(standstill) = self.standstill(Some(context)) else {
+        let Some(mut standstill) = self.standstill(Some(context)) else {
             return Ok(looks_out);
         };
 
+        let onward = loop {
+            match self.waits(standstill) {
+                Onward::Sets { name, to } => sets(context, &name, &to),
+                onward => break onward,
+            }
+
+            let Some(again) = self.standstill(Some(context)) else {
+                return Ok(looks_out);
+            };
+
+            standstill = again;
+        };
+
         self.goes_on(
-            self.waits(standstill),
+            onward,
             Sought {
                 seeks: Seeks::TheNextLine,
                 from: spot,
@@ -627,9 +668,19 @@ impl Halting {
             })
         });
 
-        match from.zip(self.standstill(None)) {
-            Some((from, standstill)) => self.goes_on(self.waits(standstill), from),
-            None => Ok(DebuggerCommand::StepInto),
+        let Some(from) = from else {
+            return Ok(DebuggerCommand::StepInto);
+        };
+
+        loop {
+            let Some(standstill) = self.standstill(None) else {
+                return Ok(DebuggerCommand::StepInto);
+            };
+
+            match self.waits(standstill) {
+                Onward::Sets { .. } => {}
+                onward => return self.goes_on(onward, from),
+            }
         }
     }
 }

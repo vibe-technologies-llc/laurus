@@ -18,6 +18,7 @@ mod spans;
 pub mod steps;
 mod tag;
 mod through;
+mod within;
 
 pub use crate::{
     beside::{
@@ -49,4 +50,5 @@ pub use crate::{
     },
     tag::Tag,
     through::Through,
+    within::{is_one_file, name_within},
 };

@@ -3,6 +3,7 @@ use laurus_scene::{Id, Name, Registry};
 use rhai::{Dynamic, FnPtr, Scope};
 
 use crate::{
+    changing::Settable,
     said::Said,
     token::ME,
     tongue::{Handle, PartOf, Vector, given},
@@ -10,7 +11,7 @@ use crate::{
 
 const MOST_WITHIN: usize = 50;
 const MOST_IN_ALL: usize = 2_000;
-const LONGEST_SHOWN: usize = 200;
+pub const LONGEST_SHOWN: usize = 200;
 const DEEPEST_SHOWN: usize = 8;
 const MOST_KEPT_WHOLE: usize = 64;
 
@@ -20,6 +21,7 @@ pub struct Shown {
     pub says: String,
     pub within: Vec<Self>,
     pub left_out: usize,
+    pub takes: Option<Settable>,
 }
 
 pub enum AsItWas {

@@ -9,10 +9,11 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     ops::Range,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
+use laurus_core::name_within;
 use lz4_flex::block::{compress, decompress_into};
 pub use since::Moved;
 
@@ -88,28 +89,6 @@ pub struct PackedFile {
     at: u64,
     held: Option<(u64, Vec<u8>)>,
     compressed: Vec<u8>,
-}
-
-pub fn name_within(inside: &Path) -> Option<String> {
-    let mut name = String::new();
-
-    for part in inside.components() {
-        match part {
-            Component::CurDir => {}
-
-            Component::Normal(part) => {
-                if !name.is_empty() {
-                    name.push('/');
-                }
-
-                name.push_str(part.to_str()?);
-            }
-
-            _ => return None,
-        }
-    }
-
-    (!name.is_empty()).then_some(name)
 }
 
 fn chunks_in(bytes: u64) -> u64 {

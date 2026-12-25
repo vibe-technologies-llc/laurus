@@ -32,6 +32,7 @@ pub enum Needs {
     AnotherView,
     AScriptShown,
     AGameThatStands,
+    AMark,
     AGameThatRuns,
     RoomForOneMore,
     SeveralWhoPlay,
@@ -135,6 +136,7 @@ impl Command {
 
             Needs::AScriptShown => bench.scripts.is_open && bench.scripts.front().is_some(),
             Needs::AGameThatStands => bench.scripts.stood.is_some(),
+            Needs::AMark => bench.scripts.has_any_mark(),
             Needs::AGameThatRuns => bench.plays && bench.scripts.stood.is_none(),
 
             Needs::RoomForOneMore => document.is_some() && bench.seats.has_room(),
@@ -556,6 +558,14 @@ pub const STOPS_HERE_ONLY_IF: Command = asks(
     |bench, _| bench.scripts.marks_here = Some(Marks::AndAsks),
 )
 .hinted("The game stands still at the line only when something holds");
+pub const LETS_ALL_MARKS_GO: Command = asks(
+    "Let all marks go",
+    "",
+    Icon::Close,
+    Needs::AMark,
+    |bench, _| bench.asks.push(Ask::LetsAllMarksGo),
+)
+.hinted("The game stops at no line of any script");
 pub const SEARCHES_IN_SCRIPTS: Command = asks(
     "Search in scripts",
     "Ctrl+Shift+F",
@@ -793,7 +803,7 @@ pub const OF_ITS_PREFAB: [Command; 4] = [
     PARTS_FROM_ITS_PREFAB,
 ];
 
-pub const ALL: [Command; 78] = [
+pub const ALL: [Command; 79] = [
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
@@ -805,6 +815,7 @@ pub const ALL: [Command; 78] = [
     OUT_OF_THE_CALL,
     STOPS_HERE,
     STOPS_HERE_ONLY_IF,
+    LETS_ALL_MARKS_GO,
     SEARCHES_IN_SCRIPTS,
     SAVE,
     SAVE_AS,

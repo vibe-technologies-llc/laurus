@@ -708,6 +708,6 @@ pub fn is_halted_by(engine: &mut Engine, halting: &Arc<Halting>) {
 
     engine.register_debugger(
         |_, debugger| debugger,
-        move |context, event, node, _, _| halting.heeds(&context, event, node),
+        move |mut context, event, node, _, _| halting.heeds(&mut context, event, node),
     );
 }

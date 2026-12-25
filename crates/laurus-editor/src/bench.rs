@@ -95,6 +95,15 @@ const SETS_THE_SKY: &str = "set the sky";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    OpenAMark {
+        path: PathBuf,
+        line: usize,
+    },
+    LetsAMarkGo {
+        path: PathBuf,
+        line: usize,
+    },
+    LetsAllMarksGo,
     Settings,
     SettingsAt(Section),
     Palette,
