@@ -272,7 +272,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Soft bodies** (`physics.md`): jelly, tyres, cushions and flesh that give and spring back, met by bodies and pushing them, the same at every frame rate and in a save, drawn as cloth is.
 - [M] **Something hidden, or put to rest whole** (`scene.md`): a `panel` has `shown` and nothing of the world has, so a roof, a prop or a bridge is taken out and made again. Left: a part that hides an entity and what hangs from it from the eye and from every ray, and one
   that also takes it out of the solids, the sounds and the scripts; in saves and told to who joined.
-- [S] **A save that says what it holds** (`scene.md`): `saves()` gives a name, an age and a picture. Left: the scene, how long was played and a few words of the game's own, read without reading the whole save.
 - [S] **Bodies that are kept from moving some ways** (`physics.md`): a loose body in 3D turns and goes every way, so one that must stay upright needs a joint.
 - [S] **A rail that goes to a place, and joints that say where they stand** (`physics.md`): a `hinge` has `rests_at` and a `rail` only a speed; and no script asks how far a lever is turned or a drawer drawn.
 - [M] **An export with a program of its own, and what it is made of** (`scene.md`): `laurus export` packs the plain `laurus`, so a game with a plugin is put together by hand; and it says how large the whole is and not what takes the room.
