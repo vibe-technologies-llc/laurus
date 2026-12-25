@@ -1,4 +1,5 @@
 mod any_of;
+pub mod brought;
 mod coded;
 pub mod material;
 pub mod noded;
@@ -186,6 +187,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>, pictured:
         && bench.document.is_some()
     {
         material::show(ui, bench, &file, pictured);
+
+        return;
+    }
+
+    if bench.asked.is_some() && bench.document.is_some() {
+        brought::show(ui, bench);
 
         return;
     }

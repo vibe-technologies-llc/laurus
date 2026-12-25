@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{files, write_whole};
+use laurus_asset::{Rules, files, write_whole};
 use laurus_scene::{CastFile, EffectFile, MaterialFile, SharedFile, StoryFile};
 
 use super::what_is_at;
@@ -215,6 +215,37 @@ impl OwnFile for CastFile {
 
     fn is_of_somebody_else(path: &Path) -> Error {
         Error::CastOfSomebodyElse {
+            path: path.to_owned(),
+        }
+    }
+}
+
+impl OwnFile for Rules {
+    fn read(path: &Path) -> Result<Self> {
+        let text = text_at(path).map_err(|source| Error::ReadingRules {
+            path: path.to_owned(),
+            source,
+        })?;
+
+        Self::read(&text).map_err(|source| Error::NoRules {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })
+    }
+
+    fn writes(&self, path: &Path) -> Result<()> {
+        write_whole(path, &[self.written().as_bytes()]).map_err(|source| Error::SavingRules {
+            path: path.to_owned(),
+            source,
+        })
+    }
+
+    fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        self.taking_what_changed(before, theirs)
+    }
+
+    fn is_of_somebody_else(path: &Path) -> Error {
+        Error::RulesOfSomebodyElse {
             path: path.to_owned(),
         }
     }

@@ -62,7 +62,7 @@ pub struct Rule {
     besides: Table,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct Rules {
     pub rules: Vec<Rule>,
     besides: Table,
@@ -223,6 +223,24 @@ impl Tailored {
         }
     }
 
+    #[must_use]
+    pub fn taking_what_changed(self, before: Self, theirs: Self) -> Self {
+        fn changed<T: PartialEq>(mine: T, before: &T, theirs: T) -> T {
+            if mine == *before { theirs } else { mine }
+        }
+
+        Self {
+            mono: changed(self.mono, &before.mono, theirs.mono),
+            silence_under: changed(
+                self.silence_under,
+                &before.silence_under,
+                theirs.silence_under,
+            ),
+            loops_over: changed(self.loops_over, &before.loops_over, theirs.loops_over),
+            most_across: changed(self.most_across, &before.most_across, theirs.most_across),
+        }
+    }
+
     pub fn of(file: &Path) -> Self {
         Around::default().tailored(file)
     }
@@ -354,6 +372,12 @@ impl Rule {
     }
 }
 
+impl PartialEq for Rules {
+    fn eq(&self, other: &Self) -> bool {
+        self.written() == other.written()
+    }
+}
+
 impl Rules {
     pub fn read(text: &str) -> Result<Self> {
         let mut besides = undated(text)?;
@@ -461,6 +485,28 @@ impl Rules {
         if !says.says_nothing() {
             self.rules.extend(Rule::of_one(file, says));
         }
+    }
+
+    #[must_use]
+    pub fn taking_what_changed(&self, before: &Self, theirs: &Self) -> Self {
+        let named: BTreeSet<&str> = [self, before]
+            .into_iter()
+            .flat_map(|rules| &rules.rules)
+            .filter_map(|rule| Some(rule.named.as_ref()?.as_str()))
+            .collect();
+        let mut taking = theirs.clone();
+
+        for name in named {
+            let [mine, was, is] = [self, before, theirs].map(|rules| rules.says_of_one(name));
+
+            let says = mine.taking_what_changed(was, is);
+
+            if says != is {
+                taking.says_from_now_on_of_one(name, says);
+            }
+        }
+
+        taking
     }
 
     pub fn is_empty(&self) -> bool {
@@ -603,6 +649,20 @@ impl Around {
         }
 
         around
+    }
+
+    pub fn says_instead(&mut self, path: &Path, says: &Rules) {
+        let Some(path) = plainly(path) else {
+            return;
+        };
+        let Some(folder) = path.parent() else {
+            return;
+        };
+
+        self.folders
+            .entry(folder.to_owned())
+            .or_insert_with(|| InAFolder::of(folder))
+            .rules = Some((path.clone(), Arc::new(says.clone())));
     }
 
     pub fn said_of(&mut self, file: &Path) -> Vec<SaidBy> {

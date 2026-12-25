@@ -125,6 +125,8 @@ mod speaking;
 mod status;
 mod storying;
 #[cfg(target_os = "linux")]
+mod tailoring;
+#[cfg(target_os = "linux")]
 mod testing;
 mod tiling;
 #[cfg(target_os = "linux")]

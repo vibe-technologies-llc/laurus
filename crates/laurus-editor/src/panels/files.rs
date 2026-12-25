@@ -11,6 +11,7 @@ use egui::{
     Slider, Ui, UiBuilder, Vec2, vec2,
 };
 use folders::{Did, Folders};
+use laurus_asset::Field;
 use laurus_git::{Kind as Changed, Lock};
 use laurus_runtime::Gpu;
 use laurus_scene::EVERY_SLOT;
@@ -62,6 +63,7 @@ pub const TILE_SIZE: &str = "Size of the tiles";
 pub const MAKES_A_MATERIAL: &str = "New material";
 pub const MAKES_AN_EFFECT: &str = "New effect";
 pub const MAKES_A_STORY: &str = "New story";
+pub const SAYS_WHAT_IS_ASKED: &str = "As it is brought in…";
 pub const MAKES_ONE_OF_IT: &str = "Make a material of it";
 pub const MAKES_ONE_AFTER_IT: &str = "Make one after it";
 pub const IS_WORN_BY_THE_CHOSEN: &str = "Put it on what is selected";
@@ -1181,6 +1183,7 @@ impl Files {
                 bench.asks.push(Ask::OpenScript(found.file.clone()));
             }
 
+            asks_of(ui, bench, found);
             makes_from(ui, bench, found);
             self.moves_into(ui, bench, &found.file);
 
@@ -1424,6 +1427,20 @@ fn makes_in(ui: &mut Ui, bench: &mut Bench, folder: Option<&str>) {
         .clicked()
     {
         bench.makes_a_story(folder);
+    }
+}
+
+fn asks_of(ui: &mut Ui, bench: &mut Bench, found: &Found) {
+    let may_be_asked = Field::ALL
+        .into_iter()
+        .any(|field| field.suits(Path::new(&found.file)));
+
+    if may_be_asked
+        && ui
+            .button((Icon::Adjust.atom(), SAYS_WHAT_IS_ASKED))
+            .clicked()
+    {
+        bench.opens_what_is_asked_of(&found.file);
     }
 }
 

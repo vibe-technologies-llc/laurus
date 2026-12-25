@@ -60,6 +60,7 @@ use crate::{
     shaping::{Shaping, Stamping},
     speaking::Speaking,
     storying::Storying,
+    tailoring::Asked,
     testing::Testing,
     tiling::Tiling,
     timing::{KeyOfALane, removes_a_key},
@@ -313,6 +314,7 @@ pub struct Bench {
     pub material: Option<String>,
     pub shared: SharedValues,
     pub shows_what_is_shared: bool,
+    pub asked: Option<Asked>,
     pub material_on: Option<String>,
     pub slots: Vec<String>,
     in_whole: Vec<InWhole>,
@@ -440,6 +442,7 @@ impl Bench {
             material: None,
             shared: SharedValues::default(),
             shows_what_is_shared: false,
+            asked: None,
             material_on: None,
             slots: Vec::new(),
             in_whole: Vec::new(),
@@ -1062,8 +1065,8 @@ impl Bench {
             && self.tried(taken_in).is_some()
         {
             self.key = None;
+            self.closes_what_is_shown_of_a_file();
             self.material = Some(stands.file);
-            self.shows_what_is_shared = false;
         }
     }
 
@@ -1083,8 +1086,9 @@ impl Bench {
         taken_in.is_some_and(|taken_in| self.tried(taken_in).is_some())
     }
 
-    fn closes_what_is_shown_of_a_file(&mut self) {
+    pub fn closes_what_is_shown_of_a_file(&mut self) {
         self.material = None;
+        self.asked = None;
         self.shows_what_is_shared = false;
     }
 

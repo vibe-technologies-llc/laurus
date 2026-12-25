@@ -337,6 +337,7 @@ impl Editor {
                 shared: document.changed_shared_values(),
                 stories: document.changed_stories(),
                 casts: document.changed_casts(),
+                rules: document.changed_rules(),
                 prefabs: document.changed_prefabs(),
                 called: document.called_since_it_was_saved().to_vec(),
             };

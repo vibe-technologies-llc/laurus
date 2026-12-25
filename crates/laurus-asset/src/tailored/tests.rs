@@ -267,3 +267,55 @@ fn what_one_file_is_told_is_written_as_a_rule_of_its_own_and_taken_away_again() 
 fn a_file_without_rules_around_it_is_told_nothing() {
     assert!(Tailored::of(Path::new("/no/such/folder/wind.wav")).says_nothing());
 }
+
+#[test]
+fn what_is_said_instead_of_a_file_holds_before_it_is_written() {
+    let folder = Scratch::holding(&[
+        ("project.toml", "name = \"a game\"\n"),
+        (BROUGHT, &rules("[[files]]\nnamed = \"**\"\nmono = true\n")),
+    ]);
+    let says =
+        Rules::read(&rules("[[files]]\nnamed = \"wind.wav\"\nmono = false\n")).expect("rules");
+    let near = folder.0.join("near").join(BROUGHT);
+    let mut around = Around::default();
+
+    around.says_instead(&near, &says);
+
+    let said = around.said_of(&folder.0.join("near/wind.wav"));
+
+    assert_eq!(
+        said.iter().map(|by| by.says.mono).collect::<Vec<_>>(),
+        [Some(false), Some(true)]
+    );
+    assert_eq!(said[0].file, near);
+}
+
+#[test]
+fn what_two_change_in_rules_is_kept_of_both() {
+    let of = |text: &str| Rules::read(&rules(text)).expect("rules");
+    let before = of("[[files]]\nnamed = \"a.wav\"\nmono = true\nloops_over = 1.0\n");
+    let mine = of("[[files]]\nnamed = \"a.wav\"\nmono = true\nloops_over = 2.0\n");
+    let theirs = of(
+        "[[files]]\nnamed = \"a.wav\"\nmono = false\nloops_over = 1.0\n[[files]]\nnamed = \"b.wav\"\nmono = true\n",
+    );
+
+    let both = mine.taking_what_changed(&before, &theirs);
+
+    assert_eq!(
+        both.say_of("a.wav"),
+        Tailored {
+            mono: Some(false),
+            loops_over: Some(2.0),
+            ..Tailored::default()
+        }
+    );
+    assert_eq!(both.say_of("b.wav").mono, Some(true));
+    assert_eq!(before.taking_what_changed(&before, &theirs), theirs);
+}
+
+#[test]
+fn rules_with_a_number_that_is_none_are_still_the_same_as_themselves() {
+    let odd = Rules::read(&rules("odd = nan\n")).expect("rules");
+
+    assert_eq!(odd, odd.clone());
+}

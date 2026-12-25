@@ -26,7 +26,7 @@ use std::{
     },
 };
 
-use laurus_asset::Heights;
+use laurus_asset::{Heights, Rules};
 pub use laurus_runtime::Changed;
 use laurus_runtime::{HeldOver, PrefabFiles};
 use laurus_scene::{
@@ -86,7 +86,7 @@ pub struct Hand(pub u64);
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
 type Packs = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
-pub type TimesChanged = [u64; 8];
+pub type TimesChanged = [u64; 9];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Errand {
@@ -148,6 +148,7 @@ pub struct Kept {
     pub shared: Vec<Drafted<SharedFile>>,
     pub stories: Vec<Drafted<StoryFile>>,
     pub casts: Vec<Drafted<CastFile>>,
+    pub rules: Vec<Drafted<Rules>>,
     pub prefabs: Vec<Drafted<String>>,
     pub called: Vec<[Id; 2]>,
 }
@@ -280,6 +281,10 @@ impl Editing<'_> {
 
     pub fn has_an_effect_say(&mut self, file: &str, effect: &EffectFile) {
         self.own_before.effect(self.own, file, effect);
+    }
+
+    pub fn has_rules_say(&mut self, file: &str, says: &Rules) {
+        self.own_before.rules(self.own, file, says);
     }
 
     pub fn has_shared_values_say(&mut self, file: &str, says: &SharedFile) {
@@ -505,6 +510,7 @@ impl Document {
             self.own.shared.times_changed(),
             self.own.stories.times_changed(),
             self.own.casts.times_changed(),
+            self.own.rules.times_changed(),
         ]
     }
 
@@ -634,6 +640,27 @@ impl Document {
 
     pub fn take_what_is_drafted_of_what_is_shared(&mut self) -> Drafts<SharedFile> {
         self.own.shared.take_what_is_drafted()
+    }
+
+    pub fn rules(&self, file: &str) -> Option<&Rules> {
+        self.own.rules.now(file)
+    }
+
+    pub fn takes_in_rules(&mut self, stands: &Stands) -> Result<()> {
+        self.own.rules.takes_up(&Drafted {
+            stands: stands.clone(),
+            says: Rules::default(),
+        })
+    }
+
+    pub fn has_rules_say(
+        &mut self,
+        named: &'static str,
+        hand: Option<Hand>,
+        file: &str,
+        says: &Rules,
+    ) {
+        self.edit(named, hand, |editing| editing.has_rules_say(file, says));
     }
 
     pub fn story(&self, file: &str) -> Option<&StoryFile> {
@@ -1574,6 +1601,7 @@ impl Document {
             shared,
             stories,
             casts,
+            rules,
             ..
         }: &Kept,
         drafts: &Merged,
@@ -1626,6 +1654,10 @@ impl Document {
                 editing.has_shared_values_say(&stands.file, says);
             }
 
+            for Drafted { stands, says } in rules {
+                editing.has_rules_say(&stands.file, says);
+            }
+
             for (path, says) in drafts.says() {
                 editing.has_a_prefab_say(path, says);
             }
@@ -1658,6 +1690,10 @@ impl Document {
 
     pub fn changed_stories(&self) -> Vec<Drafted<StoryFile>> {
         self.own.stories.changed()
+    }
+
+    pub fn changed_rules(&self) -> Vec<Drafted<Rules>> {
+        self.own.rules.changed()
     }
 
     pub fn changed_casts(&self) -> Vec<Drafted<CastFile>> {
@@ -1724,6 +1760,10 @@ impl Document {
 
         for drafted in &kept.casts {
             self.own.casts.takes_up(drafted)?;
+        }
+
+        for drafted in &kept.rules {
+            self.own.rules.takes_up(drafted)?;
         }
 
         self.prefab_drafts.takes_up(&drafts);

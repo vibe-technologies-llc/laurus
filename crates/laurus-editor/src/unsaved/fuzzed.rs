@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::Heights;
+use laurus_asset::{BROUGHT, Heights, Rules};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_scene::{
     CastFile, EffectFile, Id, MadeClip, MaterialFile, SharedFile, StoryFile, name_of_a_made_clip,
@@ -24,7 +24,7 @@ const SPARKS: &str = "sparks.toml";
 const VALUES: &str = "values.toml";
 const TALK: &str = "talk.toml";
 const PEOPLE: &str = "people.toml";
-const WORDS: [&str; 57] = [
+const WORDS: [&str; 61] = [
     "laurus",
     "version",
     "\"unsaved\"",
@@ -56,6 +56,10 @@ const WORDS: [&str; 57] = [
     "[[casts]]",
     "\"laurus = \\\"cast\\\"\\nversion = 1\\n[people.a]\\nname = \\\"A\\\"\\n\"",
     "\"/somewhere/people.toml\"",
+    "rules",
+    "[[rules]]",
+    "\"laurus = \\\"brought\\\"\\nversion = 1\\n[[files]]\\nnamed = \\\"a.wav\\\"\\nmono = true\\n\"",
+    "\"/somewhere/brought.toml\"",
     "\"/somewhere/scene.toml\"",
     "\"/somewhere/hills.png\"",
     "\"hills.png\"",
@@ -194,6 +198,19 @@ fn people() -> Drafted<CastFile> {
     }
 }
 
+fn of_a_hum() -> Drafted<Rules> {
+    Drafted {
+        stands: Stands {
+            file: BROUGHT.to_owned(),
+            path: PathBuf::from("/somewhere").join(BROUGHT),
+        },
+        says: Rules::read(
+            "laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"hum.wav\"\nmono = true\n",
+        )
+        .expect("rules"),
+    }
+}
+
 fn beside_of(place: &Path, drawn: Drawn) -> Beside {
     Beside {
         place: picture_beside(place, &drawn.file),
@@ -251,6 +268,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                 shared: &[weather()],
                 stories: &[talk()],
                 casts: &[people()],
+                rules: &[of_a_hum()],
                 prefabs: &[a_prefab()],
             },
             &called,
@@ -325,6 +343,7 @@ fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refuse
                         shared: &kept.shared,
                         stories: &kept.stories,
                         casts: &kept.casts,
+                        rules: &kept.rules,
                         prefabs: &kept.prefabs,
                     },
                     &kept.called,

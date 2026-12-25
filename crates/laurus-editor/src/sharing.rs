@@ -93,7 +93,7 @@ impl Bench {
             && self.tried(taken_in).is_some()
         {
             self.key = None;
-            self.material = None;
+            self.closes_what_is_shown_of_a_file();
             self.shows_what_is_shared = true;
         }
     }

@@ -9,7 +9,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{Heights, write_whole};
+use laurus_asset::{Heights, Rules, write_whole};
 use laurus_scene::{
     CastFile, EffectFile, Id, MadeClip, MaterialFile, SharedFile, Step, StoryFile, headed,
     name_of_a_made_clip, undated,
@@ -33,6 +33,7 @@ const EFFECTS: &str = "effects";
 const SHARED: &str = "shared";
 const STORIES: &str = "stories";
 const CASTS: &str = "casts";
+const RULES: &str = "rules";
 const PREFABS: &str = "prefabs";
 const SAYS: &str = "says";
 const CALLED: &str = "called";
@@ -45,6 +46,7 @@ const MOST_EFFECTS: usize = 1024;
 const MOST_SHARED_FILES: usize = 64;
 const MOST_STORIES: usize = 1024;
 const MOST_CASTS: usize = 256;
+const MOST_FILES_OF_RULES: usize = 1024;
 const MOST_PREFABS: usize = 1024;
 const MOST_CALLED: usize = 1 << 16;
 const MOST_CLIPS: usize = 4096;
@@ -80,6 +82,7 @@ struct Changed<'a> {
     shared: &'a [Drafted<SharedFile>],
     stories: &'a [Drafted<StoryFile>],
     casts: &'a [Drafted<CastFile>],
+    rules: &'a [Drafted<Rules>],
     prefabs: &'a [Drafted<String>],
 }
 
@@ -191,6 +194,7 @@ fn written(
         shared,
         stories,
         casts,
+        rules,
         prefabs,
     }: &Changed<'_>,
     called: &[[Id; 2]],
@@ -229,6 +233,7 @@ fn written(
         (SHARED, drafts_as_text(shared, SharedFile::written)),
         (STORIES, drafts_as_text(stories, StoryFile::written)),
         (CASTS, drafts_as_text(casts, CastFile::written)),
+        (RULES, drafts_as_text(rules, Rules::written)),
         (PREFABS, drafts_as_text(prefabs, String::clone)),
     ];
 
@@ -282,14 +287,14 @@ fn pictures_beside(place: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn stays_within(file: &Path) -> bool {
+pub fn stays_within(file: &Path) -> bool {
     file.components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
-fn drafted_by<File>(
+fn drafted_by<File, Fault: std::error::Error + 'static>(
     written: &Value,
-    reads: impl FnOnce(&str) -> laurus_scene::Result<File>,
+    reads: impl FnOnce(&str) -> std::result::Result<File, Fault>,
 ) -> Option<Drafted<File>> {
     let said = |key: &str| written.get(key).and_then(Value::as_str);
     let (file, path) = (said(FILE)?, PathBuf::from(said(PATH)?));
@@ -313,10 +318,10 @@ fn drafted_by<File>(
     })
 }
 
-fn drafts_in<File>(
+fn drafts_in<File, Fault: std::error::Error + 'static>(
     table: &Table,
     (kind, most): (&str, usize),
-    reads: impl Fn(&str) -> laurus_scene::Result<File>,
+    reads: impl Fn(&str) -> std::result::Result<File, Fault>,
 ) -> Vec<Drafted<File>> {
     table
         .get(kind)
@@ -445,7 +450,10 @@ impl Unsaved {
         let shared = drafts_in(&table, (SHARED, MOST_SHARED_FILES), SharedFile::read);
         let stories = drafts_in(&table, (STORIES, MOST_STORIES), StoryFile::read);
         let casts = drafts_in(&table, (CASTS, MOST_CASTS), CastFile::read);
-        let prefabs = drafts_in(&table, (PREFABS, MOST_PREFABS), |text| Ok(text.to_owned()));
+        let rules = drafts_in(&table, (RULES, MOST_FILES_OF_RULES), Rules::read);
+        let prefabs = drafts_in(&table, (PREFABS, MOST_PREFABS), |text| {
+            Ok::<_, laurus_scene::Error>(text.to_owned())
+        });
 
         Ok(Some(Left {
             kept: Kept {
@@ -457,6 +465,7 @@ impl Unsaved {
                 shared,
                 stories,
                 casts,
+                rules,
                 prefabs,
                 called,
             },
@@ -508,6 +517,7 @@ impl Unsaved {
         let shared = document.changed_shared_values();
         let stories = document.changed_stories();
         let casts = document.changed_casts();
+        let rules = document.changed_rules();
         let prefabs = document.changed_prefabs();
         let text = document.put_into_text();
         let called = document.called_since_it_was_saved().to_vec();
@@ -523,6 +533,7 @@ impl Unsaved {
                 shared: &shared,
                 stories: &stories,
                 casts: &casts,
+                rules: &rules,
                 prefabs: &prefabs,
             };
             let text = written(&scene, text()?, &changed, &called);

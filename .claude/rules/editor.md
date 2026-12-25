@@ -63,8 +63,8 @@ paths:
   count it, or lists would be rebuilt at every dab.
 - **Saving writes pictures first and the scene last**, so a scene never names a missing one. A new picture no part names is not
   written.
-- **Materials, effects, stories, casts and shared values changed are of the document too** (`OwnFiles`, `Own`; `materials.md`, `effects.md`),
-  written between the two.
+- **Materials, effects, stories, casts, shared values and `brought.toml` changed are of the document too** (`OwnFiles`, `Own`;
+  `materials.md`, `effects.md`), written between the two.
 - **Pictures are encoded and written on a thread**, temporary file and rename. `Document::save` only begins; `finishes_saving`
   writes the scene once they are done. A save asked meanwhile runs one more round with the newest. Any failure writes no scene,
   stays unsaved and is said.
@@ -336,6 +336,12 @@ Shared with file pickers. A thread checks directory times every half second (mis
 a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
 - A TOML file that says something, is nothing of ours and no scene is a table of data (`Kind::Data`): listed, never placed, not opened.
+- **What is asked of a sound or a picture as it is brought in** (`asset.md`) opens from its menu in the inspector (`tailoring.rs`,
+  `inspector/brought.rs`): for each thing that suits it what holds and which file says it. Setting one writes a rule with the file's
+  plain name into the `brought.toml` of its folder, one deed, and it is done to the file once the scene is saved, since what is
+  brought in reads the disk. Rules for many are written by hand; what is written there meanwhile is taken up by name and field
+  (`Rules::taking_what_changed`). Of a pack or out of the project it is only told (`NotAsked`). A file moved or renamed leaves its
+  rule behind, which the check tells. `brought.toml` itself is not listed.
 - One folder as tiles (`panels/files.rs`, `panels/files/tile.rs`), folders first; a folder exists if a listed file lies under it.
   Tiles fill the width in whole four-point steps (`tile_across`); only visible rows drawn; rows instead by `SHOWS_ROWS`. Folder
   tree beside (`Folders`) takes drops. Search lists all folders.

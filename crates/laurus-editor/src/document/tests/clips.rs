@@ -195,6 +195,7 @@ fn a_clip_left_unsaved_by_a_crash_is_taken_up_again() {
         materials: document.changed_materials(),
         effects: Vec::new(),
         shared: document.changed_shared_values(),
+        rules: document.changed_rules(),
         stories: document.changed_stories(),
         casts: document.changed_casts(),
         prefabs: document.changed_prefabs(),

@@ -222,6 +222,26 @@ pub enum Error {
     },
     #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
     CastOfSomebodyElse { path: PathBuf },
+    #[error("what is asked of files could not be read from {}", path.display())]
+    ReadingRules {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} says nothing that makes sense of files", path.display())]
+    NoRules {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_asset::Error>,
+    },
+    #[error("what is asked of files could not be saved as {}", path.display())]
+    SavingRules {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, and what it says makes no sense, so it was not written over", path.display())]
+    RulesOfSomebodyElse { path: PathBuf },
     #[error("the values a project shares could not be read from {}", path.display())]
     ReadingSharedValues {
         path: PathBuf,
