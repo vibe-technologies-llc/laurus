@@ -2,12 +2,12 @@ use std::{fmt::Write as _, fs, path::Path, thread, time::Duration};
 
 use glam::{Vec2, Vec3};
 use laurus_runtime::{
-    Capture, Filming, Game, Gpu, MaterialDrafts, Portraits, Roots, SharedValues, Size, Stage,
-    Workshop, captured, cooked_ahead, exported,
+    Capture, Filming, Game, Gpu, MaterialDrafts, Opened, Portraits, Roots, SharedValues, Size,
+    Stage, Workshop, captured, cooked_ahead, exported,
 };
 use laurus_scene::{
     Id, Material, MaterialFile, SharedFile, Value,
-    nodes::{As, Carries, Lent, Making, Met, Node, Nodes, Seen, Sort, Wire, seen_by_hand},
+    nodes::{As, Carries, Lent, Making, Met, Node, Nodes, Seen, Sort, Wire, Written, seen_by_hand},
 };
 
 use crate::{
@@ -1329,4 +1329,116 @@ fn nodes_are_cooked_ahead_and_played_out_of_an_export_and_seen_on_a_ball() {
     assert!(stage.missing().is_empty(), "{:?}", stage.missing());
     assert!(middle[1] > 100 && middle[0] < middle[1], "{middle:?}");
     assert_eq!(ball.made_of, [scratch.path("made-0.toml")]);
+}
+
+#[test]
+fn every_surface_of_the_scenes_written_as_nodes_compiles() {
+    let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+    let grain = fs::read_to_string(scenes.join("shaders/grain.slang")).expect("grain");
+    let surfaces = [
+        ("", "shaders/crust.slang"),
+        ("", "shaders/flagstones.slang"),
+        ("", "shaders/lacquered.slang"),
+        ("", "shaders/mossy.slang"),
+        ("", "shaders/patina.slang"),
+        ("", "shaders/turned.slang"),
+        ("puddles", "materials/paint.slang"),
+        ("puddles", "materials/plaster.slang"),
+    ];
+    let scratch = Scratch::with_a_scene();
+    let library = laurus_asset::Library::in_folder(scratch.path("library"));
+
+    for (project, file) in surfaces {
+        let folder = scenes.join(project);
+        let says = fs::read_to_string(folder.join(file)).expect("a surface");
+        let project = (!project.is_empty()).then(|| Opened::at(&folder).expect("a project"));
+
+        let roots = Roots::of(
+            &folder.join("scene.toml"),
+            project.as_ref(),
+            &scratch.path("nowhere"),
+        );
+        let written = [
+            Written {
+                name: file,
+                says: &says,
+            },
+            Written {
+                name: "grain.slang",
+                says: &grain,
+            },
+        ];
+        let many = 1 + usize::from(says.contains("import grain;"));
+
+        let read = Nodes::untold(&written[..many], &Default::default()).expect("nodes");
+        let told = read.nodes.told(As::Worn).expect("a text");
+        let drafts = laurus_runtime::CodeDrafts::from([("made.toml".to_owned(), told.text)]);
+        let looked = Workshop::of_this_process().works_out(
+            "made.toml",
+            laurus_runtime::Texts {
+                roots: &roots,
+                drafts: &drafts,
+                shared: &SharedValues::of(&roots),
+            },
+            &library,
+        );
+
+        assert!(looked.found.is_ok(), "{file}: {:?}", looked.messages);
+        assert_eq!(looked.messages, [], "{file}");
+    }
+}
+
+const AWKWARD: [&str; 8] = [
+    "float sum = 0.0;\n    for (int i = 0; i < 4; i++)\n    {\n        sum += noise(place.own() * float(i + 1));\n    }\n    surface.roughness = sum * my.share;",
+    "if (at.x > 0.0)\n    {\n        return surface;\n    }\n    surface.metal = my.share;",
+    "surface.metal = 1.0;\n    for (int i = 0; i < 2; i++)\n    {\n        surface.roughness *= 0.5;\n    }",
+    "Pair pair;\n    pair.near = at.x;\n    pair.far = toned(at.y, my);\n    for (int i = 0; i < 2; i++)\n    {\n        pair.near += pair.far;\n    }\n    surface.roughness = pair.near;",
+    "bool is_wet = at.x > at.y;\n    float level = 0.0;\n    while (level < 0.5)\n    {\n        level += is_wet ? 0.2 : 0.1;\n    }\n    surface.roughness = level;",
+    "float2 moved = at * 2.0 + float2(my.share, 1.0);\n    float2 cell = floor(moved);\n    surface.roughness = frac(cell.x * 0.37 + cell.y);",
+    "int count = int(at.x * 5.0);\n    float3 colour = float3(0.1);\n    switch (count)\n    {\n        case 1:\n            colour = float3(1.0, 0.0, 0.0);\n            break;\n        default:\n            break;\n    }\n    surface.colour = colour;",
+    "surface.roughness = toned(STEP, my) % 0.3 + dot(place.normal, float3(0.0, 1.0, 0.0)) / max(at.x, STEP);",
+];
+
+#[test]
+fn what_is_kept_as_code_among_nodes_compiles() {
+    let scratch = Scratch::with_a_scene();
+    let roots = Roots::of(&scratch.path("scene.toml"), None, &scratch.path("nowhere"));
+    let library = laurus_asset::Library::in_folder(scratch.path("library"));
+
+    for body in AWKWARD {
+        let says = format!(
+            "import laurus;\n\nstatic const float STEP = 0.25;\n\nstruct Pair\n{{\n    float near;\n    float far;\n}};\n\n\
+             struct Properties\n{{\n    [Number(0.3, 0.0, 1.0)]\n    float share;\n}};\n\n\
+             float toned(float by, Properties my)\n{{\n    return by * my.share + STEP;\n}}\n\n\
+             Surface surfaceAt(Place place, Properties my)\n{{\n    float2 at = place.spot.at;\n    \
+             Surface surface = Surface(place);\n\n    {body}\n\n    return surface;\n}}\n"
+        );
+        let read = Nodes::untold(
+            &[Written {
+                name: "surface.slang",
+                says: &says,
+            }],
+            &Default::default(),
+        )
+        .expect("nodes");
+        let told = read.nodes.told(As::Worn).expect("a text");
+        let drafts =
+            laurus_runtime::CodeDrafts::from([("made.toml".to_owned(), told.text.clone())]);
+        let looked = Workshop::of_this_process().works_out(
+            "made.toml",
+            laurus_runtime::Texts {
+                roots: &roots,
+                drafts: &drafts,
+                shared: &SharedValues::default(),
+            },
+            &library,
+        );
+
+        assert!(
+            looked.found.is_ok(),
+            "{body}: {:?}\n{}",
+            looked.messages,
+            told.text
+        );
+    }
 }

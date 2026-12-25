@@ -30,11 +30,11 @@ use crate::{
         tests::CHANGED,
     },
     manifest::{Manifest, is_a_name_within},
-    material::{MOST_MADE_AFTER, Material, MaterialFile, resolved},
+    material::{MOST_MADE_AFTER, Material, MaterialFile, Values, resolved},
     merge::{Merge, Whose},
     nodes::{
-        As, Carries, Copied, Lent, MOST_NODES, Met, Node, Seen as SeenByHand, Sort,
-        Wire as NodeWire, seen_by_hand,
+        As, Carries, Copied, Lent, MOST_NODES, Met, Node, Nodes, Seen as SeenByHand, Sort,
+        Wire as NodeWire, Written as WrittenText, seen_by_hand,
         tests::{GROUPED, MOSSY},
     },
     part::Part,
@@ -1749,6 +1749,71 @@ fn a_cast_changed_in_two_places_is_one_that_reads_again() {
         assert_eq!(&mine.taking_what_changed(before, before), mine);
         assert_eq!(&before.taking_what_changed(before, theirs), theirs);
         assert_eq!(again, together);
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_surface_of_any_slang_is_read_into_whole_nodes_or_refused() {
+    let seeds = [
+        include_str!("../../../scenes/shaders/mossy.slang"),
+        include_str!("../../../scenes/shaders/flagstones.slang"),
+        include_str!("../../../scenes/puddles/materials/plaster.slang"),
+    ];
+    let words = [
+        "for",
+        "while",
+        "if",
+        "else",
+        "return",
+        "(",
+        ")",
+        "{",
+        "}",
+        "[",
+        "]",
+        ";",
+        "?",
+        ":",
+        "+=",
+        "float3",
+        "struct Properties",
+        "surfaceAt",
+        "place",
+        "my.",
+        "Surface",
+        "#define",
+        "#include",
+        "import",
+        "/*",
+        "//",
+        "\"",
+        "static const",
+        "inout",
+        "0x",
+        "1e999",
+    ];
+
+    Fuzzer::of_text(seeds, words.into_iter().map(str::to_owned)).texts(|text| {
+        let read = Nodes::untold(
+            &[WrittenText {
+                name: "surface.slang",
+                says: text,
+            }],
+            &Values::default(),
+        );
+
+        if let Ok(read) = &read {
+            assert!(read.nodes.count() <= MOST_NODES);
+            assert_eq!(
+                &Nodes::read(read.nodes.table()).expect("nodes"),
+                &read.nodes
+            );
+            assert!(read.nodes.faults().is_empty());
+            assert!(read.nodes.told(As::Read).is_ok());
+            assert!(read.nodes.told(As::Worn).is_ok());
+        }
 
         Verdict::of(&read)
     });

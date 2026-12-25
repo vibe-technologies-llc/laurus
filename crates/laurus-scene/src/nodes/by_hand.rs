@@ -82,7 +82,7 @@ struct Hand<'a> {
     depth: usize,
 }
 
-fn scattered(cell: Vec3) -> f32 {
+pub(super) fn scattered(cell: Vec3) -> f32 {
     let at = cell
         .floor()
         .to_array()
@@ -99,17 +99,17 @@ fn scattered(cell: Vec3) -> f32 {
     (mixed & 0x00ff_ffff) as f32 / 16_777_215.0
 }
 
-fn lerp(from: f32, to: f32, share: f32) -> f32 {
+pub(super) fn lerp(from: f32, to: f32, share: f32) -> f32 {
     from + (to - from) * share
 }
 
-fn smoothstep(from: f32, to: f32, at: f32) -> f32 {
+pub(super) fn smoothstep(from: f32, to: f32, at: f32) -> f32 {
     let share = ((at - from) / (to - from)).clamp(0.0, 1.0);
 
     share * share * (3.0 - 2.0 * share)
 }
 
-fn noise(at: Vec3) -> f32 {
+pub(super) fn noise(at: Vec3) -> f32 {
     let first = at.floor();
     let within = at - first;
     let eased = within * within * (Vec3::splat(3.0) - 2.0 * within);
@@ -121,7 +121,7 @@ fn noise(at: Vec3) -> f32 {
     lerp(up(0.0), up(1.0), eased.z)
 }
 
-fn grained(mut at: Vec3, octaves: u32, mut width: f32) -> f32 {
+pub(super) fn grained(mut at: Vec3, octaves: u32, mut width: f32) -> f32 {
     let mut found = 0.0;
     let mut share = 0.5;
     let mut all = 0.0;
@@ -137,7 +137,7 @@ fn grained(mut at: Vec3, octaves: u32, mut width: f32) -> f32 {
     if all > 0.0 { found / all } else { 0.0 }
 }
 
-fn celled(at: Vec3) -> Vec3 {
+pub(super) fn celled(at: Vec3) -> Vec3 {
     let cell = at.floor();
     let mut own = cell;
     let mut nearest = 8.0_f32;
@@ -168,7 +168,7 @@ fn celled(at: Vec3) -> Vec3 {
     Vec3::new(nearest, next - nearest, scattered(own + 127.0))
 }
 
-fn ramped(at: f32, is_eased: bool, stops: &[[f64; 4]]) -> Vec3 {
+pub(super) fn ramped(at: f32, is_eased: bool, stops: &[[f64; 4]]) -> Vec3 {
     let stops = stops.iter().map(|stop| stop.map(|part| part as f32));
 
     along(at, is_eased, stops)
@@ -231,7 +231,7 @@ impl Met {
         }
     }
 
-    fn stepped(&self, side: usize) -> Self {
+    pub(super) fn stepped(&self, side: usize) -> Self {
         let (by, across) = self.steps[side];
 
         Self {
@@ -243,7 +243,7 @@ impl Met {
         }
     }
 
-    fn raised(&self, [here, right, down]: [f32; 3], metres: f32) -> Vec3 {
+    pub(super) fn raised(&self, [here, right, down]: [f32; 3], metres: f32) -> Vec3 {
         let [(rightward, _), (downward, _)] = self.steps;
         let across = downward.cross(self.normal);
         let along = self.normal.cross(rightward);
@@ -1017,6 +1017,52 @@ pub fn seen_by_hand(
     };
 
     Ok((seen, gives))
+}
+
+#[cfg(test)]
+pub(super) fn worn_by_hand(
+    nodes: &Nodes,
+    wire: &Wire,
+    met: Vec<Met>,
+    lent: &dyn Lent,
+) -> Result<Vec<[f32; 12]>, Untold> {
+    let mut hand = Hand {
+        lent,
+        met: vec![Rc::new(met)],
+        known: BTreeMap::new(),
+        depth: 0,
+    };
+    let scope = Scope {
+        nodes,
+        path: None,
+        outer: None,
+    };
+
+    match hand.output(0, &scope, wire)?.0 {
+        Image::Surfaces(surfaces) => Ok(surfaces
+            .iter()
+            .map(|worn| {
+                let [red, green, blue] = worn.colour.to_array();
+                let [x, y, z] = worn.normal.to_array();
+
+                [
+                    red,
+                    green,
+                    blue,
+                    worn.metal,
+                    worn.roughness,
+                    worn.reflectance,
+                    worn.occlusion,
+                    x,
+                    y,
+                    z,
+                    worn.glow.element_sum(),
+                    worn.opacity,
+                ]
+            })
+            .collect()),
+        Image::Numbers(_) | Image::Picture(_) => Err(Untold::IsWrong),
+    }
 }
 
 impl Nodes {

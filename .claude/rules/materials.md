@@ -191,8 +191,8 @@ colour = "paint"
 - **Each node's arithmetic is written again in Rust** (`nodes/by_hand.rs`) for the canvas pictures;
   `every_node_draws_what_its_arithmetic_says_by_hand` holds the card to it. A new sort needs both and an example in
   `panels/nodes/examples.toml`.
-- A `code` node is the only way Slang comes onto the canvas (text never becomes nodes); no picture. A group is a function with
-  `takes` and `gives`, part of its material. `relief` calls its height three times.
+- A `code` node holds lines of Slang and reads no picture. A group is a function with `takes` and `gives`, part of its
+  material. `relief` calls its height three times.
 
 ### On the canvas
 
@@ -205,6 +205,22 @@ colour = "paint"
 
 *See it as Slang* changes nothing. Taking over is one deed writing a `.slang` beside; nodes stay aside, undo or *Go back to
 the nodes* restores, and the text file stays.
+
+### Slang read into nodes
+
+`Nodes::untold` reads a surface written by hand and gives the same surface as nodes, with a `Report` of what stayed code.
+
+- **A reader of our own over a small part of Slang** (`nodes/untold/`), no compiler. What it does not know within a function
+  is kept as text with the names it reads. Sizes, nesting and the work spent are capped, and it is fuzzed.
+- **The same values or code.** Only what comes to the same value becomes nodes: whole numbers are not divided as fractions,
+  `/`, `pow` and `sqrt` only where the sign is certain, two numbers are never narrowed or made by a node that has no way.
+- **Code holds the smallest stretch that will do**: one expression where its value is carried by a wire, else the statement,
+  else the rest of the body where it may return early. The words are those written, names taken as sockets apart.
+- **A code node cannot import**, so the functions, structs and constants it needs are written inside it, in `struct Own`.
+  A picture read within such lines cannot be kept and is refused.
+- **What still makes no whole graph is one node of code** (`is_one_piece`), and a graph is read back and told before it is
+  given out.
+- Properties are offered nodes with their bounds and hints; a comment is named in the report and is on no node.
 
 ## Values every material can read
 

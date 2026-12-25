@@ -4,6 +4,7 @@ mod faults;
 mod laid;
 mod sorts;
 mod told;
+mod untold;
 
 use std::{
     borrow::Cow,
@@ -31,6 +32,7 @@ pub use self::{
         TAKES, TEXT, USUAL, Unwired, VALUE, WAY, WHEN,
     },
     told::{As, MOST_WORDS_HELD, Told, is_held},
+    untold::{Kept as KeptAsCode, Lines, NotUntold, ReadAsNodes, Report, Why, Written},
 };
 use crate::{
     error::{Error, Result},

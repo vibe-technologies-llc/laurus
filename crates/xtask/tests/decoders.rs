@@ -34,6 +34,7 @@ const SHARED_VALUES: &[&str] =
     &["a_file_of_shared_values_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const NODES: &[&str] =
     &["a_material_of_any_nodes_is_read_and_written_as_the_same_and_told_whole_or_refused"];
+const SLANG: &[&str] = &["a_surface_of_any_slang_is_read_into_whole_nodes_or_refused"];
 const EFFECTS: &[&str] =
     &["an_effect_of_any_nodes_is_read_and_written_as_the_same_and_made_whole_or_refused"];
 const STORIES: &[&str] = &["a_story_of_any_text_is_read_and_written_as_the_same_or_refused"];
@@ -746,6 +747,11 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/material.rs", TriedBy(MATERIALS)),
     ("laurus-scene/src/nodes.rs", TriedBy(NODES)),
     ("laurus-scene/src/nodes/edited.rs", TriedBy(NODES)),
+    (
+        "laurus-scene/src/nodes/untold/made/properties.rs",
+        TriedBy(SLANG),
+    ),
+    ("laurus-scene/src/nodes/untold/read.rs", TriedBy(SLANG)),
     ("laurus-scene/src/packed.rs", TriedBy(TELLINGS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
     ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),
