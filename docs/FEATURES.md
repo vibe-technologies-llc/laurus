@@ -518,7 +518,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
   sees layers as the first does, and a solid in a layer is felt where it is written.
 - [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.
-- [S] **A sprite that faces the eye in a world of three dimensions** (`2d.md`): upright or wholly, for figures and signs of pictures.
+- [S] **Sprites that face the eye, further** (`2d.md`): made with no card at hand, and no test opens a stage with one. Left: both ways seen with an eye that moves, in a mirror, by their shadow and on a split screen; a sample; and a picture chosen of eight by the angle it is seen from, which wants a picture for each view where a placing is one for all eyes.
 - [S] **Loose sheets and pivots of slices, looked at** (`2d.md`, *Sheets and flipbooks*): made with no card at hand. Left: one of each seen playing and flipped, an export with a loose sheet tried by a test, and its frames kept with what is cooked, since the picture is decoded again each time it is loaded.
 - [M] **Pixels of one size** (`2d.md`): `nearest` keeps texels square and the scene is drawn at the screen's size, so what is turned or scaled is not on the grid of the rest. Left: a height in pixels a scene is drawn at and enlarged from by whole numbers, a view that glides
   without shaking what it follows, first by raster.
