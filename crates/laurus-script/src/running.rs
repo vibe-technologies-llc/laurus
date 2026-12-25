@@ -469,6 +469,13 @@ impl Scripts {
         Some(Arc::clone(&written.text))
     }
 
+    pub fn texts(&self) -> BTreeMap<String, Arc<str>> {
+        self.files
+            .iter()
+            .filter_map(|(file, written)| Some((file.clone(), Arc::clone(&written.as_ref()?.text))))
+            .collect()
+    }
+
     pub fn halts_in_vain(&self) -> Vec<(Halt, String)> {
         self.tools
             .halting
@@ -849,6 +856,17 @@ pub fn running_file(world: &World, of: Entity) -> Option<&str> {
 }
 
 pub fn scripts_begin(world: &mut World) {
+    let [comes_back, begins] = scripts_are_taken_up(world);
+
+    answers(world, Hook::ComesBack, comes_back);
+    answers(world, Hook::Begins, begins);
+}
+
+pub fn scripts_go_on_unheard(world: &mut World) {
+    scripts_are_taken_up(world);
+}
+
+fn scripts_are_taken_up(world: &mut World) -> [Vec<(Entity, Vec<Said>)>; 2] {
     let mut written = world.query::<(Entity, Ref<'_, Script>, Option<&Running>)>();
     let mut running = world.query::<(Entity, &Running, Option<&Script>)>();
     let scripts = world.resource::<Scripts>();
@@ -918,8 +936,7 @@ pub fn scripts_begin(world: &mut World) {
         }
     }
 
-    answers(world, Hook::ComesBack, comes_back);
-    answers(world, Hook::Begins, begins);
+    [comes_back, begins]
 }
 
 pub fn scripts_keep(world: &mut World) -> Vec<(Entity, BTreeMap<String, Said>)> {
@@ -934,6 +951,22 @@ pub fn scripts_keep(world: &mut World) -> Vec<(Entity, BTreeMap<String, Said>)> 
             Some((of, keeps))
         })
         .collect()
+}
+
+pub fn scripts_that_are_off(world: &mut World) -> Vec<Entity> {
+    let mut running = world.query_filtered::<(Entity, &Running), EvenAtRest>();
+
+    running
+        .iter(world)
+        .filter(|(_, running)| running.is_off)
+        .map(|(of, _)| of)
+        .collect()
+}
+
+pub fn a_script_is_off(world: &mut World, of: Entity) {
+    if let Some(mut running) = world.get_mut::<Running>(of) {
+        running.is_off = true;
+    }
 }
 
 pub fn script_keeps(world: &World, of: Entity) -> BTreeMap<String, Said> {

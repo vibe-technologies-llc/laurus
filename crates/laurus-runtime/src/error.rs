@@ -643,6 +643,15 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("no thread could be started to look back on the run on")]
+    NoThreadToLookBackOn {
+        #[source]
+        source: io::Error,
+    },
+    #[error("that moment of the run was not kept whole and cannot be gone back to")]
+    NothingToLookBackFrom,
+    #[error("the run broke off while it was gone through again")]
+    LookingBackBrokeOff,
     #[error("no thread could be started for a game whose scripts may stand still")]
     NoThreadToStepOn {
         #[source]

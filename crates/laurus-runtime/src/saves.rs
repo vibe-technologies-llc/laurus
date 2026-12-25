@@ -150,6 +150,7 @@ const TABLE: &str = "table";
 pub struct Saves {
     folder: PathBuf,
     scribe: Arc<Scribe>,
+    is_only_looked_into: bool,
 }
 
 pub struct Saved {
@@ -211,6 +212,14 @@ impl Saves {
         Self {
             folder: saves.join(game_named(scene, project)),
             scribe: Arc::default(),
+            is_only_looked_into: false,
+        }
+    }
+
+    pub(crate) fn only_looked_into(&self) -> Self {
+        Self {
+            is_only_looked_into: true,
+            ..self.clone()
         }
     }
 
@@ -306,6 +315,10 @@ impl Saves {
     pub fn forget(&self, slot: &Id) -> bool {
         if self.folder.as_os_str().is_empty() {
             return false;
+        }
+
+        if self.is_only_looked_into {
+            return self.path(slot).is_file();
         }
 
         self.scribe.waits_until_done_with(slot);
@@ -413,7 +426,7 @@ pub fn speaks_of(section: &Table, id: &Id) -> bool {
         .is_some_and(|changes| Changes::speak_of(changes, id))
 }
 
-pub fn names_what_has_none(world: &mut World, regions: &Regions) {
+pub fn names_what_has_none(world: &mut World, regions: &Regions) -> Vec<Entity> {
     let mut nameless = world.query_filtered::<EntityRef<'_>, (
         Without<Id>,
         Without<Whole>,
@@ -432,7 +445,7 @@ pub fn names_what_has_none(world: &mut World, regions: &Regions) {
 
     found.sort_unstable();
 
-    for entity in found {
+    for entity in &found {
         let id = loop {
             number += 1;
 
@@ -448,9 +461,11 @@ pub fn names_what_has_none(world: &mut World, regions: &Regions) {
         };
 
         if let Some(id) = id {
-            world.entity_mut(entity).insert(id);
+            world.entity_mut(*entity).insert(id);
         }
     }
+
+    found
 }
 
 pub fn changes_in(section: &Table, registry: &Registry) -> laurus_scene::Result<Changes> {
@@ -830,13 +845,23 @@ impl Saved {
             return Err(reading(io::ErrorKind::FileTooLarge.into()));
         }
 
+        let text = fs::read_to_string(path).map_err(reading)?;
+
+        Self::told_in(&text, path, registry, holdings)
+    }
+
+    pub(crate) fn told_in(
+        text: &str,
+        path: &Path,
+        registry: &Registry,
+        holdings: &Holdings,
+    ) -> Result<Self> {
         let not_one = |source| Error::Save {
             path: path.to_owned(),
             source,
         };
 
-        let text = fs::read_to_string(path).map_err(reading)?;
-        let mut saved = Self::understood(&text, registry).map_err(not_one)?;
+        let mut saved = Self::understood(text, registry).map_err(not_one)?;
 
         saved.holds = match saved.held.remove(HOLDS) {
             None => TakenBack::default(),

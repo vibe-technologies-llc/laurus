@@ -162,6 +162,8 @@ mod reading;
 mod regions;
 #[cfg(target_os = "linux")]
 mod rehearsal;
+#[cfg(target_os = "linux")]
+mod rerun;
 mod rivers;
 #[cfg(target_os = "linux")]
 mod roots;
@@ -372,6 +374,10 @@ pub use crate::{
         share_reached,
         tape::{Deck, Moment as TapeMoment, Tape},
     },
+    rerun::{
+        CostsOfKeeping, Happened, Happening, Keeper, MOST_BYTES_KEPT, MOST_TIME_KEPT, MomentOfARun,
+        Stray, Strayed,
+    },
     roots::Roots,
     rumble::Rumbling,
     samples::{PICTURES_OF_SAMPLES, SAMPLES, Sample, Samples, sample_pictured},
@@ -400,7 +406,8 @@ pub use crate::{
     },
     stage::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,
-        PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, an_effect_pictured,
+        PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, WhyNoRun,
+        an_effect_pictured,
     },
     stories::{
         AsksOfAStory, Story, StoryComes, StoryHands, StoryStand, a_story_goes_on, seconds_to_read,

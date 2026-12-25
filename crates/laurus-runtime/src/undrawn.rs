@@ -1,4 +1,8 @@
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use bevy_ecs::{query::With, resource::Resource, world::World};
 use laurus_asset::Wanted;
@@ -64,6 +68,10 @@ impl Undrawn {
         self.models.bring_all_unseen(Needed::by(written), world)?;
         self.terrains
             .bring_forms_of(written, &mut world.resource_mut())
+    }
+
+    pub fn reads_scripts_as_they_were(&mut self, texts: BTreeMap<String, Arc<str>>) {
+        self.scripts.reads_as_they_were(texts);
     }
 
     fn notes_what_needs_a_device(&mut self, world: &mut World) {

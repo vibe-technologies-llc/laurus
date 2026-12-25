@@ -1,4 +1,4 @@
-use std::{hint::black_box, time::Duration};
+use std::{hint::black_box, mem, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -186,7 +186,7 @@ use crate::{
 pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const ALL_BUT_A_STEP: Duration = STEP.saturating_sub(Duration::from_nanos(1));
 pub(crate) const MOST_STEPS_IN_A_FRAME: usize = 8;
-const LONGEST_FRAME: Duration = Duration::from_millis(250);
+pub(crate) const LONGEST_FRAME: Duration = Duration::from_millis(250);
 const FASTEST_PACE: f32 = 100.0;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
@@ -299,6 +299,7 @@ pub struct Taped {
     pub music: HeardOfMusic,
     pub ahead: Ahead,
     pub gestures: Gestures,
+    pub is_one_step: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -315,7 +316,7 @@ pub struct Game {
     fixed: Schedule,
     still: Schedule,
     at_rest: Schedule,
-    left_over: Duration,
+    pub(crate) left_over: Duration,
     tape: Option<Vec<Taped>>,
 }
 
@@ -1227,8 +1228,15 @@ impl Game {
         self.world.resource_mut::<Record>().is_kept_no_more();
         is_spoken_as_asked(&mut self.world, taped.language);
         hears_voices_in(&mut self.world, taped.voices);
+
+        let goes = if taped.is_one_step {
+            Goes::ByOneStep
+        } else {
+            Goes::AsTimeSays(taped.passed)
+        };
+
         self.ran(
-            Goes::AsTimeSays(taped.passed),
+            goes,
             |game, step| {
                 game.world.resource_mut::<Led>().steps =
                     taped.led.get(step).cloned().unwrap_or_default();
@@ -1244,6 +1252,10 @@ impl Game {
 
     pub fn recorded(&mut self) -> Vec<Taped> {
         self.tape.take().unwrap_or_default()
+    }
+
+    pub(crate) fn takes_what_was_recorded(&mut self) -> Vec<Taped> {
+        self.tape.as_mut().map(mem::take).unwrap_or_default()
     }
 
     fn passed_in_a_frame(&mut self, really_passed: Duration) -> Duration {
@@ -1395,6 +1407,7 @@ impl Game {
             music,
             ahead,
             gestures,
+            is_one_step: goes == Goes::ByOneStep,
         }
     }
 

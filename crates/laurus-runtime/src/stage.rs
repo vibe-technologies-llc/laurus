@@ -7,6 +7,7 @@ mod eyes;
 mod halted;
 mod holding;
 mod listening;
+mod looked_back;
 mod looks;
 mod panels;
 mod recordings;
@@ -58,6 +59,7 @@ use self::{
 pub use self::{
     aside::{EffectPictured, SeenAlone, an_effect_pictured},
     edits::Changed,
+    looked_back::WhyNoRun,
     panels::{InPixels, PanelThere},
     recordings::Recording,
     scrubbed::{Led, Moment},
@@ -131,6 +133,7 @@ use crate::{
         Following, LooksFrom, Most, Regions, Room, from_where_one_looks, where_it_truly_is,
         with_the_regions,
     },
+    rerun::Happening,
     rivers::Rivers,
     roots::Roots,
     saves::{self, PlayedBefore, Saved, Saves, Went, picture_named, time_played},
@@ -295,6 +298,7 @@ pub struct Stage {
     halts: Vec<Halt>,
     attending: Option<Attending>,
     hold: holding::Hold,
+    looked_back: looked_back::LookedBack,
 }
 
 #[derive(Clone)]
@@ -1166,6 +1170,7 @@ impl Stage {
             halts: Vec::new(),
             attending: None,
             hold: holding::Hold::default(),
+            looked_back: looked_back::LookedBack::default(),
         };
 
         if opened_to == OpenedTo::Play {
@@ -1549,7 +1554,7 @@ impl Stage {
 
         self.hold = holding::Hold::default();
 
-        let set_aside = self.plays(played, None, game)?;
+        let set_aside = self.plays(played, None, game, None)?;
 
         if let Some(edited) = &mut self.edited {
             edited.set_aside = Some(set_aside);
@@ -1561,7 +1566,7 @@ impl Stage {
     pub fn plays_what_another_does(&mut self, other: &Self, game: Game) -> Result<()> {
         self.terrains.is_to_be_felt_at_once();
 
-        let before = self.plays(other.played.clone(), None, game)?;
+        let before = self.plays(other.played.clone(), None, game, None)?;
 
         if let Some(edited) = &mut self.edited
             && edited.set_aside.is_none()
@@ -1572,7 +1577,13 @@ impl Stage {
         Ok(())
     }
 
-    fn plays(&mut self, played: Played, saved: Option<Saved>, mut game: Game) -> Result<Game> {
+    fn plays(
+        &mut self,
+        played: Played,
+        saved: Option<Saved>,
+        mut game: Game,
+        how: Option<Happening>,
+    ) -> Result<Game> {
         self.gives_up_where_it_stands();
 
         if let Some(edited) = &mut self.edited {
@@ -1668,6 +1679,7 @@ impl Stage {
         self.screen.shows_another_game();
         self.captions.starts_over();
         self.heeds_the_marks();
+        self.begins_a_run(how);
         self.takes_up_a_scene_as_it_was_held();
 
         Ok(before)
@@ -1756,7 +1768,7 @@ impl Stage {
             played.began = self.written_in(&played.path).map(Arc::new)?;
         }
 
-        self.plays(played, None, game)?;
+        self.plays(played, None, game, Some(Happening::StartedOver))?;
 
         Ok(())
     }
@@ -1774,7 +1786,14 @@ impl Stage {
             path,
         };
 
-        self.plays(played, None, game)?;
+        self.plays(
+            played,
+            None,
+            game,
+            Some(Happening::WentTo {
+                scene: scene.to_owned(),
+            }),
+        )?;
 
         Ok(())
     }
@@ -1789,7 +1808,7 @@ impl Stage {
         by: Option<Entity>,
         says: Option<&BTreeMap<String, Said>>,
     ) -> Result<()> {
-        if self.is_still() || self.stands_still().is_some() {
+        if self.is_still() || self.stands_still().is_some() || self.looks_back() {
             return Ok(());
         }
 
@@ -1906,7 +1925,7 @@ impl Stage {
             path,
         };
 
-        self.plays(played, Some(saved), game)?;
+        self.plays(played, Some(saved), game, Some(Happening::CameBack))?;
 
         Ok(())
     }
@@ -1993,6 +2012,7 @@ impl Stage {
         };
 
         forgets(&mut self.game);
+        self.is_changed_from_outside();
 
         if let Some(edited) = &mut self.edited {
             edited.set_aside.iter_mut().for_each(forgets);
@@ -2060,6 +2080,7 @@ impl Stage {
 
     pub fn stop(&mut self) {
         self.gives_up_where_it_stands();
+        self.ends_its_run();
         self.closes_its_console();
         self.attending = None;
         self.hold = holding::Hold::default();
@@ -2092,6 +2113,10 @@ impl Stage {
     pub fn advance(&mut self, passed: Duration) {
         let _advances = span("advance the world");
 
+        if self.follows_its_look_back(passed) {
+            return;
+        }
+
         self.lets_go_what_is_written_again();
 
         if self.stands_still().is_some() {
@@ -2104,6 +2129,10 @@ impl Stage {
         self.follows_what_was_edited();
 
         let written_again = self.scripts.bring_what_is_asked_for(&mut self.game.world);
+
+        if !written_again.is_empty() {
+            self.is_changed_from_outside();
+        }
 
         self.forgets_the_marks_in(&written_again);
         self.words.follows_its_files();
@@ -2138,7 +2167,10 @@ impl Stage {
         };
 
         self.tells_scripts_what_is_set();
+        self.is_about_to_step(passed);
         self.steps(goes);
+        self.notes_where_it_stopped();
+        self.has_stepped();
 
         if self.stands_still().is_none() {
             self.takes_what_scripts_set();
@@ -2868,8 +2900,10 @@ impl Stage {
     pub fn hear(&mut self, mut desk: Option<&mut Desk>, view: &View, really_passed: Duration) {
         let _hears = span("hear the world");
 
-        self.preferences
-            .follow(*self.game.world.resource::<Volumes>(), really_passed);
+        if !self.looks_back() {
+            self.preferences
+                .follow(*self.game.world.resource::<Volumes>(), really_passed);
+        }
 
         if let Some(desk) = &mut desk {
             desk.hear_through(self.heard_through());
@@ -2880,6 +2914,10 @@ impl Stage {
             self.films.fall_silent(desk.as_deref_mut());
             self.music
                 .is_of_another_scene(&self.game.world, desk.as_deref_mut());
+        }
+
+        if self.looks_back() {
+            return;
         }
 
         self.sounds.read_again_what_was_written_again();

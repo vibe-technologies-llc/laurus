@@ -19,7 +19,7 @@ impl Stage {
 
         self.halts = halts;
 
-        if self.plays_an_edited_scene() {
+        if self.plays_an_edited_scene() && !self.looks_back() {
             self.heeds_the_marks();
         }
     }
@@ -94,9 +94,30 @@ impl Stage {
     }
 
     pub fn goes_on(&mut self, onward: Onward) {
+        self.comes_back_from_its_run();
+
+        if self.stands_still().is_none() {
+            return;
+        }
+
+        if !matches!(
+            onward,
+            Onward::RunsOn | Onward::ToTheNextLine | Onward::IntoACall | Onward::OutOfTheCall
+        ) {
+            self.is_changed_from_outside();
+        }
+
+        let runs_on = onward == Onward::RunsOn;
+
         if let Some(attending) = &mut self.attending {
             attending.goes_on(&mut self.game, onward);
         }
+
+        if runs_on {
+            self.notes_where_it_stopped();
+        }
+
+        self.has_stepped();
     }
 
     pub(super) fn steps(&mut self, goes: Goes) {
@@ -120,6 +141,8 @@ impl Stage {
     }
 
     pub fn gives_up_where_it_stands(&mut self) {
+        self.comes_back_from_its_run();
+
         if let Some(attending) = &mut self.attending {
             attending.ends_its_stand(&mut self.game, Onward::GivenUp);
         }

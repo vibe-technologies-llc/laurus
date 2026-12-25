@@ -870,10 +870,12 @@ impl Taken {
         Ok(table)
     }
 
-    pub fn written_to(self, path: &Path) -> Result<()> {
-        let mut table = self.table()?;
+    pub fn text(self) -> Result<String> {
+        self.table().map(|mut table| headed_save(&mut table))
+    }
 
-        let text = headed_save(&mut table);
+    pub fn written_to(self, path: &Path) -> Result<()> {
+        let text = self.text()?;
         let bytes = text.len() as u64;
 
         if bytes > MOST_BYTES_OF_A_SAVE {

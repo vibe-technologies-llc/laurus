@@ -1,7 +1,5 @@
 use std::{mem, time::Duration};
 
-use laurus_scene::Clock;
-
 use super::Stage;
 use crate::game::Goes;
 
@@ -52,6 +50,7 @@ impl Stage {
             return;
         }
 
+        self.comes_back_from_its_run();
         self.hold = next;
         self.lets_the_game_go();
     }
@@ -61,6 +60,7 @@ impl Stage {
             return;
         }
 
+        self.comes_back_from_its_run();
         self.holds_still(true);
         self.hold = Hold::LedOnOnce;
     }
@@ -93,10 +93,7 @@ impl Stage {
             self.follows_its_regions(passed);
         }
 
-        let was_paused = mem::replace(&mut self.game.world.resource_mut::<Clock>().is_paused, true);
-
-        self.gather(passed);
-        self.game.world.resource_mut::<Clock>().is_paused = was_paused;
+        self.gathers_with_the_clock_held(passed);
     }
 }
 

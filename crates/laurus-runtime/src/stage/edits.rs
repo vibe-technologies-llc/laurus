@@ -476,6 +476,7 @@ impl Stage {
             || !self.plays_what_is_edited()
             || self.stands_still().is_some()
             || self.keeps_still()
+            || self.looks_back()
         {
             return Ok(());
         }
@@ -497,6 +498,7 @@ impl Stage {
         let led = edited.owed.is_led_into(world, &edited.written, began);
 
         edited.owed.has_just_changed = true;
+        self.is_changed_from_outside();
         self.what_is_held_stands_where_it_was_put();
 
         led

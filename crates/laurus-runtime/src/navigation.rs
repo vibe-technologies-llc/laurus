@@ -29,7 +29,10 @@ pub use self::{
     footings::{Covers, Footing, Footings, OUTLINE, corner_of_its_place, laid_in_its_place},
     promised::Promised,
     resting::{RestingRopes, ropes_at_rest_are_known},
-    shown::{Grounds, a_still_world_is_surveyed, what_stands_still_is_placed},
+    shown::{
+        Grounds, a_still_world_is_surveyed, what_stands_still_is_placed,
+        what_was_walked_on_is_laid_again,
+    },
     tiles::{Navigation, REACH_OF_AN_AGENT, tiles_are_laid},
     verbs::VERBS,
 };

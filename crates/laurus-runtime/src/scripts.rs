@@ -5,7 +5,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
     path::{Path, PathBuf},
-    sync::mpsc::Receiver,
+    sync::{Arc, mpsc::Receiver},
 };
 
 use bevy_ecs::world::{Mut, World};
@@ -89,6 +89,7 @@ pub struct ScriptFiles {
     written_again: Receiver<String>,
     to_take_up: BTreeSet<String>,
     left_out: BTreeMap<String, Error>,
+    as_they_were: BTreeMap<String, Arc<str>>,
 }
 
 impl ScriptFiles {
@@ -101,7 +102,12 @@ impl ScriptFiles {
             written_again,
             to_take_up: BTreeSet::new(),
             left_out: BTreeMap::new(),
+            as_they_were: BTreeMap::new(),
         }
+    }
+
+    pub(crate) fn reads_as_they_were(&mut self, texts: BTreeMap<String, Arc<str>>) {
+        self.as_they_were = texts;
     }
 
     pub fn take_what_was_left_out(&mut self) -> BTreeMap<String, Error> {
@@ -115,6 +121,10 @@ impl ScriptFiles {
     }
 
     pub fn text(&self, file: &str) -> Result<String> {
+        if let Some(text) = self.as_they_were.get(file) {
+            return Ok(text.to_string());
+        }
+
         let path = self.roots.found(file)?;
         let reading = |source| Error::ReadingAScript {
             path: path.clone(),

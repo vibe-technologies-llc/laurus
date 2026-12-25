@@ -38,6 +38,16 @@ static OF_NOBODY: Input = Input {
 };
 
 impl Input {
+    pub fn bytes(&self) -> usize {
+        let apart: usize = self
+            .apart
+            .values()
+            .map(|apart| size_of::<(Player, Apart)>() + apart.asks.bytes())
+            .sum();
+
+        self.actions.len() * size_of::<(Word, Now)>() + apart
+    }
+
     #[must_use]
     pub fn with(mut self, action: impl Into<Word>, now: Now) -> Self {
         self.actions.insert(action.into(), now);

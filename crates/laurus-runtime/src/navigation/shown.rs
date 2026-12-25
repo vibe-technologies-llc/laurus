@@ -14,7 +14,7 @@ use laurus_render::{Area, Gpu, Overlay, View};
 use laurus_scene::{Between, Place};
 
 use super::{
-    agents::Headings,
+    agents::{Headings, Navigates},
     footings::Numbers,
     tiles::{Navigation, tiles_are_laid},
 };
@@ -321,6 +321,26 @@ pub fn a_still_world_is_surveyed(world: &mut World, seen_from: DVec3, until_it_i
 
     for _ in 0..steps {
         surveyed(world, seen_from);
+
+        if world.resource::<Navigation>().is_whole() {
+            break;
+        }
+    }
+}
+
+pub fn what_was_walked_on_is_laid_again(world: &mut World) {
+    let mut walkers = world.query_filtered::<(), With<Navigates>>();
+
+    if walkers.iter(world).next().is_none() {
+        return;
+    }
+
+    for _ in 0..MOST_STEPS_TO_SETTLE {
+        placed_while(world, |world| {
+            if let Err(failed) = world.run_system_cached(tiles_are_laid) {
+                tracing::warn!(%failed, "what was walked on could not be laid again");
+            }
+        });
 
         if world.resource::<Navigation>().is_whole() {
             break;

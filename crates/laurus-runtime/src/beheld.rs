@@ -45,6 +45,10 @@ impl Beheld {
         self.is_made = is_made;
     }
 
+    pub(crate) const fn is_of_one_being_made(&self) -> bool {
+        self.is_made
+    }
+
     pub const fn takes_what_was_wished(&mut self) -> Option<Wished> {
         self.wished.take()
     }

@@ -11,10 +11,12 @@ use crate::{
     error::Result,
     game::{Game, Taped},
     interface::Pointing,
+    navigation::what_was_walked_on_is_laid_again,
     prefabs::PrefabFiles,
     project::Opened,
     project_tables::ProjectTables,
     regions::{Regions, with_the_regions},
+    rerun::Footing,
     roots::Roots,
     saves::{self, Saved, Taken},
     scripts::ScriptFiles,
@@ -125,6 +127,42 @@ impl Scenario {
                 saved,
             },
         )
+    }
+
+    pub(crate) fn goes_on_from(footing: &Footing, mut game: Game) -> Result<Self> {
+        let whence = &*footing.whence;
+        let project = Opened::around(&whence.path);
+        let roots = whence.roots.clone();
+        let prefabs = whence.prefabs.heard_by_nobody();
+        let folded = prefabs.clone().leaving_regions_folded();
+        let began = Unfolded::clone(&whence.began);
+
+        let mut undrawn = Undrawn::within(&roots, whence.library.clone());
+
+        undrawn.reads_scripts_as_they_were(footing.scripts.clone());
+        is_lent_its_files(&mut game, project, &roots)?;
+        footing.is_lent_to(&mut game);
+
+        let saved = footing.saved(&game)?;
+
+        undrawn.brings_what_is_written(&began.scene, &mut game.world)?;
+        game.world.insert_resource(prefabs);
+        begun_or_come_back(&mut game, &began, folded, Some(saved))?;
+        with_the_regions(&mut game.world, Regions::settle);
+        undrawn.follow(&mut game.world);
+        game.stands_before_it_lives();
+        undrawn.follow(&mut game.world);
+        game.world.insert_resource(FollowedUndrawn::from(undrawn));
+        what_was_walked_on_is_laid_again(&mut game.world);
+        footing.is_stood_on_by(&mut game);
+
+        Ok(Self {
+            game,
+            scripts: ScriptFiles::within(roots, &Watcher::default()),
+            written: began.scene.clone(),
+            began,
+            owed: Owed::default(),
+        })
     }
 
     pub fn open_ahead(path: &Path, folders: &Folders, mut game: Game) -> Result<Self> {
@@ -266,6 +304,25 @@ impl Scenario {
         with_the_regions(&mut self.game.world, |regions, world| {
             saves::taken(world, regions, scene, &began, kept_before)
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn whence(&self, path: &Path, folders: &Folders) -> crate::rerun::Whence {
+        let project = Opened::around(path);
+
+        crate::rerun::Whence {
+            path: path.to_owned(),
+            roots: Roots::of(path, project.as_ref(), &folders.sources),
+            library: folders.library.clone(),
+            prefabs: self.game.prefab_files().clone(),
+            began: Arc::new(self.began.clone()),
+            kept_before: Kept::default(),
+            played_before: saves::PlayedBefore::default(),
+            scene: path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        }
     }
 
     pub fn replay(&mut self, tape: &[Taped]) {
