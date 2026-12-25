@@ -38,10 +38,13 @@ fn many_are_asked_about_in_turn_and_never_more_than_so_many_in_a_step() {
     backward.reverse();
 
     for _ in 0..TURNS {
-        let turn = whose_turn_it_is(&world, &many);
+        let turn = whose_turn_it_is(&world, &many, MOST_ASKED_IN_A_STEP);
 
         assert!(turn.len() <= MOST_ASKED_IN_A_STEP);
-        assert_eq!(whose_turn_it_is(&world, &backward), turn);
+        assert_eq!(
+            whose_turn_it_is(&world, &backward, MOST_ASKED_IN_A_STEP),
+            turn
+        );
 
         asked.extend(turn);
         world.resource_mut::<Clock>().steps += 1;

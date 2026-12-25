@@ -28,6 +28,7 @@ use crate::{
     materials::Materials,
     models::dressed::MadeFor,
     regions::Afar,
+    shelter::ShelteredAlong,
     terrains::Sight,
 };
 
@@ -239,7 +240,12 @@ impl Looked<'_> {
         (pixel * PIXELS_IT_IS_DRAWN_WIDE_AT_LEAST * 0.5 * is_left) as f32
     }
 
-    fn pulled(&self, cable: &Cable, scale: f32, span: &Span) -> Option<DVec3> {
+    fn pulled(
+        &self,
+        cable: &Cable,
+        scale: f32,
+        (span, share_of_the_wind): (&Span, f64),
+    ) -> Option<DVec3> {
         if self.plane.is_some_and(Plane::is_seen_from_above) {
             return None;
         }
@@ -252,12 +258,12 @@ impl Looked<'_> {
                 middle.distance(from.at.midpoint(to.at))
             });
 
-        Some(pulls_toward(
-            &self.blowing,
-            middle,
-            &cable.wears(scale),
-            sags,
-        ))
+        let reaching = Blowing {
+            velocity: self.blowing.velocity * share_of_the_wind,
+            ..self.blowing
+        };
+
+        Some(pulls_toward(&reaching, middle, &cable.wears(scale), sags))
     }
 }
 
@@ -519,6 +525,7 @@ impl Cables {
 
         let own = stands(entity);
         let slung = entities.get::<Slung>(entity);
+        let along = entities.get::<ShelteredAlong>(entity);
         let before = self.held.remove(&entity).unwrap_or_default();
 
         let mut before: Vec<Option<Drawn>> = before.into_iter().map(Some).collect();
@@ -530,7 +537,11 @@ impl Cables {
                 .filter(|hangs| hangs.at.len() > 1);
             let pulled = slung
                 .is_none()
-                .then(|| looked.pulled(cable, own.scale(), &span))
+                .then(|| {
+                    let share = along.map_or(1.0, |along| along.share_of_the_wind(number));
+
+                    looked.pulled(cable, own.scale(), (&span, share))
+                })
                 .flatten();
 
             let pulled = if looked.plane.is_some() {

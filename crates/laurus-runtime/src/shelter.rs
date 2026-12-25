@@ -1,4 +1,5 @@
 mod unsolid;
+mod wires;
 
 use bevy_ecs::{
     component::Component,
@@ -12,13 +13,17 @@ use laurus_physics::{Blown, Cloth, Limbs, Physics, Windbreak, middle_of_a_body};
 use laurus_scene::{Clock, Id};
 use toml::Value;
 
+pub use self::wires::ShelteredAlong;
 use crate::{
     cables::Slung,
     cloths::{Hangs, wind_of},
     game::STEP,
     motion::Swings,
     regions::Afar,
-    shelter::unsolid::{Walls, all_that_grows},
+    shelter::{
+        unsolid::{Walls, all_that_grows},
+        wires::wires_are_looked_for,
+    },
 };
 
 const MOST_ASKED_IN_A_STEP: usize = 16;
@@ -99,8 +104,8 @@ fn who_is_blown(world: &mut World) -> Vec<Entity> {
         .collect()
 }
 
-fn whose_turn_it_is(world: &World, blown: &[Entity]) -> Vec<Entity> {
-    let turns = blown.len().div_ceil(MOST_ASKED_IN_A_STEP);
+fn whose_turn_it_is(world: &World, blown: &[Entity], most: usize) -> Vec<Entity> {
+    let turns = blown.len().div_ceil(most);
 
     if turns <= 1 {
         return blown.to_vec();
@@ -137,14 +142,13 @@ fn where_it_is_blown(world: &World, entity: Entity) -> Option<DVec3> {
     }
 }
 
-fn looked_for(
+fn looked_for_at(
     world: &World,
     (entity, at, wind): (Entity, DVec3, DVec3),
+    mut sheltered: Sheltered,
     walls: &Walls,
     grown: &[Windbreak],
 ) -> Sheltered {
-    let mut sheltered = world.get::<Sheltered>(entity).copied().unwrap_or_default();
-
     walls.beside(world, entity, grown, |unsolid| {
         let upwind = world.resource::<Physics>().upwind_of(at, wind, unsolid);
 
@@ -156,24 +160,29 @@ fn looked_for(
     sheltered
 }
 
+fn nothing_is_sheltered(world: &mut World) {
+    let mut sheltered = world.query_filtered::<Entity, With<Sheltered>>();
+    let mut along = world.query_filtered::<Entity, With<ShelteredAlong>>();
+
+    for entity in sheltered.iter(world).collect::<Vec<_>>() {
+        world.entity_mut(entity).remove::<Sheltered>();
+    }
+
+    for entity in along.iter(world).collect::<Vec<_>>() {
+        world.entity_mut(entity).remove::<ShelteredAlong>();
+    }
+}
+
 pub fn shelter_is_looked_for(world: &mut World) {
     let wind = wind_of(world);
 
     if wind == DVec3::ZERO {
-        let mut sheltered = world.query_filtered::<Entity, With<Sheltered>>();
-
-        for entity in sheltered.iter(world).collect::<Vec<_>>() {
-            world.entity_mut(entity).remove::<Sheltered>();
-        }
+        nothing_is_sheltered(world);
 
         return;
     }
 
     let blown = who_is_blown(world);
-
-    if blown.is_empty() {
-        return;
-    }
 
     let _looks = span("look for shelter");
     let mut walls = world.remove_resource::<Walls>().unwrap_or_default();
@@ -182,16 +191,18 @@ pub fn shelter_is_looked_for(world: &mut World) {
 
     let grown = all_that_grows(world);
 
-    for entity in whose_turn_it_is(world, &blown) {
+    for entity in whose_turn_it_is(world, &blown, MOST_ASKED_IN_A_STEP) {
         let Some(at) = where_it_is_blown(world, entity) else {
             continue;
         };
 
-        let sheltered = looked_for(world, (entity, at, wind), &walls, &grown);
+        let was = world.get::<Sheltered>(entity).copied().unwrap_or_default();
+        let sheltered = looked_for_at(world, (entity, at, wind), was, &walls, &grown);
 
         world.entity_mut(entity).insert(sheltered);
     }
 
+    wires_are_looked_for(world, wind, &walls, &grown);
     world.insert_resource(walls);
 
     for entity in blown {

@@ -55,7 +55,10 @@ Unless it `meets_solids`.
 - A catenary by length, redone only as an end moves: no step, save or network message.
 - **The wind leans it whole about its end line** (`leans`), by waves (`SQUALLS`) followed as a pendulum of its sag would, so long
   lines never tremble. Unseen leans (`PIXELS_IT_LEANS_UNSEEN`) are skipped. Flat scenes bend it anew.
-- It takes the whole wind (no shelter), goes through solids, and ends one above another are not turned.
+- **It leans by what of the wind reaches it** (`ShelteredAlong`, `shelter/wires.rs`): looked at at a span's middle, and at
+  its quarters too over `METRES_A_SPAN_IS_LONGER_THAN_TO_BE_LOOKED_AT_IN_THREE`, in turns of
+  `MOST_WIRES_ASKED_IN_A_STEP`; the span leans whole by the mean. Where nothing shelters it is the whole wind to the bit.
+- It goes through solids, and ends one above another are not turned.
 
 ## One that is solved
 

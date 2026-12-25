@@ -48,7 +48,7 @@ use crate::{
     panning::{Panned, Pans},
     ragdolls::{Fallen, Lain},
     regions::{Here, Regions, from_where_one_looks},
-    shelter::Sheltered,
+    shelter::{Sheltered, ShelteredAlong},
     sighting::LookedThrough,
     sound::turns::Played,
     verbs::SCRIPTED,
@@ -70,6 +70,7 @@ struct GoesOn {
     hung: Vec<(Entity, Hung)>,
     landings: Vec<(Entity, LandsAgain)>,
     sheltered: Vec<(Entity, Sheltered)>,
+    sheltered_along: Vec<(Entity, ShelteredAlong)>,
     panned: Vec<(Entity, Panned)>,
     films: Vec<(Entity, f64)>,
     about_to_break: Vec<(Entity, AboutToBreak)>,
@@ -173,6 +174,7 @@ impl GoesOn {
         let mut landings = world
             .query_filtered::<(Entity, AnyOf<(&Lands, &WentThrough, &LandsAgain)>), EvenAtRest>();
         let mut sheltered = world.query_filtered::<(Entity, &Sheltered), EvenAtRest>();
+        let mut sheltered_along = world.query_filtered::<(Entity, &ShelteredAlong), EvenAtRest>();
         let mut panned = world.query_filtered::<(Entity, &Panned), (With<Pans>, EvenAtRest)>();
         let mut films = world.query_filtered::<(Entity, &Playhead), (With<Video>, EvenAtRest)>();
 
@@ -256,6 +258,10 @@ impl GoesOn {
                 .iter(world)
                 .map(|(entity, sheltered)| (entity, *sheltered))
                 .collect(),
+            sheltered_along: sheltered_along
+                .iter(world)
+                .map(|(entity, along)| (entity, along.clone()))
+                .collect(),
             panned: panned
                 .iter(world)
                 .map(|(entity, panned)| (entity, panned.clone()))
@@ -329,6 +335,10 @@ impl GoesOn {
                 .collect(),
             sheltered: self
                 .sheltered
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
+            sheltered_along: self
+                .sheltered_along
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
             panned: self
@@ -444,12 +454,17 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, lands)| Some((names(*entity)?.to_string(), lands.written())))
             .collect();
+        let along = self
+            .sheltered_along
+            .iter()
+            .filter_map(|(entity, along)| Some((names(*entity)?.to_string(), along.written()?)));
         let sheltered: Table = self
             .sheltered
             .iter()
             .filter_map(|(entity, sheltered)| {
                 Some((names(*entity)?.to_string(), sheltered.written()?))
             })
+            .chain(along)
             .collect();
         let panned: Table = self
             .panned

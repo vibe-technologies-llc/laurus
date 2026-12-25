@@ -58,7 +58,7 @@ use crate::{
     project::Opened,
     ragdolls::Lain,
     regions::{Regions, Wish},
-    shelter::Sheltered,
+    shelter::{Sheltered, ShelteredAlong},
     sighting::LookedThrough,
     sound::{GoesWhenHeard, turns::Played},
     stories::ShownOfAStory,
@@ -658,6 +658,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     let sheltered: Vec<(Entity, Sheltered)> = table(SHELTERED)
         .filter_map(|(id, value)| Some((entity(id)?, Sheltered::read(value)?)))
         .collect();
+    let sheltered_along: Vec<(Entity, ShelteredAlong)> = table(SHELTERED)
+        .filter_map(|(id, value)| Some((entity(id)?, ShelteredAlong::read(value)?)))
+        .collect();
     let panned: Vec<(Entity, Panned)> = table(PANS)
         .filter_map(|(id, value)| Some((entity(id)?, Panned::read(value)?)))
         .collect();
@@ -742,6 +745,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, sheltered) in sheltered {
         world.entity_mut(entity).insert(sheltered);
+    }
+
+    for (entity, along) in sheltered_along {
+        world.entity_mut(entity).insert(along);
     }
 
     for (entity, panned) in panned {

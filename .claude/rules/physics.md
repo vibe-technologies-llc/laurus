@@ -610,7 +610,7 @@ Sample `scenes/gale.toml`.
 ## Shelter from the wind
 
 The `wind` reaching a cloth, solved cable, limp figure or blown body is a share from what stands upwind of its middle
-(`Physics::upwind_of`, `Upwind`).
+(`Physics::upwind_of`, `Upwind`); a cable that only hangs is looked at along its spans (`ropes.md`).
 
 - Seven rays against the wind (`LOOKS_UPWIND`); full shelter within `METRES_A_SHELTER_TAKES_ALL_THE_WIND_WITHIN`, none past
   `METRES_UPWIND_A_SHELTER_IS_LOOKED_FOR`. A downward hit on up-facing ground is no shelter.

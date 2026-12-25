@@ -13,12 +13,12 @@ use glam::DVec3;
 use laurus_physics::Wears;
 use laurus_scene::{self as scene, Kind};
 
-use self::spans::{Span, spans_of};
 pub use self::{
     held::{hangs_to_be_climbed, ropes_to_climb_are_known},
     parting::{VERBS, parted_ropes_let_go},
     shown::Cables,
     slung::{Slung, SlungAs, cables_feel_a_step, cables_hang, ropes_to_climb},
+    spans::{Span, spans_of},
 };
 use crate::motion::stands_now;
 

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
-use laurus_physics::{Rope, Solid};
+use laurus_physics::{Blowing, Rope, Solid};
 use laurus_scene::{Clock, Id, Known, Place, Scene, Standing};
 use toml::Table;
 
@@ -17,6 +17,7 @@ use crate::{
     game::Game,
     regions::{LooksFrom, Regions},
     saves::{comes_back_in, names_what_has_none, section_of},
+    shelter::ShelteredAlong,
 };
 
 mod climbed;
@@ -621,5 +622,188 @@ fn what_ropes_cost_a_step() {
         println!(
             "round {round}: none {none:.3} ms, ten solved {ten:.3} ms, a hundred that hang {hanging:.3} ms"
         );
+    }
+}
+
+const BETWEEN_HOUSES: &str = r#"
+laurus = "scene"
+version = 1
+
+[wind]
+toward = 90.0
+speed = 8.0
+
+[entities.open]
+place.at = [0.0, 3.0, 0.0]
+cable = { length = 12.4, to = "open-end" }
+
+[entities.open-end]
+place.at = [0.0, 3.0, 12.0]
+
+[entities.sheltered]
+place.at = [20.0, 3.0, 0.0]
+cable = { length = 12.4, to = "sheltered-end" }
+
+[entities.sheltered-end]
+place.at = [20.0, 3.0, 12.0]
+
+[entities.house]
+place.at = [18.0, 2.0, 3.0]
+solid.size = [1.0, 6.0, 5.0]
+static = {}
+"#;
+
+fn leans_of(game: &Game, name: &str) -> DVec3 {
+    let along = game.world.get::<ShelteredAlong>(entity(game, name));
+    let share = along.map_or(1.0, |along| along.share_of_the_wind(0));
+    let span = spans(game, name).remove(0);
+    let cable = game
+        .world
+        .get::<Cable>(entity(game, name))
+        .expect("a cable");
+    let blowing = game.world.resource::<Blows>().blowing();
+    let middle = span.hangs().at(0.5);
+
+    pulls_toward(
+        &Blowing {
+            velocity: blowing.velocity * share,
+            ..blowing
+        },
+        middle,
+        &cable.wears(1.0),
+        0.5,
+    )
+}
+
+#[test]
+fn a_wire_behind_a_house_leans_less_and_one_nothing_shelters_leans_as_it_did() {
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = begun(BETWEEN_HOUSES);
+
+        plays_until(&mut game, frame, 240);
+
+        let along = |name: &str| {
+            game.world
+                .get::<ShelteredAlong>(entity(&game, name))
+                .cloned()
+                .expect("it is looked along")
+        };
+
+        (
+            along("open"),
+            along("sheltered"),
+            leans_of(&game, "open"),
+            leans_of(&game, "sheltered"),
+        )
+    });
+    let (open, sheltered, leans, leans_less) = sixtieth.clone();
+
+    for other in [&slowest, &fast] {
+        for (is, was) in [(&other.0, &sixtieth.0), (&other.1, &sixtieth.1)] {
+            assert_eq!(
+                is.share_of_the_wind(0).to_bits(),
+                was.share_of_the_wind(0).to_bits()
+            );
+        }
+    }
+
+    assert_eq!(open.share_of_the_wind(0).to_bits(), 1.0_f64.to_bits());
+    assert!(
+        sheltered.share_of_the_wind(0) < 0.9,
+        "{}",
+        sheltered.share_of_the_wind(0)
+    );
+    assert!(leans_less.x.abs() < leans.x.abs(), "{leans_less} {leans}");
+}
+
+#[test]
+fn a_long_wire_is_looked_at_in_three_places_and_a_short_one_at_its_middle() {
+    let short = BETWEEN_HOUSES
+        .replace("length = 12.4", "length = 6.0")
+        .replace("0.0, 3.0, 12.0", "0.0, 3.0, 5.0");
+
+    for (text, places) in [(BETWEEN_HOUSES.to_owned(), 3), (short, 1)] {
+        let (mut game, _) = begun(&text);
+
+        plays_until(&mut game, A_SIXTIETH, 10);
+
+        let written = game
+            .world
+            .get::<ShelteredAlong>(entity(&game, "open"))
+            .and_then(ShelteredAlong::written)
+            .expect("it is looked along");
+
+        assert_eq!(written[0].as_array().map(Vec::len), Some(places));
+    }
+}
+
+#[test]
+fn what_shelters_a_wire_is_kept_by_a_save_and_forgotten_once_the_air_is_still() {
+    let (mut game, scene) = begun(BETWEEN_HOUSES);
+
+    plays_until(&mut game, A_SIXTIETH, 120);
+    names_what_has_none(&mut game.world, &Regions::default());
+
+    let all: Vec<Entity> = ["open", "sheltered"]
+        .map(|name| entity(&game, name))
+        .to_vec();
+    let section = section_of(&mut game.world, &scene, &all).to_string();
+    let read: Table = section.parse().expect("toml");
+    let (mut back, _) = begun(BETWEEN_HOUSES);
+
+    comes_back_in(&mut back.world, &read);
+
+    let along = |game: &Game, name: &str| {
+        game.world
+            .get::<ShelteredAlong>(entity(game, name))
+            .map(|along| along.share_of_the_wind(0))
+    };
+
+    assert_eq!(along(&back, "sheltered"), along(&game, "sheltered"));
+    assert!(along(&back, "sheltered").is_some());
+
+    let (mut still, _) = begun(&BETWEEN_HOUSES.replace("speed = 8.0", "speed = 0.0"));
+
+    comes_back_in(&mut still.world, &read);
+    plays_until(&mut still, A_SIXTIETH, 2);
+
+    assert_eq!(along(&still, "sheltered"), None);
+}
+
+fn wires_between_houses(wires: usize) -> String {
+    let mut text =
+        "laurus = \"scene\"\nversion = 1\n[wind]\ntoward = 90.0\nspeed = 8.0\n".to_owned();
+
+    for wire in 0..wires {
+        let x = (wire % 40) as f64 * 14.0;
+        let z = (wire / 40) as f64 * 6.0;
+
+        text.push_str(&format!(
+            "[entities.wire-{wire}]\nplace.at = [{x}, 5.0, {z}]\n\
+             cable = {{ length = 12.4, to = \"end-{wire}\" }}\n\
+             [entities.end-{wire}]\nplace.at = [{x}, 5.0, {}]\n",
+            z + 12.0
+        ));
+
+        if wire % 4 == 0 {
+            text.push_str(&format!(
+                "[entities.house-{wire}]\nplace.at = [{}, 4.0, {z}]\n\
+                 solid.size = [2.0, 8.0, 5.0]\nstatic = {{}}\n",
+                x - 3.0
+            ));
+        }
+    }
+
+    text
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_a_thousand_wires_that_hang_cost_a_step() {
+    for round in 0..4 {
+        let none = milliseconds_a_step(&wires_between_houses(0));
+        let thousand = milliseconds_a_step(&wires_between_houses(1000));
+
+        println!("round {round}: none {none:.3} ms, a thousand wires {thousand:.3} ms");
     }
 }
