@@ -288,8 +288,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Scripts
 
 - [S] **Entities asked for by what they are called together** (`script.md`, `scene.md`): `find` knows one id and `all_with` one part. Left: a part of names, as *flammable* or *checkpoint*, all that have one asked for, and the editor's search over the tree hearing them.
-- [M] **Tables of a project read by scripts** (`script.md`, `scene.md`): waves, prices and recipes are written into scripts, since no script reads a file. Left: a TOML file beside the scene read as a table, bounded, followed as it changes, packed by an export and told by `check` as what
-  scripts name is, and a target for broken input.
+- [S] **What a table of a project names packed by an export** (`script.md`, *Tables of a project*; `scene.md`, *Exporting*): a table a script reads is packed, and a model or a picture named only inside it is not, nor told as missing by `check`.
 - [M] **What a blow was like, and what lies within a sensor** (`physics.md`): `touches` says who and not where, which way or how hard; and nothing asks what touches something now, so each script counts what came and went.
 - [S] **What eases, in the world too** (`script.md`, `interface.md`, *What eases*): `fade`, `slide` and `grow` are for panels. A number or a colour of any part brought somewhere over some seconds on the game's clock, told to who joined and kept in saves.
 - [M] **Others kept together by scripts, further** (`net.md`, *Hosted and joined by scripts*): who joined is let go as the host goes to another scene and is not taken along, which asks for a new message and a higher `PROTOCOL`; and a
