@@ -128,7 +128,7 @@ impl Driven {
     fn starts_again(&mut self) {
         let folders = self.editor.bench.folders.clone();
 
-        self.editor = Editor::new(Messages::default(), folders);
+        *self.editor = Editor::new(Messages::default(), folders);
         self.editor.opens(&self.folder.join("scene.toml"));
 
         for _ in 0..3 {

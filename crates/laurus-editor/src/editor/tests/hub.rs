@@ -31,7 +31,7 @@ impl Driven {
     pub fn starts_with_nothing(&mut self) {
         let folders = self.editor.bench.folders.clone();
 
-        self.editor = Editor::new(Messages::default(), folders).remembering();
+        *self.editor = Editor::new(Messages::default(), folders).remembering();
         self.frame(&[]);
         self.frame(&[]);
     }

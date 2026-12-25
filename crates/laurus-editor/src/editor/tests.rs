@@ -174,9 +174,9 @@ view = {}
 
 struct Driven {
     folder: PathBuf,
-    editor: Editor,
+    editor: Box<Editor>,
     gpu: Gpu,
-    stage: Stage,
+    stage: Box<Stage>,
     view: View,
     pasted: Option<String>,
     pasted_from_the_selection: Option<String>,
@@ -229,9 +229,9 @@ impl Driven {
 
         let mut driven = Self {
             folder,
-            editor,
+            editor: Box::new(editor),
             gpu,
-            stage,
+            stage: Box::new(stage),
             view,
             pasted: None,
             pasted_from_the_selection: None,
@@ -264,7 +264,7 @@ impl Driven {
     fn opens(&mut self, path: &Path) {
         let folders = self.editor.bench.folders.clone();
 
-        self.stage =
+        *self.stage =
             Stage::open_to_edit(&self.gpu, path, &folders, Game::default()).expect("a stage");
         self.view = self.stage.view(None).expect("a view");
         self.editor.opens(path);
@@ -779,7 +779,7 @@ fn the_first_frame_lays_out_the_same_panes_at_every_display_scale() {
             height: (720.0 * scale) as u32,
         };
 
-        driven.editor = Editor::new(Messages::default(), driven.editor.bench.folders.clone());
+        *driven.editor = Editor::new(Messages::default(), driven.editor.bench.folders.clone());
         driven.editor.opens(&driven.folder.join("scene.toml"));
 
         driven.frame_at(&[], size, scale);
@@ -926,7 +926,7 @@ fn started_again(driven: &mut Driven) {
     let folders = driven.editor.bench.folders.clone();
     let path = driven.folder.join("scene.toml");
 
-    driven.editor = Editor::new(Messages::default(), folders).remembering();
+    *driven.editor = Editor::new(Messages::default(), folders).remembering();
     driven.opens(&path);
 }
 
