@@ -1,4 +1,9 @@
-use std::{collections::BTreeSet, env, fs, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeSet,
+    env, fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use glam::DVec3;
 use laurus_input::{Acts, TurnsBy};
@@ -857,4 +862,199 @@ fn what_saves_say_holds_through_scenes_loads_and_restarts() {
     for rehearsed in &all {
         assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
     }
+}
+
+const LEADS_DOWN: &str = r#"
+fn told(what, scene) {
+    switch what {
+        "ready" => make_ready(scene),
+        "drop" => let_scene_go(scene),
+        "go" => go_to(scene),
+        "both" => { make_ready(scene); go_to(scene); }
+        "keep" => keep("crowns", scene),
+        "over" => start_over(),
+        "save" => save("here"),
+        "load" => load("here"),
+        "tells" => record("steps", 0),
+    }
+}
+"#;
+
+const SEES_WHAT_CAME: &str = r#"
+fn begins() {
+    keep("seen as it began", kept("crowns"));
+    keep("played as it began", seconds_played());
+    keep("begun", if kept("begun") == () { 1 } else { kept("begun") + 1 });
+}
+"#;
+
+const A_THEME: &str = r#"
+[entities.theme]
+music = { carries = true }
+
+[entities.theme-bass]
+parent = "theme"
+layer.file = "bass.ogg"
+"#;
+
+const GOES_AHEAD: &str = r#"
+fn does(what, scene) {
+    tell(find("gate"), what, scene);
+    wait(0.1);
+}
+
+fn is_ready_and_nothing_of_it_began_until_it_is_gone_to() {
+    claim_equal(how_ready("cellar.toml"), ());
+    does("keep", 1);
+    does("ready", "cellar.toml");
+
+    let cellar = how_ready("cellar.toml");
+
+    claim(cellar.is_ready);
+    claim(!cellar.has_failed);
+    claim_equal(cellar.share, 1.0);
+    claim_equal(cellar.why, ());
+    claim_equal(kept("begun"), ());
+    claim(find("gate") != ());
+
+    wait(1.0);
+    does("keep", 3);
+    does("ready", "cellar.toml");
+    does("go", "cellar.toml");
+    claim_equal(find("gate"), ());
+    claim_equal(kept("seen as it began"), 3);
+    claim_equal(kept("begun"), 1);
+    claim(kept("played as it began") > 1.3);
+    print(`${kept("played as it began")} ${seconds_since_the_start()}`);
+    claim_equal(how_ready("cellar.toml"), ());
+    claim_equal(find("barrel").place.at.x, 1.0);
+}
+
+fn is_gone_to_as_it_is_asked_for() {
+    does("keep", 2);
+    does("both", "cellar.toml");
+    claim_equal(find("gate"), ());
+    claim_equal(kept("seen as it began"), 2);
+    claim_equal(kept("begun"), 1);
+}
+
+fn is_replaced_and_let_go() {
+    does("ready", "cellar.toml");
+    does("ready", "attic.toml");
+    claim_equal(how_ready("cellar.toml"), ());
+    claim(how_ready("attic.toml").is_ready);
+
+    does("drop", "cellar.toml");
+    claim(how_ready("attic.toml").is_ready);
+    does("drop", "attic.toml");
+    claim_equal(how_ready("attic.toml"), ());
+
+    does("go", "cellar.toml");
+    claim_equal(kept("begun"), 1);
+}
+
+fn fails_and_the_game_plays_on() {
+    does("ready", "nowhere.toml");
+    claim(how_ready("nowhere.toml").has_failed);
+    claim(!how_ready("nowhere.toml").is_ready);
+    claim_equal(how_ready("nowhere.toml").why, "no-such-scene");
+
+    does("ready", "broken.toml");
+    claim_equal(how_ready("broken.toml").why, "not-opened");
+
+    does("ready", "cellar.toml");
+    claim(how_ready("cellar.toml").is_ready);
+}
+
+fn is_let_go_as_the_game_begins_anew() {
+    does("ready", "cellar.toml");
+    does("over", ());
+    claim_equal(how_ready("cellar.toml"), ());
+
+    does("save", ());
+    does("ready", "cellar.toml");
+    does("load", ());
+    claim_equal(how_ready("cellar.toml"), ());
+}
+
+fn hears_the_same_music_on() {
+    let theme = find("theme");
+
+    wait(1.0);
+
+    let before = theme.music.seconds;
+
+    does("ready", "cellar.toml");
+    does("go", "cellar.toml");
+    claim(before > 0.5);
+    claim_near(find("theme").music.seconds, before + 0.2, 0.1);
+}
+"#;
+
+fn a_yard_with_a_cellar_below() -> Project {
+    let yard = format!("{YARD}{A_THEME}");
+    let project = Project::holding(&[
+        ("yard.toml", &yard),
+        ("gate.rhai", LEADS_DOWN),
+        ("sees.rhai", SEES_WHAT_CAME),
+        (
+            "cellar.toml",
+            "laurus = \"scene\"\nversion = 1\n[entities.barrel]\nplace.at = [1, 0, 0]\nscript.file = \"sees.rhai\"\n",
+        ),
+        ("attic.toml", "laurus = \"scene\"\nversion = 1\n"),
+        (
+            "broken.toml",
+            "laurus = \"scene\"\nversion = 1\n[entities.barrel\n",
+        ),
+        ("tests/ahead.rhai", GOES_AHEAD),
+    ]);
+    let bass =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes/sounds/tunes/calm-bass.ogg");
+
+    fs::copy(bass, project.scratch.path("bass.ogg")).expect("a sound");
+
+    project
+}
+
+#[test]
+fn a_scene_made_ready_is_gone_over_to_with_what_the_game_came_to_meanwhile() {
+    let project = a_yard_with_a_cellar_below();
+
+    for frames in [None, Some(30), Some(144)] {
+        let rehearsal = project.rehearsal();
+        let rehearsal = match frames {
+            Some(frames) => rehearsal.in_frames_of(Duration::from_secs(1) / frames),
+            None => rehearsal,
+        };
+        let all = rehearsal.plays(None, |_| {}).expect("tests");
+
+        assert_eq!(all.len(), 6);
+        assert!(
+            all.iter().all(|rehearsed| rehearsed.fell.is_none()),
+            "{frames:?} {all:?}"
+        );
+    }
+}
+
+#[test]
+fn a_scene_made_ready_comes_to_the_same_whenever_it_is_played() {
+    let project = a_yard_with_a_cellar_below();
+    let played = || {
+        let all = project.plays(None).expect("tests");
+
+        all.into_iter()
+            .map(|rehearsed| {
+                (
+                    rehearsed.case,
+                    rehearsed.seconds.to_bits(),
+                    rehearsed.printed,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let once = played();
+
+    assert!(once.iter().any(|(.., printed)| !printed.is_empty()));
+    assert_eq!(played(), once);
 }

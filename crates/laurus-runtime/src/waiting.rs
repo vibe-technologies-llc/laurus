@@ -10,10 +10,11 @@ use std::{
 
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_interface::{Followed, Follows, Interface, Speech};
-use laurus_render::{Area, Gpu, Overlay};
+use laurus_render::{Area, Gpu, Overlay, World as Drawn};
 use laurus_scene::{Known, Registry};
 
 use crate::{
+    ahead::readying::GivesWay,
     error::{Error, Result},
     interface::{Pointing, Screen},
     prefabs::PrefabFiles,
@@ -67,9 +68,16 @@ impl Progress {
 pub struct Tidings {
     pub progress: Progress,
     pub waiting: Option<Sender<Waiting>>,
+    pub gives_way: Option<GivesWay>,
 }
 
 impl Tidings {
+    pub fn waits_for_room_in(&self, drawn: &Drawn) -> Result<()> {
+        self.gives_way.as_ref().map_or(Ok(()), |gives_way| {
+            gives_way.waits_for_room(|| drawn.room())
+        })
+    }
+
     pub fn tell_of_the_panel(
         &self,
         gpu: &Gpu,

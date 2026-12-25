@@ -1,7 +1,9 @@
 use std::{
     collections::BTreeMap,
     ffi::CString,
-    mem, panic,
+    mem,
+    ops::ControlFlow,
+    panic,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -29,6 +31,10 @@ use laurus_render::{
 use laurus_scene::Clock;
 
 use crate::{
+    ahead::{
+        Ahead, GoesAlong, HowReady, WhyNotReady,
+        readying::{Coming, LettingGo, MakesDo, Readying, Taken},
+    },
     backend::{Pads, Sink, Window},
     capture::SDR,
     course::{FillsTheScreen, Makes, Wish, Wished},
@@ -54,7 +60,7 @@ use crate::{
     saves::Saved,
     screen::FILLS_THE_SCREEN,
     settings::{FULL, LATENCY, RUMBLE, TEARS, opens},
-    stage::{Folders, Looks, OpenedTo, Stage},
+    stage::{Begins, Folders, Looks, OpenedTo, Stage},
     telling::{Drew, Teller},
     upscaling::{Unavailable, UpscaledBy, upscalers_for},
     waiting::{Progress, Tidings, Waiting},
@@ -76,6 +82,12 @@ struct Opening {
     waiting: Option<Box<Waiting>>,
     share: f32,
     music: Option<ScoreId>,
+    along: Option<Box<GoesAlong>>,
+}
+
+struct MadeAhead {
+    scene: Readying<(Stage, View)>,
+    before: MakesDo,
 }
 
 impl Opening {
@@ -157,6 +169,8 @@ pub struct Session {
     snapping: Snapping,
     teller: Teller,
     looked_out_for: Option<Lookout>,
+    ahead: Option<MadeAhead>,
+    letting_go: LettingGo,
 }
 
 pub(crate) const OPENS_A_SCENE: &str = "laurus-scene";
@@ -166,10 +180,10 @@ enum Granted {
     Fills(bool),
     Settings,
     Leaves,
-    Elsewhere {
-        path: PathBuf,
-        saved: Option<Box<Saved>>,
-    },
+    MakesReady(String),
+    LetsSceneGo,
+    GoesTo(PathBuf),
+    Elsewhere { path: PathBuf, saved: Box<Saved> },
     Hosts(Opens),
     Joins(Whom),
     Alone,
@@ -198,11 +212,11 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
         Wish::Leave => return Ok(Granted::Leaves),
 
         Wish::GoTo { scene } => {
-            return Ok(Granted::Elsewhere {
-                path: stage.found(scene)?,
-                saved: None,
-            });
+            return Ok(Granted::GoesTo(stage.found(scene)?));
         }
+
+        Wish::MakeReady { scene } => return Ok(Granted::MakesReady(scene.clone())),
+        Wish::LetSceneGo => return Ok(Granted::LetsSceneGo),
 
         Wish::OpenSettings => return Ok(Granted::Settings),
         Wish::FillTheScreen { fills } => return Ok(Granted::Fills(*fills)),
@@ -223,7 +237,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             if !stage.is_of(&path) {
                 return Ok(Granted::Elsewhere {
                     path,
-                    saved: Some(Box::new(saved)),
+                    saved: Box::new(saved),
                 });
             }
 
@@ -625,6 +639,8 @@ impl Session {
             snapping: Snapping::default(),
             teller: Teller::default(),
             looked_out_for: None,
+            ahead: None,
+            letting_go: LettingGo::default(),
         })
     }
 
@@ -793,7 +809,9 @@ impl Session {
         }
 
         self.give_up_what_is_shown();
+        self.lets_go_what_is_made_ready();
 
+        let gone_first = self.letting_go.taken();
         let wanted = Wanted::default();
         let heeded = wanted.clone();
         let progress = Progress::default();
@@ -806,9 +824,12 @@ impl Session {
         let tidings = Tidings {
             progress: progress.clone(),
             waiting: (opened_to == OpenedTo::Play).then_some(tells),
+            gives_way: None,
         };
 
         let opening = move || {
+            gone_first.waits();
+
             let _opens = span("open a scene");
             let (mut game, saved) = game;
 
@@ -822,7 +843,7 @@ impl Session {
                 &gpu,
                 &scene,
                 &folders,
-                (game, saved),
+                (game, Begins::AtOnce(saved.map(Box::new))),
                 opened_to,
             )?;
 
@@ -844,9 +865,169 @@ impl Session {
             waiting: None,
             share: 0.0,
             music,
+            along: None,
         });
 
         Ok(())
+    }
+
+    fn lets_go_what_is_made_ready(&mut self) {
+        if let Some(MadeAhead { scene, .. }) = self.ahead.take() {
+            scene.lets_go(&mut self.letting_go);
+        }
+    }
+
+    fn makes_ready(&mut self, named: &str) -> Result<()> {
+        let (Shown::Playing(playing), Some(played)) = (&mut self.shown, self.played.clone()) else {
+            return Ok(());
+        };
+        let before = playing.stage.makes_do();
+
+        let scene = match playing.stage.found(named) {
+            Ok(scene) => scene,
+
+            Err(error) => {
+                Ahead::stands(
+                    &mut playing.stage.game.world,
+                    HowReady::failed(named, &error),
+                );
+                self.lets_go_what_is_made_ready();
+
+                return Ok(());
+            }
+        };
+
+        if self
+            .ahead
+            .as_ref()
+            .is_some_and(|ahead| ahead.scene.is_of(&scene))
+        {
+            return Ok(());
+        }
+
+        self.lets_go_what_is_made_ready();
+
+        let gpu = self.renderer.gpu().clone();
+        let path = scene.clone();
+
+        let opens = move |wanted: &Wanted, tidings: &Tidings| {
+            let _opens = span("make a scene ready");
+
+            let mut stage = Stage::open_while(
+                wanted,
+                tidings,
+                &gpu,
+                &path,
+                &played.folders,
+                (played.makes.another()?, Begins::OnceGoneOverTo),
+                OpenedTo::Play,
+            )?;
+
+            let view = stage.view(None)?;
+
+            Ok((stage, view))
+        };
+
+        self.ahead = Some(MadeAhead {
+            scene: Readying::begins(&scene, self.letting_go.taken(), opens)?,
+            before,
+        });
+
+        Ok(())
+    }
+
+    fn follow_what_is_made_ready(&mut self) {
+        let Shown::Playing(playing) = &mut self.shown else {
+            return;
+        };
+        let Some(MadeAhead { scene, before }) = self.ahead.take() else {
+            return;
+        };
+
+        if playing.stage.makes_do().is_worse_than(before) {
+            tracing::warn!("a scene made ready is let go, as the one played has too little room");
+            Ahead::is_lost(&mut playing.stage.game.world, WhyNotReady::NoRoom);
+            scene.lets_go(&mut self.letting_go);
+
+            return;
+        }
+
+        let named = scene.scene().to_string_lossy().into_owned();
+        let stands = match scene.follows() {
+            Ok((scene, stands)) => {
+                self.ahead = Some(MadeAhead { scene, before });
+
+                stands
+            }
+
+            Err(error) => HowReady::failed(&named, &error),
+        };
+
+        Ahead::stands(&mut playing.stage.game.world, stands);
+    }
+
+    fn goes_over_to(&mut self, made: MadeAhead) -> Result<()> {
+        let _goes = span("go over to a scene made ready");
+        let Shown::Playing(playing) = &mut self.shown else {
+            return Ok(());
+        };
+        let mut along = GoesAlong::out_of(&playing.stage.game)?;
+
+        let music = along
+            .carries_music()
+            .then(|| playing.stage.lets_its_music_go_on())
+            .flatten();
+
+        if let Some(net) = along.net_mut() {
+            net.lets_go_of_who_was_left_behind();
+            self.meets.keeps_up(net);
+        }
+
+        self.give_up_what_is_shown();
+
+        match made.scene.taken() {
+            Taken::Here(here) => {
+                let (mut stage, _) = *here;
+
+                stage.is_gone_over_to(along);
+
+                let view = stage.view(None)?;
+
+                self.plays(stage, view, music);
+            }
+
+            Taken::Coming(Coming {
+                opens,
+                wanted,
+                progress,
+                told,
+                share,
+            }) => {
+                self.shown = Shown::Opening(Opening {
+                    stage: opens,
+                    wanted,
+                    since: Instant::now(),
+                    progress,
+                    told,
+                    waiting: None,
+                    share,
+                    music,
+                    along: Some(Box::new(along)),
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    fn plays(&mut self, mut stage: Stage, view: View, music: Option<ScoreId>) {
+        stage.upscaling.running = self.renderer.upscaled_by();
+        stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
+        stage.goes_on_with_the_music(music);
+        self.pace.starts_over(Instant::now());
+        self.teller.starts_over();
+
+        self.shown = Shown::Playing(Box::new(Playing::from(stage, view)));
     }
 
     fn give_up_what_is_shown(&mut self) {
@@ -879,6 +1060,17 @@ impl Session {
                 playing
                     .stage
                     .is_heard_no_more(self.sounding.as_mut().map(|sounding| &mut sounding.desk));
+
+                if let Err(error) = playing.stage.wait_for_its_saves() {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "what was saved last is not on the disk"
+                    );
+                }
+
+                let Playing { stage, .. } = *playing;
+
+                self.letting_go.lets_go(stage);
             }
         }
     }
@@ -888,100 +1080,116 @@ impl Session {
             return Ok(());
         };
 
-        if playing.stage.written().is_some() {
+        if playing.stage.written().is_some() || self.played.is_none() {
             return Ok(());
         }
 
-        let Some(played) = self.played.clone() else {
-            return Ok(());
-        };
-
         for wish in playing.stage.take_wishes() {
-            if matches!(wish, Wish::StartOver | Wish::Load { .. }) {
-                self.teller.starts_over();
-            }
-
-            let goes_to = match granted(playing, &wish, &played.makes) {
-                Ok(Granted::Here) => None,
-
-                Ok(Granted::Fills(fills)) => {
-                    self.window.fill_the_screen(fills);
-                    playing.stage.prefers_the_screen_filled(fills);
-
-                    None
-                }
-
-                Ok(Granted::Settings) => {
-                    playing.opens_the_settings(self.renderer.gpu());
-
-                    None
-                }
-
-                Ok(Granted::Leaves) => {
-                    self.is_left = true;
-
-                    return Ok(());
-                }
-
-                Ok(Granted::Elsewhere { path, saved }) => Some((path, saved)),
-
-                Ok(Granted::Hosts(opens)) => {
-                    let scene = playing.stage.scene_played().to_owned();
-                    let at = Where {
-                        scene: &scene,
-                        folders: &played.folders,
-                    };
-
-                    self.meets.hosts(&mut playing.stage.game, opens, at);
-
-                    None
-                }
-
-                Ok(Granted::Joins(whom)) => {
-                    let scene = playing.stage.scene_played().to_owned();
-                    let at = Where {
-                        scene: &scene,
-                        folders: &played.folders,
-                    };
-
-                    self.meets.joins(&mut playing.stage.game, whom, at);
-
-                    None
-                }
-
-                Ok(Granted::Alone) => {
-                    self.meets.goes_on_alone(&mut playing.stage.game);
-
-                    None
-                }
-
-                Err(error) => {
-                    tracing::error!(
-                        error = &error as &dyn std::error::Error,
-                        "the game goes on as it is"
-                    );
-                    playing.stage.says_it_could_not(&wish);
-
-                    None
-                }
-            };
-
-            if let Some((path, saved)) = goes_to {
-                let before = &playing.stage.game;
-                let mut game = another_with_its_network(&played.makes, before)?;
-
-                game.has_what_was_kept_in(before);
-                game.has_the_time_played_of(before);
-
-                if saved.is_none() {
-                    game.has_the_music_of(before);
-                }
-
-                return self.opens(&path, None, &played, (game, saved.map(|saved| *saved)));
+            if self.grants_one(&wish)?.is_break() {
+                break;
             }
         }
 
         Ok(())
+    }
+
+    fn grants_one(&mut self, wish: &Wish) -> Result<ControlFlow<()>> {
+        let (Shown::Playing(playing), Some(played)) = (&mut self.shown, self.played.clone()) else {
+            return Ok(ControlFlow::Break(()));
+        };
+        let begins_anew = matches!(wish, Wish::StartOver | Wish::Load { .. });
+
+        if begins_anew {
+            self.teller.starts_over();
+        }
+
+        match granted(playing, wish, &played.makes) {
+            Ok(Granted::Here) => {
+                if begins_anew {
+                    self.lets_go_what_is_made_ready();
+                }
+            }
+
+            Ok(Granted::Fills(fills)) => {
+                self.window.fill_the_screen(fills);
+                playing.stage.prefers_the_screen_filled(fills);
+            }
+
+            Ok(Granted::Settings) => playing.opens_the_settings(self.renderer.gpu()),
+
+            Ok(Granted::Leaves) => {
+                self.is_left = true;
+
+                return Ok(ControlFlow::Break(()));
+            }
+
+            Ok(Granted::MakesReady(scene)) => self.makes_ready(&scene)?,
+            Ok(Granted::LetsSceneGo) => self.lets_go_what_is_made_ready(),
+
+            Ok(Granted::GoesTo(path)) => {
+                match self.ahead.take_if(|ahead| ahead.scene.is_of(&path)) {
+                    Some(made) => self.goes_over_to(made)?,
+                    None => self.goes_elsewhere(&path, None, &played)?,
+                }
+
+                return Ok(ControlFlow::Break(()));
+            }
+
+            Ok(Granted::Elsewhere { path, saved }) => {
+                self.goes_elsewhere(&path, Some(*saved), &played)?;
+
+                return Ok(ControlFlow::Break(()));
+            }
+
+            Ok(Granted::Hosts(opens)) => {
+                let scene = playing.stage.scene_played().to_owned();
+                let at = Where {
+                    scene: &scene,
+                    folders: &played.folders,
+                };
+
+                self.meets.hosts(&mut playing.stage.game, opens, at);
+            }
+
+            Ok(Granted::Joins(whom)) => {
+                let scene = playing.stage.scene_played().to_owned();
+                let at = Where {
+                    scene: &scene,
+                    folders: &played.folders,
+                };
+
+                self.meets.joins(&mut playing.stage.game, whom, at);
+            }
+
+            Ok(Granted::Alone) => self.meets.goes_on_alone(&mut playing.stage.game),
+
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "the game goes on as it is"
+                );
+                playing.stage.says_it_could_not(wish);
+            }
+        }
+
+        Ok(ControlFlow::Continue(()))
+    }
+
+    fn goes_elsewhere(&mut self, path: &Path, saved: Option<Saved>, played: &Played) -> Result<()> {
+        let Shown::Playing(playing) = &mut self.shown else {
+            return Ok(());
+        };
+        let along = GoesAlong::out_of(&playing.stage.game)?;
+        let along = if saved.is_some() {
+            along.without_its_music()
+        } else {
+            along
+        };
+        let mut game = played.makes.another()?;
+
+        along.goes_into(&mut game);
+
+        self.opens(path, None, played, (game, saved))
     }
 
     fn meets_others(&mut self, passed: Duration) -> Result<()> {
@@ -1035,6 +1243,8 @@ impl Session {
 
     pub fn closes(&mut self) {
         self.give_up_what_is_shown();
+        self.lets_go_what_is_made_ready();
+        self.letting_go.taken().waits();
         self.played = None;
     }
 
@@ -1067,19 +1277,17 @@ impl Session {
 
         match mem::replace(&mut self.shown, Shown::Pattern) {
             Shown::Opening(opening) if is_ready && opening.stage.is_finished() => {
-                let music = opening.music;
-                let (mut stage, view) = opening
+                let (mut stage, mut view) = opening
                     .stage
                     .join()
                     .unwrap_or_else(|why| panic::resume_unwind(why))?;
 
-                stage.upscaling.running = self.renderer.upscaled_by();
-                stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
-                stage.goes_on_with_the_music(music);
-                self.pace.starts_over(Instant::now());
-                self.teller.starts_over();
+                if let Some(along) = opening.along {
+                    stage.is_gone_over_to(*along);
+                    view = stage.view(None)?;
+                }
 
-                self.shown = Shown::Playing(Box::new(Playing::from(stage, view)));
+                self.plays(stage, view, opening.music);
             }
 
             Shown::Opening(mut opening) => {
@@ -1350,6 +1558,7 @@ impl Session {
         self.follow_the_display()?;
 
         self.follow_the_opening()?;
+        self.follow_what_is_made_ready();
 
         self.presents_as_asked();
 
@@ -1795,5 +2004,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.renderer.gives_up_getting_ready();
         self.give_up_what_is_shown();
+        self.lets_go_what_is_made_ready();
+        self.letting_go.taken().waits();
     }
 }

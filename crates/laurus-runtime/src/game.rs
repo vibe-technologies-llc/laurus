@@ -41,6 +41,7 @@ use laurus_script::{
 };
 
 use crate::{
+    ahead::{self, Ahead},
     along::grounds::lies_on_the_ground,
     askers::Askers,
     beheld::{self, Beheld, heard_while_it_is_made},
@@ -285,6 +286,7 @@ pub struct Taped {
     pub lines: Vec<LineAsked>,
     pub record: Option<Record>,
     pub music: HeardOfMusic,
+    pub ahead: Ahead,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -550,6 +552,7 @@ impl Default for Game {
         );
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
+        world.init_resource::<Ahead>();
         world.init_resource::<Kept>();
         world.init_resource::<LateFrames>();
         world.init_resource::<Beheld>();
@@ -563,6 +566,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(lights::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world.resource_mut::<Scripts>().also_know(ahead::VERBS);
         world
             .resource_mut::<Scripts>()
             .also_know(choices::VERBS_OF_SETTINGS);
@@ -1061,6 +1065,13 @@ impl Game {
         self.once.run(&mut self.world);
     }
 
+    pub(crate) fn stands_before_it_lives(&mut self) {
+        let mut stands = Schedule::default();
+
+        stands.add_systems(everything_stands.told());
+        stands.run(&mut self.world);
+    }
+
     pub(crate) fn stand(&mut self) {
         layers_come_back(&mut self.world);
 
@@ -1137,6 +1148,7 @@ impl Game {
         self.world.insert_resource(taped.looks_beside.clone());
         self.world.insert_resource(taped.at_the_screen);
         self.world.insert_resource(taped.unseen.clone());
+        self.world.insert_resource(taped.ahead.clone());
         music::is_as_on_the_tape(&mut self.world, &taped.music);
 
         for line in &taped.lines {
@@ -1214,6 +1226,7 @@ impl Game {
         let also_looked = self.world.resource::<AlsoLooked>().clone();
         let looks_beside = self.world.resource::<LooksBeside>().clone();
         let at_the_screen = *self.world.resource::<AtTheScreen>();
+        let ahead = self.world.resource::<Ahead>().clone();
         let mut steps = Vec::new();
         let mut led = Vec::new();
 
@@ -1310,6 +1323,7 @@ impl Game {
             lines,
             record: None,
             music,
+            ahead,
         }
     }
 

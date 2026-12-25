@@ -1065,6 +1065,10 @@ impl Regions {
         }
     }
 
+    pub fn how_many_are_shut_out(&self) -> usize {
+        self.weighed.how_many_are_shut_out()
+    }
+
     pub fn are_settled(&self, world: &World) -> bool {
         let Some(from) = from_where_one_looks(world) else {
             return true;

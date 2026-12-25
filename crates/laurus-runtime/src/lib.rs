@@ -1,4 +1,6 @@
 #[cfg(target_os = "linux")]
+mod ahead;
+#[cfg(target_os = "linux")]
 mod askers;
 #[cfg(target_os = "linux")]
 mod attending;

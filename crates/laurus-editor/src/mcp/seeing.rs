@@ -198,7 +198,18 @@ impl Playing<'_> {
     }
 
     fn takes_wishes(&mut self) -> Vec<Wish> {
-        std::mem::take(&mut self.game().world.resource_mut::<Wished>().0)
+        let wishes = std::mem::take(&mut self.game().world.resource_mut::<Wished>().0);
+
+        for wish in &wishes {
+            if let Wish::MakeReady { scene } = wish {
+                match self {
+                    Self::OnAStage(stage) => stage.makes_ready(scene),
+                    Self::Alone(scenario) => scenario.makes_nothing_ready(),
+                }
+            }
+        }
+
+        wishes
     }
 }
 
@@ -209,6 +220,8 @@ const fn ends_the_game(wish: &Wish) -> bool {
 fn wished(wish: &Wish) -> String {
     match wish {
         Wish::GoTo { scene } => format!("to go to {scene}"),
+        Wish::MakeReady { scene } => format!("to make {scene} ready"),
+        Wish::LetSceneGo => "to let go of the scene made ready".to_owned(),
         Wish::StartOver => "to start over".to_owned(),
         Wish::Leave => "to be left".to_owned(),
         Wish::FillTheScreen { fills: true } => "to fill the screen".to_owned(),

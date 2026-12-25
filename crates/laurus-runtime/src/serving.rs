@@ -118,6 +118,7 @@ impl Server {
         sleep(self.next.saturating_duration_since(Instant::now()));
         self.next = self.next.max(Instant::now() - A_STEP) + A_STEP;
         self.scenario.advance(A_STEP, &[]);
+        self.scenario.makes_nothing_ready();
         self.music.counts(&mut self.scenario.game.world, A_STEP);
         with_the_regions(
             &mut self.scenario.game.world,

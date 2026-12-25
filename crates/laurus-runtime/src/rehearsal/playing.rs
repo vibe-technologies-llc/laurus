@@ -17,6 +17,7 @@ use super::{
     tape::{Held, Tape, Winding},
 };
 use crate::{
+    ahead::{Ahead, GoesAlong, HowReady},
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::Result,
     game::{Bound, Game, STEP},
@@ -45,6 +46,7 @@ type WentWrong = Arc<Mutex<Option<Fell>>>;
 pub struct Playing {
     staged: Staged,
     scenario: Scenario,
+    ahead: Option<MadeReady>,
     roots: Roots,
     saves: Saves,
     kept_before: Kept,
@@ -54,6 +56,11 @@ pub struct Playing {
     held: Held,
     winds: Option<Winding>,
     went_wrong: WentWrong,
+}
+
+struct MadeReady {
+    scene: PathBuf,
+    scenario: Scenario,
 }
 
 #[derive(Default)]
@@ -88,8 +95,7 @@ impl Staged {
             }
         }
 
-        game.world.insert_resource(SpokenIn::WhatItIsMadeIn);
-        game.world.insert_resource(saves.clone());
+        reaches_nothing_of_the_person(&mut game, saves);
         game.world.insert_resource(kept);
         game.world.insert_resource(played);
 
@@ -99,6 +105,19 @@ impl Staged {
 
         Ok(scenario)
     }
+
+    fn opens_ahead(&self, scene: &Path, saves: &Saves) -> Result<Scenario> {
+        let mut game = self.makes.another()?;
+
+        reaches_nothing_of_the_person(&mut game, saves);
+
+        Scenario::open_ahead(scene, &self.folders, game)
+    }
+}
+
+fn reaches_nothing_of_the_person(game: &mut Game, saves: &Saves) {
+    game.world.insert_resource(SpokenIn::WhatItIsMadeIn);
+    game.world.insert_resource(saves.clone());
 }
 
 fn steps_in(seconds: f64) -> u32 {
@@ -115,6 +134,7 @@ impl Playing {
         let mut playing = Self {
             staged,
             scenario,
+            ahead: None,
             roots,
             saves,
             kept_before: Kept::default(),
@@ -173,7 +193,7 @@ impl Playing {
             .as_ref()
             .map_or(brings.played, Saved::played_before);
 
-        self.scenario = self.staged.opens(
+        let scenario = self.staged.opens(
             &scene,
             &saves,
             Brings {
@@ -181,6 +201,20 @@ impl Playing {
                 ..brings
             },
         )?;
+
+        self.is_now_in(scene, scenario, (kept, played));
+
+        Ok(())
+    }
+
+    fn is_now_in(
+        &mut self,
+        scene: PathBuf,
+        scenario: Scenario,
+        (kept, played): (Kept, PlayedBefore),
+    ) {
+        self.scenario = scenario;
+        self.ahead = None;
         self.kept_before = kept;
         self.played_before = played;
         self.roots = Roots::of(
@@ -190,6 +224,53 @@ impl Playing {
         );
         self.staged.scene = scene;
         self.held = Held::default();
+    }
+
+    fn makes_ready(&mut self, named: &str) {
+        let made = self.roots.found(named).and_then(|scene| {
+            let is_ready = self.ahead.as_ref().is_some_and(|made| made.scene == scene);
+
+            if is_ready {
+                return Ok(());
+            }
+
+            self.ahead = None;
+
+            let scenario = self.staged.opens_ahead(&scene, &self.saves)?;
+
+            self.ahead = Some(MadeReady { scene, scenario });
+
+            Ok(())
+        });
+
+        let stands = made.map_or_else(
+            |error| {
+                self.ahead = None;
+
+                HowReady::failed(named, &error)
+            },
+            |()| HowReady::Ready,
+        );
+
+        Ahead::stands(&mut self.scenario.game.world, stands);
+    }
+
+    fn goes_over(&mut self, made: MadeReady) -> Result<()> {
+        let MadeReady {
+            scene,
+            mut scenario,
+        } = made;
+        let before = &self.scenario.game;
+
+        let along = GoesAlong::out_of(before)?;
+        let began_with = (along.kept().clone(), along.played_before());
+        let fills = before.world.resource::<FillsTheScreen>().0;
+
+        scenario.game.world.insert_resource(FillsTheScreen(fills));
+        scenario.is_gone_over_to(along)?;
+        scenario.advance(AHEAD_OF_THE_FIRST_STEP, &[]);
+
+        self.is_now_in(scene, scenario, began_with);
 
         Ok(())
     }
@@ -262,12 +343,30 @@ impl Playing {
 
     fn grants(&mut self, wish: Wish) -> Result<()> {
         match wish {
+            Wish::MakeReady { scene } => {
+                self.makes_ready(&scene);
+
+                Ok(())
+            }
+
+            Wish::LetSceneGo => {
+                self.ahead = None;
+
+                Ok(())
+            }
+
             Wish::GoTo { scene } => {
+                let scene = self.roots.found(&scene)?;
+
+                if let Some(made) = self.ahead.take_if(|made| made.scene == scene) {
+                    return self.goes_over(made);
+                }
+
                 let kept = self.scenario.game.world.resource::<Kept>().clone();
                 let played = PlayedBefore(time_played(&self.scenario.game.world));
 
                 self.goes_to(
-                    self.roots.found(&scene)?,
+                    scene,
                     Brings {
                         kept,
                         played,

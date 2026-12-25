@@ -157,6 +157,10 @@ impl Weighed {
         }
     }
 
+    pub fn how_many_are_shut_out(&self) -> usize {
+        self.shut_out.len()
+    }
+
     pub fn shuts(&self, id: &Id) -> bool {
         self.shut_out.contains(id) || id.around().any(|outer| self.shut_out.contains(&outer))
     }

@@ -1670,13 +1670,19 @@ impl Editor {
     }
 
     fn grants(&mut self, wish: &Wish, stage: &mut Stage) {
+        if let Wish::MakeReady { scene } = wish {
+            stage.makes_ready(scene);
+
+            return;
+        }
+
         let mut game = Game::default();
 
         game.has_the_players_of(&stage.game);
         game.has_the_network_of(&stage.game);
 
         let granted = match wish {
-            Wish::FillTheScreen { .. } => return,
+            Wish::FillTheScreen { .. } | Wish::MakeReady { .. } | Wish::LetSceneGo => return,
 
             Wish::OpenSettings => {
                 self.settings.open = true;

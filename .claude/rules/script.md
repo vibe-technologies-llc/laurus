@@ -92,6 +92,9 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     is from that eye. In a view from within a walker, `ray` must pass the player over.
   - `bring_in_region`, `let_region_go`, `leave_region_to_nearness`, `region_state`, and `told("goes")` before one goes
     (`regions.md`, *What a script asks of one*).
+  - `make_ready(scene)`, `how_ready(scene)`, `let_scene_go(scene)` (`ahead.rs`, `scene.md`, *The next scene made ready*): polled,
+    no hook. `how_ready` gives `share`, `is_ready`, `has_failed` and `why`, a word and never an error's text, or `()` where that
+    scene is not the one asked for. One that failed is asked for again after `let_scene_go`. Taped, not saved.
   - `look_through`, `looks_through` (`sighting.rs`, `scene.md`, *Who is seen through*).
   - `bring(scene, at, given)`, `goes_after`, `goes_once_eased` (`brought.rs`, `interface.md`): checked before anything is made.
   - `words_of`, `given`, `language()`, hook `speaks` (`scripted.rs`, `interface.md`); `voices_in`, `set_voices_in`

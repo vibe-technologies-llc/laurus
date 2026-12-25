@@ -284,7 +284,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   (`filing.rs`) reads looser on purpose (any quoted text): a missed name dangles, one too many only refuses.
 - **Naming is wide, missing is narrow.** Any TOML text or quoted script text that names a file counts as use. Missing is told
   only for `FIELDS`, model links, Slang imports, and script `use`, set `FIELDS` or the first word of `play`, `bring`, `go_to`,
-  `table_of` unless put together (`How::ToBeThere`). Remarks name nothing.
+  `make_ready`, `table_of` unless put together (`How::ToBeThere`). Remarks name nothing.
 - A TOML file of no kind that a script reads by `table_of`, or that such a table names, is checked as a table, not told as of
   no kind (`Unread::Table`). What a table names counts as use; missing is told, with the key, only under a key that is a
   `FIELDS` field (`model.file`).
@@ -356,6 +356,33 @@ gone = true
 - A prefab inside itself, past `DEEPEST` or over a million entities is refused before building.
 - One with a `region` is there only while someone is near (`regions.md`).
 - The verb `bring` places them at run time (`script.md`; `interface.md`, *What is made many times*).
+
+## The next scene made ready
+
+`make_ready` opens another scene while this one plays, `how_ready` tells how far it is, `let_scene_go` drops it and `go_to`
+goes over to it (`ahead.rs`, `ahead/readying.rs`, `stage/ahead.rs`).
+
+- **It is opened as far as it can be without beginning** (`Begins::OnceGoneOverTo`): read, models and solids brought, entities
+  spawned and standing, regions around the first view in, scripts compiled, ground, sky, tables and lamps here. No script of it
+  has run and its clock stands at nothing. Ready means that: what the `waiting` panel waits for, textures and geometry coarse.
+- **What it begins with is taken as it is gone over to** (`GoesAlong`): players, `Kept`, `Record`, time played, music that
+  carries, the network, whether sketches show. From the person's files again: settings, volumes, languages, pads and
+  bindings. What else goes from game to game is added to `GoesAlong`, which every `go_to` of a session uses; what the opening
+  reads of the person's to `heeds_what_the_person_set_meanwhile`.
+- Files written meanwhile are followed from its first frame on, as in a scene that plays.
+- **Ready, it is shown by the next frame**: no panel, no pattern. That frame waits for the old scene's saves, runs `begins` and
+  a first frame of the new world and gathers it; the old stage is freed on a thread (`LettingGo`).
+- Still opening, `go_to` goes on with that opening behind the panel, its share kept. Failed, it opens it as if never asked.
+- **One at a time**: another replaces it, and begins only once the one before has let its room go. `start_over`, a load, a
+  `go_to` elsewhere, joining another's game and closing let it go; hosting and `go_on_alone` keep it.
+- **The one played is not robbed**: the other holds its coarsest levels alone and waits up to `WAITS_FOR_ROOM` before each model
+  for a sixteenth of the card to be free, which streaming makes by shedding what nothing asks for. It fails for want of room,
+  or is let go later, once the one played makes do with coarser levels or fewer regions than as it was asked for (`MakesDo`).
+  Cooking has no order: both cook side by side.
+- **Without a window it is ready the moment it is asked for**, whatever the machine: a rehearsal opens it whole then
+  (`Scenario::open_ahead`); a film, whose end a `go_to` is, and the editor, whose `go_to` opens on the frame, only read the
+  scene (`Stage::makes_ready`). A served game, which goes nowhere, an agent's play
+  without a stage and who joined in the editor are told `not-to-be-had`.
 
 ## The world and its schedule
 

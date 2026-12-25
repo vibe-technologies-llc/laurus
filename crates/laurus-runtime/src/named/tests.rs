@@ -131,6 +131,7 @@ fn starts() {
     make(#{ model: #{ file: "crate.glb" } });
     play("knock.ogg", me.place.at, 60.0);
     bring("prefabs/lamp.toml", me.place.at);
+    make_ready("after.toml");
     go_to("next.toml");
 }
 "#;
@@ -144,6 +145,7 @@ fn starts() {
             "crate.glb",
             "knock.ogg",
             "prefabs/lamp.toml",
+            "after.toml",
             "next.toml"
         ]
     );

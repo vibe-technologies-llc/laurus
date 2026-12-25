@@ -304,7 +304,10 @@ impl<'a> Set<'a> {
                     self.is_left = true;
                 }
 
+                Wish::MakeReady { scene } => self.stage.makes_ready(&scene),
+
                 Wish::FillTheScreen { .. }
+                | Wish::LetSceneGo
                 | Wish::OpenSettings
                 | Wish::Host(_)
                 | Wish::Join(_)

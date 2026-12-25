@@ -1,3 +1,4 @@
+mod ahead;
 mod aside;
 mod beheld;
 mod consoled;
@@ -69,6 +70,7 @@ pub(crate) use self::{
     looks::Looks,
 };
 use crate::{
+    ahead::Ahead,
     along::Along,
     attending::Attending,
     beheld::{Audibly, Beheld, Corner},
@@ -665,28 +667,26 @@ fn where_the_first_view_is(world: &mut Everything) -> Option<DVec3> {
         .map(|eyes| where_it_truly_is(world, eyes))
 }
 
+pub(crate) enum Begins {
+    AtOnce(Option<Box<Saved>>),
+    OnceGoneOverTo,
+}
+
 pub(crate) fn begun_or_come_back(
     game: &mut Game,
     began: &Unfolded,
     files: PrefabFiles,
     saved: Option<Saved>,
 ) -> Result<()> {
-    game.world.insert_resource(files.played());
-
-    if saved.is_some() {
-        game.world.remove_resource::<music::Carried>();
-    }
-
     let Some(saved) = saved else {
-        game.fill(&began.scene)?;
-        begun_around(
-            game,
-            Regions::of(began.regions.clone(), BTreeMap::new(), files),
-            None,
-        );
+        is_filled(game, began, files)?;
+        comes_to_life(game);
 
         return Ok(());
     };
+
+    game.world.insert_resource(files.played());
+    game.world.remove_resource::<music::Carried>();
 
     let (saved, heard) = saved.with_the_names_of_now(began, &files, game.registry());
     let scene = saved
@@ -701,13 +701,31 @@ pub(crate) fn begun_or_come_back(
         .watching_again(saved.watched());
 
     game.fill(&scene)?;
-    begun_around(game, regions, saved.looked_from());
+    looks_around(game, regions, saved.looked_from());
+    comes_to_life(game);
     saved.comes_back_to(&mut game.world);
 
     Ok(())
 }
 
-fn begun_around(game: &mut Game, mut regions: Regions, from: Option<DVec3>) {
+pub(crate) fn is_filled(game: &mut Game, began: &Unfolded, files: PrefabFiles) -> Result<()> {
+    game.world.insert_resource(files.played());
+    game.fill(&began.scene)?;
+    looks_around(
+        game,
+        Regions::of(began.regions.clone(), BTreeMap::new(), files),
+        None,
+    );
+
+    Ok(())
+}
+
+pub(crate) fn comes_to_life(game: &mut Game) {
+    music::what_is_carried_goes_on(&mut game.world);
+    game.comes_to_life();
+}
+
+fn looks_around(game: &mut Game, mut regions: Regions, from: Option<DVec3>) {
     let world = &mut game.world;
     let first = where_one_looks_at_first(world);
 
@@ -717,8 +735,6 @@ fn begun_around(game: &mut Game, mut regions: Regions, from: Option<DVec3>) {
     );
     regions.bring_in_at_once(world);
     world.insert_resource(regions);
-    music::what_is_carried_goes_on(world);
-    game.comes_to_life();
 }
 
 fn sounds_of(written: &scene::Scene) -> HashSet<String> {
@@ -809,7 +825,7 @@ impl Stage {
             gpu,
             path,
             folders,
-            (game, None),
+            (game, Begins::AtOnce(None)),
             OpenedTo::Play,
         )
     }
@@ -821,7 +837,7 @@ impl Stage {
             gpu,
             path,
             folders,
-            (game, None),
+            (game, Begins::AtOnce(None)),
             OpenedTo::Edit,
         )
     }
@@ -832,7 +848,7 @@ impl Stage {
         gpu: &Gpu,
         path: &Path,
         folders: &Folders,
-        (mut game, saved): (Game, Option<Saved>),
+        (mut game, begins): (Game, Begins),
         opened_to: OpenedTo,
     ) -> Result<Self> {
         let project = Opened::around(path);
@@ -930,7 +946,7 @@ impl Stage {
         let of_lamps = PatternsOfLamps::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
-            models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
+            models.bring_all(needed, &mut forms, &mut world, tidings)?;
             terrains.bring_forms_of(&written, &mut forms)?;
         }
 
@@ -957,9 +973,17 @@ impl Stage {
 
         let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
 
-        crashes::notes_the_scene(path, project.as_ref());
+        let begins_at_once = matches!(begins, Begins::AtOnce(_));
+        let come_back_to = match &begins {
+            Begins::AtOnce(saved) => saved.as_deref(),
+            Begins::OnceGoneOverTo => None,
+        };
 
-        let played_before = saved.as_ref().map_or_else(
+        if begins_at_once {
+            crashes::notes_the_scene(path, project.as_ref());
+        }
+
+        let played_before = come_back_to.map_or_else(
             || {
                 game.world
                     .get_resource::<PlayedBefore>()
@@ -972,8 +996,7 @@ impl Stage {
             path: path.to_owned(),
             played_before,
             began: Arc::clone(&began),
-            kept_before: saved
-                .as_ref()
+            kept_before: come_back_to
                 .map_or_else(|| game.world.resource::<Kept>().clone(), Saved::kept_before),
         };
 
@@ -987,9 +1010,25 @@ impl Stage {
             OpenedTo::Play => {
                 sounds.is_heard_in(heard_in);
                 sounds.bring(&sounds_of(&written));
-                begun_or_come_back(&mut game, &began, leaving_regions, saved)?;
-                scripts.bring_what_is_asked_for(&mut game.world);
-                game.advance(Duration::ZERO);
+
+                match begins {
+                    Begins::AtOnce(saved) => {
+                        begun_or_come_back(
+                            &mut game,
+                            &began,
+                            leaving_regions,
+                            saved.map(|saved| *saved),
+                        )?;
+                        scripts.bring_what_is_asked_for(&mut game.world);
+                        game.advance(Duration::ZERO);
+                    }
+
+                    Begins::OnceGoneOverTo => {
+                        is_filled(&mut game, &began, leaving_regions)?;
+                        scripts.bring_what_is_asked_for(&mut game.world);
+                        game.stands_before_it_lives();
+                    }
+                }
 
                 None
             }
@@ -1090,22 +1129,14 @@ impl Stage {
         };
 
         if opened_to == OpenedTo::Play {
-            stage.brings_the_ground();
-            stage
-                .of_the_sky
-                .follow_until_it_is_here(&mut stage.game.world, &mut stage.world);
-            stage
-                .sprites
-                .follow_until_what_breaks_is_cut(&mut stage.game.world, &mut stage.world);
-            stage
-                .tables
-                .follow_until_all_is_here(&mut stage.game.world, &mut stage.world);
-            stage
-                .of_lamps
-                .follow_until_all_is_here(&mut stage.game.world, &mut stage.world);
+            tidings.waits_for_room_in(&stage.world)?;
+            stage.brings_what_an_opening_waits_for();
         }
 
-        stage.gather(Duration::ZERO);
+        if begins_at_once {
+            stage.gather(Duration::ZERO);
+        }
+
         tidings.progress.steps_on();
 
         Ok(stage)
@@ -1801,6 +1832,13 @@ impl Stage {
         let (by, slot, what) = match wish {
             Wish::Save { by, slot, .. } => (by, slot, NOT_SAVED),
             Wish::Load { by, slot } => (by, slot, NOT_LOADED),
+
+            Wish::MakeReady { .. } => {
+                Ahead::is_not_to_be_had(&mut self.game.world);
+
+                return;
+            }
+
             _ => return,
         };
 

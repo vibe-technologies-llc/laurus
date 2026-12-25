@@ -49,6 +49,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "heard",
     "held",
     "hosts",
+    "how_ready",
     "is_limp",
     "is_paused",
     "joined",

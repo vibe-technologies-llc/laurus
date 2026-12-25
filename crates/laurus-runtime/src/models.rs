@@ -56,7 +56,7 @@ use crate::{
     motion::{Mark, Motion, Posture, Rigs, at_rest},
     roots::Roots,
     shared_values::SharedNow,
-    waiting::Progress,
+    waiting::Tidings,
     watch::{Eye, Watcher},
 };
 
@@ -1560,16 +1560,18 @@ impl Models {
         Needed(needs): Needed,
         forms: &mut Forms,
         world: &mut World,
-        progress: &Progress,
+        tidings: &Tidings,
     ) -> Result<()> {
         for mut need in needs {
+            tidings.waits_for_room_in(world)?;
+
             need.casts
                 .retain(|cast| !forms.has(&need.asked.file, *cast));
 
             let brought = self.bringer.bring(&need, world.loader())?;
 
             self.take_in(brought, forms, world)?;
-            progress.steps_on();
+            tidings.progress.steps_on();
         }
 
         Ok(())

@@ -20,6 +20,10 @@ pub enum Wish {
     GoTo {
         scene: String,
     },
+    MakeReady {
+        scene: String,
+    },
+    LetSceneGo,
     StartOver,
     Leave,
     FillTheScreen {

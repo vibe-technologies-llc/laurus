@@ -568,6 +568,8 @@ pub enum Error {
         from: PathBuf,
         missing: Vec<&'static str>,
     },
+    #[error("the card has no room for another scene beside the one that is played")]
+    NoRoomToMakeReady,
     #[error("no thread could be started to read on")]
     NoThreadToReadOn {
         #[source]

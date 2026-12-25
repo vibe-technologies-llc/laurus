@@ -23,7 +23,7 @@ const MAKES: &str = "make";
 const BRINGS: &str = "bring";
 const NAMES: &str = "also_known_as";
 
-pub const VERBS_OF_FILES: [&str; 4] = ["play", "bring", "go_to", READS_A_TABLE];
+pub const VERBS_OF_FILES: [&str; 5] = ["play", "bring", "go_to", "make_ready", READS_A_TABLE];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How {

@@ -459,6 +459,90 @@ fn a_script_goes_to_another_scene_with_what_it_kept_and_leaves() {
     }
 }
 
+const MAKES_THE_NEXT_READY: &str = r#"
+let frames = 0;
+let was_ready = 0;
+
+fn begins() { make_ready("second.toml"); make_ready("second.toml"); }
+
+fn each_frame(seconds) {
+    frames += 1;
+
+    let second = how_ready("second.toml");
+
+    if second.has_failed { record("failed", second.why); leave(); }
+    if second.is_ready { was_ready += 1; }
+
+    if was_ready == 3 {
+        keep("crowns", frames);
+        go_to("second.toml");
+    }
+}
+"#;
+const SAYS_WHAT_CAME_ALONG: &str = r#"
+fn begins() { record("came", kept("crowns")); }
+
+fn each_frame(seconds) { leave(); }
+"#;
+
+#[test]
+fn a_scene_made_ready_is_shown_the_frame_after_it_is_gone_to_and_never_waited_for() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+
+    for (file, text) in [
+        ("first.rhai", MAKES_THE_NEXT_READY),
+        ("second.rhai", SAYS_WHAT_CAME_ALONG),
+        ("scene.toml", &GOES_ON.replace("guide.rhai", "first.rhai")),
+        ("second.toml", &GOES_ON.replace("guide.rhai", "second.rhai")),
+    ] {
+        fs::write(scratch.path(file), text).expect("a file");
+    }
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+    let mut has_played = false;
+
+    while session.frame().expect("a frame") != Step::Closed {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+        assert!(!has_played || session.is_playing());
+
+        has_played |= session.is_playing();
+    }
+
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
+
+    drop(session);
+
+    let mut again = Game::default();
+
+    again.keeps_the_record_of_this_person(&scratch.path("scene.toml"), &scratch.folders());
+
+    let record = again.world.resource::<Record>();
+
+    assert_eq!(record.of("failed"), None);
+    assert!(matches!(record.of("came"), Some(Said::Count(frames)) if *frames > 3));
+}
+
 const A_THEME_THAT_CARRIES: &str = r#"
 laurus = "scene"
 version = 1

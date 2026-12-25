@@ -46,6 +46,8 @@ fn the_gate_opens() {
 - **Nothing of the person's is read or written**: saves go to a scratch folder (`Scratch`), no personal bindings, the
   project's language. Only the cooked library is shared.
 - Scene changes, saves and leaving are granted as in a window (`grants`); after leaving, time stops (`has_left`).
+- **A scene made ready is ready in the same frame** (`scene.md`, *The next scene made ready*), so how fast the machine is never
+  shows. One that cannot be opened is told to the script and fails no case.
 - **A fault of the game fails the case**, though a window would go on.
 
 ## Time

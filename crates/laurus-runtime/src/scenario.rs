@@ -1,11 +1,12 @@
 use std::{path::Path, sync::Arc, time::Duration};
 
-use bevy_ecs::world::Mut;
+use bevy_ecs::world::{Mut, World};
 use laurus_platform::{Event, Size};
 use laurus_render::{Area, View};
 use laurus_scene::{Registry, Scene, Unfolded, Unled};
 
 use crate::{
+    ahead::{Ahead, GoesAlong},
     course::Kept,
     error::Result,
     game::{Game, Taped},
@@ -20,7 +21,7 @@ use crate::{
     shared_values::SharedValueFiles,
     speech::{SpokenIn, Tells, WordFiles},
     sprites::TagsOfFiles,
-    stage::{Changed, Folders, Owed, begun_or_come_back, watched},
+    stage::{Changed, Folders, Owed, begun_or_come_back, comes_to_life, is_filled, watched},
     stories::StoryFiles,
     undrawn::{FollowedUndrawn, Undrawn, with_what_is_undrawn},
     voices::{VoicedIn, VoicesOfTheGame},
@@ -39,6 +40,47 @@ pub struct Scenario {
 struct Beginning {
     undrawn: Option<Undrawn>,
     saved: Option<Saved>,
+}
+
+fn is_lent_its_files(game: &mut Game, project: Option<Opened>, roots: &Roots) -> Result<()> {
+    let watcher = Watcher::default();
+
+    let words = WordFiles::within(
+        roots.clone(),
+        project.as_ref(),
+        &watcher,
+        Tells::WhatIsWrong,
+    );
+    let spoken = *game.world.get_resource_or_init::<SpokenIn>();
+    let voiced = *game.world.get_resource_or_init::<VoicedIn>();
+
+    let asked = words.asked_for(spoken, None);
+
+    game.world.insert_resource(words.speech().speaking(asked));
+    game.world
+        .insert_resource(words.voices_asked_for(spoken, voiced, None));
+    game.world.insert_resource(VoicesOfTheGame::looked_for_in(
+        project.as_ref().map(|project| project.folder.as_path()),
+        words.made_in(),
+    ));
+
+    if let Some(project) = project {
+        project.makes_its_own(game)?;
+    }
+
+    SharedValueFiles::within(roots.clone(), &watcher).lends_them_to(&mut game.world);
+    game.world
+        .insert_resource(StoryFiles::within(roots.clone(), &watcher));
+    game.world
+        .insert_resource(ProjectTables::within(roots.clone(), &watcher));
+    game.world
+        .insert_resource(TagsOfFiles::within(roots.clone(), &watcher));
+
+    Ok(())
+}
+
+fn what_is_undrawn_follows(world: &mut World) {
+    with_what_is_undrawn(world, Undrawn::follow);
 }
 
 impl Scenario {
@@ -85,6 +127,47 @@ impl Scenario {
         )
     }
 
+    pub fn open_ahead(path: &Path, folders: &Folders, mut game: Game) -> Result<Self> {
+        let project = Opened::around(path);
+        let roots = Roots::of(path, project.as_ref(), &folders.sources);
+        let prefabs = PrefabFiles::within(roots.clone());
+        let mut folded = prefabs.clone().leaving_regions_folded();
+
+        let began = folded.opened_with_regions(path, game.registry())?;
+        let mut undrawn = Undrawn::within(&roots, folders.library.clone());
+
+        is_lent_its_files(&mut game, project, &roots)?;
+        undrawn.brings_what_is_written(&began.scene, &mut game.world)?;
+        game.world.insert_resource(prefabs);
+        is_filled(&mut game, &began, folded)?;
+        with_the_regions(&mut game.world, Regions::settle);
+        undrawn.follow(&mut game.world);
+        undrawn.has_found()?;
+        game.world.insert_resource(FollowedUndrawn::from(undrawn));
+
+        Ok(Self {
+            game,
+            scripts: ScriptFiles::within(roots, &Watcher::default()),
+            written: began.scene.clone(),
+            began,
+            owed: Owed::default(),
+        })
+    }
+
+    pub fn is_gone_over_to(&mut self, along: GoesAlong) -> Result<()> {
+        along.goes_into(&mut self.game);
+        comes_to_life(&mut self.game);
+        what_is_undrawn_follows(&mut self.game.world);
+        self.game.advance(Duration::ZERO);
+        what_is_undrawn_follows(&mut self.game.world);
+
+        self.what_went_wrong()
+    }
+
+    pub fn makes_nothing_ready(&mut self) {
+        Ahead::is_not_to_be_had(&mut self.game.world);
+    }
+
     pub fn of_what_is_edited(
         path: &Path,
         scene: &Scene,
@@ -125,37 +208,7 @@ impl Scenario {
         mut game: Game,
         Beginning { mut undrawn, saved }: Beginning,
     ) -> Result<Self> {
-        let words = WordFiles::within(
-            roots.clone(),
-            project.as_ref(),
-            &Watcher::default(),
-            Tells::WhatIsWrong,
-        );
-        let spoken = *game.world.get_resource_or_init::<SpokenIn>();
-
-        let asked = words.asked_for(spoken, None);
-
-        let voiced = *game.world.get_resource_or_init::<VoicedIn>();
-
-        game.world.insert_resource(words.speech().speaking(asked));
-        game.world
-            .insert_resource(words.voices_asked_for(spoken, voiced, None));
-        game.world.insert_resource(VoicesOfTheGame::looked_for_in(
-            project.as_ref().map(|project| project.folder.as_path()),
-            words.made_in(),
-        ));
-
-        if let Some(project) = project {
-            project.makes_its_own(&mut game)?;
-        }
-
-        SharedValueFiles::within(roots.clone(), &Watcher::default()).lends_them_to(&mut game.world);
-        game.world
-            .insert_resource(StoryFiles::within(roots.clone(), &Watcher::default()));
-        game.world
-            .insert_resource(ProjectTables::within(roots.clone(), &Watcher::default()));
-        game.world
-            .insert_resource(TagsOfFiles::within(roots.clone(), &Watcher::default()));
+        is_lent_its_files(&mut game, project, &roots)?;
 
         if let Some(undrawn) = &mut undrawn {
             undrawn.brings_what_is_written(&began.scene, &mut game.world)?;

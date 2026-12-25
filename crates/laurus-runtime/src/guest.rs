@@ -24,7 +24,7 @@ use crate::{
     net::Net,
     reading::is_asked_of_what_is_played,
     session::{OPENS_A_SCENE, Playing},
-    stage::{Folders, Looks, OpenedTo, Stage},
+    stage::{Begins, Folders, Looks, OpenedTo, Stage},
     waiting::Tidings,
 };
 
@@ -118,7 +118,7 @@ impl Arriving {
                 &gpu,
                 &scene,
                 &folders,
-                (Game::default(), None),
+                (Game::default(), Begins::AtOnce(None)),
                 OpenedTo::Edit,
             )
         };
