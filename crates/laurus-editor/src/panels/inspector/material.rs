@@ -15,7 +15,10 @@ use crate::{
     files::Kind,
     glyph::Icon,
     look::{self, Blank},
-    panels::{files::shows_a_picture, nodes::MAKES_IT_OF_NODES},
+    panels::{
+        files::shows_a_picture,
+        nodes::{MAKES_IT_OF_NODES, SHOWS_IT_AS_NODES},
+    },
     pictured::{Fit, Look, Pictured},
 };
 
@@ -315,6 +318,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, file: &str, pictured: &mut Pictured)
                 };
 
                 outcome = fields(ui, &shown, (bench, by), None);
+
+                if by_code.is_some_and(|resolved| resolved.by_nodes.is_none())
+                    && ui.button(SHOWS_IT_AS_NODES).clicked()
+                {
+                    bench.asks_to_show_it_as_nodes(file);
+                }
 
                 if let (Some(whole), Some(own), Some(known)) = (by_code, &own_file, &known) {
                     set = coded::rows(ui, known.properties(), &GivenTo { own, whole }, bench);

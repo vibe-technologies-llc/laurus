@@ -1,5 +1,6 @@
 mod effecting;
 mod of_particles;
+mod showing;
 
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -10,12 +11,15 @@ use laurus_scene::{
     EffectFile, Id, Material, MaterialFile, Part as _, Value,
     nodes::{
         As, Carries, Copied, FILE, GIVES, HOLDS, MOST_NODES, Making, Node, Nodes, NotDone, OF,
-        READS, STOPS, Said, Sort, TAKES, USUAL, VALUE, Wire,
+        READS, ReadAsNodes, STOPS, Said, Sort, TAKES, USUAL, VALUE, Wire,
     },
 };
 use tracing::Level;
 
-pub use self::effecting::{Effecting, KnownEffect, flows_or_faults};
+pub use self::{
+    effecting::{Effecting, KnownEffect, flows_or_faults},
+    showing::{NotShown, Read, Shown, goes_by_its_nodes, read_as_nodes},
+};
 use crate::{
     bench::{Ask, Bench, CODE},
     bringing::{Goes, NotTaken, refused},
@@ -41,6 +45,7 @@ const CHANGES_A_NODE: &str = "change a node";
 const MAKES_IT_OF_NODES: &str = "make a material of nodes";
 const TAKES_IT_OVER: &str = "go on with a material in Slang";
 const GOES_BACK: &str = "go back to the nodes of a material";
+const SHOWS_AS_NODES: &str = "show a material as nodes";
 const AN_EFFECT: &str = "effect";
 const SHIFTED_BY: f64 = 32.0;
 const APART_DOWN: f64 = 168.0;
@@ -1001,21 +1006,88 @@ impl Bench {
     }
 
     pub fn goes_back_to_its_nodes(&mut self, file: &str) {
-        self.has_the_material_become((GOES_BACK, None), file, |material| {
-            let given = material
-                .nodes()
-                .and_then(|nodes| nodes.told(As::Read).ok())
-                .map(|told| told.values)
-                .unwrap_or_default();
+        self.has_the_material_become((GOES_BACK, None), file, showing::goes_by_its_nodes);
+    }
 
-            for (name, value) in &given {
-                if material.values().get(name) == Some(value) {
-                    material.leaves_a_value_unsaid(name);
-                }
+    pub fn shows_it_as_nodes(&mut self, file: &str) -> Option<Shown> {
+        let resolved = self
+            .in_whole_is(file)
+            .and_then(|known| known.is.as_ref().ok())
+            .cloned()?;
+        let code = resolved.material.code.clone();
+
+        if code.is_empty() || resolved.by_nodes.is_some() {
+            return None;
+        }
+
+        let read = self
+            .where_scripts_are()
+            .ok_or(NotShown::HasNoScene)
+            .and_then(|roots| {
+                read_as_nodes(
+                    &code,
+                    &resolved.values,
+                    (&roots, &self.shared),
+                    &self.folders.library,
+                )
+            });
+
+        match read {
+            Ok(read) => Some(self.takes_on_as_nodes(file, read)),
+
+            Err(why) => {
+                self.messages
+                    .say(Level::WARN, format!("{code} is not shown as nodes: {why}"));
+
+                None
             }
+        }
+    }
 
-            material.leaves_unsaid(CODE);
+    pub fn asks_to_show_it_as_nodes(&mut self, file: &str) {
+        if matches!(self.shows_it_as_nodes(file), Some(Shown::Anew)) {
+            self.asks.push(Ask::OpenNodes(file.to_owned()));
+        }
+    }
+
+    fn takes_on_as_nodes(&mut self, file: &str, read: Read) -> Shown {
+        let Some(material) = self
+            .document
+            .as_ref()
+            .and_then(|document| document.material(file))
+        else {
+            return Shown::WentBack;
+        };
+
+        if read.is_what_its_nodes_tell(material) {
+            self.goes_back_to_its_nodes(file);
+            self.messages.say(
+                Level::INFO,
+                "The text is what its nodes tell, so it goes by them again".to_owned(),
+            );
+
+            return Shown::WentBack;
+        }
+
+        self.has_the_material_become((SHOWS_AS_NODES, None), file, |material| {
+            read.writes_into(material);
         });
+
+        let ReadAsNodes { nodes, report, .. } = read.read;
+
+        self.messages.say(Level::INFO, report.said());
+        self.noding.opens(Making::Material, file);
+        self.noding.picked.chooses_all(
+            nodes
+                .each
+                .iter()
+                .filter(|(_, node)| node.is == Sort::Code)
+                .map(|(id, _)| id.clone())
+                .collect(),
+            false,
+        );
+
+        Shown::Anew
     }
 
     pub fn brings_among_the_nodes(&mut self, files: Vec<PathBuf>, at: [f32; 2]) {

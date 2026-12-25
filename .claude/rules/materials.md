@@ -221,6 +221,10 @@ the nodes* restores, and the text file stays.
 - **What still makes no whole graph is one node of code** (`is_one_piece`), and a graph is read back and told before it is
   given out.
 - Properties are offered nodes with their bounds and hints; a comment is named in the report and is on no node.
+- ***Show it as nodes*** (`SHOWS_IT_AS_NODES`: the inspector, the Nodes pane, the palette, and `show_as_nodes` for an
+  agent) is one deed: it writes `[nodes]`, takes `code` out and leaves the text file and `[values]`. A text that does not
+  compile is refused. Where it is exactly what the nodes kept aside tell, the material goes back to those
+  (`is_what_its_nodes_tell`).
 
 ## Values every material can read
 

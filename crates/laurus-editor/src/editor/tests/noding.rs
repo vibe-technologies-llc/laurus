@@ -663,6 +663,90 @@ fn a_material_is_read_as_slang_taken_over_undone_and_taken_back_to_its_nodes() {
 }
 
 #[test]
+fn slang_is_shown_as_nodes_in_one_deed_and_goes_back_to_nodes_it_was_told_from() {
+    let Some(mut driven) = Driven::with_a_stone("nodes-shown") else {
+        return;
+    };
+
+    let before = driven.stone().clone();
+
+    driven.asks_of(TAKES_IT_OVER, Action::Click);
+
+    let goes_on = driven.finds(TAKES_IT_OVER_NOW).expect("a button");
+
+    driven.click(goes_on);
+    driven.frame(&[]);
+
+    let code = driven.folder.join("game/materials/stone.slang");
+
+    driven.opens_the_nodes_of(STONE);
+    driven.editor.bench.asks_to_show_it_as_nodes(STONE);
+    driven.frame(&[]);
+
+    assert_eq!(driven.stone(), &before);
+
+    driven.undoes();
+
+    let in_slang = driven.stone().written();
+
+    fs::write(
+        &code,
+        "import laurus;\n\nSurface surfaceAt(Place place)\n{\n    Surface surface = Surface(place);\n\n    \
+         surface.roughness = frac(place.spot.at.x);\n\n    return surface;\n}\n",
+    )
+    .expect("a text");
+    driven.editor.bench.asks_to_show_it_as_nodes(STONE);
+    driven.frame(&[]);
+
+    assert!(!driven.stone().table().contains_key(CODE));
+    assert!(
+        driven
+            .nodes()
+            .each
+            .values()
+            .any(|node| node.is == Sort::Surface)
+    );
+    assert_ne!(driven.stone().nodes(), before.nodes());
+    assert_eq!(
+        driven.document().can_undo(),
+        Some("show a material as nodes")
+    );
+    assert!(code.is_file());
+
+    driven.undoes();
+
+    assert_eq!(driven.stone().written(), in_slang);
+}
+
+#[test]
+fn slang_that_does_not_compile_is_not_shown_as_nodes_and_is_said() {
+    let Some(mut driven) = Driven::with_a_stone("nodes-broken") else {
+        return;
+    };
+
+    driven.asks_of(TAKES_IT_OVER, Action::Click);
+
+    let goes_on = driven.finds(TAKES_IT_OVER_NOW).expect("a button");
+
+    driven.click(goes_on);
+    driven.frame(&[]);
+
+    let taken_over = driven.stone().clone();
+
+    fs::write(
+        driven.folder.join("game/materials/stone.slang"),
+        "Surface surfaceAt(Place place) { return nothing; }\n",
+    )
+    .expect("a text");
+    driven.opens_the_nodes_of(STONE);
+
+    let shown = driven.editor.bench.shows_it_as_nodes(STONE);
+
+    assert!(shown.is_none(), "{shown:?}");
+    assert_eq!(driven.stone(), &taken_over);
+}
+
+#[test]
 fn a_plain_material_is_made_of_nodes_that_give_what_it_said() {
     let Some(mut driven) = Driven::with_a_stone("nodes-begun") else {
         return;

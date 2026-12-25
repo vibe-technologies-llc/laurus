@@ -1268,6 +1268,14 @@ impl Bench {
         self.in_whole.iter().find(|known| known.file == file)
     }
 
+    pub fn material_written_in_slang(&self) -> Option<String> {
+        let file = self.material.as_ref()?;
+        let known = self.in_whole.iter().find(|known| known.file == *file)?;
+        let resolved = known.is.as_ref().ok()?;
+
+        (!resolved.material.code.is_empty() && resolved.by_nodes.is_none()).then(|| file.clone())
+    }
+
     pub fn code_of_the_material(&mut self) -> Option<&Known> {
         let file = self.material.clone()?;
 

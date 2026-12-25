@@ -40,6 +40,7 @@ pub const MAKES_IT_OF_NODES: &str = "Make it of nodes";
 pub const MAKES_ONE_OF_NODES: &str = "Make a material of nodes";
 pub const MAKES_AN_EFFECT: &str = "Make an effect of nodes";
 pub const SHOWS_THE_SLANG: &str = "See it as Slang";
+pub const SHOWS_IT_AS_NODES: &str = "Show it as nodes";
 pub const TAKES_IT_OVER: &str = "Go on in Slang…";
 pub const TAKES_IT_OVER_NOW: &str = "Go on in Slang";
 pub const LEAVES_IT_OF_NODES: &str = "Leave it of nodes";
@@ -772,12 +773,15 @@ fn offers_nodes(ui: &mut Ui, bench: &mut Bench, file: &str, material: &MaterialF
             let told = Blank {
                 icon: Some(Icon::Script),
                 title: &format!("{name} is written in Slang"),
-                line: "What is written in Slang is not turned into nodes; one node of code can \
-                       hold lines of it",
+                line: "Its Slang can be read into nodes. What no node says stays as lines of code",
             };
 
             look::blank(ui, told, |ui| {
-                if look::primary(ui, true, Button::new(OPENS_THE_CODE)).clicked() {
+                if look::primary(ui, true, Button::new(SHOWS_IT_AS_NODES)).clicked() {
+                    bench.asks_to_show_it_as_nodes(file);
+                }
+
+                if ui.button(OPENS_THE_CODE).clicked() {
                     bench.asks.push(Ask::OpenScript(code.clone()));
                 }
             });
@@ -821,6 +825,10 @@ fn is_kept_aside(ui: &mut Ui, bench: &mut Bench, file: &str) {
     look::blank(ui, told, |ui| {
         if look::primary(ui, true, Button::new(OPENS_THE_CODE)).clicked() {
             bench.asks.push(Ask::OpenScript(code.clone()));
+        }
+
+        if ui.button(SHOWS_IT_AS_NODES).clicked() {
+            bench.asks_to_show_it_as_nodes(file);
         }
 
         if ui.button(GOES_BACK).clicked() {

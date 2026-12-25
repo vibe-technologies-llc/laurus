@@ -41,7 +41,6 @@ pub struct Report {
     pub kept: Vec<Kept>,
     pub renamed: Vec<(String, String)>,
     pub comments: Vec<Kept>,
-    pub notes: Vec<String>,
     pub never_called: Vec<(String, Lines)>,
     pub is_one_piece: bool,
 }
@@ -54,7 +53,6 @@ pub enum NotUntold {
     StopsAt { line: u32 },
     GoesTooDeep { line: u32 },
     HasNoSurface,
-    DeclaresTooMuch,
     HasAPropertyNoNodeSays { line: u32 },
     ReadsAPictureInLines { line: u32 },
     IsTooMuch,
@@ -85,7 +83,6 @@ impl fmt::Display for NotUntold {
             }
 
             Self::HasNoSurface => formatter.write_str("it has no surfaceAt that nodes could end"),
-            Self::DeclaresTooMuch => formatter.write_str("it declares more than nodes can offer"),
 
             Self::HasAPropertyNoNodeSays { line } => {
                 write!(formatter, "no node says the property at line {line}")
@@ -183,10 +180,6 @@ impl Report {
             let kept: Vec<String> = self.kept.iter().map(Kept::to_string).collect();
 
             said = format!("{said}; kept as code: {}", kept.join("; "));
-        }
-
-        for note in &self.notes {
-            said = format!("{said}; {note}");
         }
 
         for (was, is) in &self.renamed {

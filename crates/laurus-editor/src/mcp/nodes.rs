@@ -1,8 +1,19 @@
+use laurus_runtime::{Roots, SharedValues, material_among};
 use laurus_scene::{
     EffectFile, MaterialFile,
-    nodes::{About, Holds, Making, Node, Sort, Unwired},
+    nodes::{About, Holds, Making, Node, ReadAsNodes, Report, Sort, Unwired},
 };
 use serde_json::{Value, json};
+
+use super::{
+    held::{Held, Open},
+    refusal::{Refusal, Result},
+};
+use crate::{
+    document::Stands,
+    files::Kind,
+    noding::{NotShown, read_as_nodes},
+};
 
 pub struct Lore {
     pub name: &'static str,
@@ -125,6 +136,7 @@ pub const OF_A_MATERIAL: Lore = Lore {
         "number, colour, switch and picture nodes are properties of the material by their names unless offered is false: a material made after this one sets them in [values].",
         WHERE_IT_LIES,
         "code in the same file, naming a .slang, counts before the nodes, which are then only kept.",
+        "show_as_nodes writes a material's .slang into it as nodes, keeping what no node says as lines of code.",
     ],
 };
 pub const OF_AN_EFFECT: Lore = Lore {
@@ -263,6 +275,100 @@ impl Lore {
             "an_example": self.an_example(),
             "sorts": sorts,
         })
+    }
+}
+
+const SHOWS_AS_NODES: &str = "show a material as nodes";
+
+fn told_of(report: &Report) -> Value {
+    let kept: Vec<Value> = report
+        .kept
+        .iter()
+        .map(|kept| {
+            json!({
+                "text": kept.file,
+                "from_line": kept.lines.first,
+                "to_line": kept.lines.last,
+                "why": kept.why.to_string(),
+            })
+        })
+        .collect();
+
+    json!({
+        "statements_that_became_nodes": report.told_as_nodes,
+        "kept_as_code": kept,
+        "is_one_node_of_code": report.is_one_piece,
+        "says": report.said(),
+    })
+}
+
+impl Held {
+    pub fn shows_as_nodes(&mut self, open: &mut Open, file: &str) -> Result<Value> {
+        let (name, path) = self.ground().file(file, Kind::Material)?;
+
+        open.document.takes_in_a_material(&Stands {
+            file: name.clone(),
+            path,
+        })?;
+
+        let roots = Roots::of(
+            open.document.path(),
+            Some(&self.project),
+            &self.folders.sources,
+        );
+        let drafts = open.document.material_drafts();
+
+        let resolved =
+            material_among(&name, &drafts, |file| roots.found(file)).map_err(|source| {
+                crate::error::Error::Runtime {
+                    source: Box::new(source),
+                }
+            })?;
+        let code = resolved.material.code.clone();
+
+        if code.is_empty() || resolved.by_nodes.is_some() {
+            return Err(Refusal::NotWrittenInSlang { file: name });
+        }
+
+        let shared = SharedValues::of(&roots);
+        let not_shown = |source: NotShown| Refusal::NotShownAsNodes {
+            file: name.clone(),
+            source: Box::new(source),
+        };
+
+        let read = read_as_nodes(
+            &code,
+            &resolved.values,
+            (&roots, &shared),
+            &self.folders.library,
+        )
+        .map_err(not_shown)?;
+        let Some(mut material) = open.document.material(&name).cloned() else {
+            return Err(Refusal::NotWrittenInSlang { file: name });
+        };
+
+        let goes_back = read.is_what_its_nodes_tell(&material);
+
+        if goes_back {
+            crate::noding::goes_by_its_nodes(&mut material);
+        } else {
+            read.writes_into(&mut material);
+        }
+
+        open.document
+            .has_a_material_say(SHOWS_AS_NODES, None, &name, &material);
+
+        let ReadAsNodes { report, .. } = read.read;
+        let mut told = if goes_back {
+            json!({ "says": "The text is what its nodes tell, so it goes by them again" })
+        } else {
+            told_of(&report)
+        };
+
+        told["file"] = json!(name);
+        told["slang_left_at"] = json!(code);
+
+        Ok(told)
     }
 }
 

@@ -46,6 +46,7 @@ pub enum Needs {
     WhatDiffersChosen,
     OneToPart,
     SomewhereToGoBack,
+    AMaterialInSlang,
 }
 
 #[derive(Clone, Copy)]
@@ -129,6 +130,7 @@ impl Command {
             Needs::APrefabChosen => bench.prefab_chosen().is_some(),
             Needs::WhatDiffersChosen => bench.differences_chosen().is_some(),
             Needs::OneToPart => bench.one_to_part().is_some(),
+            Needs::AMaterialInSlang => bench.material_written_in_slang().is_some(),
             Needs::SomewhereToGoBack => !bench.came_from.is_empty(),
             Needs::AViewToTurn => document.is_some() && !bench.plays && !bench.edits_a_flat_scene(),
 
@@ -197,6 +199,18 @@ pub const NEW_MATERIAL: Command =
         bench.makes_a_plain_material(None)
     })
     .hinted("Makes a material's file and opens it in the inspector");
+pub const SHOW_AS_NODES: Command = asks(
+    "Show it as nodes",
+    "",
+    Icon::Ball,
+    Needs::AMaterialInSlang,
+    |bench, _| {
+        if let Some(file) = bench.material_written_in_slang() {
+            bench.asks_to_show_it_as_nodes(&file);
+        }
+    },
+)
+.hinted("Reads the Slang of the chosen material and writes the same surface as nodes");
 pub const OPEN: Command = asks(
     "Open…",
     "Ctrl+O",
@@ -817,7 +831,7 @@ pub const OF_ITS_PREFAB: [Command; 4] = [
     PARTS_FROM_ITS_PREFAB,
 ];
 
-pub const ALL: [Command; 80] = [
+pub const ALL: [Command; 81] = [
     PLAY,
     HOLD_STILL,
     LEADS_ON_BY_A_STEP,
@@ -836,6 +850,7 @@ pub const ALL: [Command; 80] = [
     OPEN,
     NEW_SCENE,
     NEW_MATERIAL,
+    SHOW_AS_NODES,
     SHARED_VALUES,
     NEW_PROJECT,
     UNDO,

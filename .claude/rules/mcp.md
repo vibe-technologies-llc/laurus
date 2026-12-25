@@ -74,6 +74,8 @@ signals reach it. No window, and nothing sent but down the pipe.
   `FRAMES_LEFT_OUT` left out, and a device is wanted and each step drawn at the size asked for. With none there are no
   passes of the card and the answer says so. A look is not in a frame.
 - **No tool writes scripts, materials, shared values, nodes, effects, stories, casts or `brought.toml`**: they are files the agent writes.
+  `show_as_nodes` is the one deed on a material: reading Slang into nodes is the engine's work, not the agent's
+  (*Slang read into nodes* in `materials.md`).
   `describe_parts` tells their form with a whole example (`material`, `values`, `nodes`, `effect_nodes` from `Lore`,
   `mcp/nodes.rs`; `story_nodes`, `cast`, `mcp/stories.rs`), and `read_project` lists them.
 - **`show_effect` checks and draws one without a scene** (`an_effect_pictured`, `effects.md`); faults are its answer,

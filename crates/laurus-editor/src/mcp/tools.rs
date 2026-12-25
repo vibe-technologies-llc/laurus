@@ -214,7 +214,7 @@ const LOOK: &[Takes] = &[
     ),
 ];
 
-pub const TOOLS: [Tool; 18] = [
+pub const TOOLS: [Tool; 19] = [
     Tool {
         name: "read_project",
         title: "Read the project",
@@ -308,6 +308,21 @@ pub const TOOLS: [Tool; 18] = [
         ],
         effect: Effect::Overwrites,
         does: change_scene,
+    },
+    Tool {
+        name: "show_as_nodes",
+        title: "Show a material's Slang as nodes",
+        says: "Reads the .slang a material names and writes the same surface into the material as [nodes], as one deed that undo takes back. What no node says is kept word for word in nodes of code, and the answer says which lines and why. The .slang is left where it is. Nothing is written to the file until save_scene.",
+        takes: &[
+            THE_SCENE,
+            Takes::needed(
+                FILE,
+                Kind::Text,
+                "The material's file, written from the project's folder.",
+            ),
+        ],
+        effect: Effect::Overwrites,
+        does: show_as_nodes,
     },
     Tool {
         name: "set_down",
@@ -657,6 +672,12 @@ fn with_the_scene(
     held.puts_back(open);
 
     went
+}
+
+fn show_as_nodes(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    with_the_scene(held, given, |held, open| {
+        Ok(held.shows_as_nodes(open, given.text(FILE)?)?.into())
+    })
 }
 
 fn read_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {

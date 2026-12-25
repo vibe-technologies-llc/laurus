@@ -7,6 +7,7 @@ use laurus_script::{Fault, Ungiven};
 use crate::{
     document::{Unfit, Unplaced},
     error::Error,
+    noding::NotShown,
     rooms::{Unmodeled, stretching::Unfitting},
 };
 
@@ -193,6 +194,16 @@ pub enum Refusal {
     NotABox { id: Id },
     #[error("none of the entities named is a box, a ramp or stairs")]
     NoBlocksThere,
+    #[error(
+        "{file} names no Slang written by hand: only a material whose code is a .slang can be shown as nodes"
+    )]
+    NotWrittenInSlang { file: String },
+    #[error("{file} is not shown as nodes: {source}")]
+    NotShownAsNodes {
+        file: String,
+        #[source]
+        source: Box<NotShown>,
+    },
     #[error(transparent)]
     OpeningDoesNotFit(#[from] Unfitting),
     #[error(transparent)]

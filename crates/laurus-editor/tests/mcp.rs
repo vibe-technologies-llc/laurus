@@ -2501,3 +2501,94 @@ fn what_cannot_be_played_with_others_is_refused_with_why() {
     assert!(no_network.contains("others[1].network"), "{no_network}");
     assert!(too_many_looks.contains("at most 4"), "{too_many_looks}");
 }
+
+#[test]
+fn a_material_written_in_slang_is_shown_as_nodes_and_undone_gives_the_file_byte_for_byte() {
+    const STONE: &str = "materials/stone.toml";
+    const CODE: &str = "materials/stone.slang";
+    const BROKEN: &str = "materials/broken.toml";
+    const BY_NUMBERS: &str = "materials/plain.toml";
+    const SURFACE: &str = "import laurus;
+
+struct Properties
+{
+    [Number(0.4, 0.0, 1.0)]
+    float wear;
+};
+
+Surface surfaceAt(Place place, Properties my)
+{
+    Surface surface = Surface(place);
+
+    surface.roughness = my.wear;
+
+    for (int i = 0; i < 3; i++)
+    {
+        surface.metal += 0.1;
+    }
+
+    return surface;
+}
+";
+
+    let scratch = Scratch::made();
+    let written = |text: &str| MaterialFile::read(text).expect("a material").written();
+    let stone = written(
+        "laurus = \"material\"\nversion = 1\ncode = \"materials/stone.slang\"\n\n[values]\nwear = 0.9\n",
+    );
+    let broken = written("laurus = \"material\"\nversion = 1\ncode = \"materials/broken.slang\"\n");
+
+    for (file, text) in [
+        (STONE, stone.as_str()),
+        (CODE, SURFACE),
+        (BROKEN, broken.as_str()),
+        (
+            "materials/broken.slang",
+            "Surface surfaceAt(Place place) { return nothing; }\n",
+        ),
+        (
+            BY_NUMBERS,
+            "laurus = \"material\"\nversion = 1\nroughness = 0.5\n",
+        ),
+    ] {
+        let path = scratch.project().join(file);
+
+        fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        fs::write(path, text).expect("a file");
+    }
+
+    let mut client = scratch.client();
+    let of = |file: &str| json!({ "scene": STREET, "file": file });
+
+    let shown = client.does("show_as_nodes", of(STONE));
+    let again = client.is_refused("show_as_nodes", of(STONE));
+
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    let as_nodes = MaterialFile::read(&scratch.read(STONE)).expect("a material");
+
+    client.does("undo", json!({ "scene": STREET }));
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    let numbers = client.is_refused("show_as_nodes", of(BY_NUMBERS));
+    let wrong = client.is_refused("show_as_nodes", of(BROKEN));
+
+    assert_eq!(shown["kept_as_code"][0]["text"], CODE, "{shown}");
+    assert!(
+        shown["statements_that_became_nodes"].as_u64() > Some(0),
+        "{shown}"
+    );
+    assert!(as_nodes.nodes().is_some());
+    assert!(!as_nodes.table().contains_key("code"));
+    assert_eq!(
+        as_nodes.values().get("wear"),
+        Some(&laurus_scene::Value::Number(0.9))
+    );
+    assert!(again.contains(STONE), "{again}");
+    assert_eq!(scratch.read(STONE), stone);
+    assert_eq!(scratch.read(CODE), SURFACE);
+    assert!(numbers.contains(BY_NUMBERS), "{numbers}");
+    assert!(wrong.contains("compile"), "{wrong}");
+
+    client.ends_well();
+}
