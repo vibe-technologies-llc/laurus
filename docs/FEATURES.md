@@ -488,10 +488,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
   as FSR's and XeSS's are (`upscaling.md`).
 
-- [L] **Mods of a finished game** (`scene.md`, *Exporting*): the packs of `added/` are laid over a game today by whoever puts them there. Left: a manifest that says what a mod is, by whom, for which release
-  of the game and what it needs or cannot be with; a list in the menu to turn them on and off and order them, saying where two change the same file; parts of a scene and tables changed without
-  replacing the whole file, so that two mods of one scene both hold; saves that say which mods they were made with and load without one; players of one game told whose mods differ; and an editor that opens a game's
-  own files as something to build on where the game allows it. A game says whether it takes any. Scripts of a mod are held to what every script may take.
+- [L] **A finished game opened in the editor to make a mod of it** (`mods.md`, `editor.md`): a game that takes mods laid beneath a mod's folder, its scenes, prefabs and tables shown as they are, and what is changed written as files of changes and whole files of the mod, never into the game; begun, checked, packed and played from there.
+- [S] **Mods, looked at** (`mods.md`): the page *Mods* by keys, pad and a reader, the question before a save made with others is loaded, beginning anew and the thirty frames until mods went well, all in a window. A start that failed is told on the screen only once settings are opened.
 - [M] **Platform services**: achievements, friends, saves kept online and what a storefront asks of a game it sells,
   through the storefront's own library behind a seam that names none, off unless a game asks and sending nothing about
   the person otherwise.
