@@ -32,6 +32,7 @@ pub struct Wanted<'a> {
     pub away: f64,
     pub is_here: bool,
     pub is_stood_in: bool,
+    pub is_asked: bool,
     pub names: &'a BTreeSet<String>,
 }
 
@@ -114,6 +115,7 @@ impl Weighed {
             other
                 .is_stood_in
                 .cmp(&one.is_stood_in)
+                .then_with(|| other.is_asked.cmp(&one.is_asked))
                 .then_with(|| order(one).total_cmp(&order(other)))
                 .then_with(|| one.id.cmp(other.id))
         });
@@ -169,6 +171,7 @@ mod tests {
         away: f64,
         is_here: bool,
         is_stood_in: bool,
+        is_asked: bool,
         names: BTreeSet<String>,
     }
 
@@ -178,6 +181,7 @@ mod tests {
             away,
             is_here,
             is_stood_in: false,
+            is_asked: false,
             names: names.iter().map(|name| (*name).to_owned()).collect(),
         }
     }
@@ -199,6 +203,7 @@ mod tests {
                     away: lies.away,
                     is_here: lies.is_here,
                     is_stood_in: lies.is_stood_in,
+                    is_asked: lies.is_asked,
                     names: &lies.names,
                 })
                 .collect(),
@@ -233,6 +238,22 @@ mod tests {
         for most in [Most::Told(0), Most::OfTheDevice { most: 8, used: 900 }] {
             assert_eq!(shut_out(&all, most), ["near"]);
         }
+    }
+
+    #[test]
+    fn what_a_script_asked_for_has_its_room_before_what_nearness_brought_but_after_what_is_stood_in()
+     {
+        let mut all = [
+            lies("stood", 30.0, true, &["a"]),
+            lies("near", 10.0, true, &["b"]),
+            lies("asked", 90.0, true, &["c"]),
+        ];
+
+        all[0].is_stood_in = true;
+        all[2].is_asked = true;
+
+        assert_eq!(shut_out(&all, Most::Told(200)), ["near"]);
+        assert_eq!(shut_out(&all, Most::Told(100)), ["asked", "near"]);
     }
 
     #[test]

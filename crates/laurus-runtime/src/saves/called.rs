@@ -13,9 +13,9 @@ use laurus_scene::{
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, EASING, ENTITY, FELT,
-    FILMS, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS,
-    SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
+    ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING,
+    EASING, ENTITY, FELT, FILMS, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING,
+    NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
 };
 use crate::{
     breaking::{STRIKERS, WHO},
@@ -668,6 +668,10 @@ impl<'a> Names<'a> {
     }
 
     fn besides_now(&mut self, held: &mut Table) {
+        if let Some(Value::Table(asked)) = held.get_mut(ASKED_OF_REGIONS) {
+            self.keys_now(asked);
+        }
+
         for key in [KEPT, KEPT_BEFORE] {
             if let Some(Value::Table(kept)) = held.get_mut(key) {
                 self.every_said_now(kept, DEEPEST_SAID);

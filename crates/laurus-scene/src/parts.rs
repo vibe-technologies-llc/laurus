@@ -23,6 +23,8 @@ const DOORWAY: &str = "doorway";
 const MOST_STEPS: u32 = 256;
 const HIGHEST_STEP_UNSAID: f64 = 0.18;
 const POINT: &str = "point";
+pub const COMES_NEAR: &str = "near";
+pub const COMES_ASKED: &str = "asked";
 const PASSES: &str = "passes";
 const BOUNCES: &str = "bounces";
 const SLIDES: &str = "slides";
@@ -494,9 +496,11 @@ impl Block {
 crate::part! {
     "region" => Region says "Makes what an entity holds a region of a world that is never loaded whole." {
         reach: f32 = 200.0, Kind::number(1.0, 1e6, "m"), "How near an eye must come for it to be loaded, in metres.";
+        comes: String = COMES_NEAR.to_owned(), Kind::OneOf(&[COMES_NEAR, COMES_ASKED]), "What brings it: near, an eye within its reach, or asked, nothing but a script.";
     },
     shown: {
         "" [
+            comes,
             reach as "Loads within",
         ]
     }

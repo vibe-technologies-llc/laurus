@@ -83,6 +83,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     window or by a pad. The eye is the view on screen, a cutscene's shot included, without shake; `View::projected` and
     `View::sightline` do the sums. A flat ray begins just before the plane, since the eye stands far back (`2d.md`), and `ahead`
     is from that eye. In a view from within a walker, `ray` must pass the player over.
+  - `bring_in_region`, `let_region_go`, `leave_region_to_nearness`, `region_state`, and `told("goes")` before one goes
+    (`regions.md`, *What a script asks of one*).
   - `look_through`, `looks_through` (`sighting.rs`, `scene.md`, *Who is seen through*).
   - `bring(scene, at, given)`, `goes_after`, `goes_once_eased` (`brought.rs`, `interface.md`): checked before anything is made.
   - `words_of`, `given`, `language()`, hook `speaks` (`scripted.rs`, `interface.md`); `voices_in`, `set_voices_in`

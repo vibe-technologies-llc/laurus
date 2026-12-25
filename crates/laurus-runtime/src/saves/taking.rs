@@ -19,12 +19,13 @@ use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
-    EASING, ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER,
-    IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH,
-    MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS,
-    REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS,
-    TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES,
+    ABOUT_TO_BREAK, ASKED_OF_REGIONS, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS,
+    DICE, DRIVING, EASING, ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS,
+    HOLDS_THE_POINTER, IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP,
+    LOOKS_FROM, LOOKS_THROUGH, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS,
+    PANS, PLAYED, PLAYERS, REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED,
+    STEPS_TAKEN, SWINGS, TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN,
+    WALKING, WATCHES,
     head::{headed_save, says_written},
     midstride, names_what_has_none, three, time_played, track_written,
 };
@@ -615,6 +616,16 @@ pub fn taken(
     let mut besides = besides(world, scene);
 
     besides.insert(CALLED_ANEW.to_owned(), known_to(began, regions, scene));
+
+    let asked: Table = regions
+        .wishes()
+        .iter()
+        .map(|(id, wish)| (id.to_string(), wish.word().into()))
+        .collect();
+
+    if !asked.is_empty() {
+        besides.insert(ASKED_OF_REGIONS.to_owned(), asked.into());
+    }
 
     Taken {
         moment: Moment::of(world, &registry),

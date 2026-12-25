@@ -202,7 +202,9 @@ Told by nearness, from the joiner and what a script leads for them (`telling.rs`
 - Still things are all told from the start (distant ground must be there); far changes wait until one nears; placeless at once.
 - `shared` `within` overrides.
 - Comes as one nears, goes a tenth farther (hysteresis). Nothing near is lost or gone kept, whatever is dropped.
-- Host regions load around joiners too (`AlsoLooked`).
+- Host regions load around joiners too (`AlsoLooked`), but for those that wait for a script; one the host's script
+  brought is told to a joiner within its `reach` as any. What a joiner's own script asks of a region does nothing, and
+  `region_state` there says `here` or `away` by what has been told (`regions.md`).
 
 ## Marks
 

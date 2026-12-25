@@ -327,7 +327,10 @@ impl Document {
                 let placing = Placing {
                     named: CUTS_INTO_REGIONS,
                     stands: Some(stands),
-                    region: Some(Region { reach: piece.reach }),
+                    region: Some(Region {
+                        reach: piece.reach,
+                        ..Region::default()
+                    }),
                 };
 
                 let (region, said) = document

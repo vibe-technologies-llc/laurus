@@ -130,7 +130,7 @@ use crate::{
         limp_figures_lie_and_rise, who_is_played_rises, wind_blows_on_limbs,
     },
     record::{self, Record},
-    regions::{AlsoLooked, Faded, LooksBeside, LooksFrom, Regions, far_regions_fade},
+    regions::{self, AlsoLooked, Faded, LooksBeside, LooksFrom, Regions, far_regions_fade},
     rehearsal::tape::a_deck_takes,
     rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
@@ -546,6 +546,7 @@ impl Default for Game {
         world.init_resource::<Holdings>();
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(brought::VERBS);
+        world.resource_mut::<Scripts>().also_know(regions::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(lights::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);

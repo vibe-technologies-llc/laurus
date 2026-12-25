@@ -1,3 +1,4 @@
+mod asked;
 mod edited;
 mod going;
 mod room;
@@ -30,7 +31,10 @@ use laurus_scene::{
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
 
-pub use self::room::{Most, Room};
+pub use self::{
+    asked::{VERBS, Wish},
+    room::{Most, Room},
+};
 use self::{
     going::{Going, Way},
     room::{Wanted, Weighed},
@@ -84,6 +88,9 @@ pub struct Regions {
     going: Going,
     weighed: Weighed,
     called_anew: Heard,
+    wishes: BTreeMap<Id, Wish>,
+    comes_back_watching: Option<Id>,
+    told_of_no_room: BTreeSet<Id>,
 }
 
 #[derive(Default)]
@@ -95,6 +102,7 @@ struct Region {
     stands: Stands,
     cannot_come: bool,
     is_out_of_date: bool,
+    goes_since: Option<u64>,
 }
 
 pub struct Following<'a> {
@@ -154,6 +162,7 @@ struct HowFar {
     away: Away,
     order: f64,
     is_stood_in: bool,
+    is_asked: bool,
 }
 
 pub struct Anew {
@@ -478,7 +487,9 @@ impl Regions {
 
         let away_from = |id: &Id| {
             let root = known.entity(id)?;
-            let reach = f64::from(world.get::<Reaches>(root)?.reach);
+            let region = world.get::<Reaches>(root)?;
+            let reach = f64::from(region.reach);
+            let is_shut = self.is_shut_by_script(id, &region.comes);
             let stands = where_it_truly_is(world, root);
             let others = also_looked
                 .iter()
@@ -489,26 +500,36 @@ impl Regions {
             let stood_away = way.from.distance(stands).min(others);
             let passes = way.passes(stands).min(others);
 
-            Some((root, reach, [stood_away, passes]))
+            Some((reach, [stood_away, passes], is_shut))
         };
         let is_far = |away: f64, reach: f64| away > reach * TIMES_ITS_REACH_WHERE_IT_GOES;
 
-        let (root, reach, [stood_away, passes]) = away_from(id)?;
-        let watches = world.resource::<Seat>().watches;
-
-        let holds_who_is_watched = watches.is_some_and(|eyes| is_under(world, eyes, root));
+        let (reach, [stood_away, passes], is_shut) = away_from(id)?;
+        let holds_who_is_watched = self.holds_who_is_watched(id, world);
         let goes_with_what_it_is_in = || {
             id.around()
                 .filter(|outer| self.all.contains_key(outer))
-                .filter_map(|outer| away_from(&outer))
-                .any(|(_, reach, [_, passes])| is_far(passes, reach))
+                .filter_map(|outer| Some((away_from(&outer)?, outer)))
+                .any(|((reach, [_, passes], is_shut), outer)| {
+                    if is_shut {
+                        !self.holds_who_is_watched(&outer, world)
+                    } else {
+                        !self.is_brought_by_script(&outer) && is_far(passes, reach)
+                    }
+                })
         };
         let spreads = self.all.get(id).map_or(0.0, |region| region.spreads);
+
         let about_it = (spreads + reach * SHARE_OF_ITS_REACH_ABOUT_IT).min(reach);
 
+        let is_brought = self.is_brought_by_script(id);
         let away = if holds_who_is_watched {
             Away::Near
-        } else if is_far(passes, reach) || goes_with_what_it_is_in() {
+        } else if is_shut || goes_with_what_it_is_in() {
+            Away::Far
+        } else if is_brought {
+            Away::Near
+        } else if is_far(passes, reach) {
             Away::Far
         } else if passes <= reach {
             Away::Near
@@ -524,6 +545,7 @@ impl Regions {
                 f64::midpoint(stood_away, passes)
             },
             is_stood_in: holds_who_is_watched || stood_away <= about_it,
+            is_asked: is_brought && away == Away::Near,
         })
     }
 
@@ -549,6 +571,7 @@ impl Regions {
             away: counts.away,
             order: counts.order.min(inner.order),
             is_stood_in: counts.is_stood_in || inner.is_stood_in,
+            is_asked: counts.is_asked || inner.is_asked,
         })
     }
 
@@ -569,6 +592,7 @@ impl Regions {
                     away: counts.order,
                     is_here,
                     is_stood_in: counts.is_stood_in,
+                    is_asked: counts.is_asked,
                     names: &region.names,
                 })
             })
@@ -576,6 +600,25 @@ impl Regions {
 
         weighed.shuts_out(wanted);
         self.weighed = weighed;
+        self.says_who_waits_for_room();
+    }
+
+    fn says_who_waits_for_room(&mut self) {
+        let shut_out: BTreeSet<Id> = self
+            .wishes
+            .iter()
+            .filter(|(id, wish)| **wish == Wish::Brought && self.weighed.shuts(id))
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for id in shut_out.difference(&self.told_of_no_room) {
+            tracing::warn!(
+                region = %id,
+                "a region a script asked for waits, as there is no room for it"
+            );
+        }
+
+        self.told_of_no_room = shut_out;
     }
 
     fn looks_further_around(&mut self, world: &World, way: &Way) -> BTreeMap<Id, HowFar> {
@@ -631,12 +674,22 @@ impl Regions {
                     && !region.cannot_come
                     && !region.is_out_of_date
             }) && !self.weighed.shuts(id)
+                && !id.around().any(|outer| {
+                    self.all
+                        .get(&outer)
+                        .is_some_and(|outer| outer.goes_since.is_some())
+                })
         };
 
         how_far
             .iter()
             .filter(|(id, how)| how.away == Away::Near && may_come(id))
-            .min_by(|(_, one), (_, other)| one.order.total_cmp(&other.order))
+            .min_by(|(_, one), (_, other)| {
+                other
+                    .is_asked
+                    .cmp(&one.is_asked)
+                    .then_with(|| one.order.total_cmp(&other.order))
+            })
             .map(|(id, _)| id.clone())
     }
 
@@ -679,7 +732,7 @@ impl Regions {
         }
     }
 
-    fn arrives(&mut self, coming: Coming) {
+    fn arrives(&mut self, coming: Coming, world: &World) {
         let Coming {
             region: id,
             reading,
@@ -687,6 +740,7 @@ impl Regions {
         let come = reading
             .join()
             .unwrap_or_else(|panicked| panic::resume_unwind(panicked));
+        let is_called_off = self.is_called_off(&id, world);
 
         let Some(region) = self.all.get_mut(&id) else {
             return;
@@ -703,9 +757,15 @@ impl Regions {
                     .and_then(|written| written.from.clone())
                     .into_iter()
                     .collect();
-                let (flat, entering) = Entering::of(read, &id);
 
                 self.files = Some(come.files.without(&itself));
+
+                if is_called_off {
+                    return;
+                }
+
+                let (flat, entering) = Entering::of(read, &id);
+
                 region.names = names_in(&flat);
                 region.spreads = spread_of(&flat, &id);
                 region.flat = Arc::new(flat);
@@ -752,6 +812,8 @@ impl Regions {
         let Some(region) = self.all.get_mut(id) else {
             return;
         };
+
+        region.goes_since = None;
 
         if let Stands::Entering(entering) = mem::replace(&mut region.stands, Stands::Here) {
             begins_to_act(world, &entering.acts);
@@ -815,7 +877,25 @@ impl Regions {
             .unwrap_or_default();
 
         region.stands = Stands::Leaving(goes);
+        region.goes_since = None;
         self.left.insert(id.clone(), Arc::new(left));
+        self.all.retain(|other, _| !other.is_in(id));
+    }
+
+    fn is_given_up(&mut self, id: &Id, world: &World) {
+        let goes = world
+            .resource::<Known>()
+            .entity(id)
+            .and_then(|root| world.get::<Children>(root))
+            .map(|children| children.iter().copied().collect())
+            .unwrap_or_default();
+
+        let Some(region) = self.all.get_mut(id) else {
+            return;
+        };
+
+        region.flat = Arc::default();
+        region.stands = Stands::Leaving(goes);
         self.all.retain(|other, _| !other.is_in(id));
     }
 
@@ -856,7 +936,7 @@ impl Regions {
         }
 
         if let Some(coming) = self.coming.take_if(|coming| coming.reading.is_finished()) {
-            self.arrives(coming);
+            self.arrives(coming, world);
         }
 
         let who_joined = world.resource::<AlsoLooked>().0.first().copied();
@@ -876,7 +956,13 @@ impl Regions {
             .iter()
             .filter(|(id, how)| match self.all[*id].stands {
                 Stands::Away => false,
-                Stands::Here => how.away == Away::Far || self.weighed.shuts(id),
+
+                Stands::Here => {
+                    self.all[*id].goes_since.is_some()
+                        || how.away == Away::Far
+                        || self.weighed.shuts(id)
+                }
+
                 Stands::Entering(_) | Stands::Leaving(_) => true,
             })
             .map(|(id, _)| id.clone())
@@ -884,6 +970,15 @@ impl Regions {
         let until = Instant::now() + SPENT_ON_A_FRAME;
 
         for id in &ids {
+            let is_entering = matches!(
+                self.all.get(id).map(|region| &region.stands),
+                Some(Stands::Entering(_))
+            );
+
+            if is_entering && self.is_called_off(id, world) {
+                self.is_given_up(id, world);
+            }
+
             while Instant::now() < until
                 && (self.enters_further(id, world) || self.leaves_further(id, world))
             {}
@@ -904,10 +999,18 @@ impl Regions {
                     break;
                 }
 
-                Stands::Here if !self.holds_another(id) => {
-                    self.leaves(id, world);
+                Stands::Here if self.holds_who_is_watched(id, world) => {
+                    if let Some(region) = self.all.get_mut(id) {
+                        region.goes_since = None;
+                    }
+                }
 
-                    break;
+                Stands::Here if !self.holds_another(id) => {
+                    if self.has_heard_that_it_goes(id, world) {
+                        self.leaves(id, world);
+
+                        break;
+                    }
                 }
 
                 _ => {}
@@ -930,7 +1033,7 @@ impl Regions {
             let coming = self.coming.take();
 
             if let Some(coming) = coming {
-                self.arrives(coming);
+                self.arrives(coming, world);
             }
 
             let ids: Vec<Id> = self.all.keys().cloned().collect();
@@ -942,6 +1045,8 @@ impl Regions {
             let Some(next) =
                 self.nearest_to_come(&self.how_far_all_are(world, &Way::standing(from)))
             else {
+                self.comes_back_watching = None;
+
                 return;
             };
 
@@ -1199,7 +1304,13 @@ mod tests {
             ));
 
             if let Some(reach) = reach {
-                entity.insert((Reaches { reach }, MadeFrom("a.toml".to_owned())));
+                entity.insert((
+                    Reaches {
+                        reach,
+                        ..Reaches::default()
+                    },
+                    MadeFrom("a.toml".to_owned()),
+                ));
             }
 
             if let Some(inside) = inside {
@@ -1244,7 +1355,10 @@ mod tests {
                     at: [across, 0.0, 0.0],
                     ..Place::default()
                 },
-                Reaches { reach: 50.0 },
+                Reaches {
+                    reach: 50.0,
+                    ..Reaches::default()
+                },
                 MadeFrom("a.toml".to_owned()),
             ));
         }
@@ -1279,6 +1393,42 @@ mod tests {
                 ahead: DVec3::X * 60.0
             }),
             ["z-ahead", "a-behind", "z-further"]
+        );
+    }
+
+    #[test]
+    fn what_a_script_asked_for_comes_before_what_nearness_brings() {
+        let mut game = Game::default();
+
+        for (name, across) in [("a-near", 10.0), ("z-asked", 900.0)] {
+            game.world.spawn((
+                Id::new(name).expect("an id"),
+                Place {
+                    at: [across, 0.0, 0.0],
+                    ..Place::default()
+                },
+                Reaches {
+                    reach: 50.0,
+                    ..Reaches::default()
+                },
+                MadeFrom("a.toml".to_owned()),
+            ));
+        }
+
+        let mut regions = Regions::default();
+
+        regions.know(
+            ["a-near", "z-asked"]
+                .map(|id| (Id::new(id).expect("an id"), Scene::default()))
+                .into(),
+        );
+        regions.is_asked(Id::new("z-asked").expect("an id"), Some(Wish::Brought));
+
+        let how_far = regions.how_far_all_are(&game.world, &Way::standing(DVec3::ZERO));
+
+        assert_eq!(
+            regions.nearest_to_come(&how_far).map(|id| id.to_string()),
+            Some("z-asked".to_owned())
         );
     }
 }

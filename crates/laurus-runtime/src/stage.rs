@@ -652,8 +652,10 @@ pub(crate) fn begun_or_come_back(
         .made_to(began.scene.clone())
         .map_err(|source| Error::Spawning { source })?;
 
-    let regions =
-        Regions::of(began.regions.clone(), saved.regions.clone(), files).having_heard(heard);
+    let regions = Regions::of(began.regions.clone(), saved.regions.clone(), files)
+        .having_heard(heard)
+        .asked_before(saved.asked_of_regions())
+        .watching_again(saved.watched());
 
     game.fill(&scene)?;
     begun_around(game, regions, saved.looked_from());
@@ -1952,6 +1954,7 @@ impl Stage {
             return;
         }
 
+        let waited = self.waits_for_regions;
         let waits = self.follows_its_regions(passed);
         let goes = if waits {
             Goes::AsTimeSays(Duration::ZERO)
@@ -1964,6 +1967,12 @@ impl Stage {
 
         if self.stands_still().is_none() {
             self.takes_what_scripts_set();
+        }
+
+        if waited && !waits {
+            with_the_regions(&mut self.game.world, |regions, world| {
+                self.waits_for_regions = !regions.are_settled(world);
+            });
         }
 
         self.hears_what_its_maker_asks();

@@ -361,6 +361,7 @@ fn nothing_near_is_lost_and_nothing_gone_is_kept_however_one_wanders_and_whateve
             region.clone(),
             placed(dice.somewhere()).with(&Region {
                 reach: A_REGION_REACHES,
+                ..Region::default()
             }),
         );
         written.insert(format!("on-{index}"), hangs_from(&inside, placed([0.0; 3])));

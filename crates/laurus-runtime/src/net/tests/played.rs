@@ -21,7 +21,7 @@ use crate::{
         greeting::{Greeting, Unlike},
     },
     person::Person,
-    regions::{Regions, with_the_regions},
+    regions::{Regions, Wish, with_the_regions},
     scenario::Scenario,
     sketches::Sketches,
 };
@@ -917,4 +917,50 @@ fn how_the_network_is_stands_among_what_is_watched_only_where_sketches_are_shown
     assert!(watched(&played.guest).is_empty());
     assert_eq!(told.len(), 1);
     assert!(told[0].starts_with("network: player 2: "), "{told:?}");
+}
+
+#[test]
+fn a_region_that_waits_for_a_script_comes_for_who_joined_once_the_host_brings_it() {
+    let scratch = Scratch::new("summoned");
+    let scene = scratch.0.join("scene.toml");
+
+    fs::write(
+        &scene,
+        A_VILLAGE_FAR_OFF.replace(
+            "region.reach = 50.0",
+            "region.reach = 50.0\nregion.comes = \"asked\"",
+        ),
+    )
+    .expect("a scene");
+    fs::write(scratch.0.join("village.toml"), A_VILLAGE).expect("a village");
+
+    let [host, guest] = [(); 2].map(|()| {
+        Scenario::open(&scene, &scratch.folders(), Game::default())
+            .expect("a scene")
+            .game
+    });
+
+    let mut played = Played::by(host, guest, FAIR);
+
+    let has_the_mill = |played: &Played| {
+        [&played.host, &played.guest].map(|game| entity(game, "village/mill").is_some())
+    };
+
+    played.is_seated();
+    is_shoved(&mut played.host, "someone-2", DVec3::X * 870.0);
+    played.frames(60);
+
+    assert_eq!(has_the_mill(&played), [false; 2]);
+
+    with_the_regions(&mut played.host.world, |regions, _| {
+        regions.is_asked(id("village"), Some(Wish::Brought));
+    });
+
+    let comes = (0..500).any(|_| {
+        sleep(Duration::from_millis(2));
+        played.frame();
+        has_the_mill(&played) == [true; 2]
+    });
+
+    assert!(comes);
 }

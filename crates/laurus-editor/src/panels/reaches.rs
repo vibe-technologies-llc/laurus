@@ -1,7 +1,7 @@
 use egui::Painter;
 use glam::DVec3;
 use laurus_runtime::Stage;
-use laurus_scene::{Id, Part, Region};
+use laurus_scene::{COMES_ASKED, Id, Part, Region};
 
 use super::{touch::Drawn, viewport::colour_around};
 use crate::{
@@ -43,7 +43,9 @@ impl Reaches {
             .filter(|(_, written)| written.from.is_some())
             .filter(|(_, written)| written.parts.contains_key(Region::NAME))
             .filter_map(|(id, written)| {
-                Some((id.clone(), f64::from(written.part::<Region>()?.reach)))
+                let region = written.part::<Region>()?;
+
+                (region.comes != COMES_ASKED).then(|| (id.clone(), f64::from(region.reach)))
             })
             .collect();
     }

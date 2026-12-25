@@ -69,11 +69,14 @@ impl Regions {
     pub fn is_one_no_more(&mut self, id: &Id) {
         self.all.remove(id);
         self.left.remove(id);
+        self.wishes.remove(id);
     }
 
     pub fn is_taken_away(&mut self, id: &Id) {
         self.all.retain(|other, _| other != id && !other.is_in(id));
         self.left.retain(|other, _| other != id && !other.is_in(id));
+        self.wishes
+            .retain(|other, _| other != id && !other.is_in(id));
     }
 
     pub fn is_written_anew(&mut self, id: &Id, written: Option<&Written>, registry: &Registry) {

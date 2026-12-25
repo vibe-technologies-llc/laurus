@@ -56,7 +56,7 @@ use crate::{
     panning::Panned,
     project::Opened,
     ragdolls::Lain,
-    regions::Regions,
+    regions::{Regions, Wish},
     shelter::Sheltered,
     sighting::LookedThrough,
     sound::{GoesWhenHeard, turns::Played},
@@ -125,6 +125,7 @@ const PLAYERS: &str = "players";
 const KEEPS_TO_THE_KEYBOARD: &str = "first_keeps_to_the_keyboard";
 const PAD_LIGHTS: &str = "pad_lights";
 const REGIONS: &str = "regions";
+const ASKED_OF_REGIONS: &str = "asked_of_regions";
 const LOOKS_FROM: &str = "looks_from";
 const HAS_BLOWN: &str = "has_blown";
 const HOLDS: &str = "holds";
@@ -888,6 +889,19 @@ impl Saved {
 
     pub fn kept_before(&self) -> Kept {
         self.kept(KEPT_BEFORE, &Known::default())
+    }
+
+    pub fn asked_of_regions(&self) -> BTreeMap<Id, Wish> {
+        self.table(ASKED_OF_REGIONS)
+            .filter_map(|(id, asked)| Some((Id::new(id)?, Wish::of_word(asked.as_str()?)?)))
+            .collect()
+    }
+
+    pub fn watched(&self) -> Option<Id> {
+        self.held
+            .get(WATCHES)
+            .and_then(Value::as_str)
+            .and_then(Id::new)
     }
 
     pub fn looked_from(&self) -> Option<DVec3> {

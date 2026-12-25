@@ -11,7 +11,7 @@ use laurus_physics::{Embodied, Physics};
 use laurus_runtime::{
     Beside, Effort, EyeId, Game, PrefabFiles, Size, Stage, Validation, without_a_window,
 };
-use laurus_scene::{Id, Known, Place};
+use laurus_scene::{Clock, Id, Known, Place};
 
 use crate::{gpu_is_skipped, staging::Scratch};
 
@@ -562,4 +562,39 @@ fn the_farthest_region_goes_where_there_is_no_room_and_never_one_that_is_stood_i
 
         assert_eq!(are_here(&narrow), [false, true]);
     }
+}
+
+const SUMMONS: &str = r#"
+fn begins() { find("village").bring_in_region(); }
+"#;
+
+#[test]
+fn a_scene_clock_waits_at_its_beginning_for_a_region_a_script_asks_for_as_it_begins() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = land();
+    let waits_for_a_script = LAND.replace(
+        "region.reach = 50.0",
+        "region.reach = 50.0\nregion.comes = \"asked\"",
+    );
+
+    fs::write(scratch.path("scene.toml"), waits_for_a_script).expect("a file");
+    fs::write(scratch.path("scripts/village.rhai"), SUMMONS).expect("a file");
+
+    let gpu = without_a_window(Validation::of_this_build())
+        .expect("a device")
+        .compiling_once_used();
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    assert!(!is_there(&stage, "village/mill"));
+    assert!(until(&mut stage, |stage| is_there(stage, "village/mill")));
+    assert!(stage.game.world.resource::<Clock>().since_the_start <= A_SIXTIETH);
 }
