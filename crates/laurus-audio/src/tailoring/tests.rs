@@ -191,7 +191,9 @@ fn all_three_are_done_in_their_order() {
     }
 
     let mono: Vec<f32> = as_heard(&recorded)
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| (pair[0] + pair[1]) / 2.0)
         .collect();
     let first = mono.iter().position(|one| one.abs() > 0.01).expect("loud");

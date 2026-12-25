@@ -270,6 +270,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 
 - **What a project needs is gathered once** (`Gathered`) for both `exported` and `laurus cook` (`cooked_ahead`). A part that
   names a file says so in one table, `FIELDS` (`named.rs`); ground pictures are cooked by use (`pictures_of`).
+- Of sounds only those a rule is for are cooked (`sounds_asked_of`; `asset.md`, *What is done to a file as it is brought in*).
 - Nothing is left to cook on opening; a failure is said, stops nothing and ends the command in error.
 - Models and pictures cook `COOKED_AT_ONCE` at a time and wait past `MOST_BYTES_OF_SOURCES_AT_ONCE` of sources, to bound
   memory.
@@ -304,6 +305,10 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   companions (voices, subtitles, clips, links) and nested projects are left out.
 - Oversize only when certain: identical files of 64 KiB and more, a sound recorded faster than played, a spot-only picture
   wider than thrown.
+- **`brought.toml` is read as a file of ours, never unused** (`uses/brought.rs`). Broken: one that does not read, an unknown key, a
+  number out of range, a name out of its folder. Only remarked on: a rule that asks for nothing, names no file or means nothing to all
+  it names (`ARuleMeansNothing`), a picture wider than asked that stays so as its texels are counted (`NotHeldTo`), a film's voice, and
+  a sound quiet all through, known once cooked. Read over a whole project or folder, not for one scene.
 - It reads only, cooks nothing. `nothing_in_the_scenes_of_this_repository_is_broken` holds `scenes/`.
 
 ### Files written again
@@ -311,7 +316,8 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - **Disk changes are followed while the game runs**, between frames, in game and editor: scripts, materials and their surface
   texts, models, sounds, fonts, prefabs, scenes. One `Watcher` a stage, four times a second on its own thread; readers hold an
   `Eye`. A file is told once found the same twice (so a half-written one waits); a missing one as it appears. **It is stamped
-  by the asker before reading**, so a write between ask and read is seen. Nothing in a pack is watched.
+  by the asker before reading**, so a write between ask and read is seen. Nothing in a pack is watched. The stamp holds what
+  `brought.toml` asks of the file too.
 - Project settings and bindings reload together (`BindingFiles`, `Controls::remade`: engine and plugins, project, actions added
   in play, person last). A bad revision keeps the old keys and suspends writes until files read cleanly. Window, first scene
   and save location are chosen only on opening.

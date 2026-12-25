@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Library, Made, Model, Swept, files, imported, links_of};
+use laurus_asset::{Library, Made, Model, Swept, Tailored, files, imported, links_of};
 use laurus_core::{PropertyKind, span};
 use laurus_physics::Cuts;
 use laurus_scene::Dress;
@@ -23,21 +23,23 @@ use crate::{
     project::Opened,
     shared_values::SharedValues,
     stage::Folders,
+    tailored::{sound_cooked, sounds_asked_of},
     workshop::{Texts, Workshop},
 };
 
 const COOKED_AT_ONCE: usize = 4;
 const MOST_BYTES_OF_SOURCES_AT_ONCE: u64 = 1 << 30;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Is {
     Model,
     Picture(Box<Pictured<PathBuf>>),
     Sky,
     Surface(Box<Code>),
+    Sound(Tailored),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ToCook {
     pub named: String,
     pub path: PathBuf,
@@ -48,6 +50,7 @@ pub struct ToCook {
 #[derive(Clone, Debug)]
 pub struct OnItsShelf {
     pub path: PathBuf,
+    pub packed_as: PathBuf,
     pub textures: Vec<PathBuf>,
     pub pieces: Vec<PathBuf>,
     pub made: Made,
@@ -127,7 +130,7 @@ impl ToCook {
                 .map(|(relief, _)| relief.clone())
                 .collect(),
 
-            Is::Sky | Is::Surface(_) => Vec::new(),
+            Is::Sky | Is::Surface(_) | Is::Sound(_) => Vec::new(),
         };
 
         linked
@@ -236,6 +239,7 @@ impl ToCook {
         let asset = |source| Error::Asset { source };
 
         let mut pieces = Vec::new();
+        let mut packed_as = None;
 
         let (path, textures, made) = match &self.is {
             Is::Model => {
@@ -262,6 +266,8 @@ impl ToCook {
             Is::Picture(picture) => {
                 let cooked = picture.cooked(library, Tail::SINCE).map_err(asset)?;
 
+                packed_as = cooked.unheld.map(|name| library.path_of_picture(&name));
+
                 (
                     library.path_of_picture(&cooked.name),
                     Vec::new(),
@@ -282,9 +288,16 @@ impl ToCook {
             }
 
             Is::Surface(code) => Self::worked_out(code, library)?,
+
+            Is::Sound(says) => {
+                let cooked = sound_cooked(&self.path, *says, library)?;
+
+                (cooked.path, Vec::new(), cooked.made)
+            }
         };
 
         Ok(OnItsShelf {
+            packed_as: packed_as.unwrap_or_else(|| path.clone()),
             path,
             textures,
             pieces,
@@ -309,6 +322,7 @@ fn bytes_together<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
 
 pub fn to_cook(gathered: &Gathered) -> Vec<ToCook> {
     let Gathered {
+        plain,
         models,
         pictures,
         skies,
@@ -343,7 +357,21 @@ pub fn to_cook(gathered: &Gathered) -> Vec<ToCook> {
         cuts: BTreeSet::new(),
     });
 
-    models.chain(pictures).chain(skies).chain(codes).collect()
+    let sounds = sounds_asked_of(plain)
+        .into_iter()
+        .map(|(named, path, says)| ToCook {
+            named: named.clone(),
+            path: path.clone(),
+            is: Is::Sound(says),
+            cuts: BTreeSet::new(),
+        });
+
+    models
+        .chain(pictures)
+        .chain(skies)
+        .chain(codes)
+        .chain(sounds)
+        .collect()
 }
 
 pub fn all_cooked(

@@ -1,3 +1,4 @@
+mod brought;
 mod finding;
 #[cfg(test)]
 mod fuzzed;
@@ -25,6 +26,7 @@ use rayon::prelude::*;
 pub use self::finding::{Finding, Found, Namer, Tie, Unread, Where};
 pub(crate) use self::read::is_a_table_at;
 use self::{
+    brought::what_rules_are_amiss,
     lines::Lines,
     made::what_made_clips_lack,
     placed::{ClipsOfModels, EntitiesSeen, OfScenes, Said, what_scenes_lack},
@@ -761,9 +763,12 @@ impl<'a> Gone<'a> {
         let (lacking, entities) = self.lacks();
         let sought = what_scripts_seek(&self.looking, &self.reads, &self.sorted, &entities);
 
+        let of_rules = what_rules_are_amiss(&self.looking, &self.reads, &self.sorted);
+
         let found = [
             lacking,
             sought,
+            of_rules,
             thrown_too_wide(folder, &self.sorted),
             held_twice(folder, &self.reads, &self.sorted.linked),
             named_by_nothing(&self.reads, &self.sorted, opened),

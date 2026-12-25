@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::{
-    COOKED, Earlier, Layout, Library, Pack, Packing, Written,
+    BROUGHT, COOKED, Earlier, Layout, Library, Pack, Packing, Written,
     files::{self, Laying},
     write_whole,
 };
@@ -117,20 +117,35 @@ pub(crate) struct Cooked {
     pub(crate) sources: BTreeMap<String, BTreeSet<String>>,
 }
 
+fn as_they_are(paths: Vec<PathBuf>) -> Vec<(PathBuf, PathBuf)> {
+    paths.into_iter().map(|path| (path.clone(), path)).collect()
+}
+
+fn is_larger(one: &Path, other: &Path) -> bool {
+    files::bytes_of(one).unwrap_or(0) > files::bytes_of(other).unwrap_or(0)
+}
+
 pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result<Cooked> {
     let all = to_cook(&gathered);
     let mut packed = gathered.plain;
     let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
+    packed.retain(|_, path| !path.ends_with(BROUGHT));
+
     for (one, done) in all.iter().zip(all_cooked(&all, library, |_, _| {})) {
         let shelved = match done {
             Ok(shelved) => shelved,
 
-            Err(error) if matches!(one.is, Is::Picture(_) | Is::Sky | Is::Surface(_)) => {
+            Err(error)
+                if matches!(
+                    one.is,
+                    Is::Picture(_) | Is::Sky | Is::Surface(_) | Is::Sound(_)
+                ) =>
+            {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
                     file = one.named,
-                    "a picture or a surface is left out of what is cooked"
+                    "a file is left out of what is cooked, and packed as it is"
                 );
 
                 continue;
@@ -143,16 +158,30 @@ pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result
             Is::Model => {
                 packed.insert(one.named.clone(), shelved.path);
 
-                [shelved.textures, shelved.pieces].concat()
+                as_they_are([shelved.textures, shelved.pieces].concat())
             }
 
-            Is::Picture(_) | Is::Sky => vec![shelved.path],
-            Is::Surface(_) => [shelved.textures, vec![shelved.path]].concat(),
+            Is::Sound(_) => {
+                packed.insert(one.named.clone(), shelved.path);
+
+                Vec::new()
+            }
+
+            Is::Picture(_) | Is::Sky => vec![(shelved.packed_as, shelved.path)],
+
+            Is::Surface(_) => as_they_are([shelved.textures, vec![shelved.path]].concat()),
         };
 
-        for path in beside {
-            if let Some(name) = named_within(library.folder(), &path) {
+        for (packed_as, path) in beside {
+            if let Some(name) = named_within(library.folder(), &packed_as) {
                 let name = format!("{COOKED}/{name}");
+
+                if packed
+                    .get(&name)
+                    .is_some_and(|other| is_larger(other, &path))
+                {
+                    continue;
+                }
 
                 sources
                     .entry(name.clone())

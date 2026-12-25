@@ -5,7 +5,9 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::{begins_as_a_picture, files, film_at, grading_table, links_of, photometry_of};
+use laurus_asset::{
+    BROUGHT, Rules, begins_as_a_picture, files, film_at, grading_table, links_of, photometry_of,
+};
 use laurus_audio::rate_recorded_at;
 use laurus_core::is_named_as_a_model;
 use laurus_interface::Vocabulary;
@@ -458,11 +460,36 @@ fn a_project(text: &str) -> Read {
     written(text, Is::Said, files)
 }
 
+fn rules_of_what_is_brought(text: &str) -> Read {
+    let read = Read::of(Is::Said);
+
+    match Rules::read(text) {
+        Ok(_) => read,
+
+        Err(source) => {
+            let line = match &source {
+                laurus_asset::Error::NotRules { source } => {
+                    source.span().map(|span| Lines::of(text).at(span.start))
+                }
+
+                _ => None,
+            };
+
+            Read {
+                wrong: vec![(line, Unread::Asset { source })],
+                ..read
+            }
+        }
+    }
+}
+
 fn authored(path: &Path, text: &str, (registry, within): (&Registry, &Path)) -> Read {
     if path == within.join(FILE) {
         a_project(text)
     } else if path.file_name().is_some_and(|name| name == MANIFEST) {
         a_manifest(text, path.parent() == Some(within))
+    } else if path.file_name().is_some_and(|name| name == BROUGHT) {
+        rules_of_what_is_brought(text)
     } else if is_a_table_of_words(path) {
         words(text)
     } else if name_of_a_made_clip(path).is_some() {

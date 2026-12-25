@@ -70,7 +70,14 @@ impl Sort {
     const fn of(finding: &Finding) -> Self {
         match finding {
             Finding::NothingNamesIt => Self::Unused,
-            Finding::NotKnownUntilCooked | Finding::NoEntitySeemsSought { .. } => Self::Remarked,
+            Finding::NotKnownUntilCooked
+            | Finding::NoEntitySeemsSought { .. }
+            | Finding::ARuleNamesNothing { .. }
+            | Finding::ARuleMeansNothing { .. }
+            | Finding::KeptInStepWithItsFilm
+            | Finding::QuietAllThrough { .. } => Self::Remarked,
+
+            Finding::AmissInARule { .. } if !finding.is_broken() => Self::Remarked,
             finding if finding.is_broken() => Self::Broken,
             _ => Self::Larger,
         }

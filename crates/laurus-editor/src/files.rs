@@ -11,7 +11,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::files;
+use laurus_asset::{BROUGHT, files};
 use laurus_core::{is_named_as_a_model, span};
 use laurus_runtime::{Language, MANIFEST, beside_each, is_a_table_of_words};
 use laurus_scene::{
@@ -24,7 +24,7 @@ static LISTINGS: AtomicU64 = AtomicU64::new(1);
 
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const MOST_LOOKED_AT: usize = 50_000;
-const IS_NO_SCENE: [&str; 2] = ["project.toml", MANIFEST];
+const IS_NO_SCENE: [&str; 3] = ["project.toml", MANIFEST, BROUGHT];
 const DEEPEST: usize = 12;
 const BYTES_THAT_TELL: u64 = 4096;
 

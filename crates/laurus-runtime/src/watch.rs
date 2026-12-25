@@ -10,21 +10,22 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use laurus_asset::files;
+use laurus_asset::{Around, Tailored, files};
 
 use crate::roots::Roots;
 
 const LOOKS_EVERY: Duration = Duration::from_millis(250);
 const WATCHES: &str = "laurus-watch";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stamp {
     path: PathBuf,
     bytes: Option<u64>,
     written: Option<SystemTime>,
+    asks: Tailored,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Stamps {
     itself: Option<Stamp>,
     links: Vec<Stamp>,
@@ -78,13 +79,21 @@ impl Stamp {
         Self {
             bytes: files::bytes_of(&path).ok(),
             written: files::when_written(&path),
+            asks: Tailored::default(),
             path,
+        }
+    }
+
+    fn as_brought_in(path: PathBuf, around: &mut Around) -> Self {
+        Self {
+            asks: around.tailored(&path),
+            ..Self::of(path)
         }
     }
 }
 
 impl Stamps {
-    fn of(roots: &Roots, file: &str, links: &[PathBuf]) -> Self {
+    fn of(roots: &Roots, (file, links): (&str, &[PathBuf]), around: &mut Around) -> Self {
         let itself = if Path::new(file).is_absolute() {
             Some(PathBuf::from(file))
         } else {
@@ -92,8 +101,11 @@ impl Stamps {
         };
 
         Self {
-            itself: itself.map(Stamp::of),
-            links: links.iter().cloned().map(Stamp::of).collect(),
+            itself: itself.map(|path| Stamp::as_brought_in(path, around)),
+            links: links
+                .iter()
+                .map(|path| Stamp::as_brought_in(path.clone(), around))
+                .collect(),
         }
     }
 
@@ -115,8 +127,8 @@ impl Stamps {
 }
 
 impl Watched {
-    fn looks_again(&mut self, roots: &Roots, file: &str) {
-        let now = Stamps::of(roots, file, &self.links);
+    fn looks_again(&mut self, roots: &Roots, file: &str, around: &mut Around) {
+        let now = Stamps::of(roots, (file, &self.links), around);
         let has_settled = now == self.seen;
 
         if has_settled && now != self.known {
@@ -166,8 +178,10 @@ fn watches(roots: &Roots, asked: &Receiver<Ask>) {
             Ok(Ask::Forget { eye }) => watched.retain(|(of, _), _| *of != eye),
 
             Err(RecvTimeoutError::Timeout) => {
+                let mut around = Around::default();
+
                 for ((_, file), watched) in &mut watched {
-                    watched.looks_again(roots, file);
+                    watched.looks_again(roots, file, &mut around);
                 }
 
                 looks_at = Instant::now() + LOOKS_EVERY;
@@ -240,8 +254,8 @@ impl Eye {
                 file: file.to_owned(),
                 as_asked: Stamps::of(
                     &looking.asking.roots,
-                    file,
-                    links.as_deref().unwrap_or_default(),
+                    (file, links.as_deref().unwrap_or_default()),
+                    &mut Around::default(),
                 ),
                 links,
                 tells: looking.tells.clone(),
@@ -323,6 +337,51 @@ mod tests {
         fs::write(folder.join("model"), "another").expect("a file");
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
+
+        fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_file_is_told_of_when_what_is_asked_of_it_changes_and_others_are_not() {
+        let asks = |of: &str| {
+            format!("laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"{of}\"\nmono = true\n")
+        };
+        let (folder, roots) = scratch("asked");
+
+        for file in ["wind.wav", "rain.wav", "model"] {
+            fs::write(folder.join(file), "one").expect("a file");
+        }
+
+        fs::write(folder.join("linked.png"), "one").expect("a file");
+
+        let watcher = Watcher::within(roots);
+        let (eye, told) = watcher.eye();
+
+        eye.on("wind.wav");
+        eye.on("rain.wav");
+        eye.on_what_it_links_to("model", vec![folder.join("linked.png")]);
+
+        fs::write(folder.join("brought.toml"), asks("wind.wav")).expect("a file");
+
+        assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("wind.wav"));
+        assert!(hears_nothing(&told));
+
+        fs::write(
+            folder.join("brought.toml"),
+            asks("wind.wav") + "[[files]]\nnamed = \"*.png\"\nmost_across = 8\n",
+        )
+        .expect("a file");
+
+        assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
+        assert!(hears_nothing(&told));
+
+        fs::remove_file(folder.join("brought.toml")).expect("it goes");
+
+        let gone: BTreeSet<String> = (0..2)
+            .map_while(|_| told.recv_timeout(LONG_ENOUGH).ok())
+            .collect();
+
+        assert_eq!(gone, ["model", "wind.wav"].map(str::to_owned).into());
 
         fs::remove_dir_all(&folder).ok();
     }

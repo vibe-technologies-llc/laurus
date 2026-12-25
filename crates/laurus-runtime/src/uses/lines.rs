@@ -153,6 +153,18 @@ impl<'a> Lines<'a> {
         found
     }
 
+    pub fn of_one_of(&self, list: &str, at: usize) -> Option<usize> {
+        let one = self
+            .table
+            .as_ref()?
+            .get(list)?
+            .get_ref()
+            .as_array()?
+            .get(at)?;
+
+        Some(self.at(one.span().start))
+    }
+
     pub fn of_an_entity(&self, entity: Option<&str>, within: &[&str]) -> Option<usize> {
         self.of_a_key(&path_in_a_scene(entity, within))
     }

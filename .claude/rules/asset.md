@@ -403,6 +403,11 @@ to the file itself.
   pictures of the interface, which are not cooked.
 - A pack holds a held picture under the name it has without a rule (`Cooked::unheld`), beside its source, so a game finds it with no rule
   at hand; a project that takes the pack in reads the side back from it (`Library::most_across`).
+- **An export and a pack hold what was made and no `brought.toml`** (`cooked_for_a_pack`): a sound under its own name in place of its
+  source, a picture as said above. Where two names hold the same picture asked to be held differently, the larger is kept. A sound that
+  cannot be made goes as it is.
+- **Followed**: what is asked of a file is part of its `Stamp` (`scene.md`, *Files written again*), so a rule written, changed or taken
+  out has the files it is for read again and no others.
 - `Around` remembers the folders it looked in and is made anew for each look around; a broken file is logged once.
 
 ## Packs

@@ -6,6 +6,7 @@ use std::{
     sync::Arc,
 };
 
+use laurus_asset::{AmissInRules, Field};
 use laurus_scene::Id;
 
 const BETWEEN_CAUSES: &str = ": ";
@@ -88,6 +89,12 @@ pub enum Finding {
     HoldsTheSameAs { file: String, bytes: u64 },
     RecordedFasterThanPlayed { rate: u32, played: u32 },
     WiderThanShown { across: u32, shown: u32 },
+    AmissInARule { amiss: AmissInRules },
+    ARuleNamesNothing { named: String },
+    ARuleMeansNothing { named: String, field: Field },
+    NotHeldTo { across: u32, most: u32 },
+    KeptInStepWithItsFilm,
+    QuietAllThrough { under: f64 },
 }
 
 #[derive(Clone, Debug)]
@@ -109,6 +116,8 @@ impl Where {
 impl Finding {
     pub const fn is_broken(&self) -> bool {
         match self {
+            Self::AmissInARule { amiss } => !matches!(amiss, AmissInRules::SaysNothing { .. }),
+
             Self::DoesNotRead { .. }
             | Self::NoSuchFile { .. }
             | Self::NoSuchFileInATable { .. }
@@ -124,7 +133,12 @@ impl Finding {
             | Self::NothingNamesIt
             | Self::HoldsTheSameAs { .. }
             | Self::RecordedFasterThanPlayed { .. }
-            | Self::WiderThanShown { .. } => false,
+            | Self::WiderThanShown { .. }
+            | Self::ARuleNamesNothing { .. }
+            | Self::ARuleMeansNothing { .. }
+            | Self::NotHeldTo { .. }
+            | Self::KeptInStepWithItsFilm
+            | Self::QuietAllThrough { .. } => false,
         }
     }
 }
@@ -239,6 +253,34 @@ impl fmt::Display for Finding {
             Self::WiderThanShown { across, shown } => write!(
                 formatter,
                 "is {across} pixels along its longer side, and where it is named no more than {shown} are shown"
+            ),
+
+            Self::AmissInARule { amiss } => on_one_line(formatter, &amiss.to_string()),
+
+            Self::ARuleNamesNothing { named } => {
+                formatter.write_str("a rule is for ")?;
+                on_one_line(formatter, named)?;
+                formatter.write_str(", and no file here is called that")
+            }
+
+            Self::ARuleMeansNothing { named, field } => {
+                write!(formatter, "{} means nothing for what ", field.key())?;
+                on_one_line(formatter, named)?;
+                formatter.write_str(" names")
+            }
+
+            Self::NotHeldTo { across, most } => write!(
+                formatter,
+                "is {across} texels across and stays so: where it is named its texels are counted, and it is not held to {most}"
+            ),
+
+            Self::KeptInStepWithItsFilm => {
+                formatter.write_str("is the voice of a film and is left as it is, to keep in step")
+            }
+
+            Self::QuietAllThrough { under } => write!(
+                formatter,
+                "is quieter than {under} decibels all through, and next to nothing is left of it"
             ),
         }
     }

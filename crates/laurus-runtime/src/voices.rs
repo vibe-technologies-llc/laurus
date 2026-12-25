@@ -24,6 +24,7 @@ use crate::{
     watch::Eye,
 };
 
+const FILMS: [&str; 2] = ["webm", "mkv"];
 const SECONDS_APART_THAT_ARE_IN_STEP: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Resource)]
@@ -154,6 +155,11 @@ pub(crate) fn told_in(name: &str) -> Option<(&str, Language)> {
     Some((stem, known(code)?))
 }
 
+fn is_a_film(file: &str) -> bool {
+    stem_and_form(parted(file).1)
+        .is_some_and(|(_, form)| FILMS.iter().any(|film| form.eq_ignore_ascii_case(film)))
+}
+
 fn listed(names: impl IntoIterator<Item = String>) -> Listing {
     let mut listing = Listing::new();
 
@@ -214,6 +220,14 @@ pub fn beside_each(names: &BTreeSet<String>) -> BTreeMap<String, BTreeMap<Langua
                 })
                 .collect::<Vec<_>>()
         })
+        .collect()
+}
+
+pub fn voices_of_films(names: &BTreeSet<String>) -> BTreeSet<String> {
+    beside_each(names)
+        .into_iter()
+        .filter(|(file, _)| is_a_film(file))
+        .flat_map(|(_, voices)| voices.into_values())
         .collect()
 }
 

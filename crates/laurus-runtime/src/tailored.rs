@@ -1,12 +1,16 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
-use laurus_asset::{Library, SoundCut, SoundKept, SoundOnItsShelf, Tailored, Uncooked};
+use laurus_asset::{Around, Library, SoundCut, SoundKept, SoundOnItsShelf, Tailored, Uncooked};
 use laurus_audio::{Tailoring, tailored};
 use laurus_core::span;
 
 use crate::{
     error::{Error, Result},
     sound::recorded_at,
+    voices::voices_of_films,
 };
 
 #[derive(Clone, Default)]
@@ -67,6 +71,21 @@ pub(crate) fn sound_cooked(
         })
 }
 
+pub(crate) fn sounds_asked_of(
+    files: &BTreeMap<String, PathBuf>,
+) -> Vec<(&String, &PathBuf, Tailored)> {
+    let names = files.keys().cloned().collect();
+    let of_films = voices_of_films(&names);
+    let mut around = Around::default();
+
+    files
+        .iter()
+        .filter(|(name, _)| !of_films.contains(*name))
+        .map(|(name, path)| (name, path, around.tailored(path)))
+        .filter(|(.., says)| asked_of_a_sound(*says).is_some())
+        .collect()
+}
+
 impl Tailor {
     pub fn kept_in(library: PathBuf) -> Self {
         Self(Some(Library::in_folder(library)))
@@ -87,3 +106,6 @@ impl Tailor {
         Ok(Fitted { path, begins_after })
     }
 }
+
+#[cfg(test)]
+mod tests;
