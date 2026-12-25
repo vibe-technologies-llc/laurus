@@ -211,6 +211,8 @@ fn seeds() -> Vec<String> {
         ("check_project", json!({ "contains": "p", "limit": 5 })),
         ("check_project", json!({ "file": "lamp.rhai" })),
         ("run_tests", json!({ "name": "lamp" })),
+        ("what_words_lack", json!({ "limit": 3 })),
+        ("what_an_export_holds", json!({ "contains": "lamp" })),
         ("scripting_reference", json!({ "topic": "place" })),
     ]
     .iter()

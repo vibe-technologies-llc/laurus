@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     env,
     path::{Path, PathBuf},
 };
@@ -156,6 +157,42 @@ impl Held {
             .filter(|open| open.document.is_unsaved())
             .map(|open| open.scene.as_str())
             .collect()
+    }
+
+    pub fn unsaved_files(&self) -> Vec<String> {
+        let relative = |path: &Path| {
+            path.strip_prefix(&self.project.folder)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .into_owned()
+        };
+        let mut files = BTreeSet::new();
+
+        for open in self.open.iter().filter(|open| open.document.is_unsaved()) {
+            let document = &open.document;
+
+            files.insert(open.scene.clone());
+            files.extend(
+                document
+                    .changed_prefabs()
+                    .iter()
+                    .map(|drafted| relative(&drafted.stands.path)),
+            );
+            files.extend(
+                document
+                    .changed_clips()
+                    .iter()
+                    .map(|clip| relative(&clip.path)),
+            );
+            files.extend(
+                document
+                    .changed_pictures()
+                    .into_iter()
+                    .map(|drawn| drawn.file),
+            );
+        }
+
+        files.into_iter().collect()
     }
 
     fn makes_room(&mut self) -> Result<()> {

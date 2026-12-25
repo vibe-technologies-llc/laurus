@@ -62,6 +62,7 @@ Choices, each with what was passed over:
 - **IES** read by us (`eulumdat` is AGPL).
 - **Screen reader** `accesskit_unix` in `laurus-atspi`, `accesskit` also in `laurus-platform` (same as `egui`'s);
   `atspi` alone lacks the tree.
+- **D-Bus** `zbus` in `laurus-editor` to show a file in the desktop's files; `accesskit_unix` brings it anyway.
 - **Sound** `symphonia` with only the taken formats, `rtrb` rings (`sound.md`, spans in `profiling.md`), `rustfft` (lips).
 - **Opus** `symphonia-opus` (safe, passes test vectors, 0.2% a voice, brings older `thiserror`). Passed: `opus-rs`,
   `rusty-opus`, `opus-decoder` (fail vectors), `symphonia-adapter-opus-rs` (reset is a no-op), `ruopus`, `opuscule`,

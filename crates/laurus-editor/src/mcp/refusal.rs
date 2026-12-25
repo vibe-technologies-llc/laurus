@@ -40,6 +40,11 @@ pub enum Refusal {
         argument: String,
         says: &'static str,
     },
+    #[error("what was found could not be read back")]
+    ReportUnreadable {
+        #[source]
+        source: serde_json::Error,
+    },
     #[error("there is no argument {argument}{near}")]
     NoSuchArgument { argument: String, near: Near },
     #[error("{argument} takes {takes}")]

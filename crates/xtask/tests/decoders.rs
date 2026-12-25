@@ -390,12 +390,18 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/bench.rs", LeftOut(AnyLettersWillDo)),
+    ("laurus-editor/src/doubling.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/fetching/lent.rs",
         TriedBy(FETCHED_BEFORE),
     ),
     ("laurus-editor/src/files.rs", TriedBy(MATERIALS)),
+    ("laurus-editor/src/scripts/elsewhere.rs", TriedBy(SCRIPTS)),
+    (
+        "laurus-editor/src/scripts/lines.rs",
+        LeftOut(GivenByThePerson),
+    ),
     (
         "laurus-editor/src/scripts/slang.rs",
         TriedBy(&["what_is_coloured_offered_and_told_in_the_text_of_any_surface_lies_within_it"]),
@@ -417,6 +423,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-editor/src/mcp/telling.rs",
         TriedBy(MESSAGES_OF_AN_AGENT),
     ),
+    ("laurus-editor/src/mcp/tools.rs", LeftOut(MadeByUsInMemory)),
     (
         "laurus-editor/src/mcp/wire.rs",
         TriedBy(MESSAGES_OF_AN_AGENT),

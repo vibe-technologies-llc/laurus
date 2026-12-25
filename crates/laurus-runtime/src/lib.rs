@@ -302,7 +302,10 @@ pub use crate::{
     decals::facing_out,
     documents::{CookedFiles, Document},
     error::{Error, Result},
-    export::{ADDED, Exported, GAME, LICENCES, Shipping, exported, exported_with, packed_beside},
+    export::{
+        ADDED, Exported, GAME, LICENCES, Planned, PlannedFile, Shipping, exported, exported_with,
+        packed_beside, planned_export,
+    },
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Systems, Taped},
     guest::{Arriving, During, Guest, Has},

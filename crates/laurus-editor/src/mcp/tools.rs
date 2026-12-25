@@ -3,7 +3,8 @@ use std::{fmt::Write as _, time::Duration};
 use laurus_platform::Size;
 use laurus_render::Aspect;
 use laurus_runtime::{
-    Game, NetworkConditions, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, cooked_ahead,
+    Game, NetworkConditions, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, WordTables,
+    cooked_ahead, planned_export,
 };
 use laurus_script::{Hook, OF_TOOLS, a_tool_begun, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
@@ -61,6 +62,7 @@ const LOOKING_AT: &str = "looking_at";
 const READ: &str = "read";
 const FILE: &str = "file";
 const TEXT: &str = "text";
+const SAVES_FIRST: &str = "saves_first";
 const TOPIC: &str = "topic";
 const REACHED: &str = "reached";
 const NAME: &str = "name";
@@ -134,6 +136,11 @@ const THE_SCENE: Takes = Takes::needed(
     SCENE,
     Kind::Text,
     "The scene's file, written from the project's folder, such as scenes/yard.toml. Naming one opens it.",
+);
+const THE_SAVING_FIRST: Takes = Takes::may(
+    SAVES_FIRST,
+    Kind::Flag,
+    "True to save what is changed and not saved before reading, as save_scene does; without it what is saved alone is read.",
 );
 const THE_CONTAINED: Takes = Takes::may(
     CONTAINS,
@@ -214,7 +221,7 @@ const LOOK: &[Takes] = &[
     ),
 ];
 
-pub const TOOLS: [Tool; 19] = [
+pub const TOOLS: [Tool; 21] = [
     Tool {
         name: "read_project",
         title: "Read the project",
@@ -554,8 +561,9 @@ pub const TOOLS: [Tool; 19] = [
                 "Only what holds this in the line that says it, whatever its case.",
             ),
             THE_LIMIT,
+            THE_SAVING_FIRST,
         ],
-        effect: Effect::Reads,
+        effect: Effect::Overwrites,
         does: check_project,
     },
     Tool {
@@ -573,9 +581,26 @@ pub const TOOLS: [Tool; 19] = [
                 Kind::Flag,
                 "Also says, for each script of the project, which lines no case ran and which files none loaded.",
             ),
+            THE_SAVING_FIRST,
         ],
-        effect: Effect::Reads,
+        effect: Effect::Overwrites,
         does: run_tests,
+    },
+    Tool {
+        name: "what_words_lack",
+        title: "Say what words lack",
+        says: "Reads the project's tables of words as they are saved, and says which keys, forms and values each language lacks, with the table and the key, as laurus words --json does. With nothing lacking, findings is empty.",
+        takes: &[THE_CONTAINED, THE_LIMIT],
+        effect: Effect::Reads,
+        does: what_words_lack,
+    },
+    Tool {
+        name: "what_an_export_holds",
+        title: "Say what an export would hold",
+        says: "Plans an export of the project as it is saved and writes nothing: what would be packed by kind and size, the largest files, what is named and missing, and which voices are not there. Sizes are of the files as they are in the project; what is cooked is smaller or larger in the pack, and each such file is marked.",
+        takes: &[THE_CONTAINED, THE_LIMIT],
+        effect: Effect::Reads,
+        does: what_an_export_holds,
     },
     Tool {
         name: "cook",
@@ -827,16 +852,66 @@ fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     })
 }
 
+fn named_elsewhere(held: &Held, open: &Open) -> (Following, Result<()>) {
+    let following = Following::of(&open.document, Some(&held.project), &held.folders);
+    let scenes = &following.follows;
+    let refused = if scenes.is_empty() {
+        Ok(())
+    } else {
+        Err(Refusal::NamedElsewhere {
+            files: NamedIn(scenes.iter().map(|one| one.named.clone()).collect()),
+        })
+    };
+
+    (following, refused)
+}
+
+fn saves_what_is_unsaved(held: &mut Held) -> Result<Vec<String>> {
+    let scenes: Vec<String> = held.unsaved().into_iter().map(str::to_owned).collect();
+
+    for scene in &scenes {
+        let open = held.takes(scene)?;
+        let (_, refused) = named_elsewhere(held, &open);
+
+        held.puts_back(open);
+        refused?;
+    }
+
+    let saved = held.unsaved_files();
+
+    for scene in &scenes {
+        let mut open = held.takes(scene)?;
+
+        let done = open.document.save();
+
+        held.puts_back(open);
+        done?;
+    }
+
+    Ok(saved)
+}
+
+fn says_what_is_unsaved(held: &Held, told: &mut Value) {
+    told["scenes_not_saved"] = held.unsaved().into();
+
+    let files = held.unsaved_files();
+
+    if !files.is_empty() {
+        told["unsaved"] = json!({
+            "files": files,
+            "says": "These have changes that are not saved, so what was read is as they are on disk; say saves_first to save them first.",
+        });
+    }
+}
+
 fn save_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     with_the_scene(held, given, |held, open| {
-        let following = Following::of(&open.document, Some(&held.project), &held.folders);
-        let scenes = &following.follows;
         let elsewhere = given.says(ELSEWHERE);
+        let (following, refused) = named_elsewhere(held, open);
+        let scenes = &following.follows;
 
-        if elsewhere.is_none() && !scenes.is_empty() {
-            return Err(Refusal::NamedElsewhere {
-                files: NamedIn(scenes.iter().map(|one| one.named.clone()).collect()),
-            });
+        if elsewhere.is_none() {
+            refused?;
         }
 
         let was_unsaved = open.document.is_unsaved();
@@ -1094,6 +1169,10 @@ fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer>
         .says(FILE)
         .map(|file| held.ground().inside(file))
         .transpose()?;
+    let saved = given
+        .flag(SAVES_FIRST)
+        .then(|| saves_what_is_unsaved(held))
+        .transpose()?;
     let uses = Uses::of(&held.project.folder, &held.folders)?;
 
     let mut told = match asked_of {
@@ -1101,7 +1180,37 @@ fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer>
         None => telling::found_by(&uses, &page(given)),
     };
 
-    told["scenes_not_saved"] = held.unsaved().into();
+    says_what_is_unsaved(held, &mut told);
+    says_what_was_saved(&mut told, saved);
+
+    Ok(told.into())
+}
+
+fn says_what_was_saved(told: &mut Value, saved: Option<Vec<String>>) {
+    if let Some(saved) = saved.filter(|saved| !saved.is_empty()) {
+        told["saved_first"] = saved.into();
+    }
+}
+
+fn what_words_lack(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let tables = WordTables::there(&held.project.folder)?;
+    let lacking = tables.lacking();
+
+    let document = tables.document(&lacking, &tables.heard_only_elsewhere())?;
+    let told: Value = serde_json::from_str(document.text())
+        .map_err(|source| Refusal::ReportUnreadable { source })?;
+    let mut told = telling::words_lacking(told, &page(given));
+
+    says_what_is_unsaved(held, &mut told);
+
+    Ok(told.into())
+}
+
+fn what_an_export_holds(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let planned = planned_export(&held.project.folder, &held.folders)?;
+    let mut told = telling::planned(&planned, &page(given));
+
+    says_what_is_unsaved(held, &mut told);
 
     Ok(told.into())
 }
@@ -1111,6 +1220,10 @@ fn run_tests(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> 
         .says(NAME)
         .map_or(TestsChosen::All, |name| TestsChosen::Named(name.to_owned()));
 
+    let saved = given
+        .flag(SAVES_FIRST)
+        .then(|| saves_what_is_unsaved(held))
+        .transpose()?;
     let mut rehearsal = Rehearsal::of(held.project.clone(), &held.folders, || Ok(Game::default()))?;
 
     if given.flag(REACHED) {
@@ -1127,7 +1240,8 @@ fn run_tests(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> 
         told["reached"] = reached.as_json();
     }
 
-    told["scenes_not_saved"] = held.unsaved().into();
+    says_what_is_unsaved(held, &mut told);
+    says_what_was_saved(&mut told, saved);
 
     Ok(told.into())
 }

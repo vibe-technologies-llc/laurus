@@ -83,7 +83,12 @@ signals reach it. No window, and nothing sent but down the pipe.
 - `run_tests` plays the project's tests as saved, failing cases first and those passed over next, with no device; a
   cancelled call stops the case being played (`game-tests.md`).
 - **A project's own tools are `run_tool` of `change_scene`**, and `read_project` lists them (`tools.md`).
-- `check_project` reads what is saved and says which scenes are not (`scene.md`). No tool deletes a file, save that undoing a model made throws it away.
+- `check_project`, `run_tests`, `what_words_lack` and `what_an_export_holds` read what is saved and name what is not
+  (`unsaved`, `scene.md`). `saves_first`, off unless asked, saves every changed scene for the first two, and is refused as
+  `save_scene` is where others still say an old id, before anything is written.
+- `what_words_lack` is the report of `laurus words --json`. `what_an_export_holds` plans an export (`planned_export`) and
+  cooks, builds and writes nothing, so its sizes are of the project's files, not of the pack, and leave out the program.
+- No tool deletes a file, save that undoing a model made throws it away.
 - Warnings, errors and script prints come with each answer (`Messages`).
 
 ## What is refused, and what is not said

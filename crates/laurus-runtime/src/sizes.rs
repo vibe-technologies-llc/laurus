@@ -105,7 +105,7 @@ impl Content {
 }
 
 impl Sources {
-    fn kind_of(&self, name: &str) -> Content {
+    pub(crate) fn kind_of(&self, name: &str) -> Content {
         let is_terrain = self.terrain.iter().any(|file| {
             name.strip_suffix(file.as_str())
                 .is_some_and(|before| before.is_empty() || before.ends_with('/'))

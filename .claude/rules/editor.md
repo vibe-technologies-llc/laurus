@@ -392,6 +392,16 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   prefab says it, and scripts that quote the name are told with file and line and left as they are. Where the model has a clip
   of the name, the row says so and what says the name follows all the same.
 - A TOML file that says something, is nothing of ours and no scene is a table of data (`Kind::Data`): listed, never placed, not opened.
+  A table of words is listed as `Kind::Words`, never placed either.
+- **Scripts, tables of words and casts are made where materials are** (`Begun`, `making_files.rs`): named first, written whole,
+  never over a file, and each begun so its own reader takes it. A table is always `words/<language>.toml`, offered in the
+  language the project is made in (`language_made_in`). A script opens in the Scripts pane; the others are chosen in the pane.
+- **Duplicate** (the menu, or Ctrl+D while the list has the keys) puts a copy beside each file under the next free name
+  (`Shelves::doubling`, `doubling.rs`), with what moving it would take along. Copies are made off the frame as `.partial` files
+  and renamed, all or none, and are no deed to undo. Folders, pack and game files, and tables of words (named by their
+  language) are refused with why.
+- **Show in the desktop's files** (`shown.rs`) asks `org.freedesktop.FileManager1` off the frame and opens the folder with
+  `xdg-open` where nothing answers. It is a field of the bench (`Desktop`), so tests ask no desktop.
 - **What is asked of a sound or a picture as it is brought in** (`asset.md`) opens from its menu in the inspector (`tailoring.rs`,
   `inspector/brought.rs`): for each thing that suits it what holds and which file says it. Setting one writes a rule with the file's
   plain name into the `brought.toml` of its folder, one deed, and it is done to the file once the scene is saved, since what is
@@ -590,6 +600,11 @@ sources, never outside (`script_at`).
   `use` (`Lacking`).
 - Running-game faults (`Flaw`) are placed by the saved text, carried to the typed, kept until save or replay.
 - F12 or Ctrl+click goes to definitions (`goes_from`).
+- Ctrl+G asks `line` or `line:column` (`place_of`); past the end is the last line.
+- **The bracket that belongs to the one beside the caret is marked** (`scripts/brackets.rs`), found among tokens, so none in a
+  string or comment counts; one with no other is underlined as wrong. Ctrl+Shift+\ goes to it.
+- **Scripts of the project that are not open are read too** (`Elsewhere`, `scripts/elsewhere.rs`), on a thread, as they change
+  on disk. One that does not read is listed under the messages and marked in the Files pane with line and why.
 - **Words are sought as `Words` says** (`scripts/finding.rs`): no regular expressions, case ignored and parts of words found
   unless *Match case* or *Whole word*. Ctrl+F finds, Ctrl+H adds *Replace with*. *Replace* goes to a match first and then
   changes the chosen one; *Replace all* is one step of undo. Both go through the tab, so marks follow. Pack tabs are only searched.

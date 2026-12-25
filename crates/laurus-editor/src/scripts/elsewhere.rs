@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     thread::Builder,
     time::{Duration, SystemTime},
@@ -53,7 +53,7 @@ fn stamp_of(path: &PathBuf) -> Option<Stamp> {
     })
 }
 
-fn what_is_wrong_in(path: &PathBuf, stamp: Stamp) -> Option<Unreadable> {
+fn what_is_wrong_in(path: &Path, stamp: Stamp) -> Option<Unreadable> {
     if stamp.length > MOST_BYTES {
         return None;
     }

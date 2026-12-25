@@ -461,6 +461,77 @@ fn is_the_same_file(one: &Path, other: &Path) -> bool {
     found(one).is_some_and(|one| Some(one) == found(other))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedFile {
+    pub name: String,
+    pub kind: Content,
+    pub bytes: u64,
+    pub is_cooked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Planned {
+    pub files: Vec<PlannedFile>,
+    pub missing: BTreeSet<String>,
+    pub voices_lacking: BTreeMap<Language, BTreeSet<String>>,
+}
+
+pub fn planned_export(project: &Path, folders: &Folders) -> Result<Planned> {
+    let opened = Opened::at(&made_absolute(project)?)?;
+    let first = opened.first_scene()?;
+
+    if !files::is_file(&first) {
+        return Err(Error::NoSuchFile { path: first });
+    }
+
+    let mut gathered = Gathered::of(&opened, &folders.sources, None)?;
+
+    let voicing = voicing_of(&mut gathered, &opened);
+    let cooked: BTreeSet<String> = to_cook(&gathered)
+        .into_iter()
+        .map(|one| one.named)
+        .collect();
+    let sources = Sources {
+        of: BTreeMap::new(),
+        terrain: mem::take(&mut gathered.terrain),
+    };
+    let missing = mem::take(&mut gathered.missing);
+
+    let mut named: BTreeMap<String, PathBuf> = mem::take(&mut gathered.plain);
+
+    named.retain(|_, path| !path.ends_with(BROUGHT));
+    named.extend(gathered.models);
+    named.extend(
+        gathered
+            .pictures
+            .into_iter()
+            .map(|(picture, name)| (name, picture.file)),
+    );
+    named.extend(gathered.skies.into_iter().map(|(path, name)| (name, path)));
+    named.extend(
+        gathered
+            .codes
+            .into_iter()
+            .map(|(path, code)| (code.named, path)),
+    );
+
+    let files = named
+        .into_iter()
+        .map(|(name, path)| PlannedFile {
+            kind: sources.kind_of(&name),
+            bytes: files::bytes_of(&path).unwrap_or_default(),
+            is_cooked: cooked.contains(&name),
+            name,
+        })
+        .collect();
+
+    Ok(Planned {
+        files,
+        missing,
+        voices_lacking: voicing.lacking,
+    })
+}
+
 pub fn exported(
     project: &Path,
     into: &Path,

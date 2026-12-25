@@ -3,7 +3,9 @@ use std::{
     error::Error,
 };
 
-use laurus_runtime::{Came, Found, OwnTools, Rehearsed, ToolFile, Uses, Where};
+use laurus_runtime::{
+    Came, Found, OwnTools, Planned, PlannedFile, Rehearsed, ToolFile, Uses, Where,
+};
 use laurus_scene::{
     Differs, Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry,
     Said, Scene, Standing, View, Written,
@@ -49,6 +51,83 @@ struct Paged<T> {
     rows: Vec<T>,
     found: usize,
     next: Option<String>,
+}
+
+pub fn words_lacking(mut told: Value, page: &Page<'_>) -> Value {
+    let findings = told["findings"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter(|finding| {
+            page.contains.is_none_or(|sought| {
+                finding["said"]
+                    .as_str()
+                    .is_some_and(|said| said.to_lowercase().contains(&sought.to_lowercase()))
+                    || finding["table"]
+                        .as_str()
+                        .is_some_and(|table| table.contains(sought))
+            })
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let how_many = findings.len();
+
+    told["findings"] = findings.into_iter().take(page.limit).collect();
+    told["how_many_match"] = how_many.into();
+    told
+}
+
+pub fn planned(planned: &Planned, page: &Page<'_>) -> Value {
+    let mut kinds: BTreeMap<&'static str, (usize, u64)> = BTreeMap::new();
+
+    for file in &planned.files {
+        let kind = kinds.entry(file.kind.name()).or_default();
+
+        kind.0 += 1;
+        kind.1 += file.bytes;
+    }
+
+    let mut largest: Vec<&PlannedFile> = planned
+        .files
+        .iter()
+        .filter(|file| {
+            page.contains
+                .is_none_or(|sought| file.name.to_lowercase().contains(&sought.to_lowercase()))
+        })
+        .collect();
+
+    largest.sort_by(|one, other| {
+        other
+            .bytes
+            .cmp(&one.bytes)
+            .then_with(|| one.name.cmp(&other.name))
+    });
+
+    json!({
+        "bytes": planned.files.iter().map(|file| file.bytes).sum::<u64>(),
+        "how_many_files": planned.files.len(),
+        "kinds": kinds
+            .into_iter()
+            .map(|(kind, (files, bytes))| json!({ "kind": kind, "files": files, "bytes": bytes }))
+            .collect::<Vec<_>>(),
+        "largest": largest
+            .into_iter()
+            .take(page.limit)
+            .map(|file| json!({
+                "name": file.name,
+                "kind": file.kind.name(),
+                "bytes": file.bytes,
+                "is_cooked": file.is_cooked,
+            }))
+            .collect::<Vec<_>>(),
+        "missing": planned.missing,
+        "voices_lacking": planned
+            .voices_lacking
+            .iter()
+            .map(|(language, names)| (language.to_string(), json!(names)))
+            .collect::<serde_json::Map<_, _>>(),
+    })
 }
 
 fn paged<T>(

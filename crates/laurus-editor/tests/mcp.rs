@@ -2595,3 +2595,148 @@ Surface surfaceAt(Place place, Properties my)
 
     client.ends_well();
 }
+
+#[test]
+fn what_is_not_saved_is_named_and_is_saved_first_only_when_asked() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let tests = scratch.project().join("tests");
+
+    fs::create_dir_all(&tests).expect("a folder");
+    fs::write(
+        tests.join("street.rhai"),
+        "let scene = \"scenes/street.toml\";\n\nfn holds() {}\n",
+    )
+    .expect("a test");
+    client.does("change_scene", three_changes());
+
+    let checked = client.does("check_project", json!({}));
+    let tried = client.does("run_tests", json!({}));
+    let left = scratch.read(STREET);
+    let saving = client.does("check_project", json!({ "saves_first": true }));
+    let again = client.does("run_tests", json!({ "saves_first": true }));
+
+    assert_eq!(checked["unsaved"]["files"], json!([STREET]));
+    assert_eq!(tried["unsaved"]["files"], json!([STREET]));
+    assert_eq!(left, STREET_AT_FIRST);
+    assert_eq!(saving["saved_first"], json!([STREET]));
+    assert_eq!(saving["scenes_not_saved"], json!([]));
+    assert_eq!(saving["unsaved"], Value::Null);
+    assert_eq!(again["saved_first"], Value::Null);
+    assert_ne!(scratch.read(STREET), STREET_AT_FIRST);
+
+    client.ends_well();
+}
+
+#[test]
+fn saving_first_is_refused_like_a_save_where_other_scenes_still_say_an_old_id() {
+    const TOWN: &str = "laurus = \"scene\"
+version = 1
+
+[entities.street]
+from = \"street.toml\"
+
+[entities.\"street/lamp\"]
+lamp.lumens = 40.0
+";
+
+    let scratch = Scratch::made();
+
+    fs::write(scratch.project().join("scenes/town.toml"), TOWN).expect("a town");
+
+    let mut client = scratch.client();
+
+    client.does(
+        "change_scene",
+        json!({
+            "scene": STREET,
+            "changes": [{ "do": "rename", "entities": ["lamp"], "id": "lantern" }],
+        }),
+    );
+
+    let refused = client.is_refused("run_tests", json!({ "saves_first": true }));
+
+    assert!(refused.contains("town.toml"), "{refused}");
+    assert_eq!(scratch.read(STREET), STREET_AT_FIRST);
+
+    client.ends_well();
+}
+
+#[test]
+fn what_each_language_lacks_is_told_by_table_and_key() {
+    let scratch = Scratch::made();
+    let words = scratch.project().join("words");
+
+    fs::create_dir_all(&words).expect("a folder of words");
+    fs::write(
+        words.join("en.toml"),
+        "laurus = \"words\"\nversion = 1\nhello = \"Hello\"\nbye = \"Bye\"\n",
+    )
+    .expect("a table");
+    fs::write(
+        words.join("de.toml"),
+        "laurus = \"words\"\nversion = 1\nhello = \"Hallo\"\n",
+    )
+    .expect("a table");
+
+    let mut client = scratch.client();
+
+    let lacking = client.does("what_words_lack", json!({}));
+    let sought = client.does(
+        "what_words_lack",
+        json!({ "contains": "nothing says this" }),
+    );
+
+    assert_eq!(lacking["how_many_match"], 1, "{lacking}");
+    assert_eq!(lacking["findings"][0]["key"], "bye");
+    assert_eq!(lacking["findings"][0]["language"], "de");
+    assert_eq!(sought["findings"], json!([]));
+
+    client.ends_well();
+}
+
+#[test]
+fn what_an_export_holds_is_planned_without_writing_anything() {
+    let scratch = Scratch::made();
+
+    fs::write(scratch.project().join(STREET), WITH_THINGS_IN_THE_AIR).expect("a scene");
+
+    let mut client = scratch.client();
+    let files_of = |folder: PathBuf| {
+        let mut found = Vec::new();
+        let mut folders = vec![folder];
+
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+
+        found.sort();
+        found
+    };
+
+    let before = files_of(scratch.project());
+    let held = client.does("what_an_export_holds", json!({}));
+    let after = files_of(scratch.project());
+
+    assert_eq!(after, before);
+    assert!(held["how_many_files"].as_u64() > Some(0), "{held}");
+    assert!(
+        held["missing"].to_string().contains("models/box.glb"),
+        "{held}"
+    );
+    assert!(
+        held["largest"].to_string().contains("scripts/lamp.rhai"),
+        "{held}"
+    );
+
+    client.ends_well();
+}
