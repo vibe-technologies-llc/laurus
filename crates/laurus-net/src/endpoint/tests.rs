@@ -16,6 +16,8 @@ use crate::{
 
 const A_TURN: Duration = Duration::from_millis(5);
 const MOST_TURNS: usize = 4000;
+const FRAMES_OF_VOICES: usize = 100;
+const A_FRAME_OF_A_VOICE: Duration = Duration::from_millis(20);
 const SEALED: u8 = 5;
 
 fn loopback() -> SocketAddr {
@@ -511,14 +513,20 @@ fn one_who_leaves_is_heard_to_and_one_who_falls_silent_times_out() {
     }));
 }
 
-#[test]
-fn two_whose_direct_way_is_shut_speak_through_a_relay_that_cannot_read_them() {
-    let mut clock = Clock::new();
+struct Relayed {
+    relay: Endpoint,
+    caller: Endpoint,
+    callee: Endpoint,
+    calling: PeerId,
+    events: (Vec<Event>, Vec<Event>),
+    _shut: UdpSocket,
+}
+
+fn met_through_a_relay(clock: &mut Clock, token: u64) -> Relayed {
     let mut relay = endpoint();
     let mut caller = endpoint();
     let mut callee = endpoint();
     let shut = UdpSocket::bind(loopback()).expect("bound");
-    let token = 41;
 
     relay.relays(token, [address(&caller), address(&callee)]);
 
@@ -549,6 +557,29 @@ fn two_whose_direct_way_is_shut_speak_through_a_relay_that_cannot_read_them() {
         }
     }
 
+    Relayed {
+        relay,
+        caller,
+        callee,
+        calling,
+        events,
+        _shut: shut,
+    }
+}
+
+#[test]
+fn two_whose_direct_way_is_shut_speak_through_a_relay_that_cannot_read_them() {
+    let mut clock = Clock::new();
+    let token = 41;
+
+    let Relayed {
+        relay,
+        callee,
+        calling,
+        events,
+        ..
+    } = met_through_a_relay(&mut clock, token);
+
     let relayed = Path::Relayed {
         relay: address(&relay),
         token,
@@ -560,6 +591,50 @@ fn two_whose_direct_way_is_shut_speak_through_a_relay_that_cannot_read_them() {
         path: relayed,
     }));
     assert!(relay.peers.is_empty());
+}
+
+#[test]
+fn a_relay_lets_the_voices_of_eight_who_speak_at_once_through() {
+    const VOICES: usize = 8;
+    const BYTES_OF_A_VOICE: usize = 160;
+
+    let mut clock = Clock::new();
+
+    let Relayed {
+        mut relay,
+        mut caller,
+        mut callee,
+        calling,
+        ..
+    } = met_through_a_relay(&mut clock, 41);
+    let mut heard = 0;
+
+    for _ in 0..FRAMES_OF_VOICES {
+        for voice in 0..VOICES {
+            caller
+                .send(
+                    calling,
+                    Channel::Unreliable,
+                    &[voice as u8; BYTES_OF_A_VOICE],
+                )
+                .expect("sent");
+        }
+
+        for _ in 0..A_FRAME_OF_A_VOICE.div_duration_f32(A_TURN) as usize {
+            let now = clock.tick();
+
+            caller.turn(now).expect("a turn");
+            relay.turn(now).expect("a turn");
+            heard += callee
+                .turn(now)
+                .expect("a turn")
+                .iter()
+                .filter(|event| matches!(event, Event::Heard { bytes, .. } if bytes.len() == BYTES_OF_A_VOICE))
+                .count();
+        }
+    }
+
+    assert!(heard >= VOICES * (FRAMES_OF_VOICES - 5), "{heard}");
 }
 
 #[test]
