@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeSet,
     env, fs,
+    num::NonZeroUsize,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -696,6 +697,63 @@ fn the_cases_of_a_project_are_listed_and_one_or_a_file_of_them_is_chosen() {
 
     assert_eq!(of_a_file.len(), 1);
     assert_eq!(of_a_file[0].case.as_deref(), Some("also"));
+}
+
+const LONG_THEN_SHORT: &str = r#"
+fn takes_long() { wait(20.0); print("long"); }
+
+fn takes_short() { print("short"); }
+
+fn takes_none() {}
+"#;
+
+#[test]
+fn cases_played_beside_one_another_are_told_in_the_order_they_are_written() {
+    let project = Project::holding(&[("tests/a.rhai", LONG_THEN_SHORT)]);
+    let threes = NonZeroUsize::new(3).expect("some");
+    let mut told = Vec::new();
+
+    let all = project
+        .rehearsal()
+        .on_threads(threes)
+        .plays(None, |rehearsed| told.push(rehearsed.case.clone()))
+        .expect("tests");
+
+    let listed: Vec<_> = all.iter().map(|rehearsed| rehearsed.case.clone()).collect();
+
+    assert_eq!(told, listed);
+    assert_eq!(
+        listed,
+        ["takes_long", "takes_short", "takes_none"].map(|case| Some(case.to_owned()))
+    );
+}
+
+#[test]
+fn stopping_reaches_every_case_that_is_being_played() {
+    let project = Project::holding(&[
+        ("tests/a.rhai", WAITS_AT_LENGTH),
+        ("tests/b.rhai", WAITS_AT_LENGTH),
+    ]);
+    let fours = NonZeroUsize::new(4).expect("some");
+    let stops = Stops::default();
+    let mut begun = 0;
+
+    let all = project
+        .rehearsal()
+        .on_threads(fours)
+        .plays_chosen(&TestsChosen::All, &stops, |turn| {
+            if let TestTurn::Begins { .. } = turn {
+                begun += 1;
+
+                if begun == 4 {
+                    stops.asks();
+                }
+            }
+        })
+        .expect("a run");
+
+    assert_eq!(begun, 4);
+    assert!(all.is_empty(), "{all:?}");
 }
 
 const TRIES_THE_NETWORK: &str = r#"

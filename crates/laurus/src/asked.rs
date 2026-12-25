@@ -1,6 +1,6 @@
 use std::{
     net::SocketAddr,
-    num::NonZeroU32,
+    num::{NonZeroU32, NonZeroUsize},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -47,7 +47,7 @@ laurus check <folder of a mod> --over <game>
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code]
-laurus test [project] [name] [--reached [file.json]]
+laurus test [project] [name] [--reached [file.json]] [--threads n]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
@@ -166,6 +166,8 @@ from its first scene to where it leaves it, for a test to play again with plays.
 With --reached it says, for each script of the project, how much of what may run a case ran, which lines
 none did and which files none loaded, printed, or written as JSON into a file named after it that ends in
 .json. A line may run where a statement of a function begins on it.
+Cases are played beside one another, as many at once as the machine has threads and free memory for, or
+as many as --threads says. They are listed in the order they are written whatever ends first.
 
 Mcp lets a program that starts it, such as an AI agent, work on a project as a person does in the
 editor, over standard input and output in the Model Context Protocol: read scenes and change them
@@ -363,6 +365,7 @@ pub enum Asked {
     Test {
         words: Vec<String>,
         reached: Option<Told>,
+        threads: Option<NonZeroUsize>,
     },
 
     Words {
@@ -514,6 +517,7 @@ struct Options {
     glows: f32,
     is_round: bool,
     reached: Option<Told>,
+    threads: Option<NonZeroUsize>,
 }
 
 impl Options {
@@ -811,6 +815,16 @@ impl Options {
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
 
+                "--threads" => {
+                    let asked = value()?;
+
+                    options.threads = Some(
+                        asked
+                            .parse()
+                            .map_err(|_| Error::NotACount { word: asked })?,
+                    );
+                }
+
                 "--frames" => {
                     let frames = value()?;
 
@@ -1090,6 +1104,7 @@ impl Asked {
             ["test", words @ ..] if words.len() <= 2 => Ok(Self::Test {
                 words: words.iter().copied().map(str::to_owned).collect(),
                 reached: options.reached,
+                threads: options.threads,
             }),
 
             ["words", at @ ..] if at.len() <= 1 => Ok(Self::Words {
@@ -1480,6 +1495,7 @@ mod tests {
         let test = |words: &[&str]| Asked::Test {
             words: words.iter().map(|word| (*word).to_owned()).collect(),
             reached: None,
+            threads: None,
         };
         let reaching = |line: &str| match asked(line).expect("tests") {
             Asked::Test { reached, .. } => reached,
@@ -1487,6 +1503,14 @@ mod tests {
         };
 
         assert_eq!(asked("test").expect("tests"), test(&[]));
+        assert!(matches!(
+            asked("test --threads 2"),
+            Ok(Asked::Test { threads: Some(two), .. }) if two.get() == 2
+        ));
+        assert!(matches!(
+            asked("test --threads 0"),
+            Err(Error::NotACount { .. })
+        ));
         assert_eq!(reaching("test --reached"), Some(Told::Printed));
         assert_eq!(
             reaching("test --reached lines.json"),

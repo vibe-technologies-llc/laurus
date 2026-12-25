@@ -11,6 +11,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("no thread could be begun to play the tests on")]
+    NoThreadForTheTests {
+        #[source]
+        source: std::io::Error,
+    },
     #[error("the window failed")]
     Window {
         #[source]

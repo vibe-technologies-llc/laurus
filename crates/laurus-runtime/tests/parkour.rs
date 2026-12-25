@@ -1,5 +1,6 @@
 use std::{
     fs, iter,
+    num::NonZeroUsize,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -9,7 +10,7 @@ use glam::{DVec2, DVec3, Vec3, Vec3Swizzles};
 use laurus_input::{Input, Now};
 use laurus_physics::{Doing, Past, Physics, Walking};
 use laurus_render::View;
-use laurus_runtime::{Folders, Game, Opened, Rehearsal, Saves, Scenario, Taped};
+use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed, Saves, Scenario, Taped};
 use laurus_scene::{Clock, Id, Known, Place};
 use laurus_script::{Faults, Said, Telling, Told, script_keeps_the};
 
@@ -765,25 +766,45 @@ fn only_a_leap_or_an_edge_taken_hold_of_changes_how_fast_they_go_at_once() {
     }
 }
 
-#[test]
-fn what_the_sample_claims_of_itself_holds() {
+fn claimed_by_the_sample(threads: usize) -> Vec<Rehearsed> {
     let scratch = Scratch::with_a_scene();
     let project = Opened::around(&course()).expect("the project the course is of");
+    let threads = NonZeroUsize::new(threads).expect("some");
 
-    let rehearsal =
-        Rehearsal::of(project, &scratch.folders(), || Ok(Game::default())).expect("a rehearsal");
-    let all = rehearsal.plays(None, |_| {}).expect("tests");
-    let fell: Vec<String> = all
-        .iter()
-        .filter_map(|rehearsed| {
-            Some(format!(
-                "{:?}: {}",
-                rehearsed.case,
-                rehearsed.fell.as_ref()?
-            ))
+    Rehearsal::of(project, &scratch.folders(), || Ok(Game::default()))
+        .expect("a rehearsal")
+        .on_threads(threads)
+        .plays(None, |_| {})
+        .expect("tests")
+}
+
+fn told_of(all: &[Rehearsed]) -> Vec<String> {
+    all.iter()
+        .map(|rehearsed| {
+            let Rehearsed {
+                file,
+                case,
+                seconds,
+                printed,
+                fell,
+            } = rehearsed;
+            let fell = fell.as_ref().map(ToString::to_string);
+
+            format!("{file} {case:?} {seconds} {printed:?} {fell:?}")
         })
-        .collect();
+        .collect()
+}
 
-    assert!(fell.is_empty(), "{}", fell.join("\n"));
-    assert!(all.len() >= 6);
+#[test]
+fn what_the_sample_claims_of_itself_holds_alike_alone_and_beside_one_another() {
+    let beside = claimed_by_the_sample(6);
+    let alone = claimed_by_the_sample(1);
+
+    assert!(
+        beside.iter().all(|rehearsed| rehearsed.fell.is_none()),
+        "{:#?}",
+        told_of(&beside)
+    );
+    assert_eq!(told_of(&beside), told_of(&alone));
+    assert!(beside.len() >= 6);
 }

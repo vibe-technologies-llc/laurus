@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
 
 use laurus_runtime::{Folders, Game, Opened, Rehearsal, Rehearsed};
 
@@ -48,10 +51,18 @@ fn told(rehearsed: &Rehearsed) {
     }
 }
 
-pub fn tested(words: &[String], reached: Option<&Told>) -> Result<()> {
+pub fn tested(
+    words: &[String],
+    reached: Option<&Told>,
+    threads: Option<NonZeroUsize>,
+) -> Result<()> {
     let (project, name) = meant_by(words);
     let opened = Opened::at(&project)?;
     let mut rehearsal = Rehearsal::of(opened, &Folders::of_this_person()?, || Ok(Game::default()))?;
+
+    if let Some(threads) = threads {
+        rehearsal = rehearsal.on_threads(threads);
+    }
 
     if reached.is_some() {
         rehearsal = rehearsal.counting_what_is_reached();

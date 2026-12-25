@@ -99,6 +99,15 @@ fn the_gate_opens() {
 - Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, other
   players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
 
+## Beside one another
+
+- **Cases are played on threads, each a game of its own**, as many as the machine has and `BYTES_A_CASE_MAY_TAKE` of free
+  memory each allows (`threads_the_machine_allows`), or `--threads`. A thread reads the test anew and has a stack of its own.
+- **Results are told in the order they are written**, whatever ends first; a case is said to begin when it does.
+- **A case says the same alone and beside others**: it has folders of settings and saves of its own, and the library that all
+  cook into is written whole, so two that cook one thing do no harm.
+- `Stops` is shared, so stopping reaches every case that is played.
+
 ## What no case came to
 
 - `laurus test --reached [file.json]`, a box in the Tests pane and `reached` of an agent's `run_tests` count **statement
@@ -127,4 +136,4 @@ fn the_gate_opens() {
 ## What a failure says
 
 `laurus test [project] [name]`: a line a case, with why it fell (`Fell`). An unreadable test fails and the rest run.
-The gate plays `scenes/parkour` (`what_the_sample_claims_of_itself_holds`).
+The gate plays `scenes/parkour` (`what_the_sample_claims_of_itself_holds_alike_alone_and_beside_one_another`).

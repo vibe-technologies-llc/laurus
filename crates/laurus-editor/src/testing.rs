@@ -79,7 +79,7 @@ pub struct Testing {
     listing: Option<Going>,
     known: Option<Known>,
     run: Option<Going>,
-    running: Option<Key>,
+    running: BTreeSet<Key>,
     outcomes: BTreeMap<Key, Outcome>,
     failed: Option<Error>,
     pub counts: bool,
@@ -326,7 +326,7 @@ impl Testing {
 
     pub fn stops(&mut self) {
         self.run = None;
-        self.running = None;
+        self.running.clear();
         self.revision += 1;
     }
 
@@ -377,12 +377,12 @@ impl Testing {
         let ended = loop {
             match run.came.try_recv() {
                 Ok(Told::Begins(key)) => {
-                    self.running = Some(key);
+                    self.running.insert(key);
                     self.revision += 1;
                 }
 
                 Ok(Told::Played(key, outcome)) => {
-                    self.running = None;
+                    self.running.remove(&key);
                     self.outcomes.insert(key, outcome);
                     self.revision += 1;
                 }
@@ -428,8 +428,8 @@ impl Testing {
         self.known.as_ref().map(|known| &known.is)
     }
 
-    pub const fn running(&self) -> Option<&Key> {
-        self.running.as_ref()
+    pub fn is_playing(&self, key: &Key) -> bool {
+        self.running.contains(key)
     }
 
     pub fn outcome_of(&self, key: &Key) -> Option<&Outcome> {

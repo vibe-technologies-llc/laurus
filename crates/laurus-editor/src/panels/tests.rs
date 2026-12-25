@@ -54,7 +54,7 @@ pub struct Tests {
 impl State {
     fn of(testing: &Testing, key: &Key, outcome: Option<&Outcome>) -> Self {
         match outcome {
-            _ if testing.running() == Some(key) => Self::Running,
+            _ if testing.is_playing(key) => Self::Running,
             None => Self::NotRun,
             Some(outcome) if outcome.has_held => Self::Held,
             Some(_) => Self::Fallen,

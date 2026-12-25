@@ -430,7 +430,11 @@ mod here {
                     into,
                 },
             )?,
-            Asked::Test { words, reached } => tested(&words, reached.as_ref())?,
+            Asked::Test {
+                words,
+                reached,
+                threads,
+            } => tested(&words, reached.as_ref(), threads)?,
             Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
 
             Asked::Pack { folder, name, into } => {

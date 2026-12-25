@@ -3,11 +3,13 @@ pub mod handed;
 mod playing;
 mod reached;
 pub mod scratch;
+mod side_by_side;
 pub mod tape;
 
 use std::{
     collections::BTreeSet,
     fs,
+    num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -26,6 +28,7 @@ use self::{
     playing::{Playing, Staged},
     reached::{Gathered, Tallies},
     scratch::Scratch,
+    side_by_side::{Turn, threads_the_machine_allows},
 };
 use crate::{
     course::Makes,
@@ -53,6 +56,7 @@ pub struct Rehearsal {
     scratch: Scratch,
     counts: bool,
     gathered: Gathered,
+    threads: NonZeroUsize,
 }
 
 #[derive(Debug)]
@@ -188,12 +192,19 @@ impl Rehearsal {
             scratch,
             counts: false,
             gathered: Gathered::default(),
+            threads: threads_the_machine_allows(),
         })
     }
 
     #[must_use]
     pub fn in_frames_of(mut self, frame: Duration) -> Self {
         self.frame = frame;
+        self
+    }
+
+    #[must_use]
+    pub const fn on_threads(mut self, threads: NonZeroUsize) -> Self {
+        self.threads = threads;
         self
     }
 
@@ -275,6 +286,7 @@ impl Rehearsal {
             scene,
             beside_the_test: read.roots.clone(),
             folders: Folders {
+                settings: self.scratch.path(SETTINGS).join(number.to_string()),
                 saves: self.scratch.path(SAVES).join(number.to_string()),
                 ..self.folders.clone()
             },
@@ -395,12 +407,12 @@ impl Rehearsal {
         mut tells: impl FnMut(TestTurn<'_>),
     ) -> Result<Vec<Rehearsed>> {
         let verbs = self.verbs()?;
-        let mut all = Vec::new();
+        let mut turns = Vec::new();
         let mut unread_besides = Vec::new();
 
         for file in self.files()? {
             if stops.is_asked() {
-                return Ok(all);
+                return Ok(Vec::new());
             }
 
             let is_the_file_meant = chosen.takes_the_file(&file);
@@ -409,10 +421,7 @@ impl Rehearsal {
                 Ok(read) => read,
 
                 Err(error) if is_the_file_meant => {
-                    let unread = Rehearsed::unread(file, error);
-
-                    tells(TestTurn::Played(&unread));
-                    all.push(unread);
+                    turns.push(Turn::Unread(Rehearsed::unread(file, error)));
 
                     continue;
                 }
@@ -424,27 +433,22 @@ impl Rehearsal {
                 }
             };
 
-            let cases = read
-                .trials
-                .cases()
-                .iter()
-                .filter(|case| chosen.takes_the_case(is_the_file_meant, &case.name));
+            turns.extend(
+                read.trials
+                    .cases()
+                    .iter()
+                    .filter(|case| chosen.takes_the_case(is_the_file_meant, &case.name))
+                    .map(|case| Turn::Case {
+                        file: file.clone(),
+                        case: case.name.clone(),
+                    }),
+            );
+        }
 
-            for case in cases {
-                tells(TestTurn::Begins {
-                    file: &read.file,
-                    case: &case.name,
-                });
+        let mut all = self.takes_turns(turns, &verbs, stops, &mut tells)?;
 
-                let rehearsed = self.tries(&read, &case.name, stops);
-
-                if stops.is_asked() {
-                    return Ok(all);
-                }
-
-                tells(TestTurn::Played(&rehearsed));
-                all.push(rehearsed);
-            }
+        if stops.is_asked() {
+            return Ok(all);
         }
 
         if all.is_empty() {
