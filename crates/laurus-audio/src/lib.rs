@@ -28,6 +28,7 @@ mod speakers;
 mod stand;
 mod strand;
 mod tailoring;
+mod talk;
 mod taping;
 mod treating;
 #[cfg(test)]
@@ -56,6 +57,11 @@ pub use crate::{
     score::{Enters, From, MOST_LAYERS, Score},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
     tailoring::{Cut, Tailoring, tailored},
+    talk::{
+        FRAMES_OF_TALK_A_SECOND, Live, MOST_BYTES_OF_A_FRAME, MadeUpMicrophones, Microphone,
+        MicrophoneNamed, MicrophoneStands, Microphones, Packed, SAMPLES_OF_A_FRAME, Sends,
+        Speaking, TalkerId, Talkers, is_a_frame,
+    },
     taping::Taping,
     treating::{LOUDEST_RINGING, Treated, Treatment, Treatments},
 };

@@ -1,10 +1,14 @@
-use std::{f32::consts::TAU, sync::Arc, time::Instant};
+use std::{
+    f32::consts::TAU,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Bands, Clip, Ears, Group, HeardThrough, MOST_GROUPS, MOST_REFLECTIONS, MOST_VOICES, Mirrored,
-    Parted, Piece, RATE, Seat, Sounding, Speakers, Treated, Treatment, Treatments, Way, Ways,
-    desk_and_mixer,
+    Bands, Clip, Ears, Group, HeardThrough, MOST_GROUPS, MOST_REFLECTIONS, MOST_VOICES,
+    MadeUpMicrophones, Microphones, Mirrored, Parted, Piece, RATE, Seat, Sends, Sounding, Speakers,
+    Speaking, Talkers, Treated, Treatment, Treatments, Way, Ways, desk_and_mixer,
 };
 
 const FRAMES_OF_A_PICTURE: usize = RATE as usize / 60;
@@ -302,5 +306,81 @@ fn what_making_way_costs() {
                 shares[0], shares[4]
             );
         }
+    }
+}
+
+const WHO_SPEAK_AT_ONCE: usize = 8;
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_eight_who_speak_at_once_cost() {
+    let a_frame = Duration::from_millis(20);
+    let held = Sends::WhileHeld { is_held: true };
+
+    let mut microphone = MadeUpMicrophones::pitched(130.0).opens(None);
+    let mut speaking = Speaking::new().expect("a coder");
+    let mut said = Vec::new();
+    let mut packing = Duration::ZERO;
+
+    speaking.hears(&[], 1.0, held).expect("nothing yet");
+
+    for _ in 0..SECONDS * 50 {
+        let mut samples = Vec::new();
+
+        microphone.hears(a_frame, &mut samples);
+
+        let began = Instant::now();
+
+        said.extend(speaking.hears(&samples, 1.0, held).expect("packed"));
+        packing += began.elapsed();
+    }
+
+    let bytes: usize = said.iter().map(|packed| packed.bytes.len()).sum();
+
+    println!(
+        "packing one: {:.3} % of a core, {} bytes a second",
+        packing.as_secs_f64() / SECONDS as f64 * 100.0,
+        bytes / SECONDS
+    );
+
+    for shows_lips in [false, true] {
+        let (mut desk, mut mixer) = desk_and_mixer();
+        let mut talkers = Talkers::turned_by_hand();
+        let mut stereo = vec![0.0; RATE as usize / 50 * 2];
+        let (mut unpacking, mut mixing) = (Duration::ZERO, Duration::ZERO);
+
+        let who: Vec<_> = (0..WHO_SPEAK_AT_ONCE)
+            .map(|one| {
+                let (id, live) = talkers.begins().expect("a talker");
+                let heard = turned(0.0).hear(&standing_around(one, WHO_SPEAK_AT_ONCE));
+
+                desk.begins_live(live, heard).expect("a voice");
+                talkers.shows_lips_of(id, shows_lips);
+
+                id
+            })
+            .collect();
+
+        for packed in &said {
+            for id in &who {
+                talkers.says(*id, packed.clone());
+            }
+
+            let began = Instant::now();
+
+            talkers.turns(a_frame);
+            unpacking += began.elapsed();
+
+            let began = Instant::now();
+
+            mixer.fill(&mut stereo);
+            mixing += began.elapsed();
+        }
+
+        println!(
+            "eight heard, lips {shows_lips}: unpacking {:.3} %, mixing {:.3} % of a core",
+            unpacking.as_secs_f64() / SECONDS as f64 * 100.0,
+            mixing.as_secs_f64() / SECONDS as f64 * 100.0
+        );
     }
 }

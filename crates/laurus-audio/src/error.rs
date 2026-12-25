@@ -40,6 +40,20 @@ pub enum Error {
     OutOfStep { rate: u32, of_the_others: u32 },
     #[error("there are more than {most} layers")]
     TooManyLayers { most: usize },
+    #[error("nothing here packs a voice")]
+    NoPacker,
+    #[error("a frame of a voice could not be packed")]
+    NotPacked,
+    #[error("nothing here unpacks a voice")]
+    NoUnpacker {
+        #[source]
+        source: Box<symphonia::core::errors::Error>,
+    },
+    #[error("no thread could be started for voices")]
+    NoThreadForVoices {
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

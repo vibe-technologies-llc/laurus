@@ -14,6 +14,7 @@ use crate::{
     score::{Enters, Performed, Score},
     stand::MOST_SCORES,
     strand::{Holds, Strand},
+    talk::Live,
     treating::{Treatment, Treatments},
     whereabouts::Whereabouts,
 };
@@ -250,9 +251,20 @@ impl Desk {
     ) -> Option<VoiceId> {
         self.tidy();
 
+        let is_there_room = self.slots.iter().any(|slot| !slot.is_taken);
+        let source = is_there_room.then(|| piece.source(from, loops))??;
+
+        self.begins_from(source, heard)
+    }
+
+    pub fn begins_live(&mut self, live: Live, heard: Heard) -> Option<VoiceId> {
+        self.tidy();
+        self.begins_from(Source::Flow(live.flow), heard)
+    }
+
+    fn begins_from(&mut self, source: Source, heard: Heard) -> Option<VoiceId> {
         let slot = self.slots.iter().position(|slot| !slot.is_taken)?;
         let turn = self.slots[slot].turn.wrapping_add(1);
-        let source = piece.source(from, loops)?;
 
         self.orders
             .push(Order::Begin {

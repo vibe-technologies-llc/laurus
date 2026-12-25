@@ -13,6 +13,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use symphonia::core::io::MediaSource;
 
 use crate::{
+    RATE,
     decoding::{Decoding, Form, sound},
     error::{Error, Result},
     kernel::{BEFORE, TAPS},
@@ -25,6 +26,7 @@ const SECONDS_BEFORE_IT_BEGINS: f32 = 0.1;
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(50);
 const READER: &str = "laurus-music";
 const FRAMES_OF_SILENCE_AT_ONCE: u64 = 1024;
+const SHARE_EASED_A_FRAME: f32 = 1.0 / 240.0;
 
 pub type Opens = fn(&Path) -> io::Result<Box<dyn MediaSource>>;
 
@@ -47,6 +49,12 @@ pub struct Flow {
     wraps_at: Option<f64>,
     has_begun: bool,
     past_the_end: usize,
+    live: Option<Eased>,
+}
+
+struct Eased {
+    last: f32,
+    share: f32,
 }
 
 struct Flowing {
@@ -182,7 +190,26 @@ impl Reel {
             wraps_at: loops.then_some(self.lasts.as_secs_f64()),
             has_begun: false,
             past_the_end: 0,
+            live: None,
         })
+    }
+}
+
+impl Eased {
+    fn pulled(&mut self, from: &mut Consumer<f32>) -> f32 {
+        let step = match from.pop() {
+            Ok(sample) => {
+                self.last = sample;
+
+                SHARE_EASED_A_FRAME
+            }
+
+            Err(_) => -SHARE_EASED_A_FRAME,
+        };
+
+        self.share = (self.share + step).clamp(0.0, 1.0);
+
+        self.last * self.share
     }
 }
 
@@ -278,6 +305,28 @@ impl Flowing {
 }
 
 impl Flow {
+    pub fn live(samples: Consumer<f32>, has_ended: Arc<AtomicBool>) -> Self {
+        Self {
+            samples,
+            has_ended,
+            form: Form {
+                rate: RATE,
+                channels: 1,
+            },
+            within: [[0.0; 2]; TAPS],
+            share: 0.0,
+            from: 0.0,
+            passed: 0,
+            wraps_at: None,
+            has_begun: false,
+            past_the_end: 0,
+            live: Some(Eased {
+                last: 0.0,
+                share: 0.0,
+            }),
+        }
+    }
+
     pub const fn rate(&self) -> u32 {
         self.form.rate
     }
@@ -302,6 +351,10 @@ impl Flow {
     }
 
     pub fn has_read_enough(&self) -> bool {
+        if self.live.is_some() {
+            return true;
+        }
+
         let enough = (self.form.rate as f32 * SECONDS_BEFORE_IT_BEGINS) as usize;
 
         self.has_ended.load(Ordering::Acquire)
@@ -329,6 +382,13 @@ impl Flow {
     fn pulled(&mut self) -> [f32; 2] {
         let has_ended = self.has_ended.load(Ordering::Acquire);
         let mut frame = [0.0; 2];
+
+        if let Some(eased) = &mut self.live {
+            frame[0] = eased.pulled(&mut self.samples);
+            self.past_the_end += usize::from(has_ended && eased.share <= 0.0);
+
+            return frame;
+        }
 
         if self.samples.slots() < self.form.channels {
             self.past_the_end += usize::from(has_ended);

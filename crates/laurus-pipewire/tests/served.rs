@@ -49,6 +49,10 @@ const SINKS: [(&str, &str, &str); 5] = [
     ),
 ];
 
+const MICROPHONE: &str = "{ factory = adapter args = { factory.name = support.null-audio-sink \
+     node.name = \"microphone\" node.description = \"A microphone\" \
+     media.class = \"Audio/Source/Virtual\" audio.position = [ MONO ] object.linger = true } }";
+
 static HOSTED: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Server {
@@ -88,7 +92,7 @@ fn configuration(name: &str) -> String {
              support.* = support/libspa-support
          }}
          context.modules = [ {modules} ]
-         context.objects = [ {} ]",
+         context.objects = [ {} {MICROPHONE} ]",
         SINKS.map(sink).join(" "),
     )
 }
@@ -239,6 +243,38 @@ impl Server {
 
             assert!(linked, "{from} does not go on to {to}");
         }
+    }
+
+    pub fn speaks_into_the_microphone(&self, sink: &str) {
+        let linked = self
+            .command("pw-link")
+            .args([
+                format!("{sink}:monitor_FL"),
+                "microphone:input_MONO".to_owned(),
+            ])
+            .status()
+            .is_ok_and(|status| status.success());
+
+        assert!(linked, "{sink} does not go on to the microphone");
+    }
+
+    pub fn unplugs_the_microphone(&self) {
+        let node = self.said_of("microphone", "object.id");
+
+        self.command("pw-cli")
+            .args(["destroy", &node])
+            .stdout(Stdio::null())
+            .status()
+            .expect("the microphone is unplugged");
+    }
+
+    pub fn streams_named(&self, name: &str) -> usize {
+        self.says("pw-dump", &[])
+            .and_then(|said| serde_json::from_str::<Vec<Value>>(&said).ok())
+            .expect("a dump that makes sense")
+            .iter()
+            .filter(|object| object["info"]["props"]["node.name"] == name)
+            .count()
     }
 
     fn said_of(&self, node: &str, key: &str) -> String {

@@ -1,3 +1,4 @@
+mod live;
 mod spectrum;
 mod speech_sounds;
 #[cfg(test)]
@@ -13,13 +14,14 @@ use std::{
     },
 };
 
+pub use self::live::LiveMouthing;
 use self::{
     spectrum::{Listener, Spread},
     speech_sounds::shaped_as,
 };
 use crate::{desk::Piece, error::Result, flow::Reel};
 
-const MOMENTS_A_SECOND: usize = 100;
+pub const MOMENTS_A_SECOND: usize = 100;
 const MOMENTS_OF_A_SECTION: usize = 20 * MOMENTS_A_SECOND;
 const MOST_SECTIONS: usize = 24 * 60 * 60 * MOMENTS_A_SECOND / MOMENTS_OF_A_SECTION;
 const SECONDS_ASKED_AHEAD: f64 = 5.0;
