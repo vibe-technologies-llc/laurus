@@ -263,8 +263,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A sheet of water cut where a dry room lies in it** (`water.md`): a basin that `keeps_out` the sea is dry for the eye, for what floats and for who swims, and the sheet of the sea is still drawn through it.
 - [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
-- [M] **Walkers go around what moves** (`navigation.md`): what lies loose and is at rest is gone around. Left: one that moves is stepped around as a walker is, a lift is a way between floors, and what a joint holds, as a door that stands open,
-  is laid into the mesh too.
+- [S] **Lifts and things that move, further** (`navigation.md`): made with no display at hand. Left: a sample with a lift, and porters who step round a cart seen; one who comes to a led thing that has stood still in the way for more than a second, which is walked against; what lifts cost among many; and a car's turn foreseen.
 - [S] **Ways that keep in from the border of a kind of ground** (`navigation.md`): a way runs along the very edge of a road or of a lawn never walked, half the walker over it. Left: as much room as the walker is wide wherever the kind is
   wider than that, and a crowd that steps round one another without stepping onto what one of them never walks.
 - [S] **The corners of a footing dragged in the view** (`editor.md`): an outline of a kind of ground is typed as points in the inspector and drawn over the view. Left: a handle at each corner, one added on a side and one taken out, as the points
