@@ -48,6 +48,7 @@ const GROUND: Vec3 = Vec3::new(40.0, 0.5, 40.0);
 const ROUGHNESS_OF_PAINT: f32 = 0.55;
 const ROWS_OF_A_BALL: u32 = 24;
 const SIDES_OF_A_BALL: u32 = 48;
+const HALF_A_CUSHION: Vec3 = Vec3::new(0.5, 0.15, 0.5);
 const SIDES_OF_A_CYLINDER: u32 = 48;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +64,7 @@ pub enum Plain {
     Face,
     Flag,
     Cape,
+    Cushion,
     Crate,
     Wall,
 }
@@ -158,6 +160,22 @@ impl Built {
     }
 
     fn ball() -> Self {
+        Self::rounded(|normal| [normal * 0.5, normal])
+    }
+
+    fn cushion() -> Self {
+        Self::rounded(|toward| {
+            let cubed = toward * toward * toward;
+            let far = (cubed * toward).element_sum().powf(-0.25);
+
+            [
+                toward * far * HALF_A_CUSHION,
+                (cubed / HALF_A_CUSHION).normalize(),
+            ]
+        })
+    }
+
+    fn rounded(stands: impl Fn(Vec3) -> [Vec3; 2]) -> Self {
         let mut built = Self::default();
 
         for row in 0..=ROWS_OF_A_BALL {
@@ -168,9 +186,9 @@ impl Built {
                 let around = side as f32 / SIDES_OF_A_BALL as f32;
                 let (x, z) = (around * TAU).sin_cos();
 
-                let normal = Vec3::new(x * aside, up, z * aside);
+                let [at, normal] = stands(Vec3::new(x * aside, up, z * aside));
 
-                built.corner(normal * 0.5, normal, Vec2::new(around * 3.0, down * 1.5));
+                built.corner(at, normal, Vec2::new(around * 3.0, down * 1.5));
             }
         }
 
@@ -599,7 +617,7 @@ fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
 }
 
 impl Plain {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Ground,
         Self::Box,
         Self::Ball,
@@ -611,6 +629,7 @@ impl Plain {
         Self::Face,
         Self::Flag,
         Self::Cape,
+        Self::Cushion,
         Self::Crate,
         Self::Wall,
     ];
@@ -628,6 +647,7 @@ impl Plain {
             Self::Face => "face",
             Self::Flag => "flag",
             Self::Cape => "cape",
+            Self::Cushion => "cushion",
             Self::Crate => "crate",
             Self::Wall => "wall",
         }
@@ -660,6 +680,7 @@ impl Plain {
             Self::Face => face::built(),
             Self::Flag => sewn::flag(),
             Self::Cape => sewn::cape(),
+            Self::Cushion => Built::cushion(),
             Self::Crate => raised::crate_of_boards(),
             Self::Wall => raised::wall(),
         }
@@ -673,6 +694,7 @@ impl Plain {
             | Self::Cylinder
             | Self::Flag
             | Self::Cape
+            | Self::Cushion
             | Self::Crate
             | Self::Wall => None,
 
