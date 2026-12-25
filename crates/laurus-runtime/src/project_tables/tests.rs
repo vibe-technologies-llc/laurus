@@ -198,8 +198,10 @@ fn comes_to(tables: &mut ProjectTables, wanted: i64) -> bool {
 
 #[test]
 fn a_rewritten_table_is_what_the_next_call_gives_and_a_broken_rewrite_leaves_the_old_one() {
+    const POLLS_EVERY: Duration = Duration::from_millis(20);
+
     let scratch = Scratch::new();
-    let watcher = Watcher::within(scratch.roots());
+    let watcher = Watcher::within_every(scratch.roots(), POLLS_EVERY);
 
     let mut tables = ProjectTables::within(scratch.roots(), &watcher);
 
@@ -214,7 +216,7 @@ fn a_rewritten_table_is_what_the_next_call_gives_and_a_broken_rewrite_leaves_the
     assert!(comes_to(&mut tables, 2));
 
     scratch.write("t.toml", "a = = 3\n");
-    thread::sleep(Duration::from_secs(2));
+    thread::sleep(POLLS_EVERY * 5);
 
     assert!(comes_to(&mut tables, 2));
 

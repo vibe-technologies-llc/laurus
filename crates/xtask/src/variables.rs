@@ -25,6 +25,10 @@ impl fmt::Display for Gap {
 }
 
 pub fn named_in(text: &str) -> BTreeSet<String> {
+    if !text.contains(PREFIX) {
+        return BTreeSet::new();
+    }
+
     words_of(text)
         .filter(|word| is_a_variable(word))
         .map(str::to_owned)

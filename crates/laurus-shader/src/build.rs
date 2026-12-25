@@ -27,6 +27,7 @@ pub struct Request<'a> {
     pub out: &'a Path,
     pub vocabulary: &'a str,
     pub compiler: &'a Path,
+    pub write_mirror: bool,
 }
 
 impl<'a> Request<'a> {
@@ -37,6 +38,7 @@ impl<'a> Request<'a> {
             out,
             vocabulary,
             compiler: Path::new(slangc::ON_PATH),
+            write_mirror: true,
         }
     }
 }
@@ -176,11 +178,13 @@ pub fn build(request: &Request<'_>) -> Result<Built> {
 
     let mirror = request.out.join(MIRROR);
 
-    fs::write(
-        &mirror,
-        mirror::written(&programs, &structs, request.vocabulary),
-    )
-    .map_err(Op::Writing.failed_on(&mirror))?;
+    if request.write_mirror {
+        let written = mirror::written(&programs, &structs, request.vocabulary);
+
+        if fs::read(&mirror).ok().as_deref() != Some(written.as_bytes()) {
+            fs::write(&mirror, written).map_err(Op::Writing.failed_on(&mirror))?;
+        }
+    }
 
     Ok(Built {
         programs,

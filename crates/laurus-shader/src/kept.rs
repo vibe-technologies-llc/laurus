@@ -136,6 +136,28 @@ impl<'a> Bench<'a> {
         })
     }
 
+    fn digest_from(
+        &self,
+        program: &Path,
+        read: &[(&Path, &[u8])],
+        spirv: &[u8],
+        reflection: &[u8],
+    ) -> String {
+        let mut digest = self.asked.clone();
+
+        said_apart(&mut digest, program.as_os_str().as_encoded_bytes());
+
+        for (path, bytes) in read {
+            said_apart(&mut digest, path.as_os_str().as_encoded_bytes());
+            said_apart(&mut digest, bytes);
+        }
+
+        said_apart(&mut digest, spirv);
+        said_apart(&mut digest, reflection);
+
+        digest.finalize().to_hex().to_string()
+    }
+
     fn digest_of(&self, program: &Path, compiled: &Compiled) -> io::Result<String> {
         let mut digest = self.asked.clone();
 
@@ -240,16 +262,20 @@ impl<'a> Bench<'a> {
         fs::write(&reflection, &reflection_bytes).ok()?;
         fs::write(&depfile, depfile_text(&spirv, &read)).ok()?;
 
-        let compiled = Compiled {
-            spirv,
-            reflection,
-            read,
-        };
-        let digest = self.digest_of(program, &compiled).ok()?;
+        let read_bytes: Vec<(&Path, &[u8])> = read
+            .iter()
+            .zip(&entries)
+            .map(|(path, (_, _, bytes))| (path.as_path(), bytes.as_slice()))
+            .collect();
+        let digest = self.digest_from(program, &read_bytes, &spirv_bytes, &reflection_bytes);
 
         fs::write(made_of, digest).ok()?;
 
-        Some(compiled)
+        Some(Compiled {
+            spirv,
+            reflection,
+            read,
+        })
     }
 
     fn save_shared(&self, program: &Path, stem: &str, compiled: &Compiled) {

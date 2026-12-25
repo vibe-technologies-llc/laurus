@@ -50,7 +50,7 @@ pub struct Binding {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Program {
     pub name: &'static str,
-    pub spirv: &'static [u32],
+    pub spirv: &'static [u8],
     pub entries: &'static [Entry],
     pub bindings: &'static [Binding],
     pub names: &'static [&'static str],

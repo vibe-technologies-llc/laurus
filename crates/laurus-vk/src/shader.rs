@@ -1,4 +1,4 @@
-use std::{ffi::CStr, ops::Deref, sync::Arc};
+use std::{borrow::Cow, ffi::CStr, sync::Arc};
 
 use ash::vk;
 
@@ -70,7 +70,7 @@ pub struct Binding {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Program {
     pub name: &'static str,
-    pub spirv: &'static [u32],
+    pub spirv: &'static [u8],
     pub entries: &'static [Entry],
     pub bindings: &'static [Binding],
     pub names: &'static [&'static str],
@@ -80,17 +80,30 @@ pub struct Program {
 
 #[derive(Clone)]
 pub(crate) enum Words {
-    Shipped(&'static [u32]),
+    Shipped(&'static [u8]),
     Joined(Arc<[u32]>),
 }
 
-impl Deref for Words {
-    type Target = [u32];
-
-    fn deref(&self) -> &[u32] {
+impl Words {
+    pub(crate) fn len(&self) -> usize {
         match self {
-            Self::Shipped(words) => words,
-            Self::Joined(words) => words,
+            Self::Shipped(bytes) => bytes.len() / 4,
+            Self::Joined(words) => words.len(),
+        }
+    }
+
+    pub(crate) fn as_words(&self) -> Cow<'_, [u32]> {
+        match self {
+            Self::Shipped(bytes) => Cow::Owned(
+                bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|word| u32::from_le_bytes(*word))
+                    .collect(),
+            ),
+
+            Self::Joined(words) => Cow::Borrowed(words),
         }
     }
 }

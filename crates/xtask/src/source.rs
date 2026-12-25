@@ -46,11 +46,45 @@ pub struct Comment {
 
 pub fn comments_of(source: &str, tongue: Tongue) -> Vec<Comment> {
     match tongue {
-        Tongue::Rust => slashed(source, Slashed::RUST),
-        Tongue::Slang => slashed(source, Slashed::SLANG),
-        Tongue::Toml => hashed(source, Hashed::TOML),
-        Tongue::Shell => hashed(source, Hashed::SHELL),
-        Tongue::Yaml => hashed(source, Hashed::YAML),
+        Tongue::Rust => {
+            if !source.contains(LINE) && !source.contains(BLOCK_OPEN) {
+                return Vec::new();
+            }
+
+            slashed(source, Slashed::RUST)
+        }
+
+        Tongue::Slang => {
+            if !source.contains(LINE) && !source.contains(BLOCK_OPEN) {
+                return Vec::new();
+            }
+
+            slashed(source, Slashed::SLANG)
+        }
+
+        Tongue::Toml => {
+            if !source.contains('#') {
+                return Vec::new();
+            }
+
+            hashed(source, Hashed::TOML)
+        }
+
+        Tongue::Shell => {
+            if !source.contains('#') {
+                return Vec::new();
+            }
+
+            hashed(source, Hashed::SHELL)
+        }
+
+        Tongue::Yaml => {
+            if !source.contains('#') {
+                return Vec::new();
+            }
+
+            hashed(source, Hashed::YAML)
+        }
     }
 }
 
@@ -238,52 +272,59 @@ impl Hashed {
     }
 }
 
-struct Reader {
-    letters: Vec<char>,
+struct Reader<'a> {
+    source: &'a str,
     at: usize,
     line: usize,
 }
 
-impl Reader {
-    fn new(source: &str) -> Self {
+impl<'a> Reader<'a> {
+    fn new(source: &'a str) -> Self {
         Self {
-            letters: source.chars().collect(),
+            source,
             at: 0,
             line: 1,
         }
     }
 
+    fn rest(&self) -> &'a str {
+        &self.source[self.at..]
+    }
+
     fn ahead(&self, by: usize) -> Option<char> {
-        self.letters.get(self.at + by).copied()
+        let rest = self.rest();
+
+        if by == 0 {
+            let first = *rest.as_bytes().first()?;
+
+            if first.is_ascii() {
+                return Some(first as char);
+            }
+
+            return rest.chars().next();
+        }
+
+        rest.chars().nth(by)
     }
 
     fn behind(&self) -> Option<char> {
-        self.at
-            .checked_sub(1)
-            .and_then(|before| self.letters.get(before))
-            .copied()
+        self.source[..self.at].chars().next_back()
     }
 
     fn between(&self, opened: usize, closing: usize) -> String {
-        let end = self.at.min(self.letters.len()).saturating_sub(closing);
+        let end = self.at.min(self.source.len()).saturating_sub(closing);
 
-        self.letters
-            .get(opened..end)
-            .unwrap_or_default()
-            .iter()
-            .collect()
+        self.source.get(opened..end).unwrap_or_default().to_owned()
     }
 
     fn begins(&self, word: &str) -> bool {
-        word.chars()
-            .enumerate()
-            .all(|(by, letter)| self.ahead(by) == Some(letter))
+        self.rest().starts_with(word)
     }
 
     fn step(&mut self) -> Option<char> {
         let letter = self.ahead(0)?;
 
-        self.at += 1;
+        self.at += letter.len_utf8();
 
         if letter == '\n' {
             self.line += 1;
@@ -300,18 +341,15 @@ impl Reader {
 
     fn rest_of_line(&mut self) -> Comment {
         let line = self.line;
-        let mut text = String::new();
+        let opened = self.at;
+        let rest = self.rest();
+        let len = rest.find('\n').unwrap_or(rest.len());
 
-        while let Some(letter) = self.ahead(0)
-            && letter != '\n'
-        {
-            text.push(letter);
-            self.step();
-        }
+        self.at += len;
 
         Comment {
             line,
-            text: text.trim().to_owned(),
+            text: self.source[opened..self.at].trim().to_owned(),
         }
     }
 
@@ -397,15 +435,23 @@ impl Reader {
     }
 
     fn raw_opening(&self) -> Option<(usize, usize)> {
+        let bytes = self.rest().as_bytes();
+        let first = *bytes.first()?;
+
+        if first != b'r' && first != b'b' && first != b'c' {
+            return None;
+        }
+
         let prefix = RAW_PREFIXES
             .into_iter()
             .find(|prefix| self.begins(prefix))?
             .len();
-        let hashes = (prefix..)
-            .take_while(|by| self.ahead(*by) == Some('#'))
+        let hashes = bytes[prefix..]
+            .iter()
+            .take_while(|byte| **byte == b'#')
             .count();
 
-        (self.ahead(prefix + hashes) == Some('"')).then_some((prefix, hashes))
+        (bytes.get(prefix + hashes) == Some(&b'"')).then_some((prefix, hashes))
     }
 
     fn raw(&mut self, prefix: usize, hashes: usize) {

@@ -160,7 +160,16 @@ fn the_crate_lies_on_the_cushion_the_tyre_rolls_and_all_come_to_rest() {
     let (mut game, _) = begun();
     let began_at = at(&game, "hub");
 
-    plays_until(&mut game, A_SIXTIETH, 1200);
+    while game.world.resource::<Clock>().steps < 1200 {
+        game.advance(A_SIXTIETH);
+
+        if SOFT_ONES
+            .iter()
+            .all(|name| softened(&game, name).is_at_rest())
+        {
+            break;
+        }
+    }
 
     let on = at(&game, "crate");
     let rolled_to = at(&game, "hub");

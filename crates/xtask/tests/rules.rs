@@ -1,4 +1,7 @@
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::PathBuf,
+};
 
 use xtask::rules::{Gone, Reading, name_of, names_in, reading, words_of};
 
@@ -141,7 +144,7 @@ const WRITTEN_BY_OTHERS: [&str; 12] = [
     "xdg_wm_base",
 ];
 
-fn written_in_the_source() -> BTreeSet<String> {
+fn written_in_the_source(wanted: &HashSet<String>) -> BTreeSet<String> {
     let root = crate::root();
     let roots: Vec<PathBuf> = SOURCE_ROOTS
         .iter()
@@ -159,17 +162,25 @@ fn written_in_the_source() -> BTreeSet<String> {
         })
         .collect();
 
-    let stems = files
-        .iter()
-        .filter_map(|file| file.file_stem())
-        .map(|stem| stem.to_string_lossy().into_owned());
-    let words = files.iter().flat_map(|file| {
+    let mut found = BTreeSet::new();
+
+    for file in &files {
+        if let Some(stem) = file.file_stem().and_then(|stem| stem.to_str())
+            && wanted.contains(stem)
+        {
+            found.insert(stem.to_owned());
+        }
+
         let text = xtask::source::read(file).expect("a readable source");
 
-        words_of(&text).map(str::to_owned).collect::<Vec<_>>()
-    });
+        for word in words_of(&text) {
+            if wanted.contains(word) {
+                found.insert(word.to_owned());
+            }
+        }
+    }
 
-    stems.chain(words).collect()
+    found
 }
 
 fn rules_and_the_map() -> Vec<(String, String)> {
@@ -194,7 +205,9 @@ fn rules_and_the_map() -> Vec<(String, String)> {
 #[test]
 fn every_name_a_rule_spells_as_code_is_written_in_the_source() {
     let rules = rules_and_the_map();
-    let read = reading(&rules, &written_in_the_source(), &WRITTEN_BY_OTHERS);
+    let wanted: HashSet<String> = rules.iter().flat_map(|(_, text)| names_in(text)).collect();
+
+    let read = reading(&rules, &written_in_the_source(&wanted), &WRITTEN_BY_OTHERS);
 
     let gone: Vec<String> = read
         .gone

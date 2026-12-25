@@ -385,16 +385,21 @@ fn a_blow_in_a_flat_scene_is_told_in_its_plane_at_the_depth_of_who_hears_it() {
 
 #[test]
 fn whenever_a_game_is_saved_as_a_ball_falls_it_hears_of_all_it_meets_once() {
+    let (mut game, began) = come_back(None);
+    let mut ran = 0;
+
     for frames in (24..72).step_by(3) {
+        runs(&mut game, frames - ran);
+        ran = frames;
+
+        let save = saved(&mut game, &began);
+        let remaining = (2 * A_SECOND - frames) + 30;
+
         for first in [A_SIXTIETH, A_SIXTIETH / 4] {
-            let (mut game, began) = come_back(None);
-
-            runs(&mut game, frames);
-
-            let (mut back, _) = come_back(Some(&saved(&mut game, &began)));
+            let (mut back, _) = come_back(Some(&save));
 
             back.advance(first);
-            runs(&mut back, 2 * A_SECOND);
+            runs(&mut back, remaining);
 
             for (who, met) in [("ball", ["gate", "floor"].as_slice()), ("floor", &["ball"])] {
                 let heard: Vec<Said> = blows(&back, who)

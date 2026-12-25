@@ -140,9 +140,9 @@ impl Watched {
     }
 }
 
-fn watches(roots: &Roots, asked: &Receiver<Ask>) {
+fn watches(roots: &Roots, asked: &Receiver<Ask>, looks_every: Duration) {
     let mut watched: BTreeMap<(u64, String), Watched> = BTreeMap::new();
-    let mut looks_at = Instant::now() + LOOKS_EVERY;
+    let mut looks_at = Instant::now() + looks_every;
 
     loop {
         match asked.recv_timeout(looks_at.saturating_duration_since(Instant::now())) {
@@ -184,7 +184,7 @@ fn watches(roots: &Roots, asked: &Receiver<Ask>) {
                     watched.looks_again(roots, file, &mut around);
                 }
 
-                looks_at = Instant::now() + LOOKS_EVERY;
+                looks_at = Instant::now() + looks_every;
             }
 
             Err(RecvTimeoutError::Disconnected) => return,
@@ -201,6 +201,10 @@ impl Watcher {
     }
 
     pub fn within(roots: Roots) -> Self {
+        Self::within_every(roots, LOOKS_EVERY)
+    }
+
+    pub(crate) fn within_every(roots: Roots, looks_every: Duration) -> Self {
         let nothing_changes = roots.are_packed();
         let eyes = Arc::default();
 
@@ -216,7 +220,7 @@ impl Watcher {
 
         let started = Builder::new()
             .name(WATCHES.to_owned())
-            .spawn(move || watches(&roots, &asked));
+            .spawn(move || watches(&roots, &asked, looks_every));
 
         if let Err(error) = &started {
             tracing::warn!(
@@ -291,10 +295,11 @@ mod tests {
         time::Duration,
     };
 
-    use super::{LOOKS_EVERY, Watcher};
+    use super::Watcher;
     use crate::roots::Roots;
 
     const LONG_ENOUGH: Duration = Duration::from_secs(10);
+    const TEST_LOOKS_EVERY: Duration = Duration::from_millis(20);
 
     fn scratch(named: &str) -> (PathBuf, Roots) {
         let folder = env::temp_dir().join(format!("laurus-watch-{named}-{}", process::id()));
@@ -306,8 +311,12 @@ mod tests {
         (folder, roots)
     }
 
+    fn watcher(roots: Roots) -> Watcher {
+        Watcher::within_every(roots, TEST_LOOKS_EVERY)
+    }
+
     fn hears_nothing(told: &Receiver<String>) -> bool {
-        std::thread::sleep(LOOKS_EVERY * 4);
+        std::thread::sleep(TEST_LOOKS_EVERY * 4);
 
         told.try_recv() == Err(TryRecvError::Empty)
     }
@@ -320,7 +329,7 @@ mod tests {
         fs::write(folder.join("model"), "one").expect("a file");
         fs::write(&linked, "one").expect("a file");
 
-        let watcher = Watcher::within(roots);
+        let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         eye.on("model");
@@ -354,7 +363,7 @@ mod tests {
 
         fs::write(folder.join("linked.png"), "one").expect("a file");
 
-        let watcher = Watcher::within(roots);
+        let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         eye.on("wind.wav");
@@ -397,7 +406,7 @@ mod tests {
             fs::write(folder.join(name), "one").expect("a file");
         }
 
-        let watcher = Watcher::within(roots);
+        let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         for name in &names {
@@ -422,7 +431,7 @@ mod tests {
         fs::write(folder.join("model"), "one").expect("a file");
         fs::write(&linked, "one").expect("a file");
 
-        let watcher = Watcher::within(roots);
+        let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         eye.on("model");
@@ -438,7 +447,7 @@ mod tests {
     #[test]
     fn a_file_that_was_not_there_is_told_of_as_it_comes_and_one_that_is_nearer_too() {
         let (folder, roots) = scratch("missing");
-        let watcher = Watcher::within(roots);
+        let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         eye.on("sound");

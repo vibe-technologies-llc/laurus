@@ -137,7 +137,8 @@ pub fn library(
     name: &CStr,
     switches: Switches,
 ) -> Result<vk::Pipeline> {
-    let mut coded = vk::ShaderModuleCreateInfo::default().code(&laid.spirv);
+    let words = laid.spirv.as_words();
+    let mut coded = vk::ShaderModuleCreateInfo::default().code(&words);
     let switched = switches.entries();
 
     let specialized = specializing(&switched);

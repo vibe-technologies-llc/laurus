@@ -358,7 +358,11 @@ fn a_rope_let_go_of_swings_on_and_one_that_only_hangs_is_worked_out_no_longer_on
 
     assert!((1e-3..0.3).contains(&furthest), "{furthest}");
 
-    plays_until(&mut game, A_SIXTIETH, 700 + 100 * 120);
+    while game.world.resource::<Clock>().steps < 700 + 100 * 120
+        && game.world.get::<Slung>(line).is_some()
+    {
+        game.advance(A_SIXTIETH);
+    }
 
     assert!(game.world.get::<Slung>(line).is_none());
 }
@@ -555,6 +559,10 @@ fn the_sample_swinger_climbs_the_rope_and_goes_over_the_gap_both_ways() {
 
         if does == Doing::OnFoot && at.y > 2.3 && landed.last() != Some(&side) {
             landed.push(side);
+        }
+
+        if has_climbed && landed.len() >= 4 {
+            break;
         }
     }
 

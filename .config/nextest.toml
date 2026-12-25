@@ -8,7 +8,7 @@ alone-before-the-display.max-threads = 1
 fail-fast = false
 test-threads = 6
 slow-timeout = { period = "30s", terminate-after = 10 }
-default-filter = "not (test(/(^|::)fuzzed::/) | (binary(suite) & (package(laurus-render) | package(laurus-runtime) | package(laurus-pipewire) | package(laurus-wayland) | package(laurus-video) | package(laurus-physics) | package(laurus-audio))) | (package(laurus-editor) & test(/^editor::tests::/)) | (package(laurus-runtime) & test(/^(net|breaking|cloths|motion|navigation|sound|ragdolls|cutscenes|minds|weather|brought|askers|films|stage|terrains|sketches|sprites|water)::|^(interface::menu|scripts::tests::every_example)/)) | (package(laurus-asset) & (test(/^(clusters|texture::tests|model::pages|panorama::tests|along::tests)::/) | (binary(suite) & test(/^importing::every_plant/)))) | (package(laurus-audio) & test(/^(stand|decoding)::/)) | (package(laurus-fuzz) & test(/^tests::(a_run_that_sleeps_for_ever_is_found|a_slow_start_is_not_taken_for_a_run_that_never_ends)$/)) | (package(laurus-render) & test(=brushed::tests::the_density_of_what_is_drawn_along_a_grain_adds_up_to_one_over_all_directions)))"
+default-filter = "not (test(/(^|::)fuzzed::/) | (binary(suite) & (package(laurus-render) | package(laurus-runtime) | package(laurus-pipewire) | package(laurus-wayland) | package(laurus-video) | package(laurus-physics) | package(laurus-audio))) | (package(laurus-editor) & test(/^editor::tests::/)) | (package(laurus-runtime) & test(/^(net|breaking|cloths|motion|navigation|sound|ragdolls|cutscenes|minds|weather|brought|askers|films|stage|terrains|sketches|sprites|water|cables|talkover|driving|softs|lips|panning|music|flooding)::|^(interface::menu|scripts::tests::every_example|samples::tests::a_copy_of_each_sample_holds_all_it_names_and_opens_without_what_was_shipped|rerun::tests::(a_(first|second|third|last)_quarter_of_the_samples_ends_as_played_when_gone_through_from_the_middle|(half|the_other_half)_of_the_other_samples_say_so_where_they_stray))/)) | (package(laurus-interface) & test(=interface::tests::anew::what_is_kept_is_bit_for_bit_what_laying_all_out_anew_gives)) | (package(laurus-asset) & (test(/^(clusters|texture::tests|model::pages|panorama::tests|along::tests)::/) | (binary(suite) & test(/^importing::every_plant/)))) | (package(laurus-audio) & test(/^(stand|decoding)::/)) | (package(laurus-fuzz) & test(/^tests::(a_run_that_sleeps_for_ever_is_found|a_slow_start_is_not_taken_for_a_run_that_never_ends)$/)) | (package(laurus-render) & test(=brushed::tests::the_density_of_what_is_drawn_along_a_grain_adds_up_to_one_over_all_directions)))"
 
 [[profile.default.overrides]]
 filter = "package(laurus-runtime) & binary(suite) & test(/^pacing::/)"
@@ -17,7 +17,7 @@ threads-required = "num-test-threads"
 priority = 100
 
 [[profile.default.overrides]]
-filter = "test(/^(importing|clusters|parkour|metering|holed|grained|heard|leaves|climbing|facing|noding|coding)::/)"
+filter = "test(/^(importing|clusters|parkour|metering|holed|grained|heard|leaves|climbing|facing|noding|coding|rerun|cables|talkover|driving|softs|panning|lips|felt|samples|music|flooding|mcp|handed)::|^interface::tests::anew|^nodes::untold/)"
 priority = 50
 
 [[profile.default.overrides]]

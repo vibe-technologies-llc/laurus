@@ -100,6 +100,12 @@ fn told_by_cargo(variable: &'static str) -> Result<PathBuf, Error> {
 }
 
 fn written(path: &Path, held: impl AsRef<[u8]>) -> Result<(), Error> {
+    let held = held.as_ref();
+
+    if fs::read(path).ok().as_deref() == Some(held) {
+        return Ok(());
+    }
+
     let writing = |source| Error::Writing {
         path: path.to_owned(),
         source,
@@ -315,6 +321,7 @@ fn built() -> Result<(), Error> {
     let variant = |from: &Path, into: &Path, own: &Path| {
         laurus_shader::build(&Request {
             also_imported_from: &[&sources, own, &generated],
+            write_mirror: false,
             ..Request::new(from, into, VOCABULARY)
         })
     };
@@ -357,6 +364,8 @@ fn built() -> Result<(), Error> {
         (&holing, program, is_as_before)
     });
 
+    let mut to_pack = Vec::new();
+
     for (into, program, is_as_before) in launches.chain(holes) {
         if !is_as_before {
             return Err(Error::BindsSomethingElse {
@@ -364,11 +373,36 @@ fn built() -> Result<(), Error> {
             });
         }
 
-        written(
-            &into.join(&program.name).with_extension(PACKED),
-            packed(program),
-        )?;
+        to_pack.push((into.join(&program.name).with_extension(PACKED), program));
     }
+
+    let workers = thread::available_parallelism()
+        .map_or(2, |threads| (threads.get() / 2).clamp(1, 6))
+        .min(to_pack.len().max(1));
+    let chunk = to_pack.len().div_ceil(workers).max(1);
+
+    thread::scope(|scope| {
+        let handles: Vec<_> = to_pack
+            .chunks(chunk)
+            .map(|group| {
+                scope.spawn(move || -> Result<(), Error> {
+                    for (path, program) in group {
+                        written(path, packed(program))?;
+                    }
+
+                    Ok(())
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            handle
+                .join()
+                .unwrap_or_else(|why| panic::resume_unwind(why))?;
+        }
+
+        Ok::<(), Error>(())
+    })?;
 
     for own in [LAUNCHED, WITH_CODES, WITH_HOLES] {
         println!("cargo::rerun-if-changed={}", sources.join(own).display());

@@ -1475,7 +1475,7 @@ fn an_effect_is_written_as_described_checked_at_its_nodes_and_told_by_what_it_of
     const SHELL: &str = "effects/shell.toml";
 
     let scratch = Scratch::made();
-    let mut client = scratch.client();
+    let mut client = scratch.client_without_a_card();
 
     let every = client.does("describe_parts", json!({}));
     let described = client.does("describe_parts", json!({ "parts": ["effect_nodes"] }));

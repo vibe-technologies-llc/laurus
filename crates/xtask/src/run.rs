@@ -15,6 +15,15 @@ use crate::plan::{Program, Step, Summary};
 const LINES_SHOWN_OF_A_FAILURE: usize = 60;
 const LOGS: &str = "xtask";
 const NEXTEST_SUMMARY: &str = "Summary [";
+const OWN_ENV_NAMES: [&str; 6] = [
+    "CARGO_BIN_NAME",
+    "CARGO_CRATE_NAME",
+    "CARGO_MANIFEST_DIR",
+    "CARGO_MANIFEST_PATH",
+    "CARGO_PRIMARY_PACKAGE",
+    "CARGO_TARGET_TMPDIR",
+];
+const OWN_ENV_PREFIX: &str = "CARGO_PKG_";
 const PROGRESS: [&str; 12] = [
     "Compiling ",
     "Checking ",
@@ -139,8 +148,20 @@ fn logs_within(root: &Path) -> PathBuf {
         .join(LOGS)
 }
 
+fn is_own_cargo_env(name: &str) -> bool {
+    name.starts_with(OWN_ENV_PREFIX) || OWN_ENV_NAMES.contains(&name)
+}
+
 fn command(root: &Path, step: &Step) -> Command {
     let mut command = Command::new(step.program.path());
+
+    for (name, _) in env::vars_os() {
+        if let Some(name) = name.to_str()
+            && is_own_cargo_env(name)
+        {
+            command.env_remove(name);
+        }
+    }
 
     command
         .current_dir(root)
@@ -234,7 +255,18 @@ fn slug(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_progress, slug};
+    use super::{is_own_cargo_env, is_progress, slug};
+
+    #[test]
+    fn xtask_s_own_cargo_package_env_is_stripped_while_workspace_settings_stay() {
+        assert!(is_own_cargo_env("CARGO_MANIFEST_DIR"));
+        assert!(is_own_cargo_env("CARGO_PKG_NAME"));
+        assert!(is_own_cargo_env("CARGO_PKG_VERSION_MAJOR"));
+        assert!(is_own_cargo_env("CARGO_BIN_NAME"));
+        assert!(!is_own_cargo_env("CARGO_TARGET_DIR"));
+        assert!(!is_own_cargo_env("CARGO_TERM_COLOR"));
+        assert!(!is_own_cargo_env("CARGO_HOME"));
+    }
 
     #[test]
     fn a_failure_is_shown_without_the_build_s_progress() {

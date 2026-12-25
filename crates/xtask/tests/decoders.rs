@@ -820,6 +820,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-vk/src/compiled.rs",
         TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),
     ),
+    ("laurus-vk/src/shader.rs", LeftOut(MadeByOurBuild)),
     (
         "laurus-vk/src/upscaler/dlss.rs",
         LeftOut(VouchedForByItsDigest),

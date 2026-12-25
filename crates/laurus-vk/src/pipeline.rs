@@ -238,7 +238,8 @@ impl Recipe {
 fn computing(laid: &Laid, name: &CStr, stage: Stage, switches: Switches) -> Result<vk::Pipeline> {
     let device = &laid.device;
 
-    let mut coded = vk::ShaderModuleCreateInfo::default().code(&laid.spirv);
+    let words = laid.spirv.as_words();
+    let mut coded = vk::ShaderModuleCreateInfo::default().code(&words);
     let switched = switches.entries();
 
     let specialized = specializing(&switched);
@@ -282,7 +283,8 @@ fn graphics(
 ) -> Result<vk::Pipeline> {
     let device = &laid.device;
 
-    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(&laid.spirv));
+    let words = laid.spirv.as_words();
+    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(&words));
 
     let [vertex, fragment] = &mut coded;
 

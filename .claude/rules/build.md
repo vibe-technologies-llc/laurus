@@ -107,12 +107,15 @@ with a file linked from elsewhere, or whose family cannot be read, is never stal
   `dev` covers symphonia's readers, `basisu`, `skrifa`, `opus-rs` and `rav1e`; `ttf-parser` and **`rav1d`** stay
   without `debug-assertions`, one of which ends the process on sound films about one run in fourteen.
 - `dev`: `opt-level = 0`, `overflow-checks = false`, **no debug info** (a third of `target`), with compute-heavy
-  dependencies at 2, `laurus-asset`, `laurus-audio`, `laurus-core`, `laurus-navigation` and `laurus-physics` at 1, and
+  dependencies at 2, `laurus-asset`, `laurus-audio`, `laurus-core`, `laurus-interface`, `laurus-navigation`,
+  `laurus-net`, `laurus-physics`, `laurus-scene`, `laurus-script` and `xtask` at 1, and
   the pure-Rust codecs (`opus-rs`, `rav1d`, `rav1e`) at 3 for fast builds and tests.
   `CARGO_PROFILE_DEV_DEBUG=line-tables-only` brings lines back for one build.
 - `.cargo/config.toml` caps `jobs` and `.config/nextest.toml` caps `test-threads` so parallel worktree builds and test
   runs do not pin every core; `laurus-shader` caches compiled shaders by content under the user's cache folder across
-  worktrees and profiles.
+  worktrees and profiles, embeds compiled SPIR-V directly via `include_bytes!`, and `xtask` strips its own
+  `CARGO_MANIFEST_*` / `CARGO_PKG_*` environment variables when spawning nested `cargo` steps so build scripts do not
+  rebuild across `cargo xtask` and direct `cargo` runs.
 - `quick`: `release` for work on the engine and for pictures of a change, incremental, no LTO (`rustc` refuses both).
   **Incremental is never turned off**, by profile or variable.
 - `release`: shipped and timed. `panic = "abort"`: **nothing from a script, file or network may reach a panic**: sort a

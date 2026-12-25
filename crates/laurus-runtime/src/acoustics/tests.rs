@@ -3,7 +3,7 @@ use std::time::Duration;
 use glam::DVec3;
 use laurus_audio::{Bands, MOST_REFLECTIONS, Mirrored};
 use laurus_physics::{Hearing, Physics, Solid};
-use laurus_scene::{Id, Place, Scene, Written};
+use laurus_scene::{Id, Known, Place, Scene, Written};
 
 use super::{Medium, Reached, SHORT_OF_THE_EARS, faces_around, mirrored, reached, room};
 use crate::game::Game;
@@ -183,16 +183,20 @@ fn out_in_the_open_nothing_rings_and_nothing_is_sent_to_a_room() {
     assert_eq!(open.sent, 0.0);
 }
 
-fn turned_slab(hinge: DVec3, wide: f64, high: f64, degrees: f64) -> Written {
+fn door_place(hinge: DVec3, wide: f64, degrees: f64) -> Place {
     let along = DVec3::new(degrees.to_radians().cos(), 0.0, degrees.to_radians().sin());
     let middle = hinge + along * wide / 2.0;
 
+    Place {
+        at: middle.to_array(),
+        bearing: degrees as f32,
+        ..Place::default()
+    }
+}
+
+fn turned_slab(hinge: DVec3, wide: f64, high: f64, degrees: f64) -> Written {
     Written::default()
-        .with(&Place {
-            at: middle.to_array(),
-            bearing: degrees as f32,
-            ..Place::default()
-        })
+        .with(&door_place(hinge, wide, degrees))
         .with(&Solid {
             size: [wide, high, 0.05],
             sounds_like: "wood".to_owned(),
@@ -222,15 +226,32 @@ fn decibels_of(reached: &Reached) -> f32 {
 #[test]
 fn a_sound_is_let_in_little_by_little_as_a_door_is_opened() {
     let from = DVec3::new(0.3, 1.2, -4.0);
+    let hinge = DVec3::new(-0.5, 1.0, 0.0);
+    let listeners = [DVec3::new(0.1, 1.6, 4.0), DVec3::new(2.5, 1.6, 3.0)];
+    let mut game = a_door_opened_by(0.0);
 
-    for ears in [DVec3::new(0.1, 1.6, 4.0), DVec3::new(2.5, 1.6, 3.0)] {
-        let heard: Vec<f32> = (0..=100)
-            .map(|degrees| {
-                let game = a_door_opened_by(f64::from(degrees));
+    let door = game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("door").expect("an id"))
+        .expect("the door");
+    let mut all_heard = [Vec::with_capacity(101), Vec::with_capacity(101)];
 
-                decibels_of(&reached(Medium::Air, &by_the_solids(&game), from, ears))
-            })
-            .collect();
+    for degrees in 0..=100 {
+        if degrees > 0 {
+            *game.world.get_mut::<Place>(door).expect("a place") =
+                door_place(hinge, 1.0, f64::from(degrees));
+            game.advance(A_STEP);
+        }
+
+        let hearing = by_the_solids(&game);
+
+        for (heard, ears) in all_heard.iter_mut().zip(listeners) {
+            heard.push(decibels_of(&reached(Medium::Air, &hearing, from, ears)));
+        }
+    }
+
+    for heard in all_heard {
         let steps = heard.windows(2).map(|step| step[1] - step[0]);
 
         let (most_lost, most_won) = steps.fold((0.0_f32, 0.0_f32), |(least, most), step| {

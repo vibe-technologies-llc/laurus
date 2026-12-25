@@ -5,7 +5,7 @@ use crate::{
     program::{Binding, Count, Field, Kind, Program, Scalar, Shape, Struct, Structs},
 };
 
-const WORDS_A_LINE: usize = 8;
+const EMBEDDED: &str = "include_bytes!";
 
 fn rust_type(shape: &Shape) -> String {
     match shape {
@@ -229,18 +229,10 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
     writeln!(out, "pub mod {} {{", program.name).ok();
     writeln!(
         out,
-        "    pub static SPIRV: [u32; {}] = [",
-        program.spirv.len()
+        "    pub static SPIRV: &[u8] = {EMBEDDED}(\"{}.spv\");\n",
+        program.name
     )
     .ok();
-
-    for line in program.spirv.chunks(WORDS_A_LINE) {
-        let words: Vec<String> = line.iter().map(|word| format!("{word:#010x}")).collect();
-
-        writeln!(out, "        {},", words.join(", ")).ok();
-    }
-
-    writeln!(out, "    ];\n").ok();
 
     for entry in &program.entries {
         writeln!(
@@ -314,7 +306,7 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
     )
     .ok();
     writeln!(out, "        name: {:?},", program.name).ok();
-    writeln!(out, "        spirv: &SPIRV,").ok();
+    writeln!(out, "        spirv: SPIRV,").ok();
     writeln!(out, "        entries: &[{}],", entries.join(", ")).ok();
     writeln!(out, "        bindings: &BINDINGS,").ok();
     writeln!(out, "        names: &NAMES,").ok();

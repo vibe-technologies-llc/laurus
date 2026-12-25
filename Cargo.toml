@@ -224,7 +224,13 @@ opt-level = 0
 debug = false
 overflow-checks = false
 
+[profile.dev.package.ahash]
+opt-level = 2
+
 [profile.dev.package.basisu]
+opt-level = 2
+
+[profile.dev.package.bcdec_rs]
 opt-level = 2
 
 [profile.dev.package.bevy_ecs]
@@ -233,10 +239,31 @@ opt-level = 2
 [profile.dev.package.bevy_mikktspace]
 opt-level = 2
 
+[profile.dev.package.bevy_ptr]
+opt-level = 2
+
+[profile.dev.package.bevy_utils]
+opt-level = 2
+
+[profile.dev.package.blake2]
+opt-level = 2
+
 [profile.dev.package.blake3]
 opt-level = 2
 
+[profile.dev.package.chacha20]
+opt-level = 2
+
+[profile.dev.package.chacha20poly1305]
+opt-level = 2
+
 [profile.dev.package.cosmic-text]
+opt-level = 2
+
+[profile.dev.package.crossbeam-deque]
+opt-level = 2
+
+[profile.dev.package.curve25519-dalek]
 opt-level = 2
 
 [profile.dev.package.draco-core]
@@ -257,6 +284,15 @@ opt-level = 2
 [profile.dev.package.exr]
 opt-level = 2
 
+[profile.dev.package.fbx-rs]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
+
+[profile.dev.package.fixedbitset]
+opt-level = 2
+
 [profile.dev.package.flate2]
 opt-level = 2
 
@@ -264,6 +300,9 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.harfrust]
+opt-level = 2
+
+[profile.dev.package.hashbrown]
 opt-level = 2
 
 [profile.dev.package.image-webp]
@@ -278,16 +317,34 @@ opt-level = 1
 [profile.dev.package.laurus-core]
 opt-level = 1
 
+[profile.dev.package.laurus-interface]
+opt-level = 1
+
 [profile.dev.package.laurus-navigation]
+opt-level = 1
+
+[profile.dev.package.laurus-net]
 opt-level = 1
 
 [profile.dev.package.laurus-physics]
 opt-level = 1
 
+[profile.dev.package.laurus-scene]
+opt-level = 1
+
+[profile.dev.package.laurus-script]
+opt-level = 1
+
 [profile.dev.package.lz4_flex]
 opt-level = 2
 
+[profile.dev.package.md-5]
+opt-level = 2
+
 [profile.dev.package.meshoptimizer-rs]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
 opt-level = 2
 
 [profile.dev.package.nalgebra]
@@ -296,10 +353,19 @@ opt-level = 2
 [profile.dev.package.opus-rs]
 opt-level = 3
 
+[profile.dev.package.parking_lot]
+opt-level = 2
+
+[profile.dev.package.parking_lot_core]
+opt-level = 2
+
 [profile.dev.package.parry3d-f64]
 opt-level = 2
 
 [profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.poly1305]
 opt-level = 2
 
 [profile.dev.package.rapier3d-f64]
@@ -313,6 +379,12 @@ debug-assertions = false
 opt-level = 3
 debug-assertions = false
 
+[profile.dev.package.rayon]
+opt-level = 2
+
+[profile.dev.package.rayon-core]
+opt-level = 2
+
 [profile.dev.package.rerecast]
 opt-level = 2
 
@@ -325,27 +397,87 @@ opt-level = 2
 [profile.dev.package.ruzstd]
 opt-level = 2
 
+[profile.dev.package.serde_core]
+opt-level = 2
+
+[profile.dev.package.serde_json]
+opt-level = 2
+
+[profile.dev.package.sha2]
+opt-level = 2
+
 [profile.dev.package.simba]
 opt-level = 2
 
 [profile.dev.package.skrifa]
 opt-level = 2
 
+[profile.dev.package.smallvec]
+opt-level = 2
+
+[profile.dev.package.snow]
+opt-level = 2
+
 [profile.dev.package.swash]
 opt-level = 2
 
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 2
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 2
+
 [profile.dev.package.symphonia-core]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-mkv]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-riff]
+opt-level = 2
+
+[profile.dev.package.symphonia-opus]
+opt-level = 2
+
+[profile.dev.package.toml]
+opt-level = 2
+
+[profile.dev.package.toml_parser]
 opt-level = 2
 
 [profile.dev.package.ttf-parser]
 opt-level = 2
 debug-assertions = false
 
+[profile.dev.package.unicode-bidi]
+opt-level = 2
+
+[profile.dev.package.unicode-script]
+opt-level = 2
+
+[profile.dev.package.unicode-segmentation]
+opt-level = 2
+
 [profile.dev.package.vello_common]
 opt-level = 2
 
 [profile.dev.package.vello_cpu]
 opt-level = 2
+
+[profile.dev.package.winnow]
+opt-level = 2
+
+[profile.dev.package.xtask]
+opt-level = 1
 
 [profile.dev.package.zlib-rs]
 opt-level = 2

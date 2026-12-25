@@ -47,11 +47,21 @@ pub fn read(root: &Path, graph: &Graph) -> Result<Vec<Inclusion>> {
     Ok(found_in(&sources, graph))
 }
 
+fn may_spell_an_inclusion(text: &str) -> bool {
+    text.contains("include")
+        || text.contains(MANIFEST_FOLDER)
+        || (text.contains('#') && text.contains('[') && text.contains("path") && text.contains('='))
+}
+
 pub fn found_in(sources: &BTreeMap<PathBuf, String>, graph: &Graph) -> Vec<Inclusion> {
     let mut found = BTreeSet::new();
     let mut under_manifests = Vec::new();
 
     for (by, text) in sources {
+        if !may_spell_an_inclusion(text) {
+            continue;
+        }
+
         for spelled in spelled_in(&source::tokens_of(text)) {
             match spelled {
                 Spelled::BesideTheSource(path) => {
