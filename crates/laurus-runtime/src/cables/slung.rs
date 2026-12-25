@@ -9,7 +9,8 @@ use bevy_ecs::{
 use glam::{DAffine3, DVec3, Vec3};
 use laurus_core::span;
 use laurus_physics::{
-    Around, Blowing, Grasp, Hanging, Hung, Nearby, Past, Physics, Plane, Strung, Wears,
+    Around, Blowing, Grasp, Hanging, HeldByHands, Hung, Nearby, Past, Physics, Plane, RopePiece,
+    Strung, Wears,
 };
 use laurus_scene::{Clock, Standing};
 use rayon::prelude::*;
@@ -17,6 +18,7 @@ use toml::Value;
 
 use super::{
     Cable,
+    crossed::all_that_cross_take_what_is_due,
     held::{Hands, carried_by, who_holds_which},
     spans::{Span, spans_of},
 };
@@ -28,7 +30,7 @@ use crate::{
     shelter::Sheltered,
 };
 
-const STEPS_IT_IS_DRAPED_FOR: usize = 45;
+pub(super) const STEPS_IT_IS_DRAPED_FOR: usize = 45;
 const METRES_ONE_IS_SEEN_TO_MOVE_FROM: f64 = 80.0;
 const METRES_BETWEEN_ITS_CORNERS: f64 = 0.15;
 const FEWEST_STRANDS: f64 = 8.0;
@@ -36,12 +38,12 @@ const MOST_STRANDS: f64 = 96.0;
 const MOST_SPANS_WORKED_OUT: usize = 64;
 const LEAST_SHARE_OF_A_STRAND_BESIDE_A_CUT: f64 = 0.25;
 
-struct AStep {
+pub(super) struct AStep {
     number: f64,
-    holders: Vec<DAffine3>,
-    metres: f32,
-    aside: DVec3,
-    nearby: Vec<Nearby>,
+    pub(super) holders: Vec<DAffine3>,
+    pub(super) metres: f32,
+    pub(super) aside: DVec3,
+    pub(super) nearby: Vec<Nearby>,
     blowing: Blowing,
     grasp: Option<Grasp>,
 }
@@ -60,16 +62,23 @@ pub struct Hangs {
     pub at: Vec<Vec3>,
 }
 
-struct Strand {
+pub(super) struct Strand {
     span: Span,
     wears: Wears,
-    hung: Hung,
+    pub(super) hung: Hung,
     steps: VecDeque<AStep>,
     shown_with: Option<Vec<DAffine3>>,
     shown: Hangs,
     is_draped: bool,
     is_left_alone: bool,
     grasped: Option<Grasped>,
+}
+
+struct Shown {
+    at: f64,
+    share: f32,
+    eyes: Vec<Eyes>,
+    ones: Vec<(bool, Vec<Span>)>,
 }
 
 struct Now {
@@ -80,10 +89,14 @@ struct Now {
 }
 
 #[derive(Default, Component)]
-pub struct Slung(Vec<Strand>);
+pub struct Slung(pub(super) Vec<Strand>);
 
 #[derive(Clone, Debug, PartialEq, Component)]
 pub struct SlungAs(Vec<Lies>);
+
+fn is_solved(cable: &Cable) -> bool {
+    cable.meets_solids || cable.is_climbed
+}
 
 fn holders_of(span: &Span) -> Vec<DAffine3> {
     span.holders()
@@ -132,7 +145,78 @@ impl SlungAs {
     }
 }
 
+impl AStep {
+    pub(super) fn around(&self) -> Around<'_> {
+        Around {
+            seconds: STEP.as_secs_f64(),
+            holders: &self.holders,
+            limbs: &[],
+            nearby: &self.nearby,
+            blowing: self.blowing,
+        }
+    }
+}
+
+impl Shown {
+    fn of(world: &World, solved: &[Entity]) -> Self {
+        let clock = world.resource::<Clock>();
+        let share = clock.share_of_a_step;
+
+        let stands = |entity: Entity| {
+            world
+                .get::<Standing>(entity)
+                .copied()
+                .unwrap_or_else(|| stands_now(world, entity))
+        };
+        let ones = solved
+            .iter()
+            .map(|entity| {
+                let is_climbed = world
+                    .get::<Cable>(*entity)
+                    .is_some_and(|cable| cable.is_climbed);
+
+                (is_climbed, spans_of(world, *entity, stands))
+            })
+            .collect();
+
+        Self {
+            at: clock.steps as f64 - 1.0 + f64::from(share),
+            share,
+            eyes: Eyes::all_in(world),
+            ones,
+        }
+    }
+
+    fn now(&self, strand: &Strand, is_climbed: bool, span: &Span) -> Now {
+        let holders = holders_of(span);
+        let reaches = strand.hung.may_go_as_far_as(&holders);
+
+        Now {
+            at: self.at,
+            share: self.share,
+            is_left_alone: !is_climbed
+                && !self.eyes.is_empty()
+                && self
+                    .eyes
+                    .iter()
+                    .all(|eyes| eyes.leave_alone(reaches, METRES_ONE_IS_SEEN_TO_MOVE_FROM)),
+            holders,
+        }
+    }
+}
+
 impl Slung {
+    pub(super) fn taken_from(world: &mut World, entity: Entity) -> Self {
+        world
+            .get_mut::<Self>(entity)
+            .map(|mut slung| mem::take(&mut *slung))
+            .unwrap_or_default()
+    }
+
+    fn has_steps_to_take(&self) -> bool {
+        self.0.iter().any(|strand| !strand.steps.is_empty())
+    }
+
     pub fn lies(&self) -> SlungAs {
         SlungAs(
             self.0
@@ -306,39 +390,21 @@ impl Strand {
         }
     }
 
-    fn takes(&mut self, step: &AStep) {
-        let around = Around {
-            seconds: STEP.as_secs_f64(),
-            holders: &step.holders,
-            limbs: &[],
-            nearby: &step.nearby,
-            blowing: step.blowing,
-        };
+    pub(super) fn next_step(&self) -> Option<f64> {
+        self.steps.front().map(|step| step.number)
+    }
 
-        self.hung.is_as_long_as(step.metres);
+    pub(super) fn step_due(&mut self, number: f64) -> Option<AStep> {
+        self.steps.pop_front_if(|step| step.number == number)
+    }
 
-        if let Some(grasp) = &step.grasp {
-            let ends = [&self.hung.ends_were(), step.holders.as_slice()]
-                .map(|ends| ends.first().map_or(grasp.at, |end| end.translation));
-            let had = self.grasped.map_or_else(
-                || self.hung.at_share(grasp.share),
-                |grasped| grasped.hands[1],
-            );
+    pub(super) fn is_taken_hold_of(&self, step: &AStep) -> Option<HeldByHands> {
+        let grasp = step.grasp.as_ref()?;
 
-            let hands = self.hung.goes_on_held(&around, grasp);
+        self.hung.is_taken_hold_of(&step.around(), grasp)
+    }
 
-            self.is_draped = true;
-            self.grasped = Some(Grasped {
-                share: grasp.share,
-                hands: [had, hands],
-                ends,
-            });
-
-            return;
-        }
-
-        self.grasped = None;
-
+    pub(super) fn is_laid_anew(&mut self, step: &AStep) -> bool {
         let was_draped = mem::replace(&mut self.is_draped, true);
         let is_run_through = was_draped && self.hung.is_run_through_by_what_came(&step.nearby);
 
@@ -348,7 +414,45 @@ impl Strand {
             self.hung.is_laid_along(|share| hangs.at(share));
         }
 
-        if is_run_through || !was_draped {
+        is_run_through || !was_draped
+    }
+
+    pub(super) fn has_gone_on(&mut self, step: &AStep, held: Option<&HeldByHands>) {
+        let Some((held, grasp)) = held.zip(step.grasp.as_ref()) else {
+            self.grasped = None;
+
+            return;
+        };
+
+        let ends = [&self.hung.ends_were(), step.holders.as_slice()]
+            .map(|ends| ends.first().map_or(grasp.at, |end| end.translation));
+        let had = self.grasped.map_or_else(
+            || self.hung.at_share(grasp.share),
+            |grasped| grasped.hands[1],
+        );
+
+        self.hung.lies_in_the_hands(&step.around(), held);
+        self.is_draped = true;
+        self.grasped = Some(Grasped {
+            share: grasp.share,
+            hands: [had, held.hands()],
+            ends,
+        });
+    }
+
+    fn takes(&mut self, step: &AStep) {
+        let around = step.around();
+
+        self.hung.is_as_long_as(step.metres);
+
+        if let Some(mut held) = self.is_taken_hold_of(step) {
+            held.goes_on_by_itself(&around);
+            self.has_gone_on(step, Some(&held));
+
+            return;
+        }
+
+        if self.is_laid_anew(step) {
             self.hung.is_laid_clear_of(&step.nearby, step.aside);
 
             for _ in 0..STEPS_IT_IS_DRAPED_FOR {
@@ -357,6 +461,7 @@ impl Strand {
         }
 
         self.hung.goes_on(&around);
+        self.has_gone_on(step, None);
     }
 
     fn with_a_corner_at_the_hands(&self, shown: Vec<Vec3>, share: f32) -> Vec<Vec3> {
@@ -417,7 +522,18 @@ impl Strand {
     }
 }
 
+fn steps_taken(world: &World) -> f64 {
+    world.resource::<Clock>().steps as f64
+}
+
 pub fn as_it_hangs_now(world: &mut World, entity: Entity) -> Vec<Vec<(f64, DVec3)>> {
+    if world
+        .get::<Slung>(entity)
+        .is_some_and(Slung::has_steps_to_take)
+    {
+        all_that_cross_take_what_is_due(world, steps_taken(world));
+    }
+
     let Some(mut slung) = world.get_mut::<Slung>(entity) else {
         return Vec::new();
     };
@@ -459,7 +575,18 @@ pub fn begins_to_hang_as_said(world: &mut World, rope: Entity) {
     }
 }
 
+fn kept_ones_are_hung_first(world: &mut World) {
+    let mut kept =
+        world.query_filtered::<Entity, (With<SlungAs>, With<Slung>, With<Cable>, Without<Afar>)>();
+
+    for entity in kept.iter(world).collect::<Vec<_>>() {
+        slung_as_said(world, entity);
+    }
+}
+
 pub fn cables_feel_a_step(world: &mut World) {
+    kept_ones_are_hung_first(world);
+
     let mut slung = world.query_filtered::<Entity, (With<Slung>, With<Cable>, Without<Afar>)>();
 
     let mut slung: Vec<Entity> = slung.iter(world).collect();
@@ -483,17 +610,21 @@ pub fn cables_feel_a_step(world: &mut World) {
     }
 
     let blowing = world.resource::<Blows>().blowing();
-    let number = (world.resource::<Clock>().steps + 1) as f64;
+    let number = steps_taken(world) + 1.0;
 
-    for entity in slung {
+    for entity in &slung {
         let is_cut_anew = world
-            .get::<Slung>(entity)
-            .zip(world.get::<Cable>(entity))
+            .get::<Slung>(*entity)
+            .zip(world.get::<Cable>(*entity))
             .is_some_and(|(slung, cable)| slung.is_parted_otherwise(cable.parted));
 
         if is_cut_anew {
-            slung_as_said(world, entity);
+            slung_as_said(world, *entity);
         }
+    }
+
+    for entity in &slung {
+        let entity = *entity;
 
         let reaches = world
             .get::<Sheltered>(entity)
@@ -531,13 +662,23 @@ pub fn cables_feel_a_step(world: &mut World) {
                 strand.steps.extend(step);
             }
         }
+    }
 
-        if world
-            .get::<Cable>(entity)
-            .is_some_and(|cable| cable.is_climbed)
-        {
-            one_to_climb_goes_on_at_once(world, entity, held.contains_key(&entity));
-        }
+    let to_climb: Vec<Entity> = slung
+        .into_iter()
+        .filter(|entity| {
+            world
+                .get::<Cable>(*entity)
+                .is_some_and(|cable| cable.is_climbed)
+        })
+        .collect();
+
+    if !to_climb.is_empty() {
+        all_that_cross_take_what_is_due(world, number);
+    }
+
+    for entity in to_climb {
+        one_to_climb_goes_on_at_once(world, entity, held.contains_key(&entity));
     }
 }
 
@@ -559,7 +700,18 @@ fn one_to_climb_goes_on_at_once(world: &mut World, entity: Entity, is_held: bool
     }
 }
 
-fn slung_as_said(world: &mut World, entity: Entity) {
+pub(super) fn slung_as_said(world: &mut World, entity: Entity) {
+    let is_cut_anew = world
+        .get::<Slung>(entity)
+        .zip(world.get::<Cable>(entity))
+        .is_some_and(|(slung, cable)| {
+            slung.has_steps_to_take() && slung.is_parted_otherwise(cable.parted)
+        });
+
+    if is_cut_anew {
+        all_that_cross_take_what_is_due(world, steps_taken(world));
+    }
+
     let spans = spans_of(world, entity, |entity| stands_now(world, entity));
     let Some((wears, parted, meets_solids)) = world
         .get::<Cable>(entity)
@@ -635,7 +787,9 @@ fn slung_as_said(world: &mut World, entity: Entity) {
                 }
 
                 Some(was) if was.is_draped && was.span.parted == span.parted => {
-                    Strand::anew(said, Some(&was.hung.how_it_hangs()))
+                    let lay = was.hung.how_it_hangs().as_it_goes_on_otherwise();
+
+                    Strand::anew(said, Some(&lay))
                 }
 
                 _ => Strand::anew(said, None),
@@ -643,34 +797,60 @@ fn slung_as_said(world: &mut World, entity: Entity) {
         })
         .collect();
 
-    if !meets_solids {
-        for strand in &mut strands {
-            strand.is_draped = true;
-        }
+    for strand in &mut strands {
+        let Strand { span, hung, .. } = strand;
+
+        hung.is_a_piece_of(RopePiece {
+            of: entity.to_bits(),
+            begins: (span.metres_before + span.of_the_link[0] * span.metres_of_its_link()) as f32,
+        });
+
+        strand.is_draped |= !meets_solids;
     }
 
     world.entity_mut(entity).insert(Slung(strands));
 }
 
-pub fn cables_hang(world: &mut World) {
+pub(super) fn are_solved(world: &mut World) -> Vec<Entity> {
     let mut cables = world.query_filtered::<(
         Entity,
         &Cable,
         Has<Slung>,
         Has<SlungAs>,
     ), (With<Standing>, Without<Afar>)>();
-    let mut unmade = world.query_filtered::<(Entity, Option<&Cable>), With<Slung>>();
 
-    let solved: Vec<Entity> = cables
+    cables
         .iter(world)
         .filter(|(_, cable, is_slung, is_kept)| {
             cable.meets_solids || cable.is_climbed && (*is_slung || *is_kept)
         })
         .map(|(entity, ..)| entity)
-        .collect();
+        .collect()
+}
+
+pub(super) fn begin_toward_what_is_shown(world: &mut World, solved: &[Entity]) {
+    let shown = Shown::of(world, solved);
+
+    for (entity, (is_climbed, spans)) in solved.iter().zip(&shown.ones) {
+        let Some(mut slung) = world.get_mut::<Slung>(*entity) else {
+            continue;
+        };
+
+        for (strand, span) in slung.0.iter_mut().zip(spans) {
+            let now = shown.now(strand, *is_climbed, span);
+
+            strand.begins_toward(&now);
+        }
+    }
+}
+
+pub fn cables_hang(world: &mut World) {
+    let solved = are_solved(world);
+    let mut unmade = world.query_filtered::<(Entity, Option<&Cable>), With<Slung>>();
+
     let unmade: Vec<Entity> = unmade
         .iter(world)
-        .filter(|(_, cable)| !cable.is_some_and(|cable| cable.meets_solids || cable.is_climbed))
+        .filter(|(_, cable)| !cable.is_some_and(is_solved))
         .map(|(entity, _)| entity)
         .collect();
 
@@ -686,42 +866,15 @@ pub fn cables_hang(world: &mut World) {
         slung_as_said(world, *entity);
     }
 
-    let clock = world.resource::<Clock>();
-    let share = clock.share_of_a_step;
-
-    let at = clock.steps as f64 - 1.0 + f64::from(share);
-
-    let eyes = Eyes::all_in(world);
-    let stands = |entity: Entity| {
-        world
-            .get::<Standing>(entity)
-            .copied()
-            .unwrap_or_else(|| stands_now(world, entity))
-    };
-
-    let shown: Vec<(bool, Vec<Span>)> = solved
-        .iter()
-        .map(|entity| {
-            let is_climbed = world
-                .get::<Cable>(*entity)
-                .is_some_and(|cable| cable.is_climbed);
-
-            (is_climbed, spans_of(world, *entity, stands))
-        })
-        .collect();
+    let shown = Shown::of(world, &solved);
     let mut slung: Vec<Slung> = solved
         .iter()
-        .map(|entity| {
-            world
-                .get_mut::<Slung>(*entity)
-                .map(|mut slung| mem::take(&mut *slung))
-                .unwrap_or_default()
-        })
+        .map(|entity| Slung::taken_from(world, *entity))
         .collect();
 
     slung
         .par_iter_mut()
-        .zip(&shown)
+        .zip(&shown.ones)
         .flat_map(|(Slung(strands), (is_climbed, spans))| {
             strands
                 .par_iter_mut()
@@ -731,19 +884,9 @@ pub fn cables_hang(world: &mut World) {
         .for_each_init(
             || span("solve cables"),
             |_, (is_climbed, strand, span)| {
-                let holders = holders_of(span);
-                let reaches = strand.hung.may_go_as_far_as(&holders);
+                let now = shown.now(strand, is_climbed, span);
 
-                strand.hangs(&Now {
-                    at,
-                    share,
-                    is_left_alone: !is_climbed
-                        && !eyes.is_empty()
-                        && eyes
-                            .iter()
-                            .all(|eyes| eyes.leave_alone(reaches, METRES_ONE_IS_SEEN_TO_MOVE_FROM)),
-                    holders,
-                });
+                strand.hangs(&now);
             },
         );
 

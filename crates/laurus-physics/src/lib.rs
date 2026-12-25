@@ -89,8 +89,9 @@ pub use crate::{
     breaking::{Borne, Breaks, Hangs, Shard, Striker, jolted, strikers_of, weighs},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     cloth::{
-        Around, Blowing, Capsule, Catenary, Cloth, Grasp, Hanging, Holds, Hung,
-        MOST_CORNERS_OF_A_CLOTH, Nearby, Pin, Strung, Unwoven, Wears, Weave, go_on_together,
+        Around, Blowing, Capsule, Catenary, Cloth, Grasp, Hanging, HeldByHands, Holds, Hung,
+        MOST_CORNERS_OF_A_CLOTH, Nearby, Pin, RopePiece, Still, Strung, Unwoven, Wears, Weave,
+        go_on_together,
     },
     coming::Comes,
     craft::turned_as_seen,

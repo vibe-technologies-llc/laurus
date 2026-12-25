@@ -59,7 +59,8 @@ use crate::{
     },
     brought::{self, what_is_let_go_goes},
     cables::{
-        self, Cable, cables_feel_a_step, cables_hang, parted_ropes_let_go, ropes_to_climb_are_known,
+        self, Cable, cables_feel_a_step, cables_hang, parted_ropes_let_go,
+        ropes_to_climb_are_known, what_crosses_goes_on,
     },
     carried::{Bearing, Carried, ViewMoves, a_view_is_borne, a_view_is_carried},
     choices,
@@ -924,6 +925,7 @@ impl Default for Game {
         );
         frame.add_systems(
             (
+                what_crosses_goes_on,
                 cloths_hang,
                 cables_hang,
                 soft_ones_are_shown,

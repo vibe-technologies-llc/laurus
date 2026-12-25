@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod climbed;
+mod crossed;
 mod parted;
 
 const SLOWEST: Duration = Duration::from_nanos(1_000_000_000 / 30 + 1);

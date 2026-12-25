@@ -5,7 +5,7 @@ use glam::Vec3;
 use super::{met::held_back, weave::Weave};
 
 const METRES_LOOKED_AHEAD: f32 = 0.01;
-const MOST_LAYERS_NEAR_IN_A_STEP: f32 = 0.04;
+pub(super) const MOST_LAYERS_NEAR_IN_A_STEP: f32 = 0.04;
 const METRES_LAYERS_PART_IN_A_STEP: f32 = 0.004;
 const MOST_MET_BY_A_CORNER: usize = 8;
 const THREADS_ACROSS_A_CELL: f32 = 2.5;
@@ -24,6 +24,7 @@ pub(super) struct Upon {
     away: f32,
     side: f32,
     least: f32,
+    deepest: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -35,6 +36,7 @@ pub(super) struct Felt<'a> {
     pub scale: f32,
     pub thick: f32,
     pub seconds: f32,
+    pub farthest_ahead: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -156,7 +158,7 @@ impl Upon {
         let above = out.dot(faces);
 
         if nearest.is_within {
-            let is_met = (-self.least..self.least).contains(&above);
+            let is_met = (-self.deepest..self.least).contains(&above);
 
             return is_met.then_some(Parted {
                 toward: faces,
@@ -324,7 +326,7 @@ impl Felt<'_> {
             let farthest =
                 ahead + (corners.fastest + speed.distance(corners.drifts)) * self.seconds;
 
-            let farthest = farthest.min(ahead + MOST_LAYERS_NEAR_IN_A_STEP);
+            let farthest = farthest.min(ahead + self.farthest_ahead);
             let reach = [
                 a.min(b).min(c) - Vec3::splat(farthest),
                 a.max(b).max(c) + Vec3::splat(farthest),
@@ -355,12 +357,20 @@ impl Felt<'_> {
                     return;
                 }
 
+                let least = least_of(corner, index).min(away + METRES_LAYERS_PART_IN_A_STEP);
+                let deepest = if self.weave.is_a_strand() {
+                    least.max(nears)
+                } else {
+                    least
+                };
+
                 upon.push(Upon {
                     corner,
                     triangle: index,
                     away,
                     side: if above < 0.0 { -1.0 } else { 1.0 },
-                    least: least_of(corner, index).min(away + METRES_LAYERS_PART_IN_A_STEP),
+                    least,
+                    deepest,
                 });
             });
         }

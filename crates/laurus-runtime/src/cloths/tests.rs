@@ -22,7 +22,8 @@ use toml::Table;
 
 use super::{Draped, Hangs, Weaves, joints_of};
 use crate::{
-    game::{Game, Taped},
+    cables::{Slung, SlungAs},
+    game::{Game, STEP, Taped},
     models::woven::woven,
     motion::Rigs,
     regions::{LooksBeside, LooksFrom, Regions},
@@ -288,6 +289,81 @@ fn a_cloth_comes_back_from_a_save_as_it_hung() {
     for name in ["flag", "sheet", "washing"] {
         assert_eq!(hangs(&game, name), hangs(&back, name));
     }
+}
+
+fn over_a_line(text: &str, meets_cloths: bool) -> String {
+    format!(
+        r#"{text}
+[entities.towel]
+place = {{ at = [5.0, 1.95, -0.5], pitch = -90.0 }}
+model.file = "models/flag.glb"
+cloth = {{ drag = 0.0, meets_cloths = {meets_cloths} }}
+
+[entities.clothesline]
+place.at = [4.5, 2.0, 0.0]
+cable = {{ to = "clothesline-end", length = 2.55, meets_solids = true, meets_cables = true }}
+
+[entities.clothesline-end]
+place.at = [7.0, 2.0, 0.0]
+"#
+    )
+}
+
+fn line_as_it_lies(game: &Game) -> SlungAs {
+    game.world
+        .get::<Slung>(entity(game, "clothesline"))
+        .expect("it hangs")
+        .lies()
+}
+
+#[test]
+fn a_cloth_stays_on_a_line_that_meets_it_the_same_at_every_frame_rate_and_else_falls_through() {
+    let highest = |game: &Game| {
+        hangs(game, "towel")
+            .corners()
+            .map(|at| at.y)
+            .fold(0.0, f64::max)
+    };
+
+    let [slowest, sixtieth, fast] = RATES.map(|frame| {
+        let (mut game, _) = begun_as("cloths.toml", |text| over_a_line(text, true));
+
+        plays_until(&mut game, frame, 300);
+
+        assert!(highest(&game) > 1.6, "{}", highest(&game));
+
+        (hangs(&game, "towel"), line_as_it_lies(&game))
+    });
+    let (mut through, _) = begun_as("cloths.toml", |text| over_a_line(text, false));
+
+    plays_until(&mut through, A_SIXTIETH, 300);
+
+    assert!(slowest == sixtieth && sixtieth == fast);
+    assert!(highest(&through) < 0.2, "{}", highest(&through));
+}
+
+#[test]
+fn a_cloth_and_the_line_it_falls_on_go_on_to_the_bit_from_a_save_made_midway() {
+    let (mut game, scene) = begun_as("cloths.toml", |text| over_a_line(text, true));
+
+    plays_until(&mut game, A_SIXTIETH, 40);
+    names_what_has_none(&mut game.world, &Regions::default());
+
+    let all = ["towel", "clothesline"].map(|name| entity(&game, name));
+    let section = section_of(&mut game.world, &scene, &all).to_string();
+    let read: Table = section.parse().expect("toml");
+    let (mut back, _) = begun_as("cloths.toml", |text| over_a_line(text, true));
+
+    back.world.insert_resource(*game.world.resource::<Clock>());
+    comes_back_in(&mut back.world, &read);
+
+    for _ in 0..120 {
+        game.advance(STEP);
+        back.advance(STEP);
+    }
+
+    assert_eq!(hangs(&game, "towel"), hangs(&back, "towel"));
+    assert_eq!(line_as_it_lies(&game), line_as_it_lies(&back));
 }
 
 #[test]

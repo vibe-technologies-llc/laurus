@@ -117,6 +117,7 @@ mod tests {
         friction: 0.6,
         meets_itself: false,
         meets_cloths: false,
+        meets_cables: false,
     };
 
     fn leant(apart: DVec3, wind: DVec3) -> DVec3 {

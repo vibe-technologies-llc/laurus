@@ -1,14 +1,18 @@
 mod grasped;
+mod together;
 
-use std::{num::NonZeroU16, sync::Arc};
+use std::{mem, num::NonZeroU16, sync::Arc};
 
-use glam::{DAffine3, DVec3, Mat3, Vec3};
+use glam::{DAffine3, DVec3, Mat3, Vec2, Vec3};
 
-pub use self::grasped::Grasp;
+pub use self::{
+    grasped::{Grasp, HeldByHands},
+    together::go_on_together,
+};
 use super::{
     air::{Blowing, Gusts},
     met::{Across, Capsule, Meets, Nearby, Touching},
-    upon::{Corners, Felt, Side, Upon},
+    upon::{Corners, Felt, MOST_LAYERS_NEAR_IN_A_STEP, Side, Upon},
     weave::{Tether, Thread, Weave},
 };
 use crate::plane::{Plane, WEIGHS_ON_A_PLANE_SEEN_FROM_ABOVE};
@@ -37,6 +41,8 @@ const METRES_FROM_ITS_ORIGIN_IT_MAY_GO: f32 = 32.0;
 const FASTEST_AT_REST: f32 = 0.03;
 const METRES_ONE_AT_REST_FLUTTERS: f32 = 0.004;
 const STEPS_STILL_BEFORE_IT_RESTS: u32 = 45;
+const SHARE_OF_ITS_WEIGHT_ITS_LAY_PULLS_ASIDE: f32 = 0.004;
+const RADIANS_OF_ITS_LAY_A_METRE: f32 = 8.0;
 const SHORTEST_LENGTH: f32 = 1e-6;
 const LIGHTEST_AREA: f32 = 1e-7;
 
@@ -49,6 +55,7 @@ pub struct Wears {
     pub friction: f32,
     pub meets_itself: bool,
     pub meets_cloths: bool,
+    pub meets_cables: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -90,6 +97,13 @@ pub struct Hanging {
     pub from: DVec3,
     pub at: Vec<Vec3>,
     pub speeds: Vec<Vec3>,
+    pub still: Option<Still>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Still {
+    pub steps: u32,
+    pub stood: Vec<Vec3>,
 }
 
 pub struct Hung {
@@ -112,6 +126,21 @@ pub struct Hung {
     nearby: Vec<Nearby>,
     stood: Vec<Vec3>,
     still_for: u32,
+    rests_as_kept: bool,
+    piece: Option<RopePiece>,
+    led: Option<Led>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RopePiece {
+    pub of: u64,
+    pub begins: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Led {
+    from: Vec<Vec3>,
+    to: Vec<Vec3>,
 }
 
 struct Turns {
@@ -124,112 +153,9 @@ struct Turns {
     along: Vec<Across<2>>,
     limbs: Vec<(u32, u32)>,
     folded: Vec<Upon>,
+    lies_on_others: bool,
     blows: Vec<Vec3>,
     before: Vec<Vec3>,
-}
-
-struct Laid {
-    over: usize,
-    under: usize,
-    from: Vec3,
-    upon: Vec<Upon>,
-}
-
-fn laid_over_one_another(cloths: &[(&mut Hung, Around<'_>)]) -> Vec<Laid> {
-    let mut laid = Vec::new();
-
-    for (over, (one, around)) in cloths.iter().enumerate() {
-        let is_met =
-            |other: usize| other != over && (one.meets_cloths() || cloths[other].0.meets_cloths());
-
-        if !(0..cloths.len()).any(is_met) {
-            continue;
-        }
-
-        let seconds = around.seconds as f32;
-        let felt = one.felt(seconds);
-        let corners = Corners::of(&felt);
-
-        for (under, (other, _)) in cloths
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| is_met(*other))
-        {
-            let from = near(other.origin, one.origin);
-            let upon = felt.upon_another(&corners, &other.felt(seconds), from);
-
-            if !upon.is_empty() {
-                laid.push(Laid {
-                    over,
-                    under,
-                    from,
-                    upon,
-                });
-            }
-        }
-    }
-
-    laid
-}
-
-fn part_from_one_another(cloths: &mut [(&mut Hung, Around<'_>)], turns: &[Turns], laid: &[Laid]) {
-    for Laid {
-        over,
-        under,
-        from,
-        upon,
-    } in laid
-    {
-        let Ok([(one, _), (other, _)]) = cloths.get_disjoint_mut([*over, *under]) else {
-            continue;
-        };
-
-        let friction = one.wears.friction;
-        let mut below = other.side(&turns[*under].before);
-
-        one.side(&turns[*over].before)
-            .parts_from(&mut below, *from, upon, friction);
-    }
-}
-
-pub fn go_on_together(cloths: &mut [(&mut Hung, Around<'_>)]) {
-    if cloths
-        .iter()
-        .all(|(hung, around)| hung.goes_on_as_before(around))
-    {
-        for (hung, _) in cloths {
-            hung.stays_as_it_is();
-        }
-
-        return;
-    }
-
-    let mut turns = Vec::with_capacity(cloths.len());
-
-    for (hung, around) in cloths.iter_mut() {
-        hung.gets_ready(around);
-        turns.push(hung.steps_through(around));
-    }
-
-    let laid = laid_over_one_another(cloths);
-
-    for turn in 0..TURNS_A_STEP {
-        let share = (turn + 1) as f32 / TURNS_A_STEP as f32;
-
-        for ((hung, _), turns) in cloths.iter_mut().zip(&mut turns) {
-            hung.hangs_freely(turns, share);
-        }
-
-        part_from_one_another(cloths, &turns, &laid);
-
-        for ((hung, around), turns) in cloths.iter_mut().zip(&turns) {
-            hung.is_kept_out(turns, around, share);
-        }
-    }
-
-    for (hung, around) in cloths {
-        hung.has_gone_on(around);
-    }
 }
 
 fn near(at: DVec3, origin: DVec3) -> Vec3 {
@@ -414,6 +340,14 @@ impl Holds {
 }
 
 impl Hanging {
+    #[must_use]
+    pub fn as_it_goes_on_otherwise(self) -> Self {
+        Self {
+            still: None,
+            ..self
+        }
+    }
+
     pub fn corners(&self) -> impl Iterator<Item = DVec3> {
         self.at.iter().map(|at| self.from + at.as_dvec3())
     }
@@ -564,6 +498,9 @@ impl Hung {
             limbs: Vec::new(),
             nearby: Vec::new(),
             still_for: 0,
+            rests_as_kept: false,
+            piece: None,
+            led: None,
         }
     }
 
@@ -627,6 +564,10 @@ impl Hung {
             from: self.origin,
             at: self.at.clone(),
             speeds: self.speeds.clone(),
+            still: (self.still_for > 0).then(|| Still {
+                steps: self.still_for.min(STEPS_STILL_BEFORE_IT_RESTS),
+                stood: self.stood.clone(),
+            }),
         }
     }
 
@@ -642,6 +583,14 @@ impl Hung {
         self.was.clone_from(&self.at);
         self.speeds.clone_from(&hanging.speeds);
         self.still_for = 0;
+
+        if let Some(Still { steps, stood }) = &hanging.still
+            && stood.len() == self.at.len()
+        {
+            self.stood.clone_from(stood);
+            self.still_for = *steps;
+            self.rests_as_kept = self.is_at_rest();
+        }
 
         true
     }
@@ -680,11 +629,21 @@ impl Hung {
             .sum()
     }
 
+    pub fn is_a_piece_of(&mut self, piece: RopePiece) {
+        self.piece = Some(piece);
+    }
+
     pub fn goes_on(&mut self, around: &Around<'_>) {
         go_on_together(&mut [(self, *around)]);
     }
 
-    fn stays_as_it_is(&mut self) {
+    fn stays_as_it_is(&mut self, around: &Around<'_>) {
+        if mem::take(&mut self.rests_as_kept) {
+            self.holders = around.holders.to_vec();
+            self.limbs = around.limbs.to_vec();
+            self.nearby = around.nearby.to_vec();
+        }
+
         self.was.clone_from(&self.at);
         self.holders_were.clone_from(&self.holders);
     }
@@ -701,9 +660,10 @@ impl Hung {
             self.speeds.fill(Vec3::ZERO);
         }
 
-        self.holders_were = std::mem::replace(&mut self.holders, around.holders.to_vec());
+        self.holders_were = mem::replace(&mut self.holders, around.holders.to_vec());
         self.limbs = around.limbs.to_vec();
         self.nearby = around.nearby.to_vec();
+        self.rests_as_kept = false;
 
         if self.is_still() {
             self.still_for = self.still_for.saturating_add(1);
@@ -801,13 +761,22 @@ impl Hung {
     fn goes_on_as_before(&self, around: &Around<'_>) -> bool {
         self.is_at_rest()
             && around.blowing.is_still()
-            && self.holders == around.holders
-            && self.limbs == around.limbs
-            && self.nearby == around.nearby
+            && (self.rests_as_kept
+                || self.holders == around.holders
+                    && self.limbs == around.limbs
+                    && self.nearby == around.nearby)
     }
 
     pub fn meets_cloths(&self) -> bool {
-        self.wears.meets_cloths
+        self.wears.meets_cloths && !self.weave.is_a_strand()
+    }
+
+    pub fn meets_cables(&self) -> bool {
+        self.wears.meets_cables && self.weave.is_a_strand()
+    }
+
+    fn gives_way(&self) -> bool {
+        self.meets_cloths() || self.meets_cables()
     }
 
     pub fn may_go_as_far_as(&self, holders: &[DAffine3]) -> [DVec3; 2] {
@@ -983,7 +952,7 @@ impl Hung {
                 .collect()
         };
 
-        let folded = if self.wears.meets_itself {
+        let folded = if self.wears.meets_itself && !self.weave.is_a_strand() {
             let felt = self.felt(seconds_of_a_step);
 
             felt.upon_itself(&Corners::of(&felt))
@@ -1001,6 +970,7 @@ impl Hung {
             along,
             limbs,
             folded,
+            lies_on_others: false,
             blows,
             before: Vec::new(),
         }
@@ -1026,20 +996,33 @@ impl Hung {
             scale: self.scale,
             thick: self.wears.thick,
             seconds,
+            farthest_ahead: MOST_LAYERS_NEAR_IN_A_STEP,
         }
     }
 
     fn side<'a>(&'a mut self, before: &'a [Vec3]) -> Side<'a> {
+        let yields = self.gives_way();
+
         Side {
             at: &mut self.at,
             before,
             lightness: &self.lightness,
             weave: &self.weave,
-            yields: self.wears.meets_cloths,
+            yields,
         }
     }
 
     fn hangs_freely(&mut self, turns: &mut Turns, share: f32) {
+        if let Some(Led { from, to }) = &self.led {
+            turns.before.clone_from(&self.at);
+
+            for (at, (from, to)) in self.at.iter_mut().zip(from.iter().zip(to)) {
+                *at = from.lerp(*to, share);
+            }
+
+            return;
+        }
+
         let seconds = turns.seconds;
         let [threads_give, slants_give, folds_give] = turns.gives;
 
@@ -1077,7 +1060,8 @@ impl Hung {
     }
 
     fn metres_as_it_is_pulled(&self, turns: &Turns) -> f32 {
-        let meets_nothing = turns.touching.is_empty() && turns.along.is_empty();
+        let meets_nothing =
+            turns.touching.is_empty() && turns.along.is_empty() && !turns.lies_on_others;
         let [first, last] = match self.pins[..] {
             [first, last] if meets_nothing => [first, last].map(|pin| pin.corner as usize),
             _ => return self.scale,
@@ -1218,6 +1202,10 @@ impl Hung {
             _ => (GRAVITY, 0.0),
         };
 
+        if falls != Vec3::ZERO && self.wears.meets_itself && self.weave.is_a_strand() {
+            self.is_bent_by_its_lay(seconds);
+        }
+
         for (speed, lightness) in self.speeds.iter_mut().zip(&self.lightness) {
             if *lightness == 0.0 {
                 continue;
@@ -1231,6 +1219,23 @@ impl Hung {
             };
 
             *speed = drifts + own.clamp_length_max(most);
+        }
+    }
+
+    fn is_bent_by_its_lay(&mut self, seconds: f32) {
+        let pulls = -GRAVITY.y * SHARE_OF_ITS_WEIGHT_ITS_LAY_PULLS_ASIDE * seconds;
+
+        for ((speed, rest), lightness) in self
+            .speeds
+            .iter_mut()
+            .zip(&self.weave.rest)
+            .zip(&self.lightness)
+        {
+            if *lightness > 0.0 {
+                let turned = Vec2::from_angle(rest.x * self.scale * RADIANS_OF_ITS_LAY_A_METRE);
+
+                *speed += Vec3::new(turned.x, 0.0, turned.y) * pulls;
+            }
         }
     }
 

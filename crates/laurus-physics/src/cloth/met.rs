@@ -274,6 +274,17 @@ impl Capsule {
 }
 
 impl Nearby {
+    pub(super) fn of_a_strand([from, to]: [DVec3; 2], round: f64, friction: f32) -> Self {
+        Self {
+            pose: Pose::IDENTITY,
+            shape: SharedShape::capsule(vector(from), vector(to), round),
+            velocity: DVec3::ZERO,
+            spin: DVec3::ZERO,
+            middle: from.midpoint(to),
+            friction,
+        }
+    }
+
     pub(crate) fn moves_at(&self, at: DVec3) -> DVec3 {
         self.velocity + self.spin.cross(at - self.middle)
     }

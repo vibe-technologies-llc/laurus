@@ -411,6 +411,18 @@ cable = {
     material = "cables/hemp.toml"
 }
 
+[entities.coil]
+name = "rope let fall"
+place.at = [-5.00, 7.80, 29.00]
+cable = {
+    length = 4.0,
+    thick = 26.0,
+    parted = 0.0,
+    meets_solids = true,
+    meets_itself = true,
+    material = "cables/hemp.toml"
+}
+
 [entities.eyes]
 name = "At the frame"
 place = { at = [-7.90, 5.40, 33.40], pitch = 1.0, bearing = 4.0 }

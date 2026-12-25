@@ -33,7 +33,7 @@ use super::{
 use crate::{
     breaking::{AboutToBreak, about_to_break},
     brought::on_their_way_out,
-    cables::{Slung, SlungAs},
+    cables::{Slung, SlungAs, all_that_cross_take_what_is_due},
     cloths::{Blows, Hangs, Lies},
     course::Kept,
     eased_fields::{Eases, FieldsEasing},
@@ -149,6 +149,10 @@ fn waiting_written(waiting: &Waiting, names: Names<'_>) -> Option<Value> {
 
 impl GoesOn {
     fn of(world: &mut World) -> Self {
+        let steps = world.resource::<Clock>().steps as f64;
+
+        all_that_cross_take_what_is_due(world, steps);
+
         let now = world.resource::<Clock>().since_the_start.as_secs_f64();
         let told = world.resource::<Told>().0.iter().map(|telling| Waiting {
             when: now,

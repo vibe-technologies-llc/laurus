@@ -209,6 +209,72 @@ fn a_climb_and_a_swing_are_the_same_at_every_frame_rate() {
 }
 
 #[test]
+fn a_climbed_rope_swung_against_a_line_moves_it_the_same_at_every_frame_rate() {
+    const STEPS_UNTIL_THEIR_FEET_ARE_ABOVE_THE_LINE: u64 = 330;
+
+    let beside = |says: &str| {
+        let text = A_ROPE.replace(
+            "meets_solids = SOLVED",
+            &format!("meets_solids = true{says}"),
+        );
+
+        format!(
+            r#"{text}
+[entities.beside]
+place.at = [0.6, 1.6, -1.5]
+cable = {{ to = "beside-end", length = 3.1, meets_solids = true{says} }}
+
+[entities.beside-end]
+place.at = [0.6, 1.6, 1.5]
+"#
+        )
+    };
+
+    let [through, slowest, sixtieth, fast] = [
+        ("", A_SIXTIETH),
+        (", meets_cables = true", RATES[0]),
+        (", meets_cables = true", RATES[1]),
+        (", meets_cables = true", RATES[2]),
+    ]
+    .map(|(says, frame)| {
+        let (mut game, _) = climbed(&beside(says), true, CLIMBS);
+        let mut farthest = 0.0_f64;
+
+        while game.world.resource::<Clock>().steps < 700 {
+            game.advance(frame);
+
+            if game.world.resource::<Clock>().steps > STEPS_UNTIL_THEIR_FEET_ARE_ABOVE_THE_LINE {
+                farthest = shown(&game, "beside", 0)
+                    .iter()
+                    .map(|at| (at.x - 0.6).abs())
+                    .fold(farthest, f64::max);
+            }
+        }
+
+        assert!(walking(&game).on_a_rope().is_some());
+
+        has_no_faults(&game);
+
+        let lies = ["line", "beside"].map(|name| {
+            game.world
+                .get::<Slung>(entity(&game, name))
+                .expect("it hangs")
+                .lies()
+        });
+
+        (farthest, lies)
+    });
+
+    assert!(slowest.1 == sixtieth.1 && sixtieth.1 == fast.1);
+    assert!(
+        sixtieth.0 > through.0 + 0.02,
+        "{} {}",
+        sixtieth.0,
+        through.0
+    );
+}
+
+#[test]
 fn a_swing_saved_midway_goes_on_as_it_would_have() {
     for solved in [false, true] {
         let still = CLIMBS.replace("steps < 260", "false");

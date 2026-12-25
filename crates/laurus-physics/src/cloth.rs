@@ -1,5 +1,6 @@
 mod air;
 mod catenary;
+mod crossed;
 mod hung;
 mod met;
 #[cfg(test)]
@@ -13,7 +14,10 @@ pub(crate) use self::met::{Meets, Spanned};
 pub use self::{
     air::{Blowing, Gusts},
     catenary::Catenary,
-    hung::{Around, Grasp, Hanging, Holds, Hung, Strung, Wears, go_on_together},
+    hung::{
+        Around, Grasp, Hanging, HeldByHands, Holds, Hung, RopePiece, Still, Strung, Wears,
+        go_on_together,
+    },
     met::{Capsule, Nearby},
     weave::{MOST_CORNERS_OF_A_CLOTH, Unwoven, Weave},
 };
@@ -27,7 +31,7 @@ laurus_scene::part! {
         friction: f32 = 0.6, Kind::number(0.0, 100.0, ""), "How well it grips what it lies on; 0 is ice.";
         passes: String = String::new(), Kind::Text, "The layers it goes through, named with commas between.";
         meets_itself: bool = false, Kind::Flag, "Whether it is kept from going through itself where it folds.";
-        meets_cloths: bool = false, Kind::Flag, "Whether it is kept from going through other cloths; those that meet cloths as well give way to it.";
+        meets_cloths: bool = false, Kind::Flag, "Whether it is kept from going through other cloths, and through cables that meet cables; those that meet cloths as well give way to it.";
     },
     shown: {
         "" [weighs as "Weight" in 0.0 .. 2.0, stiff as "Stiffness", drag as "Air drag" in 0.0 .. 4.0]
@@ -56,6 +60,7 @@ impl Cloth {
             friction: self.friction,
             meets_itself: self.meets_itself,
             meets_cloths: self.meets_cloths,
+            meets_cables: false,
         }
     }
 }

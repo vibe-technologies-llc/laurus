@@ -45,7 +45,8 @@ near and when it goes on (`cloths.rs`). Ropes use the same solver (`ropes.md`).
   and limbs meet corners alone.
 - `meets_itself` (off by default for cost): corner against triangle, sides as at the step's start, so tangles get no worse;
   neighbours at rest distance are skipped (`SHARE_OF_ITS_REST_AT_WHICH_IT_IS_FOLDED`). No thread against thread.
-- `meets_cloths`: only those saying so give way, solved together (`go_on_together`). Meeting last step's shape shook for long.
+- `meets_cloths`: only those saying so give way, solved together (`go_on_together`), and with cables that say `meets_cables`
+  (`ropes.md`, *Ropes that meet one another*). Meeting last step's shape shook for long.
 - It rests after `STEPS_STILL_BEFORE_IT_RESTS` with nothing changed near (flutter within `METRES_ONE_AT_REST_FLUTTERS` is slow);
   those solved together rest together.
 
@@ -61,7 +62,7 @@ near and when it goes on (`cloths.rs`). Ropes use the same solver (`ropes.md`).
   `STEPS_ALL_THAT_HANGS_HAS_TAKEN_BY_NOW` ago.
 - Past `METRES_ONE_IS_SEEN_TO_MOVE_FROM` or behind every eye it is carried stiffly; a companion's person counts as an eye
   that looks every way (`platform.md`, *Players*).
-- A save keeps `Lies` (`cloths`) and its wind share; the network tells nothing.
+- A save keeps `Lies` (`cloths`), with how long it has been still, and its wind share; the network tells nothing.
 - An editor's still shows it as modelled, a chosen pin as its box (`bulk_of`).
 
 ## Drawing

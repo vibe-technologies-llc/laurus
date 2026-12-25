@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-physics/src/cloth.rs"
   - "crates/laurus-physics/src/cloth/**"
   - "crates/laurus-physics/tests/strings.rs"
+  - "crates/laurus-physics/tests/crossed.rs"
   - "crates/laurus-runtime/src/cables.rs"
   - "crates/laurus-runtime/src/cables/**"
   - "crates/laurus-runtime/tests/cables.rs"
@@ -74,9 +75,36 @@ Unless it `meets_solids`.
 - **It is laid clear of what it would begin within** (`is_laid_clear_of`), and again when a still thing turns solid in it
   (`is_run_through_by_what_came`).
 - Wind as a flag, strand by strand, with `Sheltered` (`physics.md`, *Shelter from the wind*).
-- A save keeps `SlungAs`; the network tells nothing but who holds one (`net.md`).
-- **Not done**: mesh thin bars and terrain are met by corners alone; no self, cable or cloth contact; the joint ignores what the
+- A save keeps `SlungAs`, with how long it has lain still (`Still`), and is taken up before the next step
+  (`kept_ones_are_hung_first`), so it goes on to the bit; the network tells nothing but who holds one (`net.md`).
+- **Not done**: mesh thin bars and terrain are met by corners alone; the joint ignores what the
   rope lies over. Past `MOST_SPANS_WORKED_OUT` the rest hang, and it is said.
+
+## Ropes that meet one another
+
+`meets_itself` and `meets_cables`, off by default and heeded only with `meets_solids`. **Only one that says so gives way**: one that
+says `meets_cables` lies over one that does not, which feels nothing of it. The two halves of a parted rope and the two pieces of a
+climbed one are one rope (`RopePiece`), so they ask for `meets_itself`.
+
+- **Strand against strand by their nearest places** (`cloth/crossed.rs`), found by sorted cells (`near_one_another`), a strand
+  meeting the nearest `MOST_CROSSED_BY_A_STRAND`. Each turn it is followed along its way (`first_met`), so what is thrown at 10 m/s
+  does not pass; where many push at once a turn parts them again, to `MOST_TIMES_THEY_ARE_PARTED_IN_A_TURN`.
+- **What was laid through another is let out by `METRES_THEY_PART_IN_A_STEP`** and never flung. Tangles are not undone.
+- Strands nearer along the rope than a half turn of its thickness never meet (`is_beside`).
+- **Ones that lie along each other roll off** (`rolls`): with whole friction and no lean a heap stood as a pillar. For the same reason
+  one that `meets_itself` is drawn aside by its lay, a 250th of its weight (`is_bent_by_its_lay`): a straight one falling
+  straight would stand on its end.
+- **With a cloth**: where the cable `meets_cables` and the cloth `meets_cloths`, corners of the rope against triangles, both ways by
+  weight, and its strands against the threads. Two names, since each part says what it gives way to in its own words.
+- **All that meet take each step together** (`what_crosses_goes_on`, before `cloths_hang` and `cables_hang`), in the order of their
+  ids, so it is bit-alike at any frame rate, on a tape, over a save and on any number of threads. If one of them is climbed, cut,
+  asked about or saved, all of them take what is due (`all_that_cross_take_what_is_due`). They wake and rest together.
+- A new one is laid clear of those that hang already and draped with them lying still (`drape_what_is_new`).
+- One left alone for want of an eye meets nothing until an eye is near.
+- Past `MOST_SPANS_THAT_MEET_OTHERS` the rest go through the others, and it is said once.
+- **A knot is not promised.** A simple one tied to begin with stays tied as it hangs and drawn to 0.84 of the rope's length; with
+  corners 15 cm apart it is lost at 0.88. Strands as short as the engine makes them cannot draw one tight.
+- **Not done**: the taut part above a climber's hands moves others and gives way to nothing.
 
 ## One that is climbed
 
@@ -86,7 +114,7 @@ takes, climbs, swings and leaves it is in `physics.md`, *Ropes*; here is what th
 - **`Dangles` is all the walk knows of ropes** (`ropes_to_climb_are_known`, right before `walkers_walk`): where each hangs from,
   how long, the body that bears it and, only with a walker near, the way it hangs. One nobody is near is passed over before its spans are worked out
   (`hangs_from_its_own_place`), and with no such cable it is one query a step.
-- **While held it is two pieces with a corner at the hands** (`goes_on_held`, `Grasp`): taut from the end to them, or a catenary
+- **While held it is two pieces with a corner at the hands** (`is_taken_hold_of`, `Grasp`): taut from the end to them, or a catenary
   with slack; below, a strand of its own hung from the hands. The state stays in the one whole strand, laid anew each step, so
   a save, a cut and letting go need nothing of their own, and the speeds go on. `parted` is not written and nothing is told.
 - The drawn corner nearest the hands is moved onto them (`with_a_corner_at_the_hands`), in what is shown alone. The rope comes to
@@ -116,6 +144,11 @@ takes, climbs, swings and leaves it is in `physics.md`, *Ropes*; here is what th
 
 Ten solved 6 m ropes (0.33 ms a frame) cost about what a hundred and more 41 m hanging lines do (0.25); one at rest nearly
 nothing.
+
+Of ropes that meet (`what_ropes_that_meet_cost_a_step`, a `quick` build on a busy machine, the least of three, in wind so that none
+rests): ten that hang apart cost no more for `meets_itself`; ten of 6 m let fall in one heap 0.6 ms a step saying nothing and 5
+saying both; a coil of 20 m 1 ms. What says nothing costs nothing. In the innermost steps of `cloth/crossed.rs` arrays are written
+out, since `map` over them is not inlined in a `quick` build and took five times as long.
 
 Fifty ropes that may be climbed, far from two hundred walkers, are lost in the noise of a step of 2.1 ms
 (`what_ropes_to_climb_cost_who_is_near_none_of_them`); worked out before asking who is near, they took 0.4 ms.

@@ -1,3 +1,4 @@
+mod crossed;
 mod held;
 mod leaning;
 mod parting;
@@ -14,6 +15,7 @@ use laurus_physics::Wears;
 use laurus_scene::{self as scene, Kind};
 
 pub use self::{
+    crossed::{all_that_cross_take_what_is_due, what_crosses_goes_on},
     held::{hangs_to_be_climbed, ropes_to_climb_are_known},
     parting::{VERBS, parted_ropes_let_go},
     shown::Cables,
@@ -31,6 +33,8 @@ scene::part! {
         length: Option<f32> = None, Kind::number(0.0, 1e4, "m"), "How long it is in all, in metres; nothing takes the length of the rope beside it, or a fiftieth more than the way it goes.";
         thick: f32 = 20.0, Kind::number(0.1, 5000.0, "mm"), "How thick it is, in millimetres.";
         meets_solids: bool = false, Kind::Flag, "Whether it swings by itself and lies over what is solid, worked out step by step; otherwise it only hangs and leans with the wind, for next to nothing.";
+        meets_itself: bool = false, Kind::Flag, "Whether it is kept from going through itself, so that it falls in coils and heaps, where it meets what is solid.";
+        meets_cables: bool = false, Kind::Flag, "Whether it is kept from going through other cables, and through cloths that meet cloths, where it meets what is solid; those that meet cables as well give way to it.";
         weighs: f32 = 0.3, Kind::number(1e-3, 1000.0, "kg/m"), "How heavy it is, in kilograms a metre.";
         drag: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as strongly the wind takes it as it does a bare round of its thickness.";
         stiff: f32 = 0.1, Kind::number(0.0, 1.0, ""), "How hard it is to bend, from 0 for string to 1 for wire, where it meets what is solid.";
@@ -54,6 +58,8 @@ scene::part! {
         ]
         "Contact" [
             meets_solids as "Meets solids",
+            meets_itself as "Meets itself",
+            meets_cables as "Meets cables and cloths",
             stiff as "Stiffness",
             friction in 0.0 .. 2.0,
             passes as "Goes through",
@@ -78,8 +84,9 @@ impl Cable {
             drag: self.drag * HOW_STRONGLY_AIR_HOLDS_A_ROUND * self.metres_thick(scale),
             thick: self.metres_thick(scale) * 0.5,
             friction: self.friction,
-            meets_itself: false,
+            meets_itself: self.meets_solids && self.meets_itself,
             meets_cloths: false,
+            meets_cables: self.meets_solids && self.meets_cables,
         }
     }
 

@@ -17,6 +17,7 @@ const WEARS: Wears = Wears {
     friction: 0.6,
     meets_itself: false,
     meets_cloths: false,
+    meets_cables: false,
 };
 
 struct Rope {
