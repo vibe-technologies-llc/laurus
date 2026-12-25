@@ -287,7 +287,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Regions asked for by scripts, tried on a card** (`regions.md`): the tests of `crates/laurus-runtime/tests/regions.rs` need one and never ran since. Left: those run, and what fades and stutters as one is brought in and let go looked at.
 - [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; held or pressed once set by a script; and a tape that hears again the press `bind` waited for.
 - [S] **A limb held out is hit too** (`physics.md`, *Ragdolls*): a ray goes on against the limbs of a figure that stands only once it meets the round shape it walks in, so a hand at its side or an arm held wide is shot through. Left: how far its limbs reach, known without posing them, asked first.
-- [M] **Weight that rests on something** (`physics.md`, `breaking.md`): nothing says how many kilograms stand on a plate, through a heap too, and only a blow breaks. Left: a verb that asks, and a weight past which a thing gives way.
+- [S] **Weight that rests, further** (`physics.md`, `breaking.md`): who joined reads 0 from `carries`, as their bodies are led, and a thing that gives way under its load was never looked at on a card.
 
 ## Animation
 
@@ -321,8 +321,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Elbows and knees told which way to bend, and a gaze shared along the back** (`motion.md`): a `reach` bends as the skeleton does at rest, and a `gaze` turns one joint, so a head goes round alone where neck and chest would go along.
 - [L] **Curves of keys drawn by hand** (`cutscenes.md`, `motion.md`, `editor.md`): a key goes on by one of a few eases, chosen by name. Left: one bent by two handles, in the text of lanes and of made clips, and a view of the Timeline and the Clips pane that
   shows values over time and takes the handles, by keys too.
-- [M] **A clip that ends on a place** (`motion.md`): `reach` brings a hand over and moves no body, so each chair, ledge and door wants a clip of its own. Left: a stretch of a clip over which the body's way and turn are bent so that it, or a joint of it, is at a place
-  as the stretch ends, wherever it began and at any frame rate.
+- [S] **A clip that ends on a place, looked at** (`motion.md`): made with no card at hand. Left: `scenes/touches.toml` played and its framing set (feet, the vault, the raft), its picture for the hub taken and `touches` moved from `LEFT_OUT` to `SAMPLES`. Blends, repertoires and clips played backwards are not led.
 - [L] **Far figures posed less often, and alike** (`motion.md`): each figure is posed and refitted every frame however small. Left: fewer poses a second for those small in the picture, and a few poses shared by those that play one clip far off, skinned once; marks and
   ways gone stay exact, and shadows and mirrors are weighed (*Simulation that follows attention*).
 
@@ -423,8 +422,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   drawn there; and one that stays on a cutscene's camera while another is worked in.
 - [S] **The redesigned editor used by hand** (`editor.md`): its workspaces, palette, foldable groups and motion have been seen in
   pictures and driven by tests, and no one has worked in it.
-- [M] **Prefabs worked with where they stand** (`editor.md`, `scene.md`): the inspector says which file something is from and no more. Left: opening it, showing what differs from it and taking that back a field at a time, writing what differs into the prefab, and
-  parting from it for good, one deed each.
+- [S] **Prefabs worked with where they stand, further** (`editor.md`, `scene.md`): made with no card at hand. Left: the marks of what differs, the icons and places redrawn looked at, a prefab opened and gone back from in a window; one field written into the prefab from the inspector; and marks where several are chosen.
 - [S] **Holding a game still, tried on a card** (`editor.md`): made with none at hand, so the tests of `editor/tests/held.rs` that need one never ran. Left: those run; the two buttons in a narrow window, the variables in the inspector, orbiting and flying while held, and what is heard as it is held, stepped and let go; several at play stepped together; and leaving the game's eye by keys alone.
 - [S] **What is hidden or held in the tree, further** (`editor.md`, *Snap steps, and what is hidden or held*): something held is still sculpted, painted, posed and reshaped by its corners, and a hidden block still shows its holds; a material let go through
   something held lies on every slot of the model behind; and the hub's picture of a project leaves out what is hidden.
@@ -432,7 +430,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **The brushes of land looked at and timed** (`terrain.md`, `editor.md`): set, terrace, roughen, wear, ramp and stamp were made with no card at hand. Left: their bar in a narrow and a wide view, their icons and the square outline of a stamp seen, and wearing down under the widest brush timed.
 - [S] **What an agent looks at as it plays, tried on a card** (`mcp.md`): `looks` of `play` were made with none at hand. Left: a picture at each moment seen, by a view, an aspect and the sketches, and a play that ends where one without looks does; and what a story says told in the answer.
 - [S] **What a frame costs, held against a card** (`profiling.md`): `capture --costs` was tried on software Vulkan alone. Its passes, with `--for` and `--walking` and without, are to be read beside the Profiler pane on a real card, and its triangles against scenes whose counts are known.
-- [M] **What is heard, seen** (`sound.md`, `making.md`): which sounds play, how loud each comes, and lines to them that say what shuts them off.
+- [S] **What is heard, seen, tried on a card** (`making.md`, `sound.md`): `--shows sounds` looked at past a wall, a doorway and water, with labels that are wide or lie over one another; the device tests in `heard_shown.rs`, `films/tests.rs` and `mcp.rs` run; and `what_is_heard()` answered in a `play` of an agent that asks for no `looks`, where it says nothing.
 - [S] **What is solid and what a thing is, tried in a window** (`making.md`): the lines of what is solid and of joints seen by day and by night, their colours, their width and what thousands of them cost a frame; F1 with the pointer free, held and on a scaled display, long answers in the console, the pinned corner beside what a game writes there, and all of it told to a screen reader.
 - [L · deferred: whether a running editor may be reached by another program] **An agent beside the person in one editor** (`mcp.md`): it works in a process of its own and sees no unsaved deed, choice or view of theirs. Left: the open document shared,
   deeds in one row of undos, and things shown to the person.
