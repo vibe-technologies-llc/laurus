@@ -986,3 +986,156 @@ fn clips_of_another_model_are_worn_once_it_is_here() {
         hand(&game, arm)
     );
 }
+
+fn a_body() -> Rig {
+    let joint = |name: &str, under: Option<u32>, at: Vec3| Joint {
+        name: name.to_owned(),
+        under,
+        rows: rows_of(&Affine3A::from_translation(at)),
+    };
+
+    Rig {
+        joints: vec![
+            joint("chest", None, Vec3::ZERO),
+            joint("head", Some(0), Vec3::Y * 0.5),
+            joint("upper", Some(0), Vec3::new(0.3, 0.2, 0.0)),
+            joint("lower", Some(2), Vec3::new(0.5, 0.05, 0.0)),
+            joint("hand", Some(3), Vec3::new(0.5, -0.05, 0.0)),
+        ],
+        ..sliding()
+    }
+}
+
+fn placed_at(game: &mut Game, arm: Entity, name: &str, at: [f64; 3]) -> Entity {
+    under(
+        game,
+        arm,
+        (
+            Id::new(name).expect("an id"),
+            Place {
+                at,
+                ..Place::default()
+            },
+        ),
+    )
+}
+
+fn joint_of(game: &Game, arm: Entity, joint: u32) -> Affine3A {
+    *game
+        .world
+        .get::<Posture>(arm)
+        .and_then(|posture| posture.joint(joint))
+        .expect("a joint")
+}
+
+#[test]
+fn an_elbow_points_at_the_child_of_its_figure_that_it_is_told_to() {
+    let (mut game, arm, _) = with_an_arm(Motion::default());
+
+    game.world
+        .resource_mut::<Rigs>()
+        .keep(FILE, &mut Arc::new(three_bones()));
+    placed_at(&mut game, arm, "cup", [1.0, 1.0, 0.0]);
+
+    let pointer = placed_at(&mut game, arm, "pointer", [0.0, 0.0, 3.0]);
+    let reach = |toward: &str| Reach {
+        joint: "hand".to_owned(),
+        at: "cup".to_owned(),
+        toward: toward.to_owned(),
+        ..Reach::default()
+    };
+    let reaching = under(&mut game, arm, reach("pointer"));
+
+    advanced(&mut game, 1);
+
+    let elbow = |game: &Game| Vec3::from(joint_of(game, arm, 1).translation);
+    let hand = |game: &Game| Vec3::from(joint_of(game, arm, 2).translation);
+
+    assert!(elbow(&game).z > 0.3, "{}", elbow(&game));
+    assert!(is_near(hand(&game), Vec3::new(1.0, 1.0, 0.0)));
+
+    game.world.get_mut::<Place>(pointer).expect("a place").at = [0.0, 0.0, -3.0];
+    game.world.get_mut::<Place>(arm).expect("a place").at = [-4.0, 2.0, 1.0];
+    advanced(&mut game, 1);
+
+    assert!(elbow(&game).z < -0.3, "{}", elbow(&game));
+    assert!(is_near(hand(&game), Vec3::new(1.0, 1.0, 0.0)));
+
+    game.world.despawn(pointer);
+    advanced(&mut game, 1);
+
+    let without_it = elbow(&game);
+
+    game.world.entity_mut(reaching).insert(reach(""));
+    advanced(&mut game, 1);
+
+    assert_eq!(elbow(&game), without_it);
+}
+
+fn gazing_and_reaching(gaze_id: &str, reach_id: &str, along: &str) -> (Game, Entity) {
+    let (mut game, arm, _) = with_an_arm(Motion::default());
+
+    game.world
+        .resource_mut::<Rigs>()
+        .keep(FILE, &mut Arc::new(a_body()));
+    placed_at(&mut game, arm, "cup", [0.8, 0.6, 0.4]);
+    placed_at(&mut game, arm, "bird", [3.0, 0.5, 1.0]);
+    under(
+        &mut game,
+        arm,
+        (
+            Id::new(gaze_id).expect("an id"),
+            Gaze {
+                joint: "head".to_owned(),
+                along: along.to_owned(),
+                at: "bird".to_owned(),
+                most: 180.0,
+                eases_over: 0.0,
+                ..Gaze::default()
+            },
+        ),
+    );
+    under(
+        &mut game,
+        arm,
+        (
+            Id::new(reach_id).expect("an id"),
+            Reach {
+                joint: "hand".to_owned(),
+                at: "cup".to_owned(),
+                ..Reach::default()
+            },
+        ),
+    );
+    advanced(&mut game, 2);
+
+    (game, arm)
+}
+
+#[test]
+fn a_hand_ends_where_it_reaches_however_the_back_under_it_is_turned_and_ids_fall() {
+    for (gaze, reach) in [("a", "b"), ("b", "a")] {
+        let (game, arm) = gazing_and_reaching(gaze, reach, "chest");
+
+        let [chest, head, hand] = [0, 1, 4].map(|joint| joint_of(&game, arm, joint));
+        let sees = Vec3::new(3.0, 0.5, 1.0) - Vec3::from(head.translation);
+
+        assert!(chest.transform_vector3(Vec3::Z).x > 0.3, "{gaze} {reach}");
+        assert!(head.transform_vector3(Vec3::Z).angle_between(sees) < 1e-3);
+        assert!(
+            is_near(hand.translation.into(), Vec3::new(0.8, 0.6, 0.4)),
+            "{gaze} {reach}: {}",
+            hand.translation
+        );
+    }
+}
+
+#[test]
+fn a_gaze_passes_over_joints_the_skeleton_lacks_or_its_own_does_not_hang_from() {
+    let (only, arm) = gazing_and_reaching("a", "b", "chest");
+    let (more, other) = gazing_and_reaching("a", "b", "nothing, hand,chest, head");
+
+    for joint in 0..5 {
+        assert_eq!(joint_of(&only, arm, joint), joint_of(&more, other, joint));
+    }
+}

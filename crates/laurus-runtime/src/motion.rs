@@ -940,7 +940,8 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
         Option<&Id>,
         Option<&Gaze>,
         Option<&Reach>,
-    ), Or<(With<Gaze>, With<Reach>)>>();
+        Option<&Foot>,
+    ), Or<(With<Gaze>, With<Reach>, With<Foot>)>>();
 
     let mut all: Vec<_> = held.iter(world).collect();
 
@@ -953,8 +954,9 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
         _ => 1.0,
     };
     let mut bends = EntityHashMap::<Vec<Bend>>::default();
+    let mut passed_over = Vec::<(Entity, String)>::new();
 
-    for (entity, above, id, gaze, reach) in all {
+    for (entity, above, id, gaze, reach, foot) in all {
         let model = above.parent();
         let Some(posture) = world.get::<Posture>(model) else {
             continue;
@@ -981,15 +983,47 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
                 (at, turned.normalize())
             })
         };
+        let pointed_at = |named: &str| {
+            (!named.is_empty())
+                .then(|| target(named))
+                .flatten()
+                .map(|(at, _)| at)
+        };
         let of_this = bends.entry(model).or_default();
+
+        if let Some(foot) = foot
+            && let Some(joint) = joint_said(posture.rig(), &foot.joint)
+            && let Some(toward) = pointed_at(&foot.toward)
+        {
+            of_this.push(Bend::Points {
+                joint,
+                toward,
+                share: foot.share,
+            });
+        }
 
         if let Some(gaze) = gaze
             && let Some(joint) = posture.rig().joint_named(&gaze.joint)
             && let Some((at, _)) = target(&gaze.at)
         {
+            let rig = posture.rig();
+            let shares = |name: &&str| {
+                rig.joint_named(name)
+                    .filter(|shares| !rig.hung_from_among(joint, &[*shares]).is_empty())
+            };
+            let named: Vec<usize> = names_in(&gaze.along)
+                .filter_map(|name| shares(&name))
+                .collect();
+
+            passed_over.extend(
+                names_in(&gaze.along)
+                    .filter(|name| shares(name).is_none())
+                    .map(|name| (model, name.to_owned())),
+            );
             of_this.push(Bend::Sees {
                 by: entity,
                 joint,
+                along: rig.hung_from_among(joint, &named),
                 ahead: DVec3::from(gaze.ahead).as_vec3(),
                 at,
                 most: gaze.most.to_radians(),
@@ -1007,7 +1041,18 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
                 at,
                 turned: reach.turns.then_some(turned),
                 share: reach.share,
+                toward: pointed_at(&reach.toward),
             });
+        }
+    }
+
+    for bends in bends.values_mut() {
+        bends.sort_by_key(Bend::comes);
+    }
+
+    for (model, joint) in passed_over {
+        if let Some(mut posture) = world.get_mut::<Posture>(model) {
+            posture.bypass_change_detection().passes_over(&joint);
         }
     }
 

@@ -102,11 +102,17 @@ pub(super) struct Weighs {
     pub share: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Bend {
+    Points {
+        joint: usize,
+        toward: Vec3,
+        share: f32,
+    },
     Sees {
         by: Entity,
         joint: usize,
+        along: Vec<usize>,
         ahead: Vec3,
         at: Vec3,
         most: f32,
@@ -118,11 +124,23 @@ pub(super) enum Bend {
         at: Vec3,
         turned: Option<Quat>,
         share: f32,
+        toward: Option<Vec3>,
     },
     Opens {
         joint: usize,
         by: f32,
     },
+}
+
+impl Bend {
+    pub(super) fn comes(&self) -> u8 {
+        match self {
+            Self::Points { .. } => 0,
+            Self::Sees { .. } => 1,
+            Self::Reaches { .. } => 2,
+            Self::Opens { .. } => 3,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -191,6 +209,7 @@ pub struct Posture {
     layers: Vec<Layer>,
     over: Vec<LaidOver>,
     seen: Vec<(Entity, Quat)>,
+    passed_over: BTreeSet<String>,
     left_at: f32,
     left_in: String,
     carries: Option<Carried>,
@@ -1994,6 +2013,16 @@ impl Posture {
 
     fn bent(&self, bend: &Bend, stands: &mut [Affine3A]) -> Option<(Entity, Quat)> {
         match *bend {
+            Bend::Points {
+                joint,
+                toward,
+                share,
+            } => {
+                self.rig.points(stands, joint, toward, share);
+
+                None
+            }
+
             Bend::Opens { joint, by } => {
                 self.rig.opens(stands, joint, by);
 
@@ -2005,8 +2034,9 @@ impl Posture {
                 at,
                 turned,
                 share,
+                toward,
             } => {
-                self.rig.reaches(stands, joint, at, turned, share);
+                self.rig.reaches(stands, joint, at, turned, share, toward);
 
                 None
             }
@@ -2014,13 +2044,16 @@ impl Posture {
             Bend::Sees {
                 by,
                 joint,
+                ref along,
                 ahead,
                 at,
                 most,
                 share,
                 eases_by,
             } => {
-                let wanted = self.rig.turn_to_see(stands, joint, ahead, at, most)?;
+                let wanted = self
+                    .rig
+                    .turn_to_see_along(stands, joint, along, ahead, at, most)?;
                 let wanted = Quat::IDENTITY.slerp(wanted, share);
 
                 let turned = self
@@ -2029,10 +2062,21 @@ impl Posture {
                     .find(|(seen, _)| *seen == by)
                     .map_or(wanted, |(_, before)| before.slerp(wanted, eases_by));
 
-                self.rig.turns(stands, joint, turned);
+                self.rig.turns_along(stands, joint, along, turned);
 
                 Some((by, turned))
             }
+        }
+    }
+
+    pub(super) fn passes_over(&mut self, joint: &str) {
+        if !self.passed_over.contains(joint) {
+            tracing::warn!(
+                joint,
+                "a gaze is shared with a joint its seeing one does not hang from"
+            );
+
+            self.passed_over.insert(joint.to_owned());
         }
     }
 

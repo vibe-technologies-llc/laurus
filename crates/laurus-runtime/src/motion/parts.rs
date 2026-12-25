@@ -167,6 +167,7 @@ laurus_scene::part! {
 laurus_scene::part! {
     "gaze" => Gaze says "Turns a joint to see where its own entity stands, or the one it names." {
         joint: String = String::new(), Kind::Text, "The joint that turns.";
+        along: String = String::new(), Kind::Text, "The joints below it that share the turn with it, named with commas between; nothing turns it alone.";
         at: String = String::new(), Kind::Entity, "The entity it looks at; nothing looks at its own.";
         ahead: [f64; 3] = [0.0, 0.0, 1.0], Kind::Place, "The way the joint faces in the model at rest.";
         most: f32 = 70.0, Kind::number(0.0, 180.0, "°"), "How far it turns from where the clips have it, in degrees.";
@@ -179,6 +180,7 @@ laurus_scene::part! {
     "reach" => Reach says "Puts a joint where its own entity stands, or the one it names, by bending the two above it." {
         joint: String = String::new(), Kind::Text, "The joint that reaches.";
         at: String = String::new(), Kind::Entity, "The entity it reaches for; nothing reaches for its own.";
+        toward: String = String::new(), Kind::Entity, "The entity the elbow or knee points at; nothing bends it as it was bending.";
         turns: bool = false, Kind::Flag, "Whether the joint turns with what it reaches for.";
         share: f32 = 1.0, A_SHARE, "How much of the way it reaches, from 0 to 1.";
     }
@@ -196,6 +198,7 @@ laurus_scene::part! {
     "foot" => Foot says "Puts a foot on the ground under it, bending the leg and turning the sole to the slope." {
         joint: String = String::new(), Kind::Text, "The joint at the ankle.";
         hips: String = String::new(), Kind::Text, "The joint of the hips, where it is not the nearest above every leg.";
+        toward: String = String::new(), Kind::Entity, "The entity the knee points at; nothing bends it as the clips have it.";
         height: Option<f32> = None, METRES, "How high the ankle is, in metres, where the skeleton does not rest on its feet.";
         lifted_by: f32 = 0.12, METRES, "How far the ankle is lifted over its place to count as off the ground, in metres.";
         farthest: f32 = 0.4, METRES, "How far the ankle is let reach for the ground, in metres.";

@@ -382,8 +382,8 @@ fn a_foot_goes_where_it_is_put_and_the_knee_stays_on_its_side() {
     let flat = Quat::from_rotation_x(0.4);
     let wanted = Vec3::new(0.3, 0.6, 0.5);
 
-    rig.reaches(&mut stepped, 3, wanted, Some(flat), 1.0);
-    rig.reaches(&mut too_far, 3, Vec3::new(9.0, 2.0, 0.0), None, 1.0);
+    rig.reaches(&mut stepped, 3, wanted, Some(flat), 1.0, None);
+    rig.reaches(&mut too_far, 3, Vec3::new(9.0, 2.0, 0.0), None, 1.0, None);
 
     let long =
         |stands: &[Affine3A], joint: usize| at(stands, joint).distance(at(stands, joint - 1));
@@ -697,7 +697,7 @@ fn a_leg_that_is_straight_bends_toward_its_toes() {
 
     let mut stands = rig.stands(&[]);
 
-    rig.reaches(&mut stands, 3, Vec3::Y * 0.5, None, 1.0);
+    rig.reaches(&mut stands, 3, Vec3::Y * 0.5, None, 1.0, None);
 
     assert!(is_near(at(&stands, 3), Vec3::Y * 0.5));
     assert!(at(&stands, 2).x > 0.5, "{}", at(&stands, 2));
@@ -1304,4 +1304,180 @@ fn a_joint_swings_with_the_nearest_a_clip_moves_and_not_with_one_a_clip_only_hol
     );
     assert_eq!(gate.are_of_a_skeleton(), [false; 4]);
     assert_eq!(arm().are_of_a_skeleton(), [true; 2]);
+}
+
+fn off_the_line(of: Vec3, from: Vec3, to: Vec3) -> Vec3 {
+    (of - from).reject_from_normalized((to - from).normalize())
+}
+
+fn bent_leg(toward: Option<Vec3>, share: f32) -> (Vec<Affine3A>, [Vec3; 2]) {
+    let rig = leg();
+    let mut stands = rig.stands(&[]);
+
+    let ends = [at(&stands, 1), Vec3::new(0.3, 0.6, 0.2)];
+
+    rig.reaches(&mut stands, 3, ends[1], None, share, toward);
+
+    (stands, ends)
+}
+
+#[test]
+fn a_knee_points_at_what_it_is_told_to_on_every_side_and_the_leg_stays_as_long() {
+    let (plain, [top, end]) = bent_leg(None, 1.0);
+    let long = |stands: &[Affine3A], joint| at(stands, joint).distance(at(stands, joint - 1));
+
+    for toward in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        let toward = top + toward * 2.0;
+        let (stands, _) = bent_leg(Some(toward), 1.0);
+
+        let knee = off_the_line(at(&stands, 2), top, end).normalize();
+        let wanted = off_the_line(toward, top, end).normalize();
+
+        assert!(knee.dot(wanted) > 0.9999, "{toward}: {knee} {wanted}");
+        assert!(is_near(at(&stands, 3), end), "{}", at(&stands, 3));
+        assert!((long(&stands, 2) - long(&plain, 2)).abs() < 1e-5);
+        assert!((long(&stands, 3) - long(&plain, 3)).abs() < 1e-5);
+    }
+}
+
+#[test]
+fn a_knee_told_of_something_on_the_line_of_its_leg_bends_as_if_told_of_nothing() {
+    let (plain, [top, end]) = bent_leg(None, 1.0);
+
+    let (on_the_line, _) = bent_leg(Some(top.lerp(end, 1.7)), 1.0);
+    let (at_the_top, _) = bent_leg(Some(top), 1.0);
+    let (unshared, _) = bent_leg(Some(top + Vec3::X), 0.0);
+    let (unshared_and_untold, _) = bent_leg(None, 0.0);
+
+    assert_eq!(on_the_line, plain);
+    assert_eq!(at_the_top, plain);
+    assert_eq!(unshared, unshared_and_untold);
+}
+
+#[test]
+fn a_knee_goes_over_smoothly_as_what_it_points_at_crosses_the_line_of_its_leg() {
+    let (plain, [top, end]) = bent_leg(None, 1.0);
+
+    let ahead = (end - top).normalize();
+    let resting = off_the_line(at(&plain, 2), top, end).normalize();
+
+    let side = ahead.cross(resting);
+
+    for degrees in [0.0_f32, 30.0, 90.0, 150.0, 180.0] {
+        let turned = degrees.to_radians();
+        let way = resting * turned.cos() + side * turned.sin();
+        let knee = |step: i16| {
+            let toward = top + ahead * 0.7 + way * (f32::from(step) * 0.001);
+
+            at(&bent_leg(Some(toward), 1.0).0, 2)
+        };
+
+        let farthest = (-400..400)
+            .map(|step| knee(step).distance(knee(step + 1)))
+            .fold(0.0, f32::max);
+
+        assert!(farthest < 0.1, "{degrees}: {farthest}");
+        assert!(is_near(knee(0), at(&plain, 2)), "{degrees}");
+    }
+}
+
+fn back() -> Rig {
+    Rig {
+        joints: vec![
+            placed("hips", None, Vec3::Y),
+            placed("chest", Some(0), Vec3::Y * 0.4),
+            placed("neck", Some(1), Vec3::Y * 0.4),
+            placed("head", Some(2), Vec3::Y * 0.2),
+        ],
+        ..Rig::default()
+    }
+}
+
+fn gazing(rig: &Rig, along: &[usize], to: Vec3, most: f32) -> Vec<Affine3A> {
+    let mut stands = rig.stands(&[]);
+
+    let by = rig
+        .turn_to_see_along(&stands, 3, along, Vec3::Z, to, most)
+        .expect("a joint");
+
+    rig.turns_along(&mut stands, 3, along, by);
+    stands
+}
+
+fn facing(stands: &[Affine3A], joint: usize) -> Vec3 {
+    stands[joint].transform_vector3(Vec3::Z)
+}
+
+#[test]
+fn a_gaze_shared_along_a_back_points_as_exactly_as_one_joint_does() {
+    let rig = back();
+
+    for to in [Vec3::new(3.0, 2.0, 1.0), Vec3::new(-1.0, 0.5, 0.8)] {
+        for along in [&[][..], &[1], &[1, 2]] {
+            let stands = gazing(&rig, along, to, 3.2);
+            let off = facing(&stands, 3).angle_between(to - at(&stands, 3));
+
+            assert!(off < 1e-3, "{along:?} {to}: {off}");
+        }
+    }
+}
+
+#[test]
+fn how_far_a_shared_gaze_may_turn_holds_for_the_sum_and_each_joint_takes_an_even_share() {
+    let rig = back();
+    let stands = gazing(&rig, &[1, 2], Vec3::new(9.0, 2.0, 0.0), 0.6);
+
+    for (joint, turned) in [(1, 0.2), (2, 0.4), (3, 0.6)] {
+        let found = facing(&stands, joint).angle_between(Vec3::Z);
+
+        assert!((found - turned).abs() < 1e-3, "{joint}: {found}");
+    }
+}
+
+#[test]
+fn a_gaze_that_is_not_shared_is_to_the_bit_the_turn_of_its_joint() {
+    let rig = back();
+    let to = Vec3::new(2.0, 3.0, 1.0);
+    let at_rest = rig.stands(&[]);
+
+    let by = rig
+        .turn_to_see(&at_rest, 3, Vec3::Z, to, 1.0)
+        .expect("a joint");
+
+    let mut alone = at_rest.clone();
+
+    rig.turns(&mut alone, 3, by);
+
+    assert_eq!(gazing(&rig, &[], to, 1.0), alone);
+}
+
+#[test]
+fn a_shared_gaze_is_finite_whatever_it_is_told_to_see() {
+    let rig = back();
+    let head = Vec3::Y * 2.0;
+
+    for to in [
+        head,
+        head + Vec3::NEG_Z,
+        head + Vec3::Y,
+        head + Vec3::Y * 1e-9,
+        Vec3::Y,
+    ] {
+        for most in [0.0, 1.0, 3.2] {
+            let stands = gazing(&rig, &[1, 2], to, most);
+
+            assert!(
+                stands.iter().all(|stands| stands.is_finite()),
+                "{to} {most}"
+            );
+        }
+    }
+}
+
+#[test]
+fn only_joints_a_joint_hangs_from_share_its_turn_the_nearest_the_root_first() {
+    let rig = back();
+
+    assert_eq!(rig.hung_from_among(3, &[2, 3, 1, 2]), [1, 2]);
+    assert_eq!(rig.hung_from_among(1, &[2, 3]), [0_usize; 0]);
 }

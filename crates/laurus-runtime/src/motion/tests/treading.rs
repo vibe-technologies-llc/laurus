@@ -652,3 +652,31 @@ fn feet_in_a_scene_that_is_only_looked_at_stand_where_they_come_to_stand_in_a_ga
 
     assert_eq!(joints(&looked_at, "sloping"), plain);
 }
+
+#[test]
+fn a_knee_points_where_its_foot_is_told_to_and_the_ankle_stays() {
+    let parts = "motion = { clip = \"walk\", pace = 0.0 }";
+    let mut game = begun(
+        &[
+            GROUND,
+            &someone("plain", &format!("place.at = [5.0, 0.0, 0.0]\n{parts}")),
+            &someone("told", &format!("place.at = [0.0, 0.0, 0.0]\n{parts}")),
+            "\n[entities.aside]\nparent = \"told\"\nplace.at = [3.0, 0.5, 0.3]\n",
+            &feet_of("told", ", toward = \"aside\""),
+        ]
+        .concat(),
+    );
+
+    plays(&mut game, 5);
+
+    for side in ["left", "right"] {
+        let at = |name: &str, joint: &str| stands(&game, name, &format!("{side} {joint}")).0;
+        let shift = DVec3::X * 5.0;
+
+        let knee = at("told", "shin") - (at("plain", "shin") - shift);
+        let ankle = at("told", "foot") - (at("plain", "foot") - shift);
+
+        assert!(knee.x > 0.01, "{side}: {knee}");
+        assert!(ankle.length() < 2e-3, "{side}: {ankle}");
+    }
+}

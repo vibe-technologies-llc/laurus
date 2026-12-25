@@ -66,7 +66,17 @@ a prefab holds it, the inspector edits it and a script finds it by id.
   Beside the `walker` itself it faces away and hears `going_along` below nothing, so its gaits leave it standing
   (`every_figure_of_the_samples_faces_where_its_walker_goes`).
 - **`gaze` turns a joint to see** its own entity or the one `at` names, no further than `most`. **`reach` puts a joint
-  there** by bending the two above it. Both come after the clips and feet, in id order.
+  there** by bending the two above it. Both come after the clips and feet, every gaze before every reach and then in id
+  order (`Bend::comes`), so a hand ends at its place however the back under it was turned.
+- **`along` shares a gaze** among the named joints that the seeing one hangs from and itself, each an even share of one
+  turn, so `ahead` still points at the thing: the turn is found again from where the shares have carried the seeing joint
+  (`turn_to_see_along`). `most`, `share` and `eases_over` work on that whole turn, so nothing more is kept. Other names are
+  passed over and logged once.
+- **`toward` of a `reach` or `foot` is where the elbow or knee points**: the middle joint lies in the plane of top, end and
+  it, lengths and end as without. A foot's knee points whatever the ground does, so it does not pop in the air or far off.
+  Near the line from top to end it goes over to how the limb would bend anyway (`ON_THE_LINE` to `PLAINLY_OFF_THE_LINE`,
+  in lengths of the upper bone). Some way of crossing that band has to swing quickly, as no rule is continuous all round
+  the line: it is put off the far side, so that straight through the line does not snap.
 - **A model's morph shapes are blended as its joints are** (`Rig::weights_nudged`), through fades, spaces, graphs and
   layers; an inertial switch eases each with a decay of its own (`Weight`, `inertia.rs`), which a save keeps. A layer from a
   joint outward weighs that branch's shapes. A limp figure keeps its face.

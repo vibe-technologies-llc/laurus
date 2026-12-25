@@ -95,7 +95,7 @@ impl Rig {
             Led::Bends { .. } => {
                 let as_it_was = turn(&stands[joint]);
 
-                self.reaches(stands, joint, to, Some(as_it_was), 1.0);
+                self.reaches(stands, joint, to, Some(as_it_was), 1.0, None);
             }
         }
     }
