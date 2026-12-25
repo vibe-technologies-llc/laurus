@@ -70,6 +70,9 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Tools and plumbing
 
+- [S] **Scratch folders emptied before they are used**: about a hundred test files name one by the process id and a counter and
+  never empty it, so where ids come round a test meets what an earlier run left, as one of `xtask` did before it emptied its own
+  (`rust-style.md`, *Tests*). Left: the same in every other crate, by one way of making them, and leftovers under `target/tmp` freed.
 - [M · deferred: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
   `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND` and `LAURUS_HOSTED_READER`
   run on every push as the hosted job runs the rest (`build.md`, *CI*).

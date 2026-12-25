@@ -1,29 +1,16 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use xtask::source::{files_under, read};
+
+use crate::scratch::scratch_folder;
 
 const EDITOR_SOURCE: &str = "crates/laurus-editor/src";
 const OPENS_A_DEVICE: &str = "without_a_window";
 const MAY_OPEN_ONE: [&str; 4] = ["device.rs", "filming.rs", "picture.rs", "seeing.rs"];
 const NOT_SOURCE: [&str; 2] = ["target", ".git"];
-
-static FOLDERS_MADE: AtomicUsize = AtomicUsize::new(0);
-
-fn scratch_folder() -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "devices-{}-{}",
-        process::id(),
-        FOLDERS_MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::create_dir_all(&folder).expect("a scratch folder");
-    folder
-}
 
 fn opening_a_device_on_their_own(folder: &Path) -> Vec<PathBuf> {
     files_under(&[folder.to_path_buf()], &NOT_SOURCE)

@@ -57,7 +57,8 @@ what is derived by working on it. Follow the data flow where that reads better.
 - **A test pinning a rule owes an input that breaks it.** Every check in `xtask` is driven
   over the tree and over inputs made to fail it, so a check that could never fire is caught.
 - A scratch folder is made under `CARGO_TARGET_TMPDIR`, named by the process id and a counter,
-  so tests in separate processes never share one.
+  so tests in separate processes never share one. An id comes round again and folders are left behind, so it is emptied
+  before it is used, as `scratch_folder` of `xtask` does.
 
 ## Rules name code that exists
 

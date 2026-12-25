@@ -2,8 +2,7 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::{self, Command},
-    sync::atomic::{AtomicUsize, Ordering},
+    process::Command,
 };
 
 use xtask::{
@@ -11,6 +10,8 @@ use xtask::{
     changes::{Graph, Member, Reach, Scope, listed, reached, since_base},
     lock::Difference,
 };
+
+use crate::scratch::scratch_folder;
 
 const METADATA: &str = r#"{
   "packages": [
@@ -50,8 +51,6 @@ const METADATA: &str = r#"{
   ]
 }"#;
 
-static FOLDERS_MADE: AtomicUsize = AtomicUsize::new(0);
-
 fn graph() -> Graph {
     Graph::parsed(METADATA.as_bytes(), Path::new("/work")).expect("a graph")
 }
@@ -74,17 +73,6 @@ fn scope_with_lock(changed: &[&str], lock: &Difference) -> Scope {
 
 fn lock_reaching(names: &[&str]) -> Difference {
     Difference::Crates(names.iter().map(|name| (*name).to_owned()).collect())
-}
-
-fn scratch_folder() -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "changes-{}-{}",
-        process::id(),
-        FOLDERS_MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::create_dir_all(&folder).expect("a scratch folder");
-    folder
 }
 
 fn git(folder: &Path, args: &[&str]) {

@@ -2,8 +2,6 @@ use std::{
     fs::{self, File},
     os::unix::fs::symlink,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, SystemTime},
 };
 
@@ -15,21 +13,10 @@ use xtask::{
     },
 };
 
+use crate::scratch::scratch_folder;
+
 const UNTOUCHED_FOR: u64 = 3;
 const FINGERPRINT: &str = r#"{"rustc":1,"features":"[]","profile":7,"rustflags":["-C","target-cpu=native"],"compile_kind":0,"target":3}"#;
-
-static FOLDERS_MADE: AtomicUsize = AtomicUsize::new(0);
-
-fn scratch_folder() -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "sweep-{}-{}",
-        process::id(),
-        FOLDERS_MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::create_dir_all(&folder).expect("a scratch folder");
-    folder
-}
 
 fn aged(path: &Path, by_days: u64) {
     let then = SystemTime::now() - days(by_days);

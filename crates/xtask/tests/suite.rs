@@ -7,6 +7,7 @@ mod layering;
 mod lock;
 mod manifests;
 mod rules;
+mod scratch;
 mod sweep;
 mod variables;
 

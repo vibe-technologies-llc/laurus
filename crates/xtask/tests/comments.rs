@@ -1,11 +1,8 @@
-use std::{
-    fs,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{fs, path::PathBuf};
 
 use xtask::source::{comments_in, files_under};
+
+use crate::scratch::scratch_folder;
 
 const ROOTS: [&str; 5] = ["crates", ".cargo", ".config", ".claude", ".github"];
 const ROOT_FILES: [&str; 4] = [
@@ -15,19 +12,6 @@ const ROOT_FILES: [&str; 4] = [
     "rust-toolchain.toml",
 ];
 const NOT_SOURCE: [&str; 3] = ["target", ".git", "worktrees"];
-
-static FOLDERS_MADE: AtomicUsize = AtomicUsize::new(0);
-
-fn scratch_folder() -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "comments-{}-{}",
-        process::id(),
-        FOLDERS_MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::create_dir_all(&folder).expect("a scratch folder");
-    folder
-}
 
 #[test]
 fn no_source_in_the_workspace_carries_a_comment() {
