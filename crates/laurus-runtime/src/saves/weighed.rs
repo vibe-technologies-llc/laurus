@@ -1,13 +1,13 @@
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_physics::Weighing;
-use laurus_scene::{Id, Known};
+use laurus_scene::{EvenAtRest, Id, Known};
 use toml::{Table, Value};
 
 const MOST_THAT_PRESS_ON_ONE: usize = 4096;
 const HEAVIEST: f64 = 1e12;
 
 pub fn taken(world: &mut World) -> Vec<(Entity, Vec<(Entity, f64)>)> {
-    let mut weighed = world.query::<(Entity, &Weighing)>();
+    let mut weighed = world.query_filtered::<(Entity, &Weighing), EvenAtRest>();
 
     weighed
         .iter(world)

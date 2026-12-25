@@ -168,10 +168,8 @@ impl GoesOn {
         let mut cloths = world.query_filtered::<(Entity, AnyOf<(&Hangs, &Lies)>), EvenAtRest>();
         let mut cables = world.query_filtered::<(Entity, AnyOf<(&Slung, &SlungAs)>), EvenAtRest>();
         let mut hung = world.query_filtered::<(Entity, AnyOf<(&Swings, &Hung)>), EvenAtRest>();
-        let mut landings = world.query_filtered::<(
-            Entity,
-            AnyOf<(&Lands, &WentThrough, &LandsAgain)>,
-        ), EvenAtRest>();
+        let mut landings = world
+            .query_filtered::<(Entity, AnyOf<(&Lands, &WentThrough, &LandsAgain)>), EvenAtRest>();
         let mut sheltered = world.query_filtered::<(Entity, &Sheltered), EvenAtRest>();
         let mut panned = world.query_filtered::<(Entity, &Panned), (With<Pans>, EvenAtRest)>();
         let mut films = world.query_filtered::<(Entity, &Playhead), (With<Video>, EvenAtRest)>();
