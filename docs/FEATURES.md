@@ -282,9 +282,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scripts
 
-- [S] **Entities asked for by what they are called together** (`script.md`, `scene.md`): `find` knows one id and `all_with` one part. Left: a part of names, as *flammable* or *checkpoint*, all that have one asked for, and the editor's search over the tree hearing them.
 - [S] **What a table of a project names packed by an export** (`script.md`, *Tables of a project*; `scene.md`, *Exporting*): a table a script reads is packed, and a model or a picture named only inside it is not, nor told as missing by `check`.
-- [S] **What eases, in the world too** (`script.md`, `interface.md`, *What eases*): `fade`, `slide` and `grow` are for panels. A number or a colour of any part brought somewhere over some seconds on the game's clock, told to who joined and kept in saves.
 - [M] **Others kept together by scripts, further** (`net.md`, *Hosted and joined by scripts*): who joined is let go as the host goes to another scene and is not taken along, which asks for a new message and a higher `PROTOCOL`; and a
   scene that reads well and fails as it opens ends the game with an error instead of leaving one in the menu, as any `go_to` does.
 - [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code.
@@ -542,7 +540,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Models, lamps and smoke in a layer that comes again are there only once** (`2d.md`): only what is flat comes round again. A second view of a split screen
   sees layers as the first does, and a solid in a layer is felt where it is written.
 - [S] **A shape of many pieces made by a script makes one late frame** (`breaking.md`): cutting one into 128 takes 16 ms, where the shape is brought in.
-- [S] **A flipbook that says when it is done** (`2d.md`): clips of a model have marks, and a cutscene calls `ends`; one of pictures does neither, so scripts ask every frame which picture is shown.
 - [M] **Tiles turned and mirrored in a cell** (`2d.md`): a cell names a tile and no more, so a sheet carries every corner four times.
 - [S] **A sprite that faces the eye in a world of three dimensions** (`2d.md`): upright or wholly, for figures and signs of pictures.
 - [S] **Loose sheets cut along what is empty** (`2d.md`): a sheet is an even grid, or a file of Aseprite. Left: a picture whose frames lie anywhere in it, found by what is clear between them, each with a rectangle of its own.
