@@ -1,7 +1,7 @@
 use std::hash::{Hash, Hasher};
 
 use glam::{DVec2, DVec3};
-use laurus_scene::{Bulk, Feel, FeltTiles, Side};
+use laurus_scene::{Bulk, Feel, FeltTiles, Filled, Side};
 use rapier3d_f64::prelude::{Aabb, Pose};
 
 use super::{BlockAt, Cells, Paving, Tiled};
@@ -82,7 +82,7 @@ impl Paving {
             rows.clone().any(|row| {
                 [column - 1, column]
                     .iter()
-                    .all(|column| self.feel_at([*column, row]) == Feel::Ladder)
+                    .all(|column| self.filled_at([*column, row]) == Filled::As(Feel::Ladder))
             })
         };
 

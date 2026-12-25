@@ -641,3 +641,30 @@ fn a_shape_said_to_be_a_platform_is_one_by_what_of_it_faces_up() {
     assert!(yard.world.get::<Embodied>(walker).is_some());
     assert!(yard.world.contains_resource::<Physics>());
 }
+
+#[test]
+fn a_slope_that_is_mirrored_is_walked_up_from_the_side_it_rises_from() {
+    let rows = [
+        format!("{} 9m 1 1 1 8m {}", row(".", 6), row(".", 6)),
+        row("1", 17),
+    ]
+    .join("\n");
+
+    for (from, way) in [(1.0, 1.0_f32), (16.0, -1.0)] {
+        let mut yard = flat();
+
+        yard.put((at([0.0, 2.0, 0.0]), map(&rows, "slope 0 1 8\nslope 1 0 9")));
+
+        let walker = yard.put((at([from, 1.0, 0.0]), runner()));
+        let mut highest = f64::NEG_INFINITY;
+
+        yard.walks(walker, [0.0; 3], A_SECOND / 2);
+
+        for _ in 0..A_SECOND * 3 {
+            yard.walks(walker, [3.0 * way, 0.0, 0.0], 1);
+            highest = highest.max(yard.at(walker).y);
+        }
+
+        assert!(highest > 1.9, "{way} {highest}");
+    }
+}

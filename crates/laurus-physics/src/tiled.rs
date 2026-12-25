@@ -11,7 +11,7 @@ use std::{
 };
 
 use laurus_core::span;
-use laurus_scene::{Edges, Feel, Feels, Tilemap, Tiles};
+use laurus_scene::{Edges, Feel, Feels, Filled, Tilemap, Tiles};
 use rapier3d_f64::prelude::{ColliderHandle, InteractionGroups, Pose, RigidBodyHandle};
 use rayon::prelude::*;
 
@@ -152,10 +152,13 @@ impl Paving {
         self.tiles.edges_within(&self.feels, from, to)
     }
 
-    fn feel_at(&self, [column, row]: [usize; 2]) -> Feel {
-        self.tiles
-            .number_at(column, row)
-            .map_or(Feel::Open, |tile| self.feels.of_tile(tile).as_it_is_felt())
+    fn filled_at(&self, [column, row]: [usize; 2]) -> Filled {
+        self.tiles.at(column, row).map_or(Filled::NOTHING, |tile| {
+            Filled::of(
+                self.feels.of_tile(tile.number()).as_it_is_felt(),
+                tile.lie(),
+            )
+        })
     }
 
     fn filled(&self, block: BlockAt) -> Vec<Fitted> {
@@ -328,7 +331,7 @@ impl Tiled {
             .tiles
             .cells_unlike(&before.tiles)
             .into_iter()
-            .filter(|cell| after.feel_at(*cell) != before.feel_at(*cell))
+            .filter(|cell| after.filled_at(*cell) != before.filled_at(*cell))
             .collect();
 
         if cells.len() > after.tiles.wide() * after.tiles.high() / PART_PAINTED_BY_PARTS {
@@ -348,7 +351,7 @@ impl Tiled {
         let climbed = cells.iter().filter(|cell| {
             [&before, &after]
                 .iter()
-                .any(|paving| paving.feel_at(**cell) == Feel::Ladder)
+                .any(|paving| paving.filled_at(**cell) == Filled::As(Feel::Ladder))
         });
         let mut blocks: BTreeSet<BlockAt> = climbed.copied().map(block_of).collect();
 

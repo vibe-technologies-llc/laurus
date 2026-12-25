@@ -5,7 +5,7 @@ use std::{
 
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
-use laurus_scene::{Tilemap, Tiles};
+use laurus_scene::{Lie, Tile, Tilemap, Tiles};
 use rapier3d_f64::prelude::{InteractionGroups, Pose, Vector};
 
 use super::{BlockAt, MadeOf, Paving, TILES_ALONG_A_BLOCK, Tiled, pooled::Level};
@@ -354,6 +354,30 @@ fn tiles_that_feel_alike_change_nothing_when_one_is_painted_over_the_other() {
     tiles.put([4, 4], Some(2));
 
     assert!(tiled.painted(tiles.clone()).expect("a part").is_empty());
+}
+
+#[test]
+fn a_turned_slope_makes_its_own_block_again_and_a_turned_whole_tile_none() {
+    let mut tiles = all_ground();
+
+    tiles.put([WIDE / 2 + 1, HIGH / 2], Some(9));
+
+    let mut tiled = tiled(&tiles);
+    let at = |column: usize, lie: Lie, number: u32| {
+        let mut tiles = tiles.clone();
+
+        tiles.lay([column, HIGH / 2], Tile::new(number, lie));
+        tiles
+    };
+
+    let whole = at(5, Lie::AS_IT_IS.turned_right(), 1);
+
+    assert!(tiled.painted(whole).expect("a part").is_empty());
+
+    let slope = at(WIDE / 2 + 1, Lie::AS_IT_IS.mirrored(), 9);
+    let turned = tiled.painted(slope).expect("a part");
+
+    assert_eq!(turned, BTreeSet::from([[1, 0]]));
 }
 
 #[test]

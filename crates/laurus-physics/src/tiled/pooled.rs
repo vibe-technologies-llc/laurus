@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
-use laurus_scene::Feel;
+use laurus_scene::Filled;
 use rapier3d_f64::prelude::{Aabb, InteractionGroups, Pose};
 use rayon::prelude::*;
 
@@ -73,7 +73,7 @@ impl Paving {
     fn runs_down(&self, columns: Range<usize>) -> Vec<Vec<Run>> {
         let high = self.tiles.high();
         let mut runs: Vec<Vec<Run>> = vec![Vec::new(); columns.len()];
-        let mut above = vec![Feel::Open; columns.len()];
+        let mut above = vec![Filled::NOTHING; columns.len()];
 
         for from in (0..high).step_by(TILES_ALONG_A_BLOCK) {
             let rows = from..(from + TILES_ALONG_A_BLOCK).min(high);
@@ -82,19 +82,19 @@ impl Paving {
                 .tiles
                 .is_bare_within([columns.start, rows.start], [columns.end, rows.end])
             {
-                above.fill(Feel::Open);
+                above.fill(Filled::NOTHING);
                 continue;
             }
 
             for row in rows {
                 for (at, column) in columns.clone().enumerate() {
-                    let feel = self.feel_at([column, row]);
-                    let goes_on = above[at].fills_its_foot() && feel.fills_its_top();
+                    let filled = self.filled_at([column, row]);
+                    let goes_on = filled.holds_up(&above[at]);
 
                     match runs[at].last_mut() {
                         Some(run) if goes_on => run.foot = row + 1,
 
-                        _ if feel.is_filled() => runs[at].push(Run {
+                        _ if filled.is_filled() => runs[at].push(Run {
                             top: row,
                             foot: row + 1,
                         }),
@@ -102,7 +102,7 @@ impl Paving {
                         _ => {}
                     }
 
-                    above[at] = feel;
+                    above[at] = filled;
                 }
             }
         }
@@ -212,7 +212,7 @@ impl Pool<'_> {
 
         let [along, up] = [at.x - column as f64, at.y + row as f64 + 1.0];
 
-        self.paving.feel_at([column, row]).is_filled_at(along, up)
+        self.paving.filled_at([column, row]).is_filled_at(along, up)
     }
 
     pub fn level_at(&self, at: DVec3) -> Option<Level> {
@@ -257,7 +257,7 @@ impl Pool<'_> {
     }
 
     fn up_to(&self, column: usize, run: Run) -> f64 {
-        let filled = self.paving.feel_at([column, run.top]).filled_up_to();
+        let filled = self.paving.filled_at([column, run.top]).filled_up_to();
 
         (filled - 1.0 - run.top as f64) * self.paving.metres
     }

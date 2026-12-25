@@ -71,7 +71,7 @@ pub use crate::{
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
     feels::{Feel, Feels, MOST_TILES_FELT, NamesNoKind},
-    felt::{Bulk, Edges, FeltTiles, Side, leans_alike},
+    felt::{Bulk, Edge, Edges, FeltTiles, Filled, Side, leans_alike},
     form::{Form, Grids},
     header::{headed, undated},
     id::{Id, Known},

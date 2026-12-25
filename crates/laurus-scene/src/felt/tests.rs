@@ -1,7 +1,11 @@
 use glam::DVec2;
 
-use super::{Bulk, Side};
-use crate::{feels::Feels, kinds::Kinds, tiles::Tiles};
+use super::{Bulk, Edge, Filled, Side};
+use crate::{
+    feels::{Feel, Feels},
+    kinds::Kinds,
+    tiles::{Lie, Tiles},
+};
 
 fn grid(text: &str) -> Tiles {
     Tiles::read(text).expect("a grid")
@@ -141,4 +145,120 @@ fn a_part_of_a_map_is_felt_as_it_is_in_the_whole_of_it() {
         .sum();
 
     assert!((parts - around).abs() < 1e-9, "{parts} {around}");
+}
+
+const SHAPES: [Feel; 7] = [
+    Feel::Whole,
+    Feel::Slope([0.0, 1.0]),
+    Feel::Slope([0.0, 0.5]),
+    Feel::Slope([0.5, 0.5]),
+    Feel::Slope([0.5, 1.0]),
+    Feel::Ceiling([0.5, 0.0]),
+    Feel::Ceiling([1.0, 0.5]),
+];
+
+fn samples() -> impl Iterator<Item = [f64; 2]> {
+    (0..13)
+        .flat_map(|row| (0..13).map(move |column| [column, row]))
+        .map(|[column, row]: [i32; 2]| {
+            [
+                (f64::from(column) + 0.37) / 13.4,
+                (f64::from(row) + 0.71) / 13.9,
+            ]
+        })
+}
+
+#[test]
+fn a_tile_turned_or_mirrored_is_filled_where_the_tile_it_was_is_carried() {
+    for feel in SHAPES {
+        for lie in Lie::ALL {
+            let turned = Filled::of(feel, lie);
+
+            for [along, up] in samples() {
+                let [was_along, was_up] = lie.moves_back([along, up]);
+
+                assert_eq!(
+                    turned.is_filled_at(along, up),
+                    Filled::As(feel).is_filled_at(was_along, was_up),
+                    "{feel:?} {lie:?} at {along} {up}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_slope_mirrored_rises_the_other_way_and_a_ceiling_turned_over_is_a_floor() {
+    let mirrored = Lie::AS_IT_IS.mirrored();
+    let over = Lie::AS_IT_IS.turned_right().turned_right();
+
+    assert_eq!(
+        Filled::of(Feel::Slope([0.0, 0.5]), mirrored),
+        Filled::As(Feel::Slope([0.5, 0.0]))
+    );
+    assert_eq!(
+        Filled::of(Feel::Ceiling([0.5, 1.0]), over),
+        Filled::As(Feel::Slope([1.0, 0.5]))
+    );
+    assert_eq!(
+        Filled::of(Feel::Slope([0.5, 0.5]), over),
+        Filled::As(Feel::Ceiling([0.5, 0.5]))
+    );
+    assert!(matches!(
+        Filled::of(Feel::Slope([0.5, 0.5]), Lie::AS_IT_IS.turned_right()),
+        Filled::Against(_)
+    ));
+}
+
+#[test]
+fn a_platform_a_ladder_and_an_open_tile_stand_as_they_did_however_they_lie() {
+    for feel in [Feel::Platform, Feel::Ladder, Feel::Open, Feel::Whole] {
+        for lie in Lie::ALL {
+            assert_eq!(Filled::of(feel, lie), Filled::As(feel), "{feel:?} {lie:?}");
+        }
+    }
+}
+
+#[test]
+fn each_way_of_a_shape_is_ringed_by_closed_sides_that_hold_as_much_as_it_did() {
+    for (feels, filled) in [
+        ("slope 0 1 1", 0.5),
+        ("slope 0.5 0.5 1", 0.5),
+        ("slope 0 0.5 1", 0.25),
+        ("ceiling 0.5 1 1", 0.75),
+    ] {
+        for word in ["1", "1r", "1rr", "1l", "1m", "1mr", "1mrr", "1ml"] {
+            let found = sides(word, feels);
+
+            assert!(is_closed(&found), "{feels} {word}: {found:?}");
+            assert_eq!(enclosed_by(&found), filled, "{feels} {word}: {found:?}");
+        }
+    }
+}
+
+#[test]
+fn walls_and_floors_of_turned_halves_join_across_cells_and_are_bare_where_nothing_lies_against() {
+    let half = "slope 0.5 0.5 1";
+    let upright = sides("1r\n1r\n", half);
+    let side_by_side = sides("1r 1r\n", half);
+    let mirrored_apart = sides("1l 1r\n", half);
+
+    assert_eq!(upright.len(), 4, "{upright:?}");
+    assert_eq!(side_by_side.len(), 8, "{side_by_side:?}");
+    assert_eq!(mirrored_apart.len(), 4, "{mirrored_apart:?}");
+
+    for found in [upright, side_by_side, mirrored_apart] {
+        assert!(is_closed(&found), "{found:?}");
+    }
+}
+
+#[test]
+fn a_turned_half_holds_up_water_only_where_it_reaches_the_edge() {
+    let left = Filled::of(Feel::Slope([0.5, 0.5]), Lie::AS_IT_IS.turned_right());
+    let right = Filled::of(Feel::Slope([0.5, 0.5]), Lie::AS_IT_IS.turned_left());
+
+    assert_eq!(left.covers(Edge::Bottom), [0.0, 0.5]);
+    assert_eq!(right.covers(Edge::Bottom), [0.5, 1.0]);
+    assert!(left.holds_up(&left));
+    assert!(!left.holds_up(&right));
 }
