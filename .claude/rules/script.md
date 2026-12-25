@@ -41,7 +41,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
 - **`after` and `every` give a handle** (`Waiting`, in `Later`), whole numbers from 1 counted in `Later::given`, carried to
   the next scene (`has_given_the_waits_of`) and saved (`waits_given`), so none is given twice. `call_off` takes back only what
   waits for the asker. `every` is a sixtieth of a second at the least, tells once a frame at most and lets passed beats go,
-  keeping its grid; what waits for a gone entity is dropped when due. A saved entry is `[when, to, what, with_it]`, then the
+  keeping its grid; what waits for a gone entity is dropped when due. What falls due in
+  one frame is told together, so calling off from within `told` does not hold back another of the same frame. A saved entry is `[when, to, what, with_it]`, then the
   handle and the interval where it has them.
 - **Sums about places**: `right_of`, `up_of`, `from_within`, `to_within` (zeros within no size), `bearing_to` (the parent's
   frame, as `place.bearing` is); vectors have `pitch` and `turned`, clockwise seen from the end of the axis.
