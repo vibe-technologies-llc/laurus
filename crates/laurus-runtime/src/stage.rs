@@ -933,7 +933,12 @@ impl Stage {
         let mut terrains =
             Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let strewing = Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
-        let along = Along::kept_in(folders.library.clone(), wanted.clone());
+        let along = Along::kept_in(
+            (folders.library.clone(), library.clone()),
+            roots.clone(),
+            &watcher,
+            wanted.clone(),
+        );
         let sprites = Sprites::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let of_effects = EffectFiles::of(roots.clone(), &watcher);
         let of_particles =
@@ -2846,6 +2851,7 @@ impl Stage {
                 Or<(
                     With<scene::Row>,
                     With<scene::Profile>,
+                    With<scene::Moulding>,
                     With<Cable>,
                     With<scene::Block>,
                 )>,

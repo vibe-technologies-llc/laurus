@@ -2,7 +2,9 @@ use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_core::{OnARail, Rail};
 use laurus_render::{Exposure, Flat, View};
-use laurus_scene::{self as scene, Clock, Curve, Id, Point, Profile, River, Road, Row, Standing};
+use laurus_scene::{
+    self as scene, Clock, Curve, Id, Moulding, Point, Profile, River, Road, Row, Standing,
+};
 
 use super::{
     Rollings,
@@ -133,10 +135,13 @@ pub fn closes(world: &World, goes_along: Entity) -> Option<bool> {
     let profile = world
         .get::<Profile>(goes_along)
         .map(|profile| profile.closes);
+    let moulding = world
+        .get::<Moulding>(goes_along)
+        .map(|moulding| moulding.closes);
     let ways = world.get::<River>(goes_along).map(|_| false);
     let roads = world.get::<Road>(goes_along).map(|_| false);
 
-    [dolly, row, profile, ways, roads]
+    [dolly, row, profile, moulding, ways, roads]
         .into_iter()
         .flatten()
         .reduce(|one, other| one || other)

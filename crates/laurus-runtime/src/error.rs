@@ -31,6 +31,12 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the model {file} cannot be bent along a curve")]
+    Unmoulded {
+        file: String,
+        #[source]
+        source: laurus_asset::Unmoulded,
+    },
     #[error("the library could not be gone through")]
     Library {
         #[source]

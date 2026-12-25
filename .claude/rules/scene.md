@@ -271,7 +271,8 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - **What a project needs is gathered once** (`Gathered`) for both `exported` and `laurus cook` (`cooked_ahead`). A part that
   names a file says so in one table, `FIELDS` (`named.rs`); ground pictures are cooked by use (`pictures_of`).
 - Of sounds only those a rule is for are cooked (`sounds_asked_of`; `asset.md`, *What is done to a file as it is brought in*).
-- Nothing is left to cook on opening; a failure is said, stops nothing and ends the command in error.
+- Nothing is left to cook on opening but what lies on the ground (`along.md`); a failure is said, stops nothing and ends the
+  command in error.
 - Models and pictures cook `COOKED_AT_ONCE` at a time and wait past `MOST_BYTES_OF_SOURCES_AT_ONCE` of sources, to bound
   memory.
 - `laurus sweep` frees the library (`asset.md`); `laurus words` handles tables of words (`interface.md`).

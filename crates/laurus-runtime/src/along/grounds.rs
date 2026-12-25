@@ -12,7 +12,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_asset::Ground;
 use laurus_physics::{Body, Groundwork, Walker};
-use laurus_scene::{Profile, Row, Standing, Static, Terrain};
+use laurus_scene::{Moulding, Profile, Row, Standing, Static, Terrain};
 
 use crate::{regions::Afar, terrains::Terrains};
 
@@ -73,8 +73,14 @@ impl Land {
     }
 }
 
-pub fn lies_on_the_ground(rows: Query<'_, '_, &Row>, profiles: Query<'_, '_, &Profile>) -> bool {
-    rows.iter().any(|row| row.grounded) || profiles.iter().any(|profile| profile.grounded)
+pub fn lies_on_the_ground(
+    rows: Query<'_, '_, &Row>,
+    profiles: Query<'_, '_, &Profile>,
+    mouldings: Query<'_, '_, &Moulding>,
+) -> bool {
+    rows.iter().any(|row| row.grounded)
+        || profiles.iter().any(|profile| profile.grounded)
+        || mouldings.iter().any(|moulding| moulding.grounded)
 }
 
 fn stands_still_and_holds(entities: &Entities, entity: Entity) -> bool {
@@ -83,6 +89,7 @@ fn stands_still_and_holds(entities: &Entities, entity: Entity) -> bool {
             && !entity.contains::<Terrain>()
             && !entity.contains::<Row>()
             && !entity.contains::<Profile>()
+            && !entity.contains::<Moulding>()
             && !entity.contains::<Body>()
             && !entity.contains::<Walker>()
     })

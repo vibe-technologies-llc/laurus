@@ -119,6 +119,21 @@ impl Spacing {
     }
 }
 
+pub fn ends_along(
+    track: &Track,
+    spacing: &Spacing,
+    ground: impl Fn(DVec3) -> Option<DVec3>,
+) -> Vec<Stood> {
+    if track.closes {
+        return Vec::new();
+    }
+
+    [(0.0, Stands::First, 0), (track.metres(), Stands::Last, 1)]
+        .into_iter()
+        .map(|(gone, stands, seed)| spacing.stood(&track.at(gone), &ground, (stands, [seed, 0])))
+        .collect()
+}
+
 pub fn row_along(
     track: &Track,
     spacing: &Spacing,

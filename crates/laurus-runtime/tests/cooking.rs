@@ -6,11 +6,13 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_asset::{Bumps, Cutting, FinishTimes, Heights, Library, Made, Plain, Since, imported};
+use laurus_asset::{
+    Block, Bumps, Cutting, FinishTimes, Heights, Library, Made, Pack, Plain, Since, imported,
+};
 use laurus_core::{Further, Through};
 use laurus_runtime::{
-    Capture, CookedAhead, Filming, Game, Gpu, OneCooked, Plant, Size, Stage, Why, captured,
-    cooked_ahead, exported, library_swept, plant_into, stale_in_the_library,
+    Capture, CookedAhead, Filming, Game, Gpu, OneCooked, Plant, Size, Stage, Why, block_into,
+    captured, cooked_ahead, exported, library_swept, plant_into, stale_in_the_library,
 };
 use parking_lot::Mutex;
 
@@ -576,4 +578,111 @@ breaks = {}
         assert_eq!(here.it, there.it);
         assert_eq!(here.it.chips.len(), chips);
     }
+}
+
+const RAILED: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.rail]
+moulding = { model = "beam.glb" }
+
+[entities.rail-1]
+parent = "rail"
+point.rank = 1
+
+[entities.rail-2]
+parent = "rail"
+place.at = [50.0, 0.0, 0.0]
+point.rank = 2
+
+[entities.kerb]
+profile = {}
+
+[entities.kerb-1]
+parent = "kerb"
+point.rank = 1
+
+[entities.kerb-2]
+parent = "kerb"
+place.at = [0.0, 0.0, 12.0]
+point.rank = 2
+
+[entities.steps]
+block = {}
+
+[entities.lain]
+profile = { grounded = true }
+
+[entities.lain-1]
+parent = "lain"
+point.rank = 1
+
+[entities.lain-2]
+parent = "lain"
+place.at = [8.0, 0.0, 0.0]
+point.rank = 2
+"#;
+
+fn railed(scratch: &Scratch) -> PathBuf {
+    let project = scratch.path("railed");
+    let beam = Block {
+        size: [2.0, 0.2, 0.1],
+        is_round: false,
+        colour: [150, 110, 70],
+        top: None,
+        glows: 0.0,
+    };
+
+    fs::create_dir_all(&project).expect("a project's folder");
+    fs::write(project.join("project.toml"), PROJECT).expect("a project");
+    fs::write(project.join("meadow.toml"), RAILED).expect("a scene");
+    block_into(&project.join("beam.glb"), &beam).expect("a beam");
+
+    project
+}
+
+#[test]
+fn what_is_laid_along_a_curve_is_cooked_ahead_and_found_there_the_next_time() {
+    let scratch = Scratch::with_a_scene();
+    let project = railed(&scratch);
+
+    let (first, told) = cooked(&project, &scratch);
+    let (second, _) = cooked(&project, &scratch);
+
+    let parts = first.made - 1;
+
+    assert!(parts >= 4, "{told:?}");
+    assert!(told.contains(&"made rail".to_owned()), "{told:?}");
+    assert!(told.contains(&"made kerb".to_owned()), "{told:?}");
+    assert!(told.contains(&"made steps".to_owned()), "{told:?}");
+    assert_eq!([first.failed, first.left_to_play], [0, 1]);
+    assert_eq!([second.made, second.there_before], [0, first.made]);
+}
+
+#[test]
+fn an_export_holds_the_model_that_is_bent_and_the_parts_cooked_of_it() {
+    let scratch = Scratch::with_a_scene();
+    let project = railed(&scratch);
+    let into = scratch.path("export");
+
+    fs::write(scratch.path("program"), "a program").expect("a program");
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+
+    let cooked = pack
+        .names()
+        .filter(|name| name.starts_with("cooked/models/"))
+        .count();
+
+    assert!(pack.names().any(|name| name == "beam.glb"));
+    assert!(cooked > 4, "{cooked}");
+    assert_eq!(made.left_to_play, 1);
 }

@@ -24,8 +24,8 @@ use glam::DVec3;
 use laurus_core::span;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
-    EvenAtRest, Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Row,
-    Scene, Standing, Strewn, Terrain, Unfolded, truly_standing,
+    EvenAtRest, Id, Known, MadeFrom, Model, Moulding, Part, Parts, Place, Region as Reaches,
+    Registry, Row, Scene, Standing, Strewn, Terrain, Unfolded, truly_standing,
 };
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
@@ -260,6 +260,7 @@ fn names_in(scene: &Scene) -> BTreeSet<String> {
         .values()
         .flat_map(|written| {
             let in_a_row = written.part::<Row>().unwrap_or_default();
+            let moulded = written.part::<Moulding>().unwrap_or_default();
 
             [
                 written.part::<Model>().map(|model| model.file),
@@ -269,6 +270,7 @@ fn names_in(scene: &Scene) -> BTreeSet<String> {
             .into_iter()
             .flatten()
             .chain(in_a_row.files().map(str::to_owned))
+            .chain(moulded.files().map(str::to_owned))
             .collect::<Vec<_>>()
         })
         .filter(|file| !file.is_empty())
@@ -350,7 +352,19 @@ impl Entering {
                     .into_iter()
                     .flat_map(|(row, cast)| row.files().map(|file| (file.to_owned(), cast)));
 
-                itself.into_iter().chain(in_a_row).collect::<Vec<_>>()
+                let at_the_ends = written
+                    .part::<Moulding>()
+                    .zip(solid.as_ref().map(Solid::cast_along))
+                    .into_iter()
+                    .flat_map(|(moulding, cast)| {
+                        [moulding.first, moulding.last].map(|file| (file, cast))
+                    });
+
+                itself
+                    .into_iter()
+                    .chain(in_a_row)
+                    .chain(at_the_ends)
+                    .collect::<Vec<_>>()
             })
             .filter(|(file, _)| !file.is_empty())
             .collect();

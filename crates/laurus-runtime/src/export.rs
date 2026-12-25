@@ -14,6 +14,7 @@ use laurus_interface::{ENGLISH, Language};
 use laurus_scene::{Credit, Manifest};
 
 use crate::{
+    along::ahead,
     cook::{Is, all_cooked, to_cook},
     entry::entry_written,
     error::{Error, Result},
@@ -44,6 +45,7 @@ pub struct Exported {
     pub missing: BTreeSet<String>,
     pub voices_lacking: BTreeMap<Language, BTreeSet<String>>,
     pub sizes: Sizes,
+    pub left_to_play: usize,
 }
 
 fn voicing_of(gathered: &mut Gathered, opened: &Opened) -> Voicing {
@@ -127,6 +129,7 @@ fn is_larger(one: &Path, other: &Path) -> bool {
 
 pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result<Cooked> {
     let all = to_cook(&gathered);
+    let laid = gathered.laid.laid;
     let mut packed = gathered.plain;
     let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
@@ -189,6 +192,29 @@ pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result
                     .insert(one.named.clone());
                 packed.insert(name, path);
             }
+        }
+    }
+
+    for (called, part) in ahead::cooked(&laid, library) {
+        let part = match part {
+            Ok(part) => part,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    entity = called,
+                    "what is laid along a curve could not be cooked, and is made as it is played"
+                );
+
+                continue;
+            }
+        };
+
+        if let Some(name) = named_within(library.folder(), &part.path) {
+            let name = format!("{COOKED}/{name}");
+
+            sources.entry(name.clone()).or_default().insert(part.called);
+            packed.insert(name, part.path);
         }
     }
 
@@ -405,6 +431,7 @@ pub fn exported_with(
     let voicing = voicing_of(&mut gathered, &opened);
     let beside = manifests_beside_what_they_say(&opened, &gathered);
 
+    let left_to_play = gathered.laid.left_to_play;
     let cooked = cooked_for_a_pack(gathered, &library)?;
     let sources = Sources {
         of: cooked.sources,
@@ -451,5 +478,6 @@ pub fn exported_with(
         missing,
         voices_lacking: voicing.lacking,
         sizes,
+        left_to_play,
     })
 }

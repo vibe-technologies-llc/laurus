@@ -8,12 +8,13 @@ use laurus_asset::{ReadAs, Role, Tags, colours_kept_in, files, links_of};
 use laurus_core::is_named_as_a_model;
 use laurus_physics::{Breaks, Cuts};
 use laurus_scene::{
-    CastFile, Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Particles,
-    Registry, Resolved, Scene, Sky, Spot, Sprite, StoryFile, Terrain, Tilemap, Value,
-    effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
+    Block, CastFile, Decal, Dress, Flat, Ground, MadeClip, Material, MaterialFile, Model, Moulding,
+    Part, Particles, Profile, Registry, Resolved, Scene, Sky, Spot, Sprite, StoryFile, Terrain,
+    Tilemap, Value, effect::EffectFile, file_of_a_made_clip, name_of_a_made_clip,
 };
 
 use crate::{
+    along::ahead::LaidAcross,
     decals::pictures_of_a_decal,
     error::{Error, Result},
     export::GAME,
@@ -59,6 +60,7 @@ pub struct Gathered {
     pub spoken: BTreeSet<String>,
     pub broken: BTreeMap<PathBuf, BTreeSet<(String, Cuts)>>,
     pub missing: BTreeSet<String>,
+    pub laid: LaidAcross,
     pub terrain: BTreeSet<String>,
 }
 
@@ -348,7 +350,7 @@ impl Gathering<'_> {
                 tracing::warn!(
                     error = error as &dyn std::error::Error,
                     scene = %path.display(),
-                    "what a flat scene calls for could not be laid out, and what breaks of it is cut as it is played"
+                    "what a scene calls for could not be laid out, and what is made of it is made as it is played"
                 );
             })
             .ok()
@@ -650,11 +652,26 @@ impl Gathering<'_> {
             }
         }
 
-        let as_it_is_played = scene
-            .part::<Flat>()
-            .and_then(|_| self.with_all_it_calls_for(path));
+        let calls_for_what_is_laid = scene.entities.values().any(|entity| {
+            entity.from.is_some()
+                || [Profile::NAME, Moulding::NAME, Block::NAME]
+                    .iter()
+                    .any(|part| entity.parts.contains_key(*part))
+        });
+        let as_it_is_played = (scene.part::<Flat>().is_some() || calls_for_what_is_laid)
+            .then(|| self.with_all_it_calls_for(path))
+            .flatten();
 
-        for (Dress { file, variant }, cuts) in cut_for(as_it_is_played.as_ref().unwrap_or(&scene)) {
+        self.gathered
+            .laid
+            .takes(as_it_is_played.as_ref().unwrap_or(&scene), &roots);
+
+        let cut_scene = scene
+            .part::<Flat>()
+            .and(as_it_is_played.as_ref())
+            .unwrap_or(&scene);
+
+        for (Dress { file, variant }, cuts) in cut_for(cut_scene) {
             if let Some(found) = found_among(&roots, &file) {
                 self.gathered
                     .broken

@@ -31,7 +31,7 @@ use laurus_render::{
     Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Pose, Reflects, RoughnessIn, Seeping,
     Sheen, Shutter, Stillness, Texels, TextureId, Textured, View, World, bytes_of_a_hierarchy,
 };
-use laurus_scene::{self as scene, Dress, Row, Standing, Strewn, folder_of_the_clips_of};
+use laurus_scene::{self as scene, Dress, Moulding, Row, Standing, Strewn, folder_of_the_clips_of};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -1429,8 +1429,21 @@ impl Needed {
             })
         });
 
+        let in_mouldings = written.entities.values().flat_map(|entity| {
+            let moulding = entity.part::<Moulding>();
+            let cast = entity.part::<Solid>().as_ref().map(Solid::cast_along);
+
+            moulding.into_iter().flat_map(move |moulding| {
+                moulding.files().map(|file| {
+                    let cast = cast.filter(|_| file != moulding.model);
+
+                    (moulding.dressed_as(file), Guise::Whole, cast)
+                })
+            })
+        });
+
         Self(
-            needs_of(asked.chain(in_rows))
+            needs_of(asked.chain(in_rows).chain(in_mouldings))
                 .into_iter()
                 .chain(strewn)
                 .chain(moves.iter().map(|file| only_moves(file)))

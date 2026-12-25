@@ -539,6 +539,10 @@ impl Library {
         })
     }
 
+    pub fn path_of_a_part_along(&self, part: &Part) -> PathBuf {
+        self.path_of_model(&name_of_a_part_along(part))
+    }
+
     pub fn part_along(
         &self,
         drawn: &dyn Draws,
@@ -548,7 +552,7 @@ impl Library {
         self.wanted.still()?;
 
         let name = name_of_a_part_along(part);
-        let path = self.path_of_model(&name);
+        let path = self.path_of_a_part_along(part);
 
         if let Ok(it) = begun_on_a_shelf(&path, how_far) {
             return Ok(Cooked::before(name, it));
@@ -557,7 +561,7 @@ impl Library {
         let it = {
             let _cooks = span("cook a part drawn along a curve");
 
-            drawn.strip(part).cooked().unwrap_or_default()
+            drawn.cooked(part).unwrap_or_default()
         };
 
         if !self.is_packed() {

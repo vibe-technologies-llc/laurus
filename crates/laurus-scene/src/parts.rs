@@ -452,7 +452,68 @@ crate::part! {
 }
 
 crate::part! {
-    "point" => Point says "A point the dolly, the river, the road, the row, the profile or the cable above it goes through, where its entity stands; its roll leans what is laid along a curve there." {
+    "moulding" => Moulding says "A model made in one length, joined end to end and bent along the curve through the points right below its entity: a balustrade, a rail, a gutter. Its width, from left to right, lies along the curve." {
+        model: String = String::new(), Kind::Text, "The model that is joined end to end and bent along the curve.";
+        variant: String = String::new(), Kind::Text, "Which of the variants its files have they wear, by name; empty wears them as they were made.";
+        wears: String = String::new(), Kind::Text, "The materials of the project's own they wear, one a line: a file for all of each, or a slot, a colon and a file.";
+        nits: f32 = 1.0, TIMES, "How many times brighter what glows in them is made.";
+        long: Option<f32> = None, Kind::number(0.01, 1e5, "m"), "How long one length is along the curve, in metres, where it is modelled to overlap the next; nothing takes the box about it.";
+        turned: f32 = 0.0, WHOLE_TURNS, "How far it is turned to the right from lying along the curve before it is bent, in degrees, by whole quarter turns.";
+        upright: bool = true, Kind::Flag, "Whether it stands plumb however steep the curve is; otherwise it leans with it.";
+        aside: f32 = 0.0, Kind::number(-1e4, 1e4, "m"), "How far to the right of the curve it lies, in metres; negative is to the left.";
+        above: f32 = 0.0, Kind::number(-1e4, 1e4, "m"), "How far above the curve, or the ground, it lies, in metres; negative sinks it.";
+        grounded: bool = false, Kind::Flag, "Whether it lies on the ground under the curve, terrain or whatever is static and solid, and not on the curve itself.";
+        closes: bool = false, Kind::Flag, "Whether the curve goes on from its last point to its first.";
+        first: String = String::new(), Kind::Text, "The model that stands at the beginning, as it was made; nothing stands none.";
+        last: String = String::new(), Kind::Text, "The model that stands at the end, as it was made; nothing stands none.";
+    },
+    shown: {
+        "" [
+            model,
+            long as "Length",
+            grounded as "Follows ground",
+            closes as "Closed",
+        ]
+        "Lies" [
+            turned as "Turned by",
+            upright,
+            aside as "Offset" in -10.0 .. 10.0,
+            above as "Height" in -5.0 .. 5.0,
+        ]
+        "Ends" [
+            first as "At beginning",
+            last as "At end",
+        ]
+        "Look" [
+            variant,
+            wears,
+            nits as "Glow" in 0.0 .. 10.0,
+        ]
+    }
+}
+
+impl Moulding {
+    pub fn files(&self) -> [&str; 3] {
+        [&self.model, &self.first, &self.last].map(String::as_str)
+    }
+
+    pub fn quarters(&self) -> u8 {
+        ((self.turned / 90.0).round() as i64).rem_euclid(4) as u8
+    }
+
+    pub fn dressed_as(&self, file: &str) -> Model {
+        Model {
+            file: file.to_owned(),
+            variant: self.variant.clone(),
+            wears: self.wears.clone(),
+            nits: self.nits,
+            ..Model::default()
+        }
+    }
+}
+
+crate::part! {
+    "point" => Point says "A point the dolly, the river, the road, the row, the profile, the moulding or the cable above it goes through, where its entity stands; its roll leans what is laid along a curve there." {
         rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes along the way; the lowest is where it leaves from.";
     }
 }

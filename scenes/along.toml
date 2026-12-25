@@ -280,6 +280,36 @@ parent = "pipe"
 place.at = [19.00, 7.99, -20.00]
 point.rank = 8
 
+[entities.balustrade]
+name = "the balustrade"
+moulding = {
+    model = "along/balustrade.glb",
+    first = "along/gatepost.glb",
+    last = "along/gatepost.glb",
+    grounded = true
+}
+solid.shape = "mesh"
+
+[entities.balustrade-1]
+parent = "balustrade"
+place.at = [8.6, 4.0, 7.5]
+point.rank = 1
+
+[entities.balustrade-2]
+parent = "balustrade"
+place.at = [10.5, 4.6, 3.0]
+point.rank = 2
+
+[entities.balustrade-3]
+parent = "balustrade"
+place.at = [15.0, 6.6, 1.5]
+point.rank = 3
+
+[entities.balustrade-4]
+parent = "balustrade"
+place.at = [20.0, 8.0, 2.5]
+point.rank = 4
+
 [entities.eyes]
 name = "Down the lane"
 place = { at = [2.6, 6.39, 17.5], pitch = -13.0, bearing = -4.0 }

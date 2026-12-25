@@ -39,9 +39,10 @@ mod worked;
 
 pub use crate::{
     along::{
-        Drawn as DrawnAlong, Draws, Knot, MOST_IN_A_ROW, Outline, Part as PartAlong,
-        Skin as SkinAlong, Spacing, Stands, Stood, Strip, Track as TrackAlong, Way as WayAlong,
-        row_along,
+        Abreast, Drawn as DrawnAlong, Draws, Knot, LeftBehind, Lies, MOST_IN_A_ROW,
+        MOST_TRIANGLES_MOULDED, MOST_TRIANGLES_OF_A_MOULDED_PART, Moulded, Outline,
+        Part as PartAlong, Skin as SkinAlong, Spacing, Stands, Stock, Stood, Strip,
+        Track as TrackAlong, Unmoulded, Way as WayAlong, ends_along, row_along,
     },
     aseprite::{Amiss, Bound, Film, Goes, Slice, SliceKey, Slices, Tag},
     blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},

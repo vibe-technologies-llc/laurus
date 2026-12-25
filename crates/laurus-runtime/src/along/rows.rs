@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use glam::{DVec3, Vec2, Vec3};
 use laurus_asset::{Stands, Stood};
@@ -123,6 +123,54 @@ impl InARow {
             .enumerate()
             .skip(chunk * IN_A_CHUNK)
             .take(IN_A_CHUNK)
+    }
+}
+
+pub struct Together {
+    rows: Vec<Arc<InARow>>,
+    files: Vec<String>,
+}
+
+impl Together {
+    pub fn of(rows: Vec<Arc<InARow>>) -> Self {
+        let files = rows.iter().flat_map(|row| row.models.clone()).collect();
+
+        Self { rows, files }
+    }
+}
+
+impl Grows for Together {
+    fn largest(&self) -> f32 {
+        self.rows
+            .iter()
+            .map(|row| row.largest)
+            .fold(f32::MIN_POSITIVE, f32::max)
+    }
+
+    fn around(&self) -> [Vec3; 2] {
+        self.rows.iter().map(|row| row.around).fold(
+            [Vec3::INFINITY, Vec3::NEG_INFINITY],
+            |[least, most], [one, other]| [least.min(one), most.max(other)],
+        )
+    }
+
+    fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
+        self.rows
+            .iter()
+            .enumerate()
+            .flat_map(|(number, row)| {
+                row.grown_between(least, most)
+                    .into_iter()
+                    .map(move |stem| Stem {
+                        model: stem.model + number * MODELS_IN_A_ROW,
+                        ..stem
+                    })
+            })
+            .collect()
+    }
+
+    fn models(&self) -> &[String] {
+        &self.files
     }
 }
 

@@ -32,8 +32,8 @@ use laurus_physics::{
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
 use laurus_scene::{
-    Clock, Known, Part, Profile, Registry, River, Row, Scene, Tide, Water, everything_stands,
-    remembers_where_it_was,
+    Clock, Known, Moulding, Part, Profile, Registry, River, Row, Scene, Tide, Water,
+    everything_stands, remembers_where_it_was,
 };
 use laurus_script::{
     Script, Scripting, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame,
@@ -410,6 +410,7 @@ impl Default for Game {
         world.init_resource::<Forms>();
         world.register_required_components_with::<Row, LaidForm>(|| LaidForm(None));
         world.register_required_components_with::<Profile, LaidForm>(|| LaidForm(None));
+        world.register_required_components_with::<Moulding, LaidForm>(|| LaidForm(None));
         blocks_are_known(&mut world);
         world.init_resource::<Air>();
         world.init_resource::<Layers>();

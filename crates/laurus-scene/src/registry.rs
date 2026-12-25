@@ -20,8 +20,9 @@ use crate::{
     part::{Part, Wrong},
     parts::{
         Block, Clouds, Decal, Effect, Flat, FlatShape, Flipbook, Fog, Grain, Ground, Hidden,
-        KnownAs, Lamp, Model, Murk, Parallax, Particles, Place, Point, Profile, Region, Resting,
-        River, Road, Row, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
+        KnownAs, Lamp, Model, Moulding, Murk, Parallax, Particles, Place, Point, Profile, Region,
+        Resting, River, Road, Row, Sky, Spot, Sprite, Static, Strewn, Terrain, Tilemap, View,
+        Water, Wind,
     },
     scene::Parts as WrittenParts,
     showing::Group,
@@ -310,6 +311,7 @@ impl Default for Registry {
             .with::<Road>()
             .with::<Row>()
             .with::<Profile>()
+            .with::<Moulding>()
             .with::<Point>()
             .with::<Block>()
             .with::<Wind>()

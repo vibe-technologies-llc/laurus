@@ -5,7 +5,9 @@ use std::slice;
 
 use glam::DVec3;
 use laurus_runtime::{Cable, Dolly};
-use laurus_scene::{Id, Part, Place, Point, Profile, River, Road, Row, Standing, Written};
+use laurus_scene::{
+    Id, Moulding, Part, Place, Point, Profile, River, Road, Row, Standing, Written,
+};
 
 use crate::{
     document::{Among, Document},
@@ -14,12 +16,13 @@ use crate::{
 };
 
 pub const ADDS_A_CURVE: &str = "add something along a curve";
-const GO_ALONG_A_CURVE: [&str; 6] = [
+const GO_ALONG_A_CURVE: [&str; 7] = [
     Dolly::NAME,
     River::NAME,
     Road::NAME,
     Row::NAME,
     Profile::NAME,
+    Moulding::NAME,
     Cable::NAME,
 ];
 const FIRST_POINTS: [f32; 2] = [-2.0, 2.0];

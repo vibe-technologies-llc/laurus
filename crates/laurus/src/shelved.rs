@@ -55,6 +55,7 @@ pub fn cooked(project: &Path) -> Result<()> {
         bytes,
         took,
         missing,
+        left_to_play,
     } = cooked_ahead(project, &Folders::of_this_person()?, print_one)?;
 
     for file in missing {
@@ -66,6 +67,10 @@ pub fn cooked(project: &Path) -> Result<()> {
         took.as_secs_f32(),
         Weight(bytes)
     );
+
+    if left_to_play > 0 {
+        println!("{left_to_play} laid over the ground are left to the machine that plays them");
+    }
 
     if failed > 0 {
         return Err(Error::NotAllCooked { failed });

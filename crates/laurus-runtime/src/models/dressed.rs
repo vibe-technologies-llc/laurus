@@ -42,6 +42,18 @@ impl MadeFor {
         }
     }
 
+    pub fn cut_as(materials: &[laurus_asset::Material]) -> Self {
+        Self {
+            cut: materials
+                .iter()
+                .enumerate()
+                .filter(|(_, material)| material.cut != laurus_asset::Cut::Nothing)
+                .map(|(number, _)| number)
+                .collect(),
+            glowing: BTreeSet::new(),
+        }
+    }
+
     pub fn does_for(&self, wanted: &Self) -> bool {
         wanted.cut.is_subset(&self.cut) && wanted.glowing.is_subset(&self.glowing)
     }
@@ -94,6 +106,38 @@ impl Held {
             }
 
             if worn.glows {
+                wanted.glowing.insert(number);
+            }
+        }
+
+        (lent, wanted)
+    }
+
+    pub fn lends(&self, wears: &str, materials: &Materials) -> (Vec<(usize, Lent)>, MadeFor) {
+        let wears = Wears::read(wears);
+        let mut lent = Vec::new();
+        let mut wanted = MadeFor::default();
+
+        for (number, material) in self.model.materials.iter().enumerate() {
+            let worn = wears
+                .on(&self.model.slot(number))
+                .and_then(|file| materials.worn(file));
+            let (one, is_cut, glows) = match worn {
+                Some(worn) => (worn.lent, worn.is_cut, worn.glows),
+                None => (
+                    Lent::its_own(self.parcel, number as u32),
+                    material.cut != laurus_asset::Cut::Nothing,
+                    material.glow.factor.iter().any(|glow| *glow > 0.0),
+                ),
+            };
+
+            lent.push((number, one));
+
+            if is_cut {
+                wanted.cut.insert(number);
+            }
+
+            if glows {
                 wanted.glowing.insert(number);
             }
         }

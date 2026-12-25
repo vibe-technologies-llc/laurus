@@ -25,6 +25,15 @@ pub struct Lent {
     pub material: MaterialId,
 }
 
+impl Lent {
+    pub const fn its_own(by: ParcelId, material: u32) -> Self {
+        Self {
+            by,
+            material: MaterialId(material),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OutfitId {
     parcel: ParcelId,

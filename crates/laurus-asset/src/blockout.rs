@@ -3,7 +3,7 @@ mod walls;
 use std::sync::OnceLock;
 
 use glam::{DVec2, DVec3, Vec3};
-use laurus_core::{Corner, Filled, Grid};
+use laurus_core::{Besides, Corner, Filled, Grid};
 
 use self::walls::Walls;
 use crate::{
@@ -271,6 +271,10 @@ impl Blockout {
         part.name
     }
 
+    pub fn strip(&self, _part: &Part) -> Strip {
+        self.strip.get_or_init(|| self.drawn()).clone()
+    }
+
     pub const fn doorways(&self) -> usize {
         match &self.sort {
             Sort::Box { openings } => openings.len(),
@@ -345,6 +349,8 @@ impl Blockout {
             },
             corners: Vec::new(),
             indices: Vec::new(),
+            material: 0,
+            besides: Besides::default(),
         };
 
         for face in self.faces() {
@@ -381,8 +387,8 @@ impl Draws for Blockout {
         self.size.length()
     }
 
-    fn strip(&self, _part: &Part) -> Strip {
-        self.strip.get_or_init(|| self.drawn()).clone()
+    fn strips(&self, part: &Part) -> Vec<Strip> {
+        vec![self.strip(part)]
     }
 }
 

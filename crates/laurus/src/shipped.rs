@@ -35,6 +35,15 @@ pub fn told_of_an_export(exported: &Exported) -> String {
         }
     }
 
+    if exported.left_to_play > 0 {
+        writeln!(
+            said,
+            "{} laid over the ground are left to the machine that plays them",
+            exported.left_to_play
+        )
+        .ok();
+    }
+
     writeln!(said, "{} bytes in all, of which", exported.sizes.whole()).ok();
 
     for (kind, bytes) in exported.sizes.by_kind() {

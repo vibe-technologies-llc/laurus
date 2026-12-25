@@ -216,7 +216,7 @@ struct Rowed {
 }
 
 fn kind_of(written: &Written) -> Option<&'static str> {
-    const FIRST_SAID: [&str; 57] = [
+    const FIRST_SAID: [&str; 58] = [
         "style",
         "cutscene",
         "dolly",
@@ -243,6 +243,7 @@ fn kind_of(written: &Written) -> Option<&'static str> {
         "road",
         "row",
         "profile",
+        "moulding",
         "cable",
         "block",
         "strewn",
@@ -1270,7 +1271,7 @@ const fn addable(
     }
 }
 
-pub const ADDABLE: [Addable; 20] = [
+pub const ADDABLE: [Addable; 21] = [
     addable("Empty", "entity", &[], Icon::Entity),
     addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
     addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
@@ -1289,6 +1290,12 @@ pub const ADDABLE: [Addable; 20] = [
     ),
     addable("Decal", "decal", &["decal"], Icon::Paint),
     addable("Row along a curve", "row", &["row"], Icon::Tiles),
+    addable(
+        "Moulding along a curve",
+        "moulding",
+        &["moulding"],
+        Icon::Tiles,
+    ),
     addable(
         "Outline along a curve",
         "outline",

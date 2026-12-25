@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, slice};
 
 use glam::{DVec3, Vec2, Vec3};
 use laurus_core::{BYTES_OF_A_CORNER, Besides, Corner, Grid};
@@ -21,6 +21,7 @@ const REACHES_A_PART: f64 = 64.0;
 const MOST_STATIONS_OF_A_PART: usize = 64;
 const DRAWN_AS: u32 = 1;
 const THE_ONLY_MATERIAL: u32 = 0;
+static THE_ONLY_ONE: [Material; 1] = [Material::PLAIN];
 const IN_PLACE: [[f32; 4]; 3] = [
     [1.0, 0.0, 0.0, 0.0],
     [0.0, 1.0, 0.0, 0.0],
@@ -72,6 +73,7 @@ pub struct Part {
     pub name: [u8; BYTES_OF_A_NAME],
     pub middle: DVec3,
     pub reach: DVec3,
+    pub is_moulded: bool,
     number: usize,
 }
 
@@ -88,7 +90,15 @@ pub trait Draws: Send + Sync {
 
     fn across(&self) -> f64;
 
-    fn strip(&self, part: &Part) -> Strip;
+    fn strips(&self, part: &Part) -> Vec<Strip>;
+
+    fn materials(&self, _part: &Part) -> &[Material] {
+        &THE_ONLY_ONE
+    }
+
+    fn cooked(&self, part: &Part) -> Option<Model> {
+        modelled(&self.strips(part), self.materials(part))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +116,8 @@ pub struct Strip {
     pub grid: Grid,
     pub corners: Vec<Corner>,
     pub indices: Vec<u32>,
+    pub material: u32,
+    pub besides: Besides<Vec<u8>>,
 }
 
 fn way_around(corners: &[Vec2], from: usize) -> Vec2 {
@@ -260,7 +272,7 @@ impl Skin {
     }
 }
 
-fn beside(station: &Station, corner: Vec2) -> DVec3 {
+pub(super) fn beside(station: &Station, corner: Vec2) -> DVec3 {
     let corner = corner.as_dvec2();
     let away = station.side * corner.x + station.up * corner.y;
 
@@ -463,6 +475,7 @@ impl Drawn {
             name: self.name_of(&piece),
             middle,
             reach,
+            is_moulded: false,
             number: self.pieces.len(),
         });
         self.pieces.push(piece);
@@ -549,6 +562,8 @@ impl Drawn {
             grid,
             corners: Vec::new(),
             indices: Vec::new(),
+            material: THE_ONLY_MATERIAL,
+            besides: Besides::default(),
         };
         let in_steps = |at: DVec3| {
             let origin = (part.middle / step).round();
@@ -634,8 +649,8 @@ impl Draws for Drawn {
         Self::across(self)
     }
 
-    fn strip(&self, part: &Part) -> Strip {
-        Self::strip(self, part)
+    fn strips(&self, part: &Part) -> Vec<Strip> {
+        vec![Self::strip(self, part)]
     }
 }
 
@@ -645,8 +660,28 @@ impl Part {
             name,
             middle,
             reach,
+            is_moulded: false,
             number: 0,
         }
+    }
+
+    pub(super) const fn moulded(
+        name: [u8; BYTES_OF_A_NAME],
+        middle: DVec3,
+        reach: DVec3,
+        number: usize,
+    ) -> Self {
+        Self {
+            name,
+            middle,
+            reach,
+            is_moulded: true,
+            number,
+        }
+    }
+
+    pub(super) const fn number(&self) -> usize {
+        self.number
     }
 }
 
@@ -667,26 +702,42 @@ impl Strip {
     }
 
     pub fn cooked(&self) -> Option<Model> {
-        let mesh = tidied::laid_out(
-            self.grid,
-            self.packed(),
-            Besides::default(),
-            &self.indices,
-            THE_ONLY_MATERIAL,
-        )?;
-
-        let model = Model {
-            materials: vec![Material::PLAIN],
-            meshes: vec![mesh],
-            placings: vec![Placing {
-                mesh: 0,
-                rows: IN_PLACE,
-                follows: Follows::Nothing,
-                morphs: None,
-            }],
-            ..Model::default()
-        };
-
-        Some(model.in_hierarchies_that_keep_their_borders())
+        modelled(slice::from_ref(self), &THE_ONLY_ONE)
     }
+}
+
+fn modelled(strips: &[Strip], materials: &[Material]) -> Option<Model> {
+    let meshes: Vec<_> = strips
+        .iter()
+        .filter_map(|strip| {
+            tidied::laid_out(
+                strip.grid,
+                strip.packed(),
+                strip.besides.clone(),
+                &strip.indices,
+                strip.material,
+            )
+        })
+        .collect();
+
+    if meshes.is_empty() {
+        return None;
+    }
+
+    let placings = (0..meshes.len() as u32)
+        .map(|mesh| Placing {
+            mesh,
+            rows: IN_PLACE,
+            follows: Follows::Nothing,
+            morphs: None,
+        })
+        .collect();
+    let model = Model {
+        materials: materials.to_vec(),
+        meshes,
+        placings,
+        ..Model::default()
+    };
+
+    Some(model.in_hierarchies_that_keep_their_borders())
 }

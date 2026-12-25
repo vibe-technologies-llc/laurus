@@ -14,6 +14,7 @@ use laurus_scene::Dress;
 use parking_lot::{Condvar, Mutex};
 
 use crate::{
+    along::ahead,
     error::{Error, Result},
     finer::Tail,
     gathered::{Code, Gathered},
@@ -78,6 +79,7 @@ pub struct CookedAhead {
     pub bytes: u64,
     pub took: Duration,
     pub missing: BTreeSet<String>,
+    pub left_to_play: usize,
 }
 
 struct Shelved {
@@ -419,39 +421,73 @@ pub fn cooked_ahead(
     let opened = Opened::at(&project)?;
     let gathered = Gathered::of(&opened, &folders.sources, None)?;
 
-    let all = all_cooked(
-        &to_cook(&gathered),
-        &Library::in_folder(&folders.library),
-        |one, done| match done {
-            Ok(shelved) if shelved.made == Made::JustNow => told(OneCooked::Made {
-                file: &one.named,
-                bytes: bytes_together(shelved.files()),
-                took: shelved.took,
-            }),
+    let library = Library::in_folder(&folders.library);
+    let all = all_cooked(&to_cook(&gathered), &library, |one, done| match done {
+        Ok(shelved) if shelved.made == Made::JustNow => told(OneCooked::Made {
+            file: &one.named,
+            bytes: bytes_together(shelved.files()),
+            took: shelved.took,
+        }),
 
-            Ok(_) => {}
+        Ok(_) => {}
 
-            Err(error) => told(OneCooked::Failed {
-                file: &one.named,
-                error,
-            }),
-        },
-    );
+        Err(error) => told(OneCooked::Failed {
+            file: &one.named,
+            error,
+        }),
+    });
 
     let shelved: Vec<&OnItsShelf> = all.iter().flatten().collect();
     let made = shelved
         .iter()
         .filter(|shelved| shelved.made == Made::JustNow)
         .count();
-    let files: BTreeSet<&PathBuf> = shelved.iter().flat_map(|shelved| shelved.files()).collect();
+    let mut files: BTreeSet<PathBuf> = shelved
+        .iter()
+        .flat_map(|shelved| shelved.files())
+        .cloned()
+        .collect();
 
-    Ok(CookedAhead {
+    let mut counted = CookedAhead {
         made,
         there_before: shelved.len() - made,
         failed: all.len() - shelved.len(),
-        bytes: bytes_together(files),
+        left_to_play: gathered.laid.left_to_play,
+        ..CookedAhead::default()
+    };
+
+    for (called, part) in ahead::cooked(&gathered.laid.laid, &library) {
+        match part {
+            Ok(part) => {
+                if part.made == Made::JustNow {
+                    counted.made += 1;
+                    told(OneCooked::Made {
+                        file: &part.called,
+                        bytes: bytes_together([&part.path]),
+                        took: part.took,
+                    });
+                } else {
+                    counted.there_before += 1;
+                }
+
+                files.insert(part.path);
+            }
+
+            Err(error) => {
+                counted.failed += 1;
+                told(OneCooked::Failed {
+                    file: &called,
+                    error: &error,
+                });
+            }
+        }
+    }
+
+    Ok(CookedAhead {
+        bytes: bytes_together(&files),
         took: began.elapsed(),
         missing: gathered.missing,
+        ..counted
     })
 }
 
