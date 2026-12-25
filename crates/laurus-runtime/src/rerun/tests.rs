@@ -4,7 +4,8 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU32, Ordering},
-    time::{Duration, SystemTime},
+    thread::sleep,
+    time::{Duration, Instant, SystemTime},
 };
 
 use bevy_ecs::system::{Query, Res};
@@ -22,6 +23,7 @@ use crate::{
     stage::Folders,
 };
 
+const COMES_WITHIN: Duration = Duration::from_secs(60);
 const NEEDS_WHAT_IS_NOT_HERE: [&str; 9] = [
     "bistro",
     "bistro-day",
@@ -403,6 +405,28 @@ fn of_two_wishes_the_newest_is_the_one_that_is_shown() {
     looked.goes_to(61);
     looked.waits();
     looked.is_at(61);
+}
+
+#[test]
+fn a_moment_wished_for_again_at_every_frame_is_come_to_all_the_same() {
+    let scratch = Scratch::new();
+    let mut looked = Looked::at_a_yard(&scratch, 400);
+    let began = Instant::now();
+
+    while looked.looking.frame() != Some(250) {
+        assert!(began.elapsed() < COMES_WITHIN, "it never comes");
+
+        looked.goes_to(250);
+        sleep(Duration::from_millis(2));
+        looked.looking.follows(
+            &mut looked.playing.scenario.game,
+            &looked.playing.keeper,
+            Duration::from_millis(8),
+        );
+        sleep(Duration::from_millis(5));
+    }
+
+    looked.is_at(250);
 }
 
 #[test]

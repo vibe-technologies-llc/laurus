@@ -18,6 +18,7 @@ use crate::{
 const LOOKS_BACK: &str = "laurus-rerun";
 
 pub(crate) struct Arrived {
+    to: u64,
     pub how: Result<Box<Past>>,
 }
 
@@ -95,6 +96,7 @@ impl Room {
 
         desk.heads_for = None;
         desk.arrived = Some(Arrived {
+            to,
             how: how.map(Box::new),
         });
         self.changed.notify_all();
@@ -174,6 +176,12 @@ impl Goer {
 
     pub fn heads_for(&self) -> Option<u64> {
         self.room.desk.lock().heads_for
+    }
+
+    pub fn is_going_to(&self, to: u64) -> bool {
+        let desk = self.room.desk.lock();
+
+        desk.heads_for == Some(to) || desk.arrived.as_ref().is_some_and(|there| there.to == to)
     }
 
     pub fn takes_who_arrived(&self) -> Option<Arrived> {

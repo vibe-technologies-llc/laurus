@@ -74,6 +74,10 @@ impl Looking {
         };
         let to = frame.max(first);
 
+        if self.goes_on_to == Some(to) || self.goer.is_going_to(to) {
+            return;
+        }
+
         self.failed = None;
 
         let is_soon_there = self
