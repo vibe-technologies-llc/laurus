@@ -1572,7 +1572,7 @@ impl Editor {
 
             Wish::StartOver => stage.start_over(game),
             Wish::GoTo { scene } => stage.go_to(scene, game),
-            Wish::Save { slot, by } => stage.save(slot, Some(*by)),
+            Wish::Save { slot, by, says } => stage.save_saying(slot, Some(*by), says.as_ref()),
             Wish::Load { slot, .. } => stage.load(slot, game),
         };
         let granted = granted.map_err(|source| Error::Runtime { source });

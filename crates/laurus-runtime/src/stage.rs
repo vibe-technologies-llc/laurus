@@ -120,7 +120,7 @@ use crate::{
     },
     rivers::Rivers,
     roots::Roots,
-    saves::{self, Saved, Saves, Went, picture_named},
+    saves::{self, PlayedBefore, Saved, Saves, Went, picture_named, time_played},
     scripts::ScriptFiles,
     settings::read_as_asked,
     shapes::Shapes,
@@ -279,6 +279,7 @@ struct Played {
     path: PathBuf,
     began: Arc<Unfolded>,
     kept_before: Kept,
+    played_before: PlayedBefore,
 }
 
 struct Edited {
@@ -906,8 +907,18 @@ impl Stage {
 
         crashes::notes_the_scene(path, project.as_ref());
 
+        let played_before = saved.as_ref().map_or_else(
+            || {
+                game.world
+                    .get_resource::<PlayedBefore>()
+                    .copied()
+                    .unwrap_or_default()
+            },
+            Saved::played_before,
+        );
         let played = Played {
             path: path.to_owned(),
+            played_before,
             began: Arc::clone(&began),
             kept_before: saved
                 .as_ref()
@@ -1376,6 +1387,7 @@ impl Stage {
         let played = Played {
             began: self.written_in(&path).map(Arc::new)?,
             kept_before: Kept::default(),
+            played_before: PlayedBefore::default(),
             path,
         };
 
@@ -1453,6 +1465,7 @@ impl Stage {
         game.has_given_the_waits_of(&self.game);
         game.has_the_music_of(&self.game);
         game.world.insert_resource(played.kept_before.clone());
+        game.world.insert_resource(played.played_before);
         self.shared_values.lends_them_to(&mut game.world);
         game.world.insert_resource(
             StoryFiles::within(self.roots.clone(), &self.watcher).drafted_by(&self.story_drafts),
@@ -1589,6 +1602,7 @@ impl Stage {
         let played = Played {
             began: self.written_in(&path).map(Arc::new)?,
             kept_before: self.game.world.resource::<Kept>().clone(),
+            played_before: PlayedBefore(time_played(&self.game.world)),
             path,
         };
 
@@ -1598,6 +1612,15 @@ impl Stage {
     }
 
     pub fn save(&mut self, slot: &Id, by: Option<Entity>) -> Result<()> {
+        self.save_saying(slot, by, None)
+    }
+
+    pub fn save_saying(
+        &mut self,
+        slot: &Id,
+        by: Option<Entity>,
+        says: Option<&BTreeMap<String, Said>>,
+    ) -> Result<()> {
         if self.is_still() || self.stands_still().is_some() {
             return Ok(());
         }
@@ -1606,6 +1629,7 @@ impl Stage {
             path,
             began,
             kept_before,
+            ..
         } = &self.played;
         let scene = self.roots.named(path).ok_or(Error::NotToBeNamed)?;
 
@@ -1613,7 +1637,8 @@ impl Stage {
             saves::taken(world, regions, &scene, began, kept_before)
         });
 
-        self.saves.writes(slot, (taken, self.pictured), by);
+        self.saves
+            .writes(slot, (taken.saying(says), self.pictured), by);
 
         Ok(())
     }
@@ -1690,6 +1715,7 @@ impl Stage {
         let played = Played {
             began: self.written_in(&path).map(Arc::new)?,
             kept_before: saved.kept_before(),
+            played_before: saved.played_before(),
             path,
         };
 
@@ -1700,7 +1726,7 @@ impl Stage {
 
     pub fn says_it_could_not(&mut self, wish: &Wish) {
         let (by, slot, what) = match wish {
-            Wish::Save { by, slot } => (by, slot, NOT_SAVED),
+            Wish::Save { by, slot, .. } => (by, slot, NOT_SAVED),
             Wish::Load { by, slot } => (by, slot, NOT_LOADED),
             _ => return,
         };

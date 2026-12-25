@@ -295,8 +295,8 @@ impl<'a> Set<'a> {
     fn grants_what_is_wished(&mut self) -> Result<()> {
         for wish in self.stage.take_wishes() {
             match wish {
-                Wish::Save { slot, by } => {
-                    self.stage.save(&slot, Some(by))?;
+                Wish::Save { slot, by, says } => {
+                    self.stage.save_saying(&slot, Some(by), says.as_ref())?;
                     self.stage.wait_for_its_saves()?;
                 }
 

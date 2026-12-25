@@ -53,7 +53,7 @@ use crate::{
     regions::with_the_regions,
     rehearsal::tape::Tape,
     roots::Roots,
-    saves::{Saved, picture_meant, plain, taken},
+    saves::{Head, Saved, picture_meant, plain, taken},
     settings::Page,
     stage::{Folders, begun_or_come_back},
 };
@@ -383,6 +383,16 @@ day = 2025-12-21
 const RECORD_TOLD: &str = r#"best = 41.25
 forgotten = { nothing = true }
 levels = ["roofs", { table = { at = { vector = [1.0, 2.0, 3.0] } } }]
+"#;
+
+const HEADED_SAVE: &str = r#"laurus = "save"
+version = 1
+head_bytes = 111
+scene = "start.toml"
+time_played = 40.5
+says = { chapter = 2, at = { vector = [1.0, 2.0, 3.0] }, by = "a\nb" }
+
+[changes]
 "#;
 
 const SAVE: &str = r#"laurus = "save"
@@ -798,6 +808,24 @@ fn a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused() {
 
             Verdict::of(&read)
         });
+}
+
+#[test]
+fn a_head_of_any_bytes_is_read_or_left_unknown() {
+    Fuzzer::of_bytes([SAVE.as_bytes(), HEADED_SAVE.as_bytes()]).each(|bytes| {
+        let head = Head::understood(bytes);
+
+        assert!(
+            head.played
+                .is_none_or(|played| played.as_secs_f64().is_finite())
+        );
+
+        if head.scene.is_some() {
+            Verdict::Taken
+        } else {
+            Verdict::REFUSED
+        }
+    });
 }
 
 #[test]

@@ -308,6 +308,13 @@ gone = true
   at `saves/<project>/<slot>.toml`. Loading opens the scene anew and applies it, so later scene edits show wherever the game
   changed nothing. Made entities get ids (`made-1`); those on their way out are left out (`on_their_way_out`). A broken save
   leaves the game running.
+- **A save says what it holds at its start** (`saves/head.rs`): after `head_bytes`, that many bytes of TOML with `scene`,
+  `time_played` and `says`, so a list reads at most `MOST_BYTES_READ` of each file. In the file and not beside it: one rename
+  writes and one removal takes both, so none is torn from or older than its save. A torn or oversized head is not known and
+  the save is still listed. A save from before heads gives its scene where it is found within those bytes.
+- **Time played** is the `Clock` since the scene began plus `PlayedBefore`: it goes over `go_to` and joining, comes back with
+  a save, returns to what the scene began with on `start_over`, and is nothing in a new game. A save from before it counts
+  from its clock.
 - **A save is copied on the frame and written off it** (`Moment`, `Taken`, `Scribe`): at 30 000 things the frame spends 2.3 ms,
   not 320. Half-loaded regions settle first, on the frame.
 - A save holds `players` (without it: one), since `begins` is not called again, not who they are.

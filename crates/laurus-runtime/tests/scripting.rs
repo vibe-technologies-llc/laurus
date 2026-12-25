@@ -237,7 +237,7 @@ fn a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did() {
     goes_on(&mut stage, 9);
 
     let wishes = stage.take_wishes();
-    let [Wish::Save { slot, by }] = wishes.as_slice() else {
+    let [Wish::Save { slot, by, .. }] = wishes.as_slice() else {
         panic!("{wishes:?}");
     };
 

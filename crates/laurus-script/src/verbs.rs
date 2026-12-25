@@ -261,7 +261,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[],
         gives: Gives::Number,
         refuses: &[],
-        says: "How many seconds the game has been played, its pauses left out.",
+        says: "How many seconds the game's clock has gone since this scene began, its pauses left out.",
         example: "let is_late = seconds_since_the_start() > 60.0;",
         does: seconds_since_the_start,
     },

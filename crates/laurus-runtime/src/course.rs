@@ -8,21 +8,33 @@ use crate::{
     error::Result,
     game::Game,
     net::{Opens, Whom},
-    saves::Saves,
+    saves::{Saves, time_played},
 };
 
 const MOST_BYTES_KEPT: usize = 1 << 20;
 const MOST_WISHED: usize = 16;
+const MOST_BYTES_SAID_WITH_A_SAVE: usize = 4 << 10;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Wish {
-    GoTo { scene: String },
+    GoTo {
+        scene: String,
+    },
     StartOver,
     Leave,
-    FillTheScreen { fills: bool },
+    FillTheScreen {
+        fills: bool,
+    },
     OpenSettings,
-    Save { slot: Id, by: Entity },
-    Load { slot: Id, by: Entity },
+    Save {
+        slot: Id,
+        by: Entity,
+        says: Option<BTreeMap<String, Said>>,
+    },
+    Load {
+        slot: Id,
+        by: Entity,
+    },
     Host(Opens),
     Join(Whom),
     GoOnAlone,
@@ -64,10 +76,14 @@ impl Makes {
 }
 
 const SLOT: &[(&str, Takes)] = &[("name", Takes::Text)];
+const SLOT_AND_SAYS: &[(&str, Takes)] = &[("name", Takes::Text), ("says", Takes::Table)];
 const SAVES: Gives = Gives::List(&Gives::Table(&[
     ("name", Gives::Text),
     ("seconds_ago", Gives::Number),
     ("picture", Gives::OrNothing(&Gives::Text)),
+    ("scene", Gives::OrNothing(&Gives::Text)),
+    ("played", Gives::OrNothing(&Gives::Number)),
+    ("says", Gives::Anything),
 ]));
 
 pub const VERBS: &[Verb] = &[
@@ -80,8 +96,23 @@ pub const VERBS: &[Verb] = &[
         example: "save(\"before-the-gate\");",
         does: |world, call| {
             let (slot, by) = (slot(call)?, call.me);
+            let says = None;
 
-            Ok(wished(world, Wish::Save { slot, by }))
+            Ok(wished(world, Wish::Save { slot, by, says }))
+        },
+    },
+    Verb {
+        name: "save",
+        takes: SLOT_AND_SAYS,
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NotAnId, Refuses::OfItsSceneAlone, Refuses::TooMany],
+        says: "Saves the game and says of it a small table, which saves() gives back; no entity is said.",
+        example: "save(\"before-the-gate\", #{ chapter: 2 });",
+        does: |world, call| {
+            let (slot, by) = (slot(call)?, call.me);
+            let says = Some(said_with_a_save(call)?);
+
+            Ok(wished(world, Wish::Save { slot, by, says }))
         },
     },
     Verb {
@@ -102,7 +133,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[],
         gives: SAVES,
         refuses: &[],
-        says: "Every game saved: its name, how many seconds ago it was saved, and the file of its picture, or () where it has none.",
+        says: "Every game saved: its name, how many seconds ago it was saved, its picture, the scene it stands in, how many seconds it was played and what was said with it, each () where not known.",
         example: "for saved in saves() {\n    print(`${saved.name}, ${saved.seconds_ago} seconds ago`);\n}",
         does: |world, _| Ok(saves(world)),
     },
@@ -145,6 +176,15 @@ pub const VERBS: &[Verb] = &[
         says: "Whether the game's clock stands still.",
         example: "let stands_still = is_paused();",
         does: |world, _| Ok(Said::Flag(world.resource::<Clock>().is_paused)),
+    },
+    Verb {
+        name: "seconds_played",
+        takes: &[],
+        gives: Gives::Number,
+        refuses: &[],
+        says: "How many seconds the game has been played through every scene and save it went through, its pauses left out.",
+        example: "let hours = seconds_played() / 3600.0;",
+        does: |world, _| Ok(Said::Number(time_played(world).as_secs_f64())),
     },
     Verb {
         name: "go_to",
@@ -244,17 +284,42 @@ fn slot(call: &Call<'_>) -> Refused<Id> {
         })
 }
 
+fn said_with_a_save(call: &Call<'_>) -> Refused<BTreeMap<String, Said>> {
+    let says = call.table(1)?;
+
+    if weighed("", call.said(1))? > MOST_BYTES_SAID_WITH_A_SAVE {
+        return Err(Refusal::TooMany {
+            what: "bytes are said with a save",
+            most: MOST_BYTES_SAID_WITH_A_SAVE,
+        });
+    }
+
+    Ok(says.clone())
+}
+
 fn saves(world: &World) -> Said {
     let saves = world.resource::<Saves>();
 
     let all = saves.all().into_iter().map(|(name, ago)| {
         let picture = saves.picture_of(&name).map_or(Said::Nothing, Said::Text);
 
+        let head = Id::new(&name)
+            .map(|slot| saves.head_of(&slot))
+            .unwrap_or_default();
+        let scene = head.scene.map_or(Said::Nothing, Said::Text);
+        let played = head
+            .played
+            .map_or(Said::Nothing, |played| Said::Number(played.as_secs_f64()));
+        let says = head.says.map_or(Said::Nothing, Said::Table);
+
         Said::Table(
             [
                 ("name".to_owned(), Said::Text(name)),
                 ("seconds_ago".to_owned(), Said::Number(ago.as_secs_f64())),
                 ("picture".to_owned(), picture),
+                ("scene".to_owned(), scene),
+                ("played".to_owned(), played),
+                ("says".to_owned(), says),
             ]
             .into(),
         )

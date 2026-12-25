@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     mem,
     path::{Path, PathBuf},
     sync::Arc,
@@ -23,7 +23,7 @@ use crate::{
     game::{Bound, Game, STEP},
     project::Opened,
     roots::Roots,
-    saves::{Saved, Saves},
+    saves::{PlayedBefore, Saved, Saves, time_played},
     scenario::Scenario,
     screen::WINDOW,
     sketches::MAKING,
@@ -51,6 +51,7 @@ pub struct Playing {
     roots: Roots,
     saves: Saves,
     kept_before: Kept,
+    played_before: PlayedBefore,
     elapsed: Duration,
     is_left: bool,
     held: Held,
@@ -62,12 +63,18 @@ pub struct Playing {
 struct Brings<'a> {
     saved: Option<Saved>,
     kept: Kept,
+    played: PlayedBefore,
     after: Option<&'a Game>,
 }
 
 impl Staged {
     fn opens(&self, scene: &Path, saves: &Saves, brings: Brings<'_>) -> Result<Scenario> {
-        let Brings { saved, kept, after } = brings;
+        let Brings {
+            saved,
+            kept,
+            played,
+            after,
+        } = brings;
 
         let mut game = match after {
             Some(before) => self.makes.another_after(before)?,
@@ -87,6 +94,7 @@ impl Staged {
         game.world.insert_resource(SpokenIn::WhatItIsMadeIn);
         game.world.insert_resource(saves.clone());
         game.world.insert_resource(kept);
+        game.world.insert_resource(played);
 
         let mut scenario = Scenario::open_undrawn(scene, &self.folders, saved, game)?;
 
@@ -150,6 +158,7 @@ impl Playing {
             roots,
             saves,
             kept_before: Kept::default(),
+            played_before: PlayedBefore::default(),
             elapsed: Duration::ZERO,
             is_left: false,
             held: Held::default(),
@@ -199,6 +208,10 @@ impl Playing {
             .saved
             .as_ref()
             .map_or_else(|| brings.kept.clone(), Saved::kept_before);
+        let played = brings
+            .saved
+            .as_ref()
+            .map_or(brings.played, Saved::played_before);
 
         self.scenario = self.staged.opens(
             &scene,
@@ -209,6 +222,7 @@ impl Playing {
             },
         )?;
         self.kept_before = kept;
+        self.played_before = played;
         self.roots = Roots::of(
             &scene,
             Opened::around(&scene).as_ref(),
@@ -233,11 +247,11 @@ impl Playing {
             });
     }
 
-    fn saves_into(&mut self, slot: &Id, by: Entity) {
+    fn saves_into(&mut self, slot: &Id, by: Entity, says: Option<&BTreeMap<String, Said>>) {
         let taken = self
             .roots
             .named(&self.staged.scene)
-            .map(|scene| self.scenario.taken(&scene, &self.kept_before));
+            .map(|scene| self.scenario.taken(&scene, &self.kept_before).saying(says));
 
         if let Some(taken) = taken {
             self.saves.writes(slot, (taken, None), Some(by));
@@ -290,11 +304,13 @@ impl Playing {
         match wish {
             Wish::GoTo { scene } => {
                 let kept = self.scenario.game.world.resource::<Kept>().clone();
+                let played = PlayedBefore(time_played(&self.scenario.game.world));
 
                 self.goes_to(
                     self.roots.found(&scene)?,
                     Brings {
                         kept,
+                        played,
                         ..Brings::default()
                     },
                 )
@@ -302,18 +318,20 @@ impl Playing {
 
             Wish::StartOver => {
                 let kept = self.kept_before.clone();
+                let played = self.played_before;
 
                 self.goes_to(
                     self.staged.scene.clone(),
                     Brings {
                         kept,
+                        played,
                         ..Brings::default()
                     },
                 )
             }
 
-            Wish::Save { slot, by } => {
-                self.saves_into(&slot, by);
+            Wish::Save { slot, by, says } => {
+                self.saves_into(&slot, by, says.as_ref());
 
                 Ok(())
             }

@@ -6,12 +6,17 @@ use laurus_input::Player;
 use laurus_net::{Channel, Code, Key, PublicKey};
 use laurus_platform::{Event, Key as Pressed, Press};
 use laurus_scene::{Clock, Id, Known, Name, Place, Scene, Written};
-use laurus_script::{Faults, Script, Scripts};
+use laurus_script::{Faults, Said, Script, Scripts};
 use parking_lot::Mutex;
 
 use super::{Net, Role, STEPS};
 use crate::{
+    course::Kept,
     game::{Asked, Bound, Game},
+    prefabs::PrefabFiles,
+    regions::with_the_regions,
+    roots::Roots,
+    saves::{self, Head, time_played},
     serving::MeetingPlace,
     stage::Folders,
 };
@@ -93,6 +98,56 @@ fn both_until(
     }
 
     false
+}
+
+#[test]
+fn who_joined_saves_what_they_say_and_how_long_they_played() {
+    let mut host = game_of(vec![("door", placed([1.0, 0.0, 0.0]))]);
+    let mut client = game_of(Vec::new());
+    let hosting = Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting");
+    let expects = hosting.key();
+
+    let port = hosting.address().expect("an address").port();
+
+    host.world.insert_resource(hosting);
+    client.world.insert_resource(
+        Net::of(
+            Role::Joins {
+                at: ([127, 0, 0, 1], port).into(),
+                expects: Some(expects),
+            },
+            Key::new().expect("a key"),
+        )
+        .expect("joining"),
+    );
+
+    assert!(both_until(&mut host, &mut client, |_, client| {
+        place_of(client, "door").is_some()
+    }));
+
+    let folder = env::temp_dir().join(format!("laurus-guest-save-{}", process::id()));
+    let path = folder.join("guest.toml");
+    let says = [("chapter".to_owned(), Said::Count(4))].into();
+
+    let began = Arc::new(
+        PrefabFiles::within(Roots::of(&path, None, &folder))
+            .to_play(&Scene::default(), client.registry())
+            .expect("an empty scene"),
+    );
+
+    let taken = with_the_regions(&mut client.world, |regions, world| {
+        saves::taken(world, regions, "town.toml", &began, &Kept::default())
+    });
+
+    taken.saying(Some(&says)).written_to(&path).expect("a save");
+
+    let head = Head::read(&path);
+
+    fs::remove_dir_all(&folder).ok();
+
+    assert_eq!(head.scene.as_deref(), Some("town.toml"));
+    assert_eq!(head.says, Some(says));
+    assert_eq!(head.played, Some(time_played(&client.world)));
 }
 
 #[test]

@@ -213,7 +213,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             playing.eye.jumps();
         }
 
-        Wish::Save { slot, by } => stage.save(slot, Some(*by))?,
+        Wish::Save { slot, by, says } => stage.save_saying(slot, Some(*by), says.as_ref())?,
 
         Wish::Load { slot, .. } => {
             let (path, saved) = stage.saved(slot)?;
@@ -924,6 +924,7 @@ impl Session {
                 let mut game = another_with_its_network(&played.makes, before)?;
 
                 game.has_what_was_kept_in(before);
+                game.has_the_time_played_of(before);
 
                 if saved.is_none() {
                     game.has_the_music_of(before);
@@ -979,6 +980,7 @@ impl Session {
 
         game.world.insert_resource(*net);
         game.has_what_was_kept_in(before);
+        game.has_the_time_played_of(before);
         game.has_the_music_of(before);
 
         self.opens(&scene, None, &played, (game, None))

@@ -74,6 +74,9 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
     `get_out` (`driving.rs`; asked values hold, throttle releases handbrake, a same-step script wins over the person; boats refuse
     `shift` and `wheels_touching`, add `screws_under_water`).
   - `go_limp`, `strike`, `rise`, `is_limp` (`ragdolls.rs`): `struck_over` thresholds a standing figure.
+  - `save(name, says)` says a table of the save (`MOST_BYTES_SAID_WITH_A_SAVE`, no entities; `save(name)` says none, and
+    carries none over). `saves()` gives each save's `name`, `seconds_ago`, `picture`, `scene`, `played` and `says`, `()` where
+    not known. `seconds_played()` sums through scenes and saves; `seconds_since_the_start()` is the scene's clock (`scene.md`).
   - `strike` breaks what `breaks`; hooks `told("broke"|"strikes"|"struck", ...)` (`breaking.md`, *What pieces strike is told*).
   - `leave_mark` (`decals.md`); `burst`, `start_particles`, `stop_particles` (`particles.rs`, `particles.md`).
   - `go_to` and friends (`navigation.md`), `mind_state`, `signal` (`minds.md`), `play_frames`, `paint_tiles` (`2d.md`), `clips`,

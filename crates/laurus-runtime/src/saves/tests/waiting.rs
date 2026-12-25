@@ -1,4 +1,4 @@
-use std::{fs, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, fs, sync::Arc, time::Duration};
 
 use laurus_fuzz::Scratch;
 use laurus_scene::{Id, Known};
@@ -53,13 +53,13 @@ fn each_frame(seconds) {
 }
 "#;
 
-struct Playing {
-    game: Game,
-    scratch: Scratch,
+pub(super) struct Playing {
+    pub(super) game: Game,
+    pub(super) scratch: Scratch,
 }
 
 impl Playing {
-    fn begun(save: Option<&str>, script: &str) -> Self {
+    pub(super) fn begun(save: Option<&str>, script: &str) -> Self {
         let scratch = Scratch::made();
 
         scratch.write(SCENE, HELD.as_bytes());
@@ -86,7 +86,7 @@ impl Playing {
         Self { game, scratch }
     }
 
-    fn plays(mut self, frames: usize) -> Self {
+    pub(super) fn plays(mut self, frames: usize) -> Self {
         for _ in 0..frames {
             self.game.advance(A_FRAME);
         }
@@ -107,7 +107,11 @@ impl Playing {
         script_keeps_the(&self.game.world, entity, variable).expect("it is kept")
     }
 
-    fn saves(&mut self) -> String {
+    pub(super) fn saves(&mut self) -> String {
+        self.saves_saying(None)
+    }
+
+    pub(super) fn saves_saying(&mut self, says: Option<&BTreeMap<String, Said>>) -> String {
         let path = self.scratch.path("save.toml");
         let mut files = PrefabFiles::within(Roots::of(
             &self.scratch.path(SCENE),
@@ -124,7 +128,7 @@ impl Playing {
             taken(world, regions, SCENE, &began, &Kept::default())
         });
 
-        taken.written_to(&path).expect("a save");
+        taken.saying(says).written_to(&path).expect("a save");
         fs::read_to_string(path).expect("a save")
     }
 }

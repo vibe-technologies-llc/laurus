@@ -397,6 +397,56 @@ fn names(stage: &Stage) -> Vec<String> {
 }
 
 #[test]
+fn a_stage_counts_time_played_over_scenes_and_saves_and_says_it_of_each_save() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let [first, second] = ["first", "second"].map(|slot| Id::new(slot).expect("an id"));
+    let says = [("chapter".to_owned(), Said::Count(2))].into();
+
+    let mut stage = opened(&gpu, &scratch, Game::default());
+
+    for _ in 0..60 {
+        stage.advance(A_FRAME);
+    }
+
+    stage
+        .save_saying(&first, None, Some(&says))
+        .expect("it is being saved");
+    stage
+        .go_to("scene.toml", Game::default())
+        .expect("it goes over");
+
+    for _ in 0..60 {
+        stage.advance(A_FRAME);
+    }
+
+    stage.save(&second, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
+
+    let saves = stage.game.world.resource::<Saves>().clone();
+    let [one, two] = [&first, &second].map(|slot| saves.head_of(slot));
+
+    let [one_played, two_played] = [&one, &two].map(|head| head.played.expect("how long"));
+
+    assert_eq!(one.scene.as_deref(), Some("scene.toml"));
+    assert_eq!(one.says, Some(says));
+    assert_eq!(two.says, None);
+    assert!(two_played >= one_played + A_FRAME * 60);
+
+    stage.load(&first, Game::default()).expect("it comes back");
+    stage.save(&second, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
+
+    let back = saves.head_of(&second).played.expect("how long");
+
+    assert!(back.abs_diff(one_played) < A_FRAME * 2);
+}
+
+#[test]
 fn a_game_goes_on_while_it_is_saved_and_hears_of_it_once_the_file_is_there() {
     if gpu_is_skipped() {
         return;

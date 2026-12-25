@@ -14,18 +14,19 @@ use laurus_input::Player;
 use laurus_physics::{
     Body, Driving, Embodied, Limbs, Midstride, Moving, Physics, SleepsOn, Tracks, Walker, Walking,
 };
-use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
+use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded};
 use laurus_script::{Dice, Later, Said, Told, Waiting, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
     ENTITY, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED,
-    KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH, MIDWAY,
+    KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH, MIDWAY,
     MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM,
-    SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE,
-    THROTTLE, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES, midstride,
-    names_what_has_none, three, track_written,
+    SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS, TABLE, THROTTLE,
+    TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES,
+    head::{headed_save, says_written},
+    midstride, names_what_has_none, three, time_played, track_written,
 };
 use crate::{
     breaking::{AboutToBreak, about_to_break},
@@ -539,6 +540,7 @@ fn besides(world: &World, scene: &str) -> Table {
     [
         (SCENE, scene.into()),
         (SECONDS, clock.since_the_start.as_secs_f64().into()),
+        (TIME_PLAYED, time_played(world).as_secs_f64().into()),
         (STEPS_TAKEN, clock.steps.cast_signed().into()),
         (PACE, f64::from(clock.pace).into()),
         (IS_PAUSED, clock.is_paused.into()),
@@ -616,6 +618,14 @@ impl Here {
 }
 
 impl Taken {
+    pub fn saying(mut self, says: Option<&BTreeMap<String, Said>>) -> Self {
+        if let Some(says) = says {
+            self.besides.insert(SAYS.to_owned(), says_written(says));
+        }
+
+        self
+    }
+
     fn table(self) -> Result<Table> {
         let Self {
             registry,
@@ -673,8 +683,9 @@ impl Taken {
     }
 
     pub fn written_to(self, path: &Path) -> Result<()> {
-        let table = self.table()?;
-        let text = format!("{}\n{table}", headed(KIND, STEPS));
+        let mut table = self.table()?;
+
+        let text = headed_save(&mut table);
         let bytes = text.len() as u64;
 
         if bytes > MOST_BYTES_OF_A_SAVE {

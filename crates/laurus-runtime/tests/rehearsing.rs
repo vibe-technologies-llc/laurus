@@ -735,3 +735,126 @@ fn a_run_asked_to_stop_ends_within_the_case_it_plays() {
     assert!(all.is_empty());
     assert_eq!(played, 0);
 }
+
+const SLOTS: &str = r#"
+fn told(what, about) {
+    switch what {
+        "one" => save("one", #{ chapter: 1, at: vec(1, 2, 3), names: ["a", "b"] }),
+        "one again" => save("one"),
+        "two" => save("two"),
+        "who" => {
+            try { save("who", #{ who: me }); } catch { me.name = "refused an entity"; }
+        }
+        "much" => {
+            let much = "";
+
+            for part in 0..600 { much += "0123456789"; }
+
+            try { save("much", #{ much: much }); } catch { me.name = "refused so much"; }
+        }
+        "load" => load("one"),
+        "over" => start_over(),
+        "cellar" => go_to("cellar.toml"),
+        "yard" => go_to("yard.toml"),
+    }
+}
+"#;
+
+const CELLAR: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.gate]
+script.file = "gate.rhai"
+"#;
+
+const SAID: &str = r#"
+fn of_name(name) {
+    for saved in saves() {
+        if saved.name == name { return saved; }
+    }
+}
+
+fn does(what) {
+    tell(find("gate"), what);
+    wait(0.1);
+}
+
+fn several_slots_each_say_their_own() {
+    wait(2.0);
+    does("one");
+    does("cellar");
+    wait(1.0);
+    does("two");
+
+    let one = of_name("one");
+    let two = of_name("two");
+
+    claim_equal(saves().len(), 2);
+    claim_equal(one.scene, "yard.toml");
+    claim_near(one.played, 2.0, 0.2);
+    claim_equal(one.says.chapter, 1);
+    claim_equal(one.says.names, ["a", "b"]);
+    claim_equal(one.says.at.y, 2.0);
+    claim_equal(two.scene, "cellar.toml");
+    claim_near(two.played, 3.2, 0.3);
+    claim_equal(two.says, ());
+
+    does("one again");
+    claim_equal(of_name("one").says, ());
+}
+
+fn time_goes_over_scenes_and_saves() {
+    wait(2.0);
+    does("cellar");
+    claim_near(seconds_played(), 2.1, 0.2);
+    claim_near(seconds_since_the_start(), 0.0, 0.2);
+    wait(1.0);
+    does("one");
+    wait(5.0);
+    does("yard");
+    claim_near(seconds_played(), 8.3, 0.3);
+    does("load");
+    claim_near(seconds_played(), 3.2, 0.3);
+    wait(1.0);
+    does("yard");
+    claim_near(seconds_played(), 4.4, 0.3);
+}
+
+fn starting_over_counts_from_where_the_scene_began() {
+    wait(2.0);
+    does("cellar");
+    wait(5.0);
+    does("over");
+    claim_near(seconds_played(), 2.1, 0.3);
+}
+
+fn a_new_game_begins_at_nothing() {
+    claim_near(seconds_played(), 0.0, 0.1);
+}
+
+fn what_may_not_be_said_saves_nothing() {
+    does("who");
+    claim_equal(find("gate").name, "refused an entity");
+    does("much");
+    claim_equal(find("gate").name, "refused so much");
+    claim_equal(saves().len(), 0);
+}
+"#;
+
+#[test]
+fn what_saves_say_holds_through_scenes_loads_and_restarts() {
+    let project = Project::holding(&[
+        ("gate.rhai", SLOTS),
+        ("cellar.toml", CELLAR),
+        ("tests/said.rhai", SAID),
+    ]);
+
+    let all = project.plays(None).expect("tests");
+
+    assert_eq!(all.len(), 5);
+
+    for rehearsed in &all {
+        assert!(rehearsed.fell.is_none(), "{}", why(rehearsed));
+    }
+}

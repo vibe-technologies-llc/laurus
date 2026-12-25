@@ -1,4 +1,5 @@
 mod called;
+mod head;
 mod midstride;
 mod scribe;
 mod taking;
@@ -34,6 +35,7 @@ use self::scribe::{Order, Scribe};
 pub(crate) use self::taking::table_of;
 pub use self::{
     called::Heard,
+    head::Head,
     scribe::Went,
     taking::{Taken, section_of, taken},
 };
@@ -108,6 +110,8 @@ const PANS: &str = "pans";
 const SWINGS: &str = "swings";
 const FILMS: &str = "films";
 const PLAYED: &str = "played";
+const TIME_PLAYED: &str = "time_played";
+const SAYS: &str = "says";
 const ABOUT_TO_BREAK: &str = "about_to_break";
 const HAS_STORMED: &str = "has_stormed";
 const TRACKS_IN_SNOW: &str = "tracks_in_snow";
@@ -236,6 +240,10 @@ impl Saves {
         picture_meant(&self.folder, &named)?
             .is_file()
             .then_some(named)
+    }
+
+    pub fn head_of(&self, slot: &Id) -> Head {
+        Head::read(&self.path(slot))
     }
 
     pub fn writes(
@@ -543,7 +551,25 @@ fn waiting_in(value: &Value, known: &Known) -> Option<Waiting> {
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Resource)]
+pub struct PlayedBefore(pub Duration);
+
+pub fn time_played(world: &World) -> Duration {
+    let before = world
+        .get_resource::<PlayedBefore>()
+        .map_or(Duration::ZERO, |before| before.0);
+
+    before
+        .saturating_add(world.resource::<Clock>().since_the_start)
+        .min(LONGEST_PLAYED)
+}
+
 impl Game {
+    pub(crate) fn has_the_time_played_of(&mut self, before: &Self) {
+        self.world
+            .insert_resource(PlayedBefore(time_played(&before.world)));
+    }
+
     pub(crate) fn has_given_the_waits_of(&mut self, before: &Self) {
         let given = before.world.resource::<Later>().given;
 
@@ -835,6 +861,20 @@ impl Saved {
         self.held.get(LOOKS_FROM).and_then(is_three)
     }
 
+    pub fn played_before(&self) -> PlayedBefore {
+        let total = self.held.get(TIME_PLAYED).and_then(head::time_in);
+        let since = self.since_the_scene_began();
+
+        PlayedBefore(total.map_or(Duration::ZERO, |total| total.saturating_sub(since)))
+    }
+
+    fn since_the_scene_began(&self) -> Duration {
+        self.number(SECONDS)
+            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+            .filter(|played| *played <= LONGEST_PLAYED)
+            .unwrap_or_default()
+    }
+
     pub fn comes_back_to(self, world: &mut World) {
         let known = world.resource::<Known>();
         let entity = |id: &str| known.entity(&Id::new(id)?);
@@ -892,13 +932,11 @@ impl Saved {
         world.insert_resource(Tide::default());
         world.insert_resource(has_blown.map_or_else(Blows::default, Blows::gone_on_from));
 
+        world.insert_resource(self.played_before());
+
         let mut clock = world.resource_mut::<Clock>();
 
-        clock.since_the_start = self
-            .number(SECONDS)
-            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-            .filter(|played| *played <= LONGEST_PLAYED)
-            .unwrap_or_default();
+        clock.since_the_start = self.since_the_scene_began();
         clock.steps = steps.unwrap_or_default();
         clock.pace = pace_within_bounds(self.number(PACE).unwrap_or(1.0) as f32);
         clock.is_paused = self.flag(IS_PAUSED);
