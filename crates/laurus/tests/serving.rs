@@ -15,10 +15,16 @@ impl Drop for Served {
 }
 
 pub fn first_said_as_it_serves(scratch: &Scratch, what: &str) -> String {
+    first_said_as_it_serves_with(scratch, &[what])
+}
+
+pub fn first_said_as_it_serves_with(scratch: &Scratch, words: &[&str]) -> String {
     let mut served = Served(
         scratch
             .program(PROGRAM)
-            .args(["serve", what, "--port", "0"])
+            .arg("serve")
+            .args(words)
+            .args(["--port", "0"])
             .stdout(Stdio::piped())
             .spawn()
             .expect("laurus"),

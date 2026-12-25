@@ -2,7 +2,7 @@ use std::{fs, process::Output};
 
 use crate::{
     scratch::{PROGRAM, Scratch},
-    serving::first_said_as_it_serves,
+    serving::{first_said_as_it_serves, first_said_as_it_serves_with},
 };
 
 const PROJECT: &str = "laurus = \"project\"\nversion = 2\nname = \"Stall\"\nopens = \"first.toml\"\nrelease = \"1.2\"\ntakes_mods = true\n";
@@ -106,4 +106,38 @@ fn an_exported_game_that_does_not_open_with_a_mod_opens_without_it_the_next_time
     assert!(opens.starts_with("serving "), "{opens}");
     assert!(after_it_opened.contains("has_failed = true"));
     assert!(!after_it_opened.contains("is_trying"));
+}
+
+#[test]
+fn a_mod_is_tried_for_one_run_and_what_a_person_chose_stays_as_it_is() {
+    let scratch = Scratch::made();
+    let kept = "config/laurus/games/Stall/mods.toml";
+
+    scratch.holds(&[
+        ("stall/project.toml", PROJECT),
+        ("stall/first.toml", FIRST),
+        ("camp/pack.toml", CAMP),
+        ("camp/first.changes.toml", MOVES_THE_CHEST),
+        ("elsewhere/pack.toml", &CAMP.replace("Stall", "Harbour")),
+        ("elsewhere/first.changes.toml", MOVES_THE_CHEST),
+    ]);
+
+    for args in [
+        &["export", "stall", "--out", "game"][..],
+        &["pack", "camp", "--out", "camp.laurus"],
+        &["pack", "elsewhere", "--out", "elsewhere.laurus"],
+    ] {
+        assert!(scratch.runs(args).status.success(), "{args:?}");
+    }
+
+    let tried =
+        first_said_as_it_serves_with(&scratch, &["game/game.laurus", "--mod", "camp.laurus"]);
+    let refused = scratch.runs(&["serve", "game/game.laurus", "--mod", "elsewhere.laurus"]);
+    let of_nothing = scratch.runs(&["serve", "game/game.laurus", "--mod", "missing.laurus"]);
+
+    assert!(tried.starts_with("serving "), "{tried}");
+    assert!(!refused.status.success());
+    assert!(!of_nothing.status.success());
+    assert!(!scratch.0.join(kept).exists());
+    assert!(!scratch.0.join("game/added").join("camp.laurus").exists());
 }

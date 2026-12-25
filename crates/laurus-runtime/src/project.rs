@@ -15,6 +15,7 @@ use laurus_script::Scripting;
 use crate::{
     error::{Error, Result},
     game::{Bound, Game, asks_for_what_the_engine_hears},
+    mods::is_made_over_a_game,
     person::nobody_flies,
     scripts::{definitions_kept, definitions_written},
     talkover::{SPEAKS, TALKING},
@@ -169,7 +170,7 @@ impl Opened {
     }
 
     pub(crate) fn lays_its_packs(&self) {
-        if files::pack_around(&self.folder).is_some() {
+        if files::pack_around(&self.folder).is_some() || is_made_over_a_game(&self.folder) {
             return;
         }
 
@@ -290,6 +291,10 @@ impl Opened {
     }
 
     pub fn save(&self) -> Result<()> {
+        if is_made_over_a_game(&self.folder) {
+            return Err(Error::ProjectOfTheGame { path: self.path() });
+        }
+
         written(&self.folder.join(FILE), self.project.written().as_bytes())
     }
 
@@ -347,7 +352,7 @@ impl Opened {
 }
 
 pub fn begin_a_scene(path: &Path) -> Result<()> {
-    if path.exists() {
+    if path.exists() || files::is_file(path) {
         return Err(Error::AlreadyThere {
             path: path.to_owned(),
         });
@@ -361,7 +366,7 @@ pub(crate) fn has_making_aids(project: Option<&Opened>) -> bool {
 }
 
 pub(crate) fn is_being_made(scene: &Path, project: Option<&Opened>) -> bool {
-    files::pack_around(scene).is_none() || has_making_aids(project)
+    files::pack_around(scene).is_none() || is_made_over_a_game(scene) || has_making_aids(project)
 }
 
 pub fn scene_asked_for(word: &Path) -> Result<PathBuf> {

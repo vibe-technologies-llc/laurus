@@ -46,8 +46,8 @@ mod here {
         costs_of_a_stage_played, definitions_written, exported_with, hills_into,
         key_of_this_person, network_played_over, pack_made, packed_beside, plain_into, plant_into,
         reference_written, rendezvous_of_this_person, sample_pictured, scene_asked_for,
-        scored as scored_against_the_truth, upscaler_taken_in, upscalers_for, window_for,
-        without_a_window_beside,
+        scored as scored_against_the_truth, tries_the_mod, upscaler_taken_in, upscalers_for,
+        window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -531,7 +531,12 @@ mod here {
                 scene,
                 port,
                 conditions,
+                tries,
             } => {
+                if let Some(pack) = &tries {
+                    tries_the_mod(pack);
+                }
+
                 let scene = scene_asked_for(&scene)?;
                 let folders = Folders::of_this_person()?;
 
@@ -582,7 +587,12 @@ mod here {
                 language,
                 voices,
                 tape,
+                tries,
             } => {
+                if let Some(pack) = &tries {
+                    tries_the_mod(pack);
+                }
+
                 let scene = asked_for(scene)?;
 
                 if (frames.is_some() || tape.is_some()) && scene.is_none() {

@@ -1,6 +1,7 @@
 mod chosen;
 mod fits;
 mod found;
+mod making;
 mod reckoned;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -17,14 +18,19 @@ use laurus_scene::{Id, Met, Registry, is_a_title};
 use parking_lot::Mutex;
 use toml::Value;
 
+use self::making::needed_by;
 pub use self::{
     chosen::{Choice, Chosen},
     fits::{GameIs, LeftOut, Row, left_out_by_what_they_say},
     found::{Found, MOST_MODS, WhatLies},
+    making::{
+        GameToMod, KeptAs, game_beneath, is_a_mods_folder, is_made_over_a_game,
+        lets_go_of_the_game, looks_again_at_what_it_changes, notes_of_the_mod, saved_over_a_game,
+    },
     reckoned::met_by_a_folder,
 };
 use crate::{
-    error::Result,
+    error::{Error, Result},
     export::{ADDED, GAME, words_of},
     project::Opened,
     saves::{game_named, settings_of_the_game},
@@ -33,6 +39,7 @@ use crate::{
 
 const FILE: &str = "mods.toml";
 
+static TRIED: Mutex<Option<PathBuf>> = Mutex::new(None);
 static PLAYED: Mutex<BTreeMap<PathBuf, ModsPlayed>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -41,7 +48,7 @@ pub struct Named {
     pub release: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Note {
     AlsoBroughtBy { file: String, other: String },
     Met { file: String, met: Met },
@@ -436,7 +443,65 @@ impl ModsOfAGame {
             registry()?
         };
 
-        let laid = reckoned::laid(&self.root, &self.additions, mods, &registry);
+        self.lays_all(mods, left_out, &registry);
+
+        Ok(trying)
+    }
+
+    fn lays_one_to_be_tried(
+        self,
+        pack: &Path,
+        registry: impl FnOnce() -> Result<Registry>,
+    ) -> Result<()> {
+        let tried = found::mod_in(pack).ok_or_else(|| Error::ModifiesNoGame {
+            path: pack.to_owned(),
+        })?;
+        let needs = tried
+            .modifies
+            .as_ref()
+            .map_or(&[][..], |modifies| &modifies.needs);
+        let (others, _) = needed_by(needs, self.found.clone());
+
+        let mut rows: Vec<Row> = others
+            .into_iter()
+            .filter(|other| other.key != tried.key)
+            .chain([tried.clone()])
+            .map(|found| Row {
+                found,
+                is_on: true,
+                left_out: None,
+            })
+            .collect();
+
+        left_out_by_what_they_say(&mut rows, &self.game, false);
+
+        if let Some(why) = rows.pop().and_then(|row| row.left_out) {
+            return Err(Error::ModNotTried {
+                named: tried.named,
+                why,
+            });
+        }
+
+        let mods = rows
+            .into_iter()
+            .filter(Row::is_played)
+            .map(|row| row.found)
+            .chain([tried])
+            .map(|found| (found.named, found.pack))
+            .collect();
+
+        self.lays_all(mods, Vec::new(), &registry()?);
+
+        Ok(())
+    }
+
+    fn lays_all(
+        self,
+        mods: Vec<(Named, PathBuf)>,
+        left_out: Vec<(Named, LeftOut)>,
+        registry: &Registry,
+    ) {
+        let laid = reckoned::laid(&self.root, &self.additions, mods, registry);
 
         for PlayedMod { named, notes, .. } in &laid {
             tracing::info!(%named, "a mod is played");
@@ -449,8 +514,6 @@ impl ModsOfAGame {
         PLAYED
             .lock()
             .insert(self.root, ModsPlayed::of(laid, left_out));
-
-        Ok(trying)
     }
 
     fn are_begun_anew(&mut self) {
@@ -460,11 +523,36 @@ impl ModsOfAGame {
     }
 }
 
+pub fn tries_the_mod(pack: &Path) {
+    *TRIED.lock() = Some(pack.to_owned());
+}
+
+fn lays_the_one_tried(
+    pack: &Path,
+    scene: &Path,
+    folders: &Folders,
+    registry: impl FnOnce() -> Result<Registry>,
+) -> Result<Trying> {
+    let mods = ModsOfAGame::around(scene, folders).ok_or_else(|| Error::TakesNoMods {
+        game: game_named(scene, Opened::around(scene).as_ref()),
+    })?;
+
+    mods.lays_one_to_be_tried(pack, registry)?;
+
+    Ok(Trying::default())
+}
+
 pub fn lays_the_mods_of(
     scene: &Path,
     folders: &Folders,
     registry: impl FnOnce() -> Result<Registry>,
 ) -> Result<Trying> {
+    let tried = TRIED.lock().clone();
+
+    if let Some(pack) = tried {
+        return lays_the_one_tried(&pack, scene, folders, registry);
+    }
+
     ModsOfAGame::around(scene, folders)
         .map_or_else(|| Ok(Trying::default()), |mods| mods.are_laid(registry))
 }
@@ -474,6 +562,12 @@ pub fn lays_the_mods_anew(
     folders: &Folders,
     registry: impl FnOnce() -> Result<Registry>,
 ) -> Result<Trying> {
+    let tried = TRIED.lock().clone();
+
+    if let Some(pack) = tried {
+        return lays_the_one_tried(&pack, scene, folders, registry);
+    }
+
     let Some(mut mods) = ModsOfAGame::around(scene, folders) else {
         return Ok(Trying::default());
     };

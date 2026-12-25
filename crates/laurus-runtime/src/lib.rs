@@ -321,8 +321,11 @@ pub use crate::{
         },
     },
     mods::{
-        Goes, LeftOut, ModsOfAGame, ModsPlayed, Named as NamedMod, Note as ModNote, OthersThan,
-        PlayedMod, Row as ModRow, lays_the_mods_anew, lays_the_mods_of, met_by_a_folder,
+        GameToMod, Goes, KeptAs, LeftOut, ModsOfAGame, ModsPlayed, Named as NamedMod,
+        Note as ModNote, OthersThan, PlayedMod, Row as ModRow, game_beneath, is_a_mods_folder,
+        is_made_over_a_game, lays_the_mods_anew, lays_the_mods_of, lets_go_of_the_game,
+        looks_again_at_what_it_changes, met_by_a_folder, notes_of_the_mod, saved_over_a_game,
+        tries_the_mod,
     },
     motion::{
         ACROSS, ALONG, COLOUR, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip,

@@ -23,6 +23,7 @@ const DEEPEST_FOLDER: usize = 32;
 
 static OPENED: Mutex<BTreeMap<PathBuf, Arc<Pack>>> = Mutex::new(BTreeMap::new());
 static LAID: Mutex<BTreeMap<PathBuf, Vec<Layer>>> = Mutex::new(BTreeMap::new());
+static BENEATH: Mutex<BTreeMap<PathBuf, Arc<Beneath>>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Laying {
@@ -44,6 +45,27 @@ pub struct Overlaid {
 }
 
 type Made = BTreeMap<String, Vec<u8>>;
+
+#[derive(Clone, Debug, Default)]
+pub struct Beneath {
+    pub root: PathBuf,
+    pub never_its_own: BTreeSet<String>,
+    pub made: Arc<Made>,
+    pub made_from: BTreeMap<String, PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lies {
+    InTheFolder,
+    Made,
+    Beneath,
+}
+
+struct OverAnother {
+    folder: PathBuf,
+    beneath: Arc<Beneath>,
+    rest: PathBuf,
+}
 
 #[derive(Clone)]
 enum Holds {
@@ -203,6 +225,81 @@ pub fn lay_with(
     refused
 }
 
+pub fn lay_beneath(folder: &Path, beneath: Option<Beneath>) {
+    let Ok(folder) = paths::absolute(folder) else {
+        return;
+    };
+    let mut all = BENEATH.lock();
+
+    match beneath {
+        Some(beneath) => all.insert(folder, Arc::new(beneath)),
+        None => all.remove(&folder),
+    };
+}
+
+fn over_another(path: &Path) -> Option<OverAnother> {
+    let all = BENEATH.lock();
+
+    if all.is_empty() {
+        return None;
+    }
+
+    let absolute = paths::absolute(path).ok()?;
+    let (folder, beneath) = absolute
+        .ancestors()
+        .find_map(|above| all.get_key_value(above))?;
+
+    Some(OverAnother {
+        rest: absolute.strip_prefix(folder).ok()?.to_owned(),
+        folder: folder.clone(),
+        beneath: Arc::clone(beneath),
+    })
+}
+
+pub fn folder_over_another(path: &Path) -> Option<PathBuf> {
+    over_another(path).map(|over| over.folder)
+}
+
+pub fn what_lies_beneath(folder: &Path) -> Option<PathBuf> {
+    over_another(folder).map(|over| over.beneath.root.clone())
+}
+
+pub fn path_beneath(path: &Path) -> Option<PathBuf> {
+    let OverAnother { beneath, rest, .. } = over_another(path)?;
+
+    name_within(&rest)?;
+
+    Some(beneath.root.join(rest)).filter(|path| is_file(path))
+}
+
+impl OverAnother {
+    fn place_beneath(&self) -> PathBuf {
+        if self.rest.as_os_str().is_empty() {
+            self.beneath.root.clone()
+        } else {
+            self.beneath.root.join(&self.rest)
+        }
+    }
+
+    fn lies(&self, path: &Path) -> Option<Lies> {
+        let name = name_within(&self.rest)?;
+
+        if self.beneath.made.contains_key(&name) {
+            return Some(Lies::Made);
+        }
+
+        if path.is_file() && !self.beneath.never_its_own.contains(&name) {
+            return Some(Lies::InTheFolder);
+        }
+
+        is_file(&self.place_beneath()).then_some(Lies::Beneath)
+    }
+}
+
+pub fn lies(path: &Path) -> Option<Lies> {
+    over_another(path)?.lies(path)
+}
+
 pub fn laid_over(over: &Path) -> Vec<Laid> {
     let Ok(over) = paths::absolute(over) else {
         return Vec::new();
@@ -258,6 +355,18 @@ fn covered(path: &Path) -> Option<Covered> {
     root.map(|root| Covered { root, within: None })
 }
 
+fn covered_beneath(over: &OverAnother, path: &Path) -> io::Result<Option<Within>> {
+    match over.lies(path) {
+        Some(Lies::Made) => Ok(name_within(&over.rest).map(|name| Within {
+            holds: Holds::Made(Arc::clone(&over.beneath.made)),
+            name,
+        })),
+
+        Some(Lies::Beneath) => within_a_pack(&over.place_beneath()),
+        Some(Lies::InTheFolder) | None => Ok(None),
+    }
+}
+
 fn pack_on_the_way(path: &Path) -> Option<&Path> {
     path.ancestors().find(|above| {
         above
@@ -268,6 +377,12 @@ fn pack_on_the_way(path: &Path) -> Option<&Path> {
 }
 
 pub fn pack_around(path: &Path) -> Option<PathBuf> {
+    if let Some(over) = over_another(path) {
+        return (over.lies(path) == Some(Lies::Beneath))
+            .then(|| pack_around(&over.place_beneath()))
+            .flatten();
+    }
+
     covered(path)
         .map(|covered| covered.root)
         .or_else(|| pack_on_the_way(path).map(Path::to_owned))
@@ -286,6 +401,10 @@ fn pack_at(path: &Path) -> Result<Arc<Pack>> {
 }
 
 fn within_a_pack(path: &Path) -> io::Result<Option<Within>> {
+    if let Some(over) = over_another(path) {
+        return covered_beneath(&over, path);
+    }
+
     if let Some(within) = covered(path).and_then(|covered| covered.within) {
         return Ok(Some(within));
     }
@@ -462,6 +581,14 @@ fn names_loose_under(folder: &Path, before: &str, deep: usize, names: &mut BTree
 }
 
 pub fn names_under(folder: &Path) -> BTreeSet<String> {
+    if let Some(over) = over_another(folder) {
+        let mut names = names_under(&over.place_beneath());
+
+        names_loose_under(folder, "", 0, &mut names);
+
+        return names;
+    }
+
     let mut names: BTreeSet<String> = names_laid_under(folder)
         .into_iter()
         .chain(names_packed_in(folder, names_deep_in).unwrap_or_default())
@@ -472,7 +599,22 @@ pub fn names_under(folder: &Path) -> BTreeSet<String> {
     names
 }
 
+pub fn names_of_its_own(folder: &Path) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+
+    names_loose_under(folder, "", 0, &mut names);
+
+    names
+}
+
 pub fn names_in(folder: &Path) -> BTreeSet<String> {
+    if let Some(over) = over_another(folder) {
+        return names_in(&over.place_beneath())
+            .into_iter()
+            .chain(names_loose_in(folder))
+            .collect();
+    }
+
     names_laid_over(folder)
         .into_iter()
         .chain(names_packed_in(folder, names_beside).unwrap_or_default())
@@ -491,6 +633,14 @@ pub fn bytes_of(path: &Path) -> io::Result<u64> {
 }
 
 pub fn when_written(path: &Path) -> Option<SystemTime> {
+    if let Some(over) = over_another(path)
+        && over.lies(path) == Some(Lies::Made)
+    {
+        let from = over.beneath.made_from.get(&name_within(&over.rest)?)?;
+
+        return fs::metadata(from).ok()?.modified().ok();
+    }
+
     if pack_around(path).is_some() {
         return None;
     }

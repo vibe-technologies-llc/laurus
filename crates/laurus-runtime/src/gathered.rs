@@ -148,6 +148,10 @@ pub fn files_in(
     Ok(())
 }
 
+fn is_of_the_game_beneath(path: &Path) -> bool {
+    files::folder_over_another(path).is_some() && !path.is_file()
+}
+
 pub fn is_of_a_test(path: &Path, tests: &Path) -> bool {
     path.starts_with(tests)
         && path
@@ -701,7 +705,7 @@ impl Gathering<'_> {
     }
 
     fn takes(&mut self, name: String, path: PathBuf) {
-        if self.has(&name) {
+        if self.has(&name) || is_of_the_game_beneath(&path) {
             return;
         }
 
@@ -899,6 +903,15 @@ impl Gathered {
         gathering.takes_what_its_packs_hold();
         gathering.follows_its_tables();
 
+        gathering.gathered.leaves_out_what_the_game_beneath_has();
         gathering.gathered
+    }
+
+    fn leaves_out_what_the_game_beneath_has(&mut self) {
+        self.pictures
+            .retain(|picture, _| !is_of_the_game_beneath(&picture.file));
+        self.skies.retain(|path, _| !is_of_the_game_beneath(path));
+        self.codes.retain(|path, _| !is_of_the_game_beneath(path));
+        self.broken.retain(|path, _| !is_of_the_game_beneath(path));
     }
 }

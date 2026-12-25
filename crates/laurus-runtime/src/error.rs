@@ -5,7 +5,12 @@ use laurus_render::RefusedCode;
 use laurus_scene::nodes::Fault;
 use laurus_shader::{Error as Uncompiled, Message, Severity};
 
-use crate::{backend, program::NotShipped, rehearsal::tape::Unplayable};
+use crate::{
+    backend,
+    mods::{LeftOut, Named as NamedMod, Note as ModNote},
+    program::NotShipped,
+    rehearsal::tape::Unplayable,
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -225,6 +230,28 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the changes in {} are written for another version of what they change, and would be lost if it were saved", path.display())]
+    ChangesOfAnotherVersion { path: PathBuf },
+    #[error("the changes in {} could not be taken back", path.display())]
+    TakingChangesBack {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("there is no finished game in {}: choose the folder it was exported into", path.display())]
+    NoExportedGame { path: PathBuf },
+    #[error("{game} takes no mods")]
+    TakesNoMods { game: String },
+    #[error("{} lies in the game's own folder, which nothing is written into", path.display())]
+    WithinTheGame { path: PathBuf },
+    #[error("{} does not say which game it is a mod of", path.display())]
+    ModifiesNoGame { path: PathBuf },
+    #[error("{named} cannot be tried: {why}")]
+    ModNotTried { named: NamedMod, why: LeftOut },
+    #[error("{file} cannot be of a mod: {note}")]
+    NotLetIntoAMod { file: String, note: ModNote },
+    #[error("{} is the game's, and a mod does not change it", path.display())]
+    ProjectOfTheGame { path: PathBuf },
     #[error("what was typed into the console could not be read from {}", path.display())]
     ReadingTypedLines {
         path: PathBuf,

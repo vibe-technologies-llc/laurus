@@ -16,7 +16,7 @@ use laurus_scene::{
 
 use crate::{
     error::{Error, Result},
-    mods::ModsPlayed,
+    mods::{ModsPlayed, saved_over_a_game},
     net::files::{FilesPlayed, Holds},
     project::Opened,
     regions::Regions,
@@ -362,7 +362,10 @@ impl PrefabFiles {
     pub fn save(&self, scene: &Scene, path: &Path, registry: &Registry) -> Result<()> {
         let text = self.copied(scene, registry)?;
 
-        write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
+        match saved_over_a_game(path, &text) {
+            Some(kept) => kept.map(|_| ()),
+            None => write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source }),
+        }
     }
 
     pub fn copied(&self, scene: &Scene, registry: &Registry) -> Result<String> {

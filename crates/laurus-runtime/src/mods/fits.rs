@@ -80,7 +80,7 @@ impl fmt::Display for LeftOut {
     }
 }
 
-fn unfit(modifies: Option<&Modifies>, game: &GameIs) -> Option<LeftOut> {
+pub(super) fn unfit(modifies: Option<&Modifies>, game: &GameIs) -> Option<LeftOut> {
     let Some(modifies) = modifies else {
         return Some(LeftOut::Unreadable);
     };

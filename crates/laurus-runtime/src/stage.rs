@@ -106,7 +106,7 @@ use crate::{
         Dressing, Guise, METERED, Models, Named, Needed, light_through,
         made::{ClipsOfAModel, HeldOver},
     },
-    mods::{ModsOfAGame, ModsPlayed, OthersThan},
+    mods::{ModsOfAGame, ModsPlayed, OthersThan, is_made_over_a_game},
     motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
     music::{self, Layer, Music},
     navigation::{Footing, Grounds, a_still_world_is_surveyed},
@@ -956,6 +956,7 @@ impl Stage {
         let mut world = World::new(gpu).map_err(|source| Error::Render { source })?;
         let mut forms = Forms::default();
         let library = files::pack_around(path)
+            .filter(|_| !is_made_over_a_game(path))
             .map_or_else(|| folders.library.clone(), |pack| pack.join(COOKED));
         let mut models = Models::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let mut terrains =

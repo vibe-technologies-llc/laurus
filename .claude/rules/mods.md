@@ -76,3 +76,21 @@ own. Names are compared as `words_of` makes them, so case and spaces do not matt
   of them. A mod of none but those is told to nobody. Both sides know what differs (`mods_that_differ`).
 - `laurus pack` refuses a mod whose changes do not read, and `laurus check <folder> --over <game>` says those that find
   nothing (`met_by_a_folder`).
+
+## Making one
+
+- **A mod is made in a folder of its own with the game beneath it** (`GameToMod`, `files::lay_beneath`): what the folder lacks
+  is read out of the exported game, `pack_around` is of those files alone, and `files::lies` says of each whether it is the
+  folder's, made by its changes or the game's. The game's folder is never written, and its packs are opened anew for a read
+  and held by nothing a running game would wait for. The mods it `needs` are laid between where the person has them; one that
+  is missing is said (`LeftOut::Lacks`), as is a release it does not fit.
+- **The folder does not say where the game is**: that is of this machine, and a pack is made of all the folder holds.
+- **Saving goes through `saved_over_a_game`** wherever an authored file is written, and it settles how the file is kept
+  (`KeptAs`): a file of the game becomes its changes, one that comes to what the game has loses them, one the mod holds
+  itself or that is new stays whole, and one changes have no words for is written whole and said in the log. What no
+  game lets in is refused with the same `Note` packing goes by (`Note::of_what_is_not_let_in`).
+- **Changes a person or another program writes meanwhile** are found by `looks_again_at_what_it_changes`, which walks the
+  folder and so is asked twice a second and not each frame.
+- **`--mod <file>` tries one for a run** (`tries_the_mod`), window or served: it goes by `left_out_by_what_they_say` as any
+  other, is refused with the reason where it would be left out, and neither reads nor writes what the person has chosen. A
+  game whose program is its own has the option only where that program reads it.

@@ -84,7 +84,7 @@ fn unread(pack: &Path) -> Found {
     }
 }
 
-fn mod_in(path: &Path) -> Option<Found> {
+pub(super) fn mod_in(path: &Path) -> Option<Found> {
     let pack = match Pack::opened(path) {
         Ok(pack) => pack,
 

@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Read as _,
+    fs,
+    io::{self, Read as _},
     path::{Path, PathBuf},
 };
 
@@ -12,12 +13,13 @@ use laurus_scene::{Altered, Alters, Id, Met, Registry, Sort, altered_by};
 
 use super::{Named, Note, PlayedMod};
 use crate::{
+    error::{self, Error},
     packs::{MANIFEST, is_cooked},
     project, subtitles,
 };
 
 const MOST_BYTES_OF_CHANGES: u64 = 4 << 20;
-const MOST_BYTES_CHANGED: u64 = 16 << 20;
+pub(super) const MOST_BYTES_CHANGED: u64 = 16 << 20;
 const MOST_BYTES_MADE: usize = 256 << 20;
 const MOST_FILES_CHANGED: usize = 4096;
 const MOST_NOTES: usize = 256;
@@ -52,6 +54,10 @@ fn is_cooked_as(file: &str, shelf: &str) -> bool {
 
 fn is_code_for_the_card(file: &str) -> bool {
     file.to_ascii_lowercase().ends_with(CODE) || is_cooked_as(file, SURFACES)
+}
+
+fn is_not_changed(file: &str) -> bool {
+    file == project::FILE || file == MANIFEST || is_cooked(file)
 }
 
 fn is_only_seen_heard_or_read(file: &str) -> bool {
@@ -92,6 +98,16 @@ fn not_laid(errors: Vec<laurus_asset::Error>) {
     }
 }
 
+impl Note {
+    pub fn of_what_is_not_let_in(file: &str) -> Option<Self> {
+        if is_code_for_the_card(file) {
+            Some(Self::BringsCodeForTheCard)
+        } else {
+            (file == project::FILE).then_some(Self::BringsAProject)
+        }
+    }
+}
+
 impl Opened {
     fn of((named, path): (Named, PathBuf)) -> Option<Self> {
         let pack = Pack::opened(&path)
@@ -106,24 +122,20 @@ impl Opened {
 
         let without: BTreeSet<String> = pack
             .names()
-            .filter(|name| is_code_for_the_card(name) || [MANIFEST, project::FILE].contains(name))
+            .filter(|name| *name == MANIFEST || Note::of_what_is_not_let_in(name).is_some())
             .map(str::to_owned)
             .collect();
-        let brings_code = without.iter().any(|name| is_code_for_the_card(name));
-
-        let notes = [
-            brings_code.then_some(Note::BringsCodeForTheCard),
-            without
-                .contains(project::FILE)
-                .then_some(Note::BringsAProject),
-        ];
+        let notes: BTreeSet<Note> = without
+            .iter()
+            .filter_map(|name| Note::of_what_is_not_let_in(name))
+            .collect();
 
         Some(Self {
             named,
             path,
             pack,
             without,
-            notes: notes.into_iter().flatten().collect(),
+            notes: notes.into_iter().collect(),
             brought: BTreeMap::new(),
         })
     }
@@ -187,24 +199,33 @@ impl Opened {
     }
 }
 
-fn base_of(root: &Path, file: &str, registry: &Registry) -> Result<Altered, Note> {
-    let path = root.join(file);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadFrom {
+    TheFolderAlone,
+    WhateverIsLaid,
+}
 
-    if !files::is_file(&path) {
-        return Err(Note::NothingToChange {
-            file: file.to_owned(),
-        });
+fn text_changed(path: &Path, from: ReadFrom) -> io::Result<String> {
+    let bytes = match from {
+        ReadFrom::TheFolderAlone => fs::metadata(path)?.len(),
+        ReadFrom::WhateverIsLaid => files::bytes_of(path)?,
+    };
+
+    if bytes > MOST_BYTES_CHANGED {
+        return Err(io::ErrorKind::FileTooLarge.into());
     }
 
+    match from {
+        ReadFrom::TheFolderAlone => fs::read_to_string(path),
+        ReadFrom::WhateverIsLaid => files::read_to_string(path),
+    }
+}
+
+fn base_at(path: &Path, file: &str, from: ReadFrom, registry: &Registry) -> Result<Altered, Note> {
     let not_changed = || Note::CannotBeChanged {
         file: file.to_owned(),
     };
-
-    if files::bytes_of(&path).is_ok_and(|bytes| bytes > MOST_BYTES_CHANGED) {
-        return Err(not_changed());
-    }
-
-    let text = files::read_to_string(&path).map_err(|_| not_changed())?;
+    let text = text_changed(path, from).map_err(|_| not_changed())?;
 
     Altered::read(&text, registry).map_err(|error| {
         tracing::debug!(
@@ -215,6 +236,18 @@ fn base_of(root: &Path, file: &str, registry: &Registry) -> Result<Altered, Note
 
         not_changed()
     })
+}
+
+fn base_of(root: &Path, file: &str, registry: &Registry) -> Result<Altered, Note> {
+    let path = root.join(file);
+
+    if !files::is_file(&path) {
+        return Err(Note::NothingToChange {
+            file: file.to_owned(),
+        });
+    }
+
+    base_at(&path, file, ReadFrom::WhateverIsLaid, registry)
 }
 
 fn entities_beneath(root: &Path, file: &str, registry: &Registry) -> Option<BTreeSet<Id>> {
@@ -282,7 +315,7 @@ fn made_of_changes(
 
     for one in opened.iter_mut() {
         for (changes, file) in one.changes() {
-            if file == project::FILE || file == MANIFEST || is_cooked(&file) {
+            if is_not_changed(&file) {
                 one.notes(Note::CannotBeChanged { file });
 
                 continue;
@@ -395,6 +428,67 @@ pub(super) fn laid(
         .collect()
 }
 
+pub(super) fn alters_in(path: &Path) -> error::Result<Alters> {
+    let reading = |source| Error::ReadingTheChangesOfAMod {
+        path: path.to_owned(),
+        source,
+    };
+
+    if files::bytes_of(path).map_err(reading)? > MOST_BYTES_OF_CHANGES {
+        return Err(reading(io::ErrorKind::FileTooLarge.into()));
+    }
+
+    let text = files::read_to_string(path).map_err(reading)?;
+
+    Alters::read(&text).map_err(|source| Error::ChangesOfAMod {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+pub(super) fn altered_in(
+    folder: &Path,
+    root: &Path,
+    (changes, file): (&str, &str),
+    registry: &Registry,
+) -> Result<(Altered, Vec<Met>), Note> {
+    if is_not_changed(file) {
+        return Err(Note::CannotBeChanged {
+            file: file.to_owned(),
+        });
+    }
+
+    let alters = alters_in(&folder.join(changes)).map_err(|error| {
+        tracing::debug!(
+            error = &error as &dyn std::error::Error,
+            "the changes a mod makes could not be read"
+        );
+
+        Note::ChangesUnread {
+            file: changes.to_owned(),
+        }
+    })?;
+    let itself = folder.join(file);
+
+    let from = if files::folder_over_another(folder).is_some() {
+        ReadFrom::TheFolderAlone
+    } else {
+        ReadFrom::WhateverIsLaid
+    };
+
+    let is_its_own =
+        itself.is_file() || from == ReadFrom::WhateverIsLaid && files::is_file(&itself);
+    let mut altered = if is_its_own {
+        base_at(&itself, file, from, registry)?
+    } else {
+        base_of(root, file, registry)?
+    };
+
+    let met = altered.is_altered_by(&alters, "", registry);
+
+    Ok((altered, met))
+}
+
 pub fn met_by_a_folder(
     folder: &Path,
     root: &Path,
@@ -404,24 +498,7 @@ pub fn met_by_a_folder(
         .into_iter()
         .filter_map(|name| Some((altered_by(&name)?, name)))
         .map(|(file, changes)| {
-            let path = folder.join(&changes);
-            let unread = || Note::ChangesUnread {
-                file: changes.clone(),
-            };
-
-            let met = files::bytes_of(&path)
-                .ok()
-                .filter(|bytes| *bytes <= MOST_BYTES_OF_CHANGES)
-                .and_then(|_| files::read_to_string(&path).ok())
-                .and_then(|text| Alters::read(&text).ok())
-                .ok_or_else(unread)
-                .and_then(|alters| {
-                    let is_its_own = files::is_file(&folder.join(&file));
-                    let over = if is_its_own { folder } else { root };
-                    let mut altered = base_of(over, &file, registry)?;
-
-                    Ok(altered.is_altered_by(&alters, "", registry))
-                });
+            let met = altered_in(folder, root, (&changes, &file), registry).map(|(_, met)| met);
 
             (changes, met)
         })

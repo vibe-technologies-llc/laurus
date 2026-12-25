@@ -37,7 +37,8 @@ pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler dlss|fsr|xess|laurus]
        [--language code] [--voices code] [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
        [--network none|good|poor|far|delay=ms,jitter=ms,lost=percent,twice=percent] [--tape file.tape]
-laurus serve <scene> [--port n] [--network ...]
+       [--mod file.laurus]
+laurus serve <scene> [--port n] [--network ...] [--mod file.laurus]
 laurus rendezvous [--port n]
 laurus new <folder>
 laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch]
@@ -123,6 +124,9 @@ laurus folder of $XDG_DATA_HOME (~/.local/share), where the editor finds it, nam
 A pack whose pack.toml has a table mod, with game naming the game it is for, is a mod: whoever plays
 puts it into the folder added beside a game that takes mods and turns it on there. A file of it lies over
 the game's own of that name, and first.changes.toml changes first.toml where it says so alone.
+With --mod a game that takes mods is played with that pack over it for this run alone, and with no other
+but those it needs: which mods whoever plays has turned on is neither asked nor changed. One that would
+not be let in is refused with the reason.
 
 Cook makes ready everything a project needs, so that nothing is left to cook when it is opened:
 the models in its folder, and the models and pictures of the ground its scenes ask for. What is
@@ -420,6 +424,7 @@ pub enum Asked {
         scene: PathBuf,
         port: u16,
         conditions: Option<NetworkConditions>,
+        tries: Option<PathBuf>,
     },
 
     Rendezvous {
@@ -440,6 +445,7 @@ pub enum Asked {
         language: Option<Language>,
         voices: Option<Language>,
         tape: Option<PathBuf>,
+        tries: Option<PathBuf>,
     },
 
     Film(Film),
@@ -498,6 +504,7 @@ struct Options {
     out: Option<PathBuf>,
     from: Option<PathBuf>,
     tape: Option<PathBuf>,
+    tries: Option<PathBuf>,
     name: Option<String>,
     program: Option<PathBuf>,
     sizes: Option<PathBuf>,
@@ -806,6 +813,7 @@ impl Options {
                 "--out" => options.out = Some(value()?.into()),
                 "--in" => options.from = Some(value()?.into()),
                 "--tape" => options.tape = Some(value()?.into()),
+                "--mod" => options.tries = Some(value()?.into()),
                 "--name" => options.name = Some(value()?),
                 "--program" => options.program = Some(value()?.into()),
                 "--sizes" => options.sizes = Some(value()?.into()),
@@ -984,6 +992,7 @@ impl Asked {
                 scene: scene(named),
                 port: options.port.unwrap_or(PORT),
                 conditions: options.conditions,
+                tries: options.tries,
             }),
 
             ["rendezvous"] => Ok(Self::Rendezvous {
@@ -1051,6 +1060,7 @@ impl Asked {
                 language: options.language,
                 voices: options.voices,
                 tape: options.tape,
+                tries: options.tries,
             }),
 
             ["dlss", from] => Ok(Self::TakeIn {
@@ -1187,6 +1197,7 @@ impl Asked {
                 language: options.language,
                 voices: options.voices,
                 tape: options.tape,
+                tries: options.tries,
             }),
 
             [_, extra, ..] => Err(Error::OneWordTooMany {
@@ -1232,6 +1243,7 @@ mod tests {
             language: None,
             voices: None,
             tape: None,
+            tries: None,
         };
 
         assert_eq!(asked("bistro").unwrap(), window("scenes/bistro.toml"));
@@ -1278,6 +1290,7 @@ mod tests {
                 scene: PathBuf::from("scenes/bistro.toml"),
                 port: PORT,
                 conditions: None,
+                tries: None,
             }
         );
         assert_eq!(
@@ -1461,6 +1474,7 @@ mod tests {
                 language: Some("he"),
                 voices: None,
                 tape: None,
+                tries: None,
                 ..
             })
         ));
@@ -1527,6 +1541,24 @@ mod tests {
         assert!(matches!(
             asked("yard --tape run.tape").expect("a window"),
             Asked::Window { tape: Some(tape), .. } if tape == Path::new("run.tape")
+        ));
+    }
+
+    #[test]
+    fn a_mod_is_tried_over_a_game_in_a_window_and_over_one_that_is_served() {
+        let pack = Path::new("camp.laurus");
+
+        assert!(matches!(
+            asked("--mod camp.laurus"),
+            Ok(Asked::Window { tries: Some(tried), scene: None, .. }) if tried == pack
+        ));
+        assert!(matches!(
+            asked("serve game/game.laurus --mod camp.laurus"),
+            Ok(Asked::Serve { tries: Some(tried), .. }) if tried == pack
+        ));
+        assert!(matches!(
+            asked("--mod"),
+            Err(Error::WithoutItsValue { option }) if option == "--mod"
         ));
     }
 

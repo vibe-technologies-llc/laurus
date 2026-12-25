@@ -1,12 +1,14 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{Read as _, Seek as _, SeekFrom},
     path::PathBuf,
+    sync::Arc,
 };
 
 use laurus_asset::{
     Error, Kind, Library, Made, Model, Pack, Packing, Plain, Shipped, Step,
-    files::{self, Laying, Overlaid},
+    files::{self, Beneath, Laying, Lies, Overlaid},
     imported, links_of, write_stored,
 };
 
@@ -693,4 +695,96 @@ fn packs_are_alike_by_what_counts_of_them_and_by_nothing_else() {
     assert_ne!(digest("other.laurus", &[("a.toml", "b")]), plain);
     assert_ne!(digest("named.laurus", &[("b.toml", "a")]), plain);
     assert_eq!(digest("sound.laurus", &[("wind.ogg", "wind")]), None);
+}
+
+#[test]
+fn a_folder_over_a_game_reads_what_it_lacks_from_the_game_and_its_own_first() {
+    let scratch = Scratch::made();
+    let game = scratch.path("beneath/game.laurus");
+    let folder = scratch.path("a mod");
+
+    Pack::written(
+        &game,
+        &[
+            packing(&scratch, "project.toml", b"the game's"),
+            packing(&scratch, "first.toml", b"as it is"),
+            packing(&scratch, "scenes/yard.toml", b"a yard"),
+            packing(&scratch, "scenes/lane.toml", b"a lane"),
+        ],
+    )
+    .expect("a pack");
+
+    for name in ["a mod/scenes", "beneath"] {
+        fs::create_dir_all(scratch.path(name)).expect("a folder");
+    }
+
+    scratch.write("a mod/scenes/lane.toml", b"its own lane");
+    scratch.write("a mod/project.toml", b"never heard of");
+
+    let changes = scratch.write("a mod/first.changes.toml", b"changes");
+
+    let made = BTreeMap::from([("first.toml".to_owned(), b"as changed".to_vec())]);
+
+    files::lay_beneath(
+        &folder,
+        Some(Beneath {
+            root: game.clone(),
+            never_its_own: BTreeSet::from(["project.toml".to_owned()]),
+            made: Arc::new(made),
+            made_from: BTreeMap::from([("first.toml".to_owned(), changes)]),
+        }),
+    );
+
+    let read = |name: &str| files::read_to_string(&folder.join(name)).ok();
+    let lies = |name: &str| files::lies(&folder.join(name));
+    let is_packed = |name: &str| files::pack_around(&folder.join(name)).is_some();
+    let under = BTreeSet::from(
+        [
+            "first.changes.toml",
+            "first.toml",
+            "project.toml",
+            "scenes/lane.toml",
+            "scenes/yard.toml",
+        ]
+        .map(str::to_owned),
+    );
+
+    assert_eq!(read("project.toml").as_deref(), Some("the game's"));
+    assert_eq!(read("first.toml").as_deref(), Some("as changed"));
+    assert_eq!(read("scenes/yard.toml").as_deref(), Some("a yard"));
+    assert_eq!(read("scenes/lane.toml").as_deref(), Some("its own lane"));
+    assert_eq!(read("scenes/none.toml"), None);
+    assert_eq!(read("../a mod/scenes/none.toml"), None);
+
+    assert_eq!(lies("project.toml"), Some(Lies::Beneath));
+    assert_eq!(lies("first.toml"), Some(Lies::Made));
+    assert_eq!(lies("scenes/yard.toml"), Some(Lies::Beneath));
+    assert_eq!(lies("scenes/lane.toml"), Some(Lies::InTheFolder));
+    assert_eq!(lies("scenes/none.toml"), None);
+    assert!(is_packed("scenes/yard.toml") && !is_packed("scenes/lane.toml"));
+    assert!(!is_packed("first.toml") && !is_packed("") && !is_packed("scenes"));
+
+    assert!(files::when_written(&folder.join("first.toml")).is_some());
+    assert_eq!(files::when_written(&folder.join("scenes/yard.toml")), None);
+    assert_eq!(files::names_under(&folder), under);
+    assert_eq!(
+        files::names_in(&folder.join("scenes")),
+        BTreeSet::from(["lane.toml", "yard.toml"].map(str::to_owned))
+    );
+
+    assert_eq!(files::what_lies_beneath(&folder), Some(game.clone()));
+    assert_eq!(
+        files::folder_over_another(&folder.join("scenes/yard.toml")),
+        Some(folder.clone())
+    );
+    assert_eq!(
+        files::path_beneath(&folder.join("first.toml")),
+        Some(game.join("first.toml"))
+    );
+    assert_eq!(files::path_beneath(&folder.join("none.toml")), None);
+
+    files::lay_beneath(&folder, None);
+
+    assert_eq!(read("first.toml"), None);
+    assert_eq!(read("project.toml").as_deref(), Some("never heard of"));
 }
