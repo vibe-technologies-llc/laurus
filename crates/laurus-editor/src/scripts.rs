@@ -1,9 +1,10 @@
 pub mod across;
+pub mod brackets;
 pub mod checking;
 pub mod every_mark;
 pub mod finding;
 pub mod heard;
-mod lines;
+pub mod lines;
 pub mod marks;
 pub mod reach;
 pub mod shelf;

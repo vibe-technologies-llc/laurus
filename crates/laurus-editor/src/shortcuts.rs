@@ -178,6 +178,8 @@ pub const HELD: [(&str, &[Does]); 10] = [
         "A script, and the game that stands still in it",
         &[
             ("Search and replace in it", "Ctrl+F, Ctrl+H"),
+            ("Go to a line by its number", "Ctrl+G"),
+            ("Go to the bracket that belongs to it", "Ctrl+Shift+\\"),
             ("Go through what a search in all found", "Arrows, Enter"),
             ("Stop at the line, or not", "F9"),
             ("Stop at the line only if something holds", "Shift+F9"),

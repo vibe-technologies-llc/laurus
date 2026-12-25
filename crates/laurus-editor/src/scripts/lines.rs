@@ -1,5 +1,32 @@
 const MOST_COMPARED: usize = 1 << 20;
 
+pub fn place_of(text: &str, typed: &str) -> Option<usize> {
+    let mut parts = typed.trim().split(':');
+    let line: usize = parts.next()?.trim().parse().ok()?;
+    let column: usize = match parts.next() {
+        Some(column) => column.trim().parse().ok()?,
+        None => 1,
+    };
+
+    if parts.next().is_some() {
+        return None;
+    }
+
+    let begins = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .filter(|at| *at < text.len() || text.is_empty())
+        .take(line.max(1))
+        .last()
+        .unwrap_or(0);
+    let held = text[begins..].split('\n').next().unwrap_or_default();
+    let along = held
+        .char_indices()
+        .nth(column.saturating_sub(1))
+        .map_or(held.len(), |(at, _)| at);
+
+    Some(begins + along)
+}
+
 fn along(before: &[&str], after: &[&str]) -> Vec<Option<usize>> {
     let [deep, wide] = [before.len(), after.len()];
 
@@ -104,6 +131,20 @@ pub fn lines_led(before: &str, after: &str) -> Vec<Option<usize>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_line_and_a_column_are_found_and_past_the_end_is_the_last_line() {
+        let text = "ab\ncd\néf\n";
+
+        assert_eq!(super::place_of(text, "1"), Some(0));
+        assert_eq!(super::place_of(text, "2"), Some(3));
+        assert_eq!(super::place_of(text, " 3:2 "), Some(8));
+        assert_eq!(super::place_of(text, "99"), Some(6));
+        assert_eq!(super::place_of(text, "2:99"), Some(5));
+        assert_eq!(super::place_of(text, "0"), Some(0));
+        assert_eq!(super::place_of(text, "two"), None);
+        assert_eq!(super::place_of(text, "1:2:3"), None);
+    }
+
     use super::lines_led;
 
     #[test]

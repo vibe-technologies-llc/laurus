@@ -42,6 +42,8 @@ use crate::{
     glyph::Icon,
     look::{self, Marked, ROW},
     scripts::{
+        brackets::{self, Beside},
+        lines,
         Scripts,
         checking::Desk,
         finding::Words,
@@ -73,6 +75,8 @@ const LINES_SEEN_AROUND: f32 = 2.0;
 const MOST_FOUND: usize = 1000;
 const WHERE: f32 = 64.0;
 const INDENT: &str = "    ";
+pub const GOES_TO_A_LINE: &str = "Go to line";
+const A_LINE_AND_A_COLUMN: &str = "line, or line:column";
 const SHARE_OF_WHAT_IS_SEARCHED: f32 = 0.5;
 pub const REPLACES_WITH: &str = "Replace with";
 pub const REPLACES: &str = "Replace";
@@ -101,6 +105,9 @@ pub struct Writing {
     standing: Standing,
     every: Every,
     nothing_runs_at: Option<usize>,
+    goes_to_line: Option<String>,
+    focuses_the_line: bool,
+    caret_was: usize,
 }
 
 #[derive(Default)]
@@ -116,6 +123,8 @@ struct Pressed {
     replaces: bool,
     indents: bool,
     breaks: bool,
+    asks_a_line: bool,
+    matches: bool,
 }
 
 impl Pressed {
@@ -123,6 +132,8 @@ impl Pressed {
         Self {
             goes: self.goes,
             finds: self.finds,
+            asks_a_line: self.asks_a_line,
+            matches: self.matches,
             ..Self::default()
         }
     }
@@ -235,6 +246,10 @@ fn pressed(ui: &Ui, completes: bool) -> Pressed {
         pressed.goes = input.consume_key(Modifiers::NONE, Key::F12);
         pressed.finds = input.consume_key(control, Key::F);
         pressed.replaces = input.consume_key(control, Key::H);
+        pressed.asks_a_line = input.consume_key(control, Key::G);
+        pressed.matches = [Key::Backslash, Key::Pipe]
+            .into_iter()
+            .any(|key| input.consume_key(control.plus(Modifiers::SHIFT), key));
 
         pressed
     })
@@ -272,7 +287,7 @@ pub fn coloured(
     text: &str,
     tokens: &[Token],
     faults: &[Range<usize>],
-    found: &[Range<usize>],
+    (found, paired): (&[Range<usize>], &[Range<usize>]),
     (wrap, line): (f32, f32),
 ) -> LayoutJob {
     let mut cuts = vec![0, text.len()];
@@ -282,6 +297,7 @@ pub fn coloured(
         .map(|token| &token.span)
         .chain(faults)
         .chain(found)
+        .chain(paired)
     {
         cuts.extend([span.start, span.end]);
     }
@@ -320,7 +336,9 @@ pub fn coloured(
                 } else {
                     Stroke::NONE
                 },
-                background: if meets(found) {
+                background: if meets(paired) {
+                    look::PRESSED
+                } else if meets(found) {
                     look::HOVERED
                 } else {
                     Color32::TRANSPARENT
@@ -408,7 +426,7 @@ fn code_of(ui: &mut Ui, (scripting, tongue): (&Scripting, Tongue), text: &str) {
         text,
         &tokens,
         &[],
-        &[],
+        (&[], &[]),
         (ui.available_width(), look::hair(ui.ctx())),
     );
 
@@ -739,6 +757,11 @@ impl Writing {
             look::rule(ui);
         }
 
+        if self.goes_to_line.is_some() {
+            self.asking_for_a_line(ui, tab);
+            look::rule(ui);
+        }
+
         if let Some(pack) = &tab.pack
             && of_a_pack(ui, pack)
         {
@@ -985,6 +1008,51 @@ impl Writing {
         }
     }
 
+    fn asking_for_a_line(&mut self, ui: &mut Ui, tab: &mut Tab) {
+        let Some(typed) = &mut self.goes_to_line else {
+            return;
+        };
+        let mut closes = false;
+        let mut goes = None;
+
+        look::head(ui, |ui| {
+            ui.label(RichText::new(GOES_TO_A_LINE).color(look::DIM));
+
+            let field = ui
+                .add(
+                    look::field(typed)
+                        .hint_text(A_LINE_AND_A_COLUMN)
+                        .desired_width(ui.available_width() * 0.4),
+                )
+                .accessible_name(GOES_TO_A_LINE);
+
+            if std::mem::take(&mut self.focuses_the_line) {
+                field.request_focus();
+            }
+
+            if field.lost_focus()
+                && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+            {
+                goes = lines::place_of(&tab.text, typed);
+                closes = goes.is_some();
+
+                if goes.is_none() {
+                    field.request_focus();
+                }
+            }
+
+            closes |= is_escaped(ui, &field);
+        });
+
+        if let Some(at) = goes {
+            tab.selects = Some(at..at);
+        }
+
+        if closes {
+            self.goes_to_line = None;
+        }
+    }
+
     fn replaces_the_chosen(&mut self, tab: &mut Tab, chosen: Range<usize>, now: f64) {
         let found = self.words.found_in(&tab.text, usize::MAX);
 
@@ -1214,6 +1282,21 @@ impl Writing {
             self.focuses_the_search = true;
         }
 
+        if pressed.asks_a_line {
+            self.goes_to_line = Some(String::new());
+            self.focuses_the_line = true;
+        }
+
+        if pressed.matches {
+            let lexed = by.lexed(&mut self.lexed, &tab.text);
+
+            if let Some(Beside::Paired { other, .. }) =
+                brackets::beside(&tab.text, &lexed.all, caret)
+            {
+                tab.selects = Some(other..other);
+            }
+        }
+
         if pressed.goes {
             let lexed = by.lexed(&mut self.lexed, &tab.text);
 
@@ -1251,19 +1334,33 @@ impl Writing {
             Vec::new()
         };
         let cached = &mut self.lexed;
+        let caret = caret_in(ui.ctx(), id, &tab.text);
+
+        if std::mem::replace(&mut self.caret_was, caret) != caret {
+            ui.ctx().request_repaint();
+        }
 
         let mut layouter = |ui: &Ui, buffer: &dyn TextBuffer, wrap: f32| {
             let text = buffer.as_str();
             let lexed = by.lexed(cached, text);
+            let bracket = brackets::beside(text, &lexed.all, text.floor_char_boundary(caret));
             let faults: Vec<Range<usize>> = faults
                 .iter()
                 .map(|span| {
                     text.floor_char_boundary(span.start)..text.floor_char_boundary(span.end)
                 })
+                .chain(bracket.as_ref().and_then(Beside::wrong))
                 .collect();
+            let paired = bracket.as_ref().map(Beside::marked).unwrap_or_default();
 
             ui.ctx().fonts_mut(|fonts| {
-                fonts.layout_job(coloured(text, &lexed.all, &faults, &found, (wrap, hair)))
+                fonts.layout_job(coloured(
+                    text,
+                    &lexed.all,
+                    &faults,
+                    (&found, &paired),
+                    (wrap, hair),
+                ))
             })
         };
 

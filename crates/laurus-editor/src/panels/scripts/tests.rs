@@ -20,7 +20,7 @@ use laurus_scene::{Registry, ecs::entity::Entity};
 use laurus_script::{Hook, Level, Onward, Settable, Shown, Simple, Standstill};
 
 use super::{
-    ALL_THE_MARKS, MATCHES_CASE, REPLACES, REPLACES_ALL, TAKES_WHOLE_WORDS, THE_MARKS, TYPED_ANEW,
+    ALL_THE_MARKS, GOES_TO_A_LINE, MATCHES_CASE, REPLACES, REPLACES_ALL, TAKES_WHOLE_WORDS, THE_MARKS, TYPED_ANEW,
     WHAT_IS_HELD, Writing,
     everywhere::{CLOSES_THE_SEARCH_IN_ALL, FOUND_IN_SCRIPTS, REPLACES_IN_ALL, SEARCHES_ALL},
 };
@@ -816,6 +816,51 @@ fn what_a_call_above_holds_is_not_typed_anew() {
 
     assert!(!pane.is_typing_anew());
     assert!(pane.set_to().is_empty());
+
+    pane.closes();
+}
+
+#[test]
+fn ctrl_g_asks_a_line_by_name_and_enter_goes_there() {
+    let mut pane = Pane::new();
+
+    pane.opens_the_cart();
+    pane.presses(CONTROL, Key::G);
+
+    assert!(pane.is_told(GOES_TO_A_LINE));
+
+    pane.types("2:6");
+    pane.presses(Modifiers::NONE, Key::Enter);
+
+    assert_eq!(pane.chosen(), 19..19);
+    assert!(!pane.is_told(GOES_TO_A_LINE));
+
+    pane.presses(CONTROL, Key::G);
+    pane.types("500");
+    pane.presses(Modifiers::NONE, Key::Enter);
+
+    assert_eq!(pane.chosen(), 14..14);
+    assert_eq!(pane.text(), CART);
+
+    pane.closes();
+}
+
+#[test]
+fn ctrl_shift_backslash_goes_to_the_bracket_that_belongs_to_the_one_beside() {
+    let mut pane = Pane::new();
+
+    fs::write(pane.folder.join("scripts/cart.rhai"), "f(a, (b))\n").expect("a script");
+    pane.opens_the_cart();
+    pane.presses(CONTROL, Key::G);
+    pane.types("1:2");
+    pane.presses(Modifiers::NONE, Key::Enter);
+    pane.presses(CONTROL.plus(Modifiers::SHIFT), Key::Backslash);
+
+    assert_eq!(pane.chosen(), 8..8);
+
+    pane.presses(CONTROL.plus(Modifiers::SHIFT), Key::Backslash);
+
+    assert_eq!(pane.chosen(), 1..1);
 
     pane.closes();
 }

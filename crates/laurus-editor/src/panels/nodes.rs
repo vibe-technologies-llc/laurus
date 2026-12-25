@@ -926,7 +926,7 @@ fn is_read_as_slang(ui: &mut Ui, bench: &mut Bench, graph: &Graph) {
     let tokens = slang::tokens_in(&told);
     let hair = look::hair(ui.ctx());
 
-    let job = coloured(&told, &tokens, &[], &[], (f32::INFINITY, hair));
+    let job = coloured(&told, &tokens, &[], (&[], &[]), (f32::INFINITY, hair));
 
     ScrollArea::both()
         .id_salt("the nodes as slang")
