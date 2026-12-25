@@ -13,13 +13,14 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_asset::Rig;
-use laurus_audio::{Mouth, Mouthing};
+use laurus_audio::{Mouth, Mouthing, Piece};
 use laurus_physics::Walker;
 use laurus_scene::{Id, Kind, Known, Model};
 
 pub use self::families::Jaw;
 use self::families::{Facet, Speaks};
 use crate::{
+    films::Video,
     motion::Rigs,
     sound::{PlayedBy, Sound, VOICES},
 };
@@ -65,6 +66,7 @@ pub struct Voiced {
     pub file: String,
     pub seconds: f64,
     pub goes: f64,
+    pub of_a_film: Option<Piece>,
 }
 
 struct Utterance {
@@ -110,8 +112,21 @@ impl Lips {
     }
 }
 
-pub fn is_a_voice(sound: &Sound) -> bool {
-    sound.group == VOICES || !sound.said_by.is_empty()
+pub fn is_a_voice(group: &str, said_by: &str) -> bool {
+    group == VOICES || !said_by.is_empty()
+}
+
+fn named_as_saying<'a>(world: &'a World, voiced: &Voiced) -> &'a str {
+    let sound = world.get::<Sound>(voiced.by).map(|sound| &sound.said_by);
+    let film = world.get::<Video>(voiced.by).map(|film| &film.said_by);
+
+    let said_by = if voiced.of_a_film.is_some() {
+        film.or(sound)
+    } else {
+        sound.or(film)
+    };
+
+    said_by.map_or("", String::as_str)
 }
 
 fn with_all_below(world: &World, entity: Entity) -> Vec<Entity> {
@@ -180,10 +195,9 @@ impl Faces {
             .collect()
     }
 
-    fn that_say(&mut self, world: &World, by: Entity) -> Vec<Entity> {
-        let said_by = world
-            .get::<Sound>(by)
-            .map_or("", |sound| sound.said_by.as_str());
+    fn that_say(&mut self, world: &World, voiced: &Voiced) -> Vec<Entity> {
+        let by = voiced.by;
+        let said_by = named_as_saying(world, voiced);
 
         if !said_by.is_empty() {
             let speaker = Id::new(said_by).and_then(|named| {
@@ -220,18 +234,18 @@ impl Faces {
         world: &World,
         voiced: &[Voiced],
         passed: f64,
-        mut mouthing_of: impl FnMut(&str, f64) -> Option<Arc<Mouthing>>,
+        mut mouthing_of: impl FnMut(&Voiced) -> Option<Arc<Mouthing>>,
     ) {
         let mut speaking = Vec::new();
 
         for voiced in voiced {
-            let faces = self.that_say(world, voiced.by);
+            let faces = self.that_say(world, voiced);
 
             if faces.is_empty() {
                 continue;
             }
 
-            let Some(mouthing) = mouthing_of(&voiced.file, voiced.seconds) else {
+            let Some(mouthing) = mouthing_of(voiced) else {
                 continue;
             };
 
@@ -301,7 +315,7 @@ pub fn faces_hear(
     world: &mut World,
     voiced: &[Voiced],
     passed: f64,
-    mouthing_of: impl FnMut(&str, f64) -> Option<Arc<Mouthing>>,
+    mouthing_of: impl FnMut(&Voiced) -> Option<Arc<Mouthing>>,
 ) {
     let is_anyone_speaking = world
         .get_resource::<Faces>()

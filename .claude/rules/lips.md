@@ -5,6 +5,7 @@ paths:
   - "crates/laurus-runtime/src/lips.rs"
   - "crates/laurus-runtime/src/lips/**"
   - "crates/laurus-runtime/src/sound.rs"
+  - "crates/laurus-runtime/src/films.rs"
   - "crates/laurus-runtime/src/motion/shaped.rs"
   - "scenes/speaks.toml"
 ---
@@ -37,6 +38,14 @@ tells the shape at a moment, `Faces` whose mouth, `Speaks` (`lips/families.rs`) 
 - Lips say the file of the language heard.
 - Nothing is saved. A cut voice lets go over `SECONDS_A_MOUTH_IS_LET_GO_OVER`. The Timeline shows the moment's mouth.
 - A sound none can speak is never worked out.
+
+## A film's voice
+
+- **A `video` says whose voice it carries as a `sound` does**: `said_by`, else the rule of who stands above, where its
+  group is `voices`. A film that names nobody is never worked out.
+- **The mouth follows the sound the film is heard with** (`Films::says`): where the desk hears it, so a seek, a loop and
+  another voice beside the film take it along, and a paused film holds it. It is worked out in the same stretches
+  ahead as any voice, kept per film until the voice heard changes.
 
 ## What moves
 

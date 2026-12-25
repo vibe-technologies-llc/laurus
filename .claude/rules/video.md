@@ -88,6 +88,7 @@ threads keeps up with 1280x720 at 24 and 960x540 at 60.
   sheet. **Once the sound is heard the picture follows it** (`Desk::heard_at`, `Whereabouts`, written lock-free).
 - **An end, stop or removal calls `ends(video)`** once on every script that has it, among the scripts, so a script can
   stand still in it. One that loops begins again instead.
+- **Its sound moves the mouth of who it names** (`lips.md`, *A film's voice*).
 - **A save keeps where each video stands**, or the place sought and not yet reached. A video a cutscene cues goes to
   its cue instead (`cutscenes.md`).
 - Waiting for what is coming moves no video on (`follow_until_all_is_here`), so a capture shows the world's clock.

@@ -41,6 +41,9 @@ pub(crate) fn hears_what_plays(
     really_passed: Duration,
 ) {
     let on_sheets = films.on_sheets(world);
+
+    sounds.is_also_voiced_by(films.says(world, desk.as_deref()));
+
     let from_sheets = sounds.hear(
         world,
         desk.as_deref_mut(),
@@ -139,7 +142,7 @@ fn cued<'a>(
 fn moves_the_lips_at(world: &mut World, sounds: &mut Sounds, cued: &[Cued]) {
     let voiced: Vec<Voiced> = cued
         .iter()
-        .filter(|cued| is_a_voice(&cued.sound))
+        .filter(|cued| is_a_voice(&cued.sound.group, &cued.sound.said_by))
         .filter_map(|cued| {
             let gone = cued.seconds * f64::from(cued.sound.pitch);
             let lasts = sounds.lasts_of(&cued.sound.file)?;
@@ -153,6 +156,7 @@ fn moves_the_lips_at(world: &mut World, sounds: &mut Sounds, cued: &[Cued]) {
                     gone
                 },
                 goes: 0.0,
+                of_a_film: None,
             })
         })
         .collect();

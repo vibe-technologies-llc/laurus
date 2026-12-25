@@ -132,6 +132,7 @@ impl Stage {
 
         films.fall_silent(desk.as_deref_mut());
         with_the_clock_held(&mut game.world, |world| {
+            sounds.is_also_voiced_by(films.says(world, desk.as_deref()));
             sounds.hear(
                 world,
                 desk.as_deref_mut(),

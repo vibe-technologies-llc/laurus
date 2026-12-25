@@ -14,17 +14,18 @@ use std::{
 use bevy_ecs::{entity::Entity, world::Mut};
 use glam::{Affine3A, DVec3, Vec3};
 use laurus_asset::{Between, Clip, Joint, Morphing, Rig, Weighing, rows_of};
-use laurus_audio::{Ears, Mouth};
+use laurus_audio::{Ears, Mouth, Piece};
 use laurus_platform::{Event, Key, Press};
 use laurus_scene::{Clock, Id, Known, Registry, Scene};
 
 use super::{Faces, Lips, families::Speaks};
 use crate::{
+    films::{Video, said_in_a_film},
     game::{Bound, Game},
     motion::{Posture, Rigs},
     roots::Roots,
-    sound::{GoesWhenHeard, PlayedBy, Sound, Sounds},
-    voices::tests::asked,
+    sound::{GoesWhenHeard, PlayedBy, Sound, Sounds, recorded_at},
+    voices::{Voices, tests::asked},
     watch::Watcher,
 };
 
@@ -82,6 +83,24 @@ cutscene = { plays = true, lasts = 6.0 }
 [entities.greets]
 parent = "arrival"
 cue = { begins = 1.0, lasts = 3.0, of = "voice" }
+"#;
+
+const SHOWN: &str = r#"
+[entities.guard]
+model.file = "face.glb"
+
+[entities.screen]
+parent = "guard"
+video = { file = "cut.webm" }
+"#;
+
+const SHOWN_ELSEWHERE: &str = r#"
+[entities.guard]
+model.file = "face.glb"
+
+[entities.screen]
+place = {}
+video = { file = "cut.webm" }
 "#;
 
 type Said = Option<[f32; 3]>;
@@ -1031,4 +1050,173 @@ fn what_ten_faces_speaking_cost_a_frame() {
         took.sort_unstable();
         println!("{of}: least {:?}, median {:?}", took[0], took[1000]);
     }
+}
+
+impl Bench {
+    fn showing(entities: &str) -> Self {
+        Self::with(entities, &[("face.glb", with_shapes(&FIVE))])
+    }
+
+    fn video(&mut self) -> Mut<'_, Video> {
+        let screen = self.entity("screen");
+
+        self.game.world.get_mut(screen).expect("a video")
+    }
+
+    fn sound_of_the_film(&self) -> Piece {
+        Piece::read(&self.folder.join("voice.wav")).expect("a sound")
+    }
+
+    fn shows_at(&mut self, sound: &Piece, seconds: f64) {
+        let screen = self.entity("screen");
+        let video = self.video().clone();
+        let clock = *self.game.world.resource::<Clock>();
+
+        let said = said_in_a_film(screen, &video, ("cut.webm", sound), (seconds, &clock));
+
+        self.sounds.is_also_voiced_by(said.into_iter().collect());
+        self.passes(A_SIXTIETH);
+    }
+
+    fn stands_in_the_film_at(&mut self, sound: &Piece, seconds: f64) -> Vec<f32> {
+        for _ in 0..12 {
+            self.shows_at(sound, seconds);
+        }
+
+        self.weights("guard")
+    }
+}
+
+fn is_ah(weights: &[f32]) -> bool {
+    weights[0] > 0.45 && weights[1] + weights[2] < 0.3
+}
+
+fn is_ee(weights: &[f32]) -> bool {
+    weights[1] > 0.45 && weights[0] + weights[2] < 0.3
+}
+
+fn is_oo(weights: &[f32]) -> bool {
+    weights[2] > 0.45 && weights[0] + weights[1] < 0.3
+}
+
+#[test]
+fn a_film_that_names_whose_voice_it_is_moves_their_mouth_by_what_is_heard_of_it() {
+    let mut bench = Bench::showing(SHOWN_ELSEWHERE);
+
+    let sound = bench.sound_of_the_film();
+
+    bench.video().said_by = "guard".to_owned();
+
+    let ah = bench.stands_in_the_film_at(&sound, IN_AH);
+    let ee = bench.stands_in_the_film_at(&sound, IN_EE);
+    let paused = bench.stands_in_the_film_at(&sound, IN_THE_PAUSE);
+    let come_round = bench.stands_in_the_film_at(&sound, IN_AH);
+
+    assert!(is_ah(&ah), "{ah:?}");
+    assert!(is_ee(&ee), "{ee:?}");
+    assert!(paused.iter().all(|weight| *weight < 0.1), "{paused:?}");
+    assert!(is_ah(&come_round), "{come_round:?}");
+}
+
+#[test]
+fn a_paused_film_holds_the_mouth_where_it_is() {
+    let mut bench = Bench::showing(SHOWN);
+
+    let sound = bench.sound_of_the_film();
+
+    bench.video().group = "voices".to_owned();
+    bench.stands_in_the_film_at(&sound, IN_OO);
+    bench.video().paused = true;
+
+    let held = bench.stands_in_the_film_at(&sound, IN_OO);
+
+    assert!(is_oo(&held), "{held:?}");
+}
+
+#[test]
+fn a_film_that_is_a_voice_is_said_by_who_it_stands_on_and_any_other_by_nobody_and_costs_nothing() {
+    let mut voice = Bench::showing(SHOWN);
+    let mut picture = Bench::showing(SHOWN);
+    let sound = voice.sound_of_the_film();
+
+    voice.video().group = "voices".to_owned();
+
+    let before = picture.sounds.bytes();
+    let spoken = voice.stands_in_the_film_at(&sound, IN_AH);
+
+    picture.stands_in_the_film_at(&sound, IN_AH);
+
+    assert!(is_ah(&spoken), "{spoken:?}");
+    assert!(!picture.says_anything("guard"));
+    assert!(!picture.is_working_out_mouths());
+    assert_eq!(picture.sounds.bytes(), before);
+}
+
+#[test]
+fn a_film_heard_in_another_language_moves_the_mouth_by_that_voice() {
+    let mut bench = Bench::showing(SHOWN);
+
+    let roots = Roots::of(&bench.folder.join("scene.toml"), None, Path::new(""));
+    let watcher = Watcher::within(roots.clone());
+
+    let voices = Voices::within(roots, watcher.eye().0);
+
+    fs::write(
+        bench.folder.join("cut.de.wav"),
+        wave(&voiced(&SAID_IN_GERMAN)),
+    )
+    .expect("a voice");
+    fs::write(
+        bench.folder.join("cut.webm"),
+        b"not read where a voice is there",
+    )
+    .expect("a film");
+
+    let dubbed = voices.read_for_a_film("cut.webm", 3.4, asked(Some("de")));
+    let german = dubbed.sound.expect("a sound");
+
+    bench.video().group = "voices".to_owned();
+
+    let heard = bench.stands_in_the_film_at(&german, 0.5);
+
+    assert!(is_oo(&heard), "{heard:?}");
+    assert!(
+        dubbed
+            .spoken
+            .is_some_and(|spoken| spoken.heard_in == Some("de"))
+    );
+}
+
+#[test]
+fn a_film_moves_a_mouth_no_further_while_it_or_its_world_stands_still() {
+    let screen = Entity::PLACEHOLDER;
+    let sound = Bench::talking();
+    let piece = Piece::read_through(&sound.folder.join("voice.wav"), recorded_at).expect("a sound");
+
+    let going = Clock::default();
+    let held = Clock {
+        is_paused: true,
+        ..Clock::default()
+    };
+    let goes = |video: &Video, clock: &Clock| {
+        said_in_a_film(screen, video, ("cut.webm", &piece), (0.0, clock)).map(|said| said.goes)
+    };
+
+    let over_the_screen = Video {
+        group: "voices".to_owned(),
+        ..Video::default()
+    };
+    let paused = Video {
+        paused: true,
+        ..over_the_screen.clone()
+    };
+    let on_a_sheet = Video {
+        fills_the_screen: false,
+        ..over_the_screen.clone()
+    };
+
+    assert_eq!(goes(&over_the_screen, &going), Some(1.0));
+    assert_eq!(goes(&paused, &going), Some(0.0));
+    assert_eq!(goes(&on_a_sheet, &held), Some(0.0));
+    assert_eq!(goes(&Video::default(), &going), None);
 }

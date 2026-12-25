@@ -381,6 +381,8 @@ pub struct Sounds {
     in_step: HashSet<String>,
     going_over: HashSet<String>,
     mouthings: HashMap<String, Arc<Mouthing>>,
+    mouthings_of_films: HashMap<String, (Piece, Arc<Mouthing>)>,
+    voiced_by_films: Vec<Voiced>,
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
@@ -889,12 +891,17 @@ impl Playing {
 }
 
 impl Sounds {
-    pub fn bytes(&self) -> u64 {
-        let of_mouths: usize = self
-            .mouthings
+    fn every_mouthing(&self) -> impl Iterator<Item = &Arc<Mouthing>> {
+        let of_films = self
+            .mouthings_of_films
             .values()
-            .map(|mouthing| mouthing.bytes())
-            .sum();
+            .map(|(_, mouthing)| mouthing);
+
+        self.mouthings.values().chain(of_films)
+    }
+
+    pub fn bytes(&self) -> u64 {
+        let of_mouths: usize = self.every_mouthing().map(|mouthing| mouthing.bytes()).sum();
         let of_pieces: usize = self
             .pieces
             .values()
@@ -921,6 +928,8 @@ impl Sounds {
             in_step: HashSet::new(),
             going_over: HashSet::new(),
             mouthings: HashMap::new(),
+            mouthings_of_films: HashMap::new(),
+            voiced_by_films: Vec::new(),
             says,
             said,
             playing: HashMap::new(),
@@ -1084,17 +1093,38 @@ impl Sounds {
         }
     }
 
-    fn mouthing(&mut self, file: &str, seconds: f64) -> Option<Arc<Mouthing>> {
-        let Some(Held::Here(piece)) = self.pieces.get(file) else {
-            return None;
-        };
-        let mouthing = self
-            .mouthings
-            .entry(file.to_owned())
-            .or_insert_with(|| Arc::new(Mouthing::of(piece)));
+    fn mouthing_of_a_film(&mut self, file: &str, sound: &Piece) -> Arc<Mouthing> {
+        if let Some((heard, mouthing)) = self.mouthings_of_films.get(file)
+            && heard.is_the_very(sound)
+        {
+            return Arc::clone(mouthing);
+        }
 
-        while let Some(section) = mouthing.asks_for(seconds) {
-            let mouthing = Arc::clone(mouthing);
+        let mouthing = Arc::new(Mouthing::of(sound));
+
+        self.mouthings_of_films
+            .insert(file.to_owned(), (sound.clone(), Arc::clone(&mouthing)));
+
+        mouthing
+    }
+
+    fn mouthing(&mut self, voiced: &Voiced) -> Option<Arc<Mouthing>> {
+        let mouthing = if let Some(sound) = &voiced.of_a_film {
+            self.mouthing_of_a_film(&voiced.file, sound)
+        } else {
+            let Some(Held::Here(piece)) = self.pieces.get(&voiced.file) else {
+                return None;
+            };
+
+            Arc::clone(
+                self.mouthings
+                    .entry(voiced.file.clone())
+                    .or_insert_with(|| Arc::new(Mouthing::of(piece))),
+            )
+        };
+
+        while let Some(section) = mouthing.asks_for(voiced.seconds) {
+            let mouthing = Arc::clone(&mouthing);
 
             rayon::spawn(move || {
                 let _works_out = span("tell lips from a voice");
@@ -1103,7 +1133,11 @@ impl Sounds {
             });
         }
 
-        Some(Arc::clone(mouthing))
+        Some(mouthing)
+    }
+
+    pub(crate) fn is_also_voiced_by(&mut self, films: Vec<Voiced>) {
+        self.voiced_by_films = films;
     }
 
     pub(crate) fn moves_the_lips_of_who_says(
@@ -1112,9 +1146,7 @@ impl Sounds {
         voiced: &[Voiced],
         passed: f64,
     ) {
-        faces_hear(world, voiced, passed, |file, seconds| {
-            self.mouthing(file, seconds)
-        });
+        faces_hear(world, voiced, passed, |voiced| self.mouthing(voiced));
     }
 
     fn sends_for(&self, file: String) {
@@ -1296,8 +1328,7 @@ impl Sounds {
             self.takes([read], None);
         }
 
-        self.mouthings
-            .values()
+        self.every_mouthing()
             .for_each(|mouthing| mouthing.waits_for_what_was_asked());
     }
 
@@ -1542,6 +1573,7 @@ impl Sounds {
             telling.ends();
         }
 
+        heeded.voiced.append(&mut self.voiced_by_films);
         self.moves_the_lips_of_who_says(world, &heeded.voiced, passing.in_the_world);
         settles(world, heeded);
 
@@ -2455,7 +2487,11 @@ impl Sounds {
     fn voiced(&mut self, wanted: &[Wanted], desk: Option<&Desk>, passed: f64) -> Vec<Voiced> {
         wanted
             .iter()
-            .filter(|wanted| is_a_voice(&wanted.sound) && !wanted.sound.file.is_empty())
+            .filter(|wanted| {
+                let sound = &wanted.sound;
+
+                is_a_voice(&sound.group, &sound.said_by) && !sound.file.is_empty()
+            })
             .filter_map(|wanted| {
                 let playing = self.playing.get_mut(&wanted.of)?;
                 let heard_at = playing
@@ -2477,6 +2513,7 @@ impl Sounds {
                     file: playing.file.clone(),
                     seconds: playing.seconds + playing.heard_later_by,
                     goes: playing.goes,
+                    of_a_film: None,
                 })
             })
             .collect()

@@ -28,6 +28,7 @@ pub use self::developing::{Developer, Developing, LeftToTheProcessor};
 use crate::{
     cutscenes::Over,
     error::{Error, Result},
+    lips::{Voiced, is_a_voice},
     preferences::Volumes,
     regions::Afar,
     roots::Roots,
@@ -64,6 +65,7 @@ laurus_scene::part! {
         nits: f32 = 200.0, Kind::number(0.0, 10_000.0, "nits"), "How bright its white is, in nits.";
         decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud its sound is; 0 is as it was recorded.";
         group: String = CUTSCENES.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings its sound follows.";
+        said_by: String = String::new(), Kind::Entity, "Whose face moves its lips to its sound. Nothing leaves it to the figure it is on or hangs from, where it is one of the voices.";
     },
     shown: {
         "" [
@@ -80,6 +82,7 @@ laurus_scene::part! {
         "Sound" [
             decibels as "Volume" in -60.0 .. 20.0,
             group,
+            said_by as "Said by",
         ]
     }
 }
@@ -423,8 +426,35 @@ pub fn sound_of(video: &Video) -> Sound {
         across: video.wide * 0.5,
         everywhere: video.fills_the_screen,
         group: video.group.clone(),
+        said_by: video.said_by.clone(),
         ..Sound::default()
     }
+}
+
+pub(crate) fn said_in_a_film(
+    by: Entity,
+    video: &Video,
+    (file, sound): (&str, &Piece),
+    (seconds, clock): (f64, &Clock),
+) -> Option<Voiced> {
+    if !is_a_voice(&video.group, &video.said_by) {
+        return None;
+    }
+
+    let is_held = video.paused || !video.fills_the_screen && clock.is_paused;
+    let pace = f64::from(clock.goes_at());
+
+    Some(Voiced {
+        by,
+        file: file.to_owned(),
+        seconds,
+        goes: if is_held || pace <= 0.0 {
+            0.0
+        } else {
+            pace.recip()
+        },
+        of_a_film: Some(sound.clone()),
+    })
 }
 
 fn heard_everywhere(wanted: &Wanted, ears: &Ears) -> Sounding {
@@ -568,6 +598,35 @@ impl Films {
                     spoken: None,
                     begins_after: 0.0,
                 })
+            })
+            .collect()
+    }
+
+    pub(crate) fn says(&self, entities: &Entities, desk: Option<&Desk>) -> Vec<Voiced> {
+        let clock = entities
+            .get_resource::<Clock>()
+            .copied()
+            .unwrap_or_default();
+
+        self.playing
+            .iter()
+            .filter(|(_, playing)| {
+                playing.has_shown && !playing.sound_is_over && !playing.is_past_its_end
+            })
+            .filter_map(|(entity, playing)| {
+                let video = entities.get::<Video>(*entity)?;
+                let sound = playing.opened.dubbed.sound.as_ref()?;
+                let heard_at = playing
+                    .voice
+                    .zip(desk)
+                    .and_then(|(voice, desk)| desk.heard_at(voice));
+
+                said_in_a_film(
+                    *entity,
+                    video,
+                    (&playing.file, sound),
+                    (heard_at.unwrap_or(playing.seconds), &clock),
+                )
             })
             .collect()
     }
