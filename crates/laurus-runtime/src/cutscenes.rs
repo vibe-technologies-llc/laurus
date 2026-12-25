@@ -22,7 +22,7 @@ use laurus_script::{Hook, Said, scripts_answer};
 
 pub(crate) use self::laid::named;
 pub use self::{
-    filming::{Filmed, filmed, filmed_at, points_of, rail_of, shown_at},
+    filming::{Filmed, blended, filmed, filmed_at, points_of, rail_of, shown_at},
     followed::Covers,
     parts::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     rolling::{StoodAt, stands_at},

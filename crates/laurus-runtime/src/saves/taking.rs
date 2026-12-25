@@ -21,7 +21,7 @@ use toml::{Table, Value};
 use super::{
     ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
     ENTITY, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED,
-    KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY,
+    KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH, MIDWAY,
     MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM,
     SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS, STEPS_TAKEN, SWINGS, TABLE,
     THROTTLE, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES, midstride,
@@ -43,6 +43,7 @@ use crate::{
     ragdolls::{Fallen, Lain},
     regions::{Here, Regions, from_where_one_looks},
     shelter::Sheltered,
+    sighting::LookedThrough,
     sound::turns::Played,
     verbs::SCRIPTED,
     weather::lightning::Stormed,
@@ -491,6 +492,10 @@ fn besides(world: &World, scene: &str) -> Table {
     let clock = world.resource::<Clock>();
     let seat = world.resource::<Seat>();
     let watches = seat.watches.and_then(|eyes| world.get::<Id>(eyes));
+    let looks_through = world
+        .resource::<LookedThrough>()
+        .which(world)
+        .and_then(|eyes| world.get::<Id>(eyes));
     let most = world.resource::<Bound>().0.most_players();
     let keeps = world
         .resource::<Bound>()
@@ -544,6 +549,7 @@ fn besides(world: &World, scene: &str) -> Table {
     ]
     .into_iter()
     .chain(watches.map(|eyes| (WATCHES, eyes.as_str().into())))
+    .chain(looks_through.map(|eyes| (LOOKS_THROUGH, eyes.as_str().into())))
     .chain(from_where_one_looks(world).map(|from| (LOOKS_FROM, three(from))))
     .chain(has_blown.map(|blown| (HAS_BLOWN, three(blown))))
     .chain(several)

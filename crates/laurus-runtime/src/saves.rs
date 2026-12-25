@@ -54,6 +54,7 @@ use crate::{
     ragdolls::Lain,
     regions::Regions,
     shelter::Sheltered,
+    sighting::LookedThrough,
     sound::{GoesWhenHeard, turns::Played},
     stories::ShownOfAStory,
     verbs::SCRIPTED,
@@ -82,6 +83,7 @@ const IS_PAUSED: &str = "is_paused";
 const DICE: &str = "dice";
 const WAITS_GIVEN: &str = "waits_given";
 const WATCHES: &str = "watches";
+const LOOKS_THROUGH: &str = "looks_through";
 const HOLDS_THE_POINTER: &str = "holds_the_pointer";
 const KEPT: &str = "kept";
 const KEPT_BEFORE: &str = "kept_before";
@@ -844,7 +846,14 @@ impl Saved {
             .and_then(Value::as_str)
             .and_then(entity);
 
+        let looks_through = self
+            .held
+            .get(LOOKS_THROUGH)
+            .and_then(Value::as_str)
+            .and_then(entity);
+
         comes_back_in(world, &self.held);
+        world.insert_resource(LookedThrough::chosen(looks_through));
         world.insert_resource(kept);
         world.insert_resource(Seat {
             watches,

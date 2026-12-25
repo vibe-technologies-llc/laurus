@@ -27,6 +27,7 @@ const ANGLE_ACROSS_THE_SUN: f32 = 0.0093;
 const ANGLE_ACROSS_THE_MOON: f32 = 0.009;
 const METRES_ABOVE_THE_SEA: f64 = 200.0;
 const NEAREST_ON_SCREEN: f32 = 0.05;
+const FARTHEST_PROJECTED: f64 = 1e12;
 const STOPS_UNTIL_METERED: f32 = 9.0;
 const STOPS_IN_THE_NIGHT: f32 = -3.0;
 const LOWEST_STOP_METERED: f32 = -5.0;
@@ -64,6 +65,12 @@ pub struct View {
 pub struct OnScreen {
     pub at: [f32; 2],
     pub metres_ahead: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sightline {
+    pub from: DVec3,
+    pub toward: Vec3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,26 +133,42 @@ impl View {
     }
 
     pub fn on_screen(&self, place: DVec3, size: Size) -> Option<OnScreen> {
+        let shown = self.projected(place, [size.width, size.height].map(|side| side as f32));
+
+        (shown.metres_ahead > NEAREST_ON_SCREEN).then_some(shown)
+    }
+
+    pub fn projected(&self, place: DVec3, [wide, high]: [f32; 2]) -> OnScreen {
+        let drawn = self.drawn();
+        let farthest = DVec3::splat(FARTHEST_PROJECTED);
+
+        let between = (place - drawn.position).clamp(-farthest, farthest);
+        let [right, up, ahead] = drawn.axes().map(|axis| between.dot(axis.as_dvec3()));
+
+        let slope = f64::from(high) * 0.5
+            / (f64::from((drawn.vertical_field * 0.5).tan())
+                * ahead.abs().max(f64::from(NEAREST_ON_SCREEN)));
+        let kept = |pixels: f64| pixels.clamp(-FARTHEST_PROJECTED, FARTHEST_PROJECTED) as f32;
+
+        OnScreen {
+            at: [
+                kept(f64::from(wide) * 0.5 + right * slope),
+                kept(f64::from(high) * 0.5 - up * slope),
+            ],
+            metres_ahead: ahead as f32,
+        }
+    }
+
+    pub fn sightline(&self, at: [f32; 2], [wide, high]: [f32; 2]) -> Sightline {
         let drawn = self.drawn();
         let [right, up, ahead] = drawn.axes();
-        let between = (place - drawn.position).as_vec3();
+        let slopes = (drawn.vertical_field * 0.5).tan() / (high * 0.5);
+        let aside = [(at[0] - wide * 0.5) * slopes, (at[1] - high * 0.5) * slopes];
 
-        let metres_ahead = between.dot(ahead);
-
-        if metres_ahead.is_nan() || metres_ahead <= NEAREST_ON_SCREEN {
-            return None;
+        Sightline {
+            from: drawn.position,
+            toward: (ahead + right * aside[0] - up * aside[1]).normalize_or(ahead),
         }
-
-        let [wide, high] = [size.width, size.height].map(|side| side as f32);
-        let slope = high * 0.5 / ((drawn.vertical_field * 0.5).tan() * metres_ahead);
-
-        Some(OnScreen {
-            at: [
-                wide * 0.5 + between.dot(right) * slope,
-                high * 0.5 - between.dot(up) * slope,
-            ],
-            metres_ahead,
-        })
     }
 }
 

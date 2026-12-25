@@ -19,6 +19,8 @@ pub struct Looking {
     pub take: Option<Take>,
     pub from: DVec3,
     pub times_it_cut: u32,
+    pub goes_over: bool,
+    pub times_broken_off: u32,
 }
 
 impl Looking {
@@ -38,10 +40,12 @@ impl Looking {
 
     fn is_carried_from(&self, last: &Self, passed: Duration) -> bool {
         let farthest = (FASTEST_AN_EYE_IS_CARRIED * passed.as_secs_f64()).max(LEAST_A_JUMP_GOES);
-        let is_handed_over =
-            self.through == last.through && last.ends_with_who_plays() && self.leaves_who_plays();
+        let is_handed_over = (self.through == last.through || self.goes_over)
+            && last.ends_with_who_plays()
+            && self.leaves_who_plays();
 
-        let has_cut = self.times_it_cut != last.times_it_cut
+        let has_cut = (self.times_broken_off != last.times_broken_off
+            || (self.through == last.through && self.times_it_cut != last.times_it_cut))
             && (self.leaves_who_plays() || self.ends_with_who_plays());
 
         (self.is_of_the_take_of(last) || is_handed_over)
@@ -80,6 +84,8 @@ mod tests {
             take: None,
             from,
             times_it_cut: 0,
+            goes_over: false,
+            times_broken_off: 0,
         }
     }
 
@@ -110,6 +116,8 @@ mod tests {
             take: None,
             from: DVec3::ZERO,
             times_it_cut: 0,
+            goes_over: false,
+            times_broken_off: 0,
         };
 
         assert!(!cuts.is_one_to(through(1, DVec3::ZERO), A_FRAME));
@@ -128,6 +136,25 @@ mod tests {
         assert!(!cuts.is_one_to(through(1, DVec3::ZERO), A_FRAME));
         assert!(cuts.is_one_to(cut, A_FRAME));
         assert!(!cuts.is_one_to(cut, A_FRAME));
+    }
+
+    #[test]
+    fn a_view_gone_over_to_is_no_cut_until_that_is_broken_off() {
+        let mut cuts = Cuts::default();
+        let over = Looking {
+            goes_over: true,
+            times_it_cut: 3,
+            ..through(2, DVec3::X)
+        };
+        let broken_off = Looking {
+            times_broken_off: 1,
+            ..through(2, DVec3::X)
+        };
+
+        assert!(!cuts.is_one_to(through(1, DVec3::ZERO), A_FRAME));
+        assert!(!cuts.is_one_to(over, A_FRAME));
+        assert!(!cuts.is_one_to(over, A_FRAME));
+        assert!(cuts.is_one_to(broken_off, A_FRAME));
     }
 
     #[test]

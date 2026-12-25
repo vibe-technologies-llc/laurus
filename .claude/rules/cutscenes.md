@@ -84,6 +84,7 @@ A `cutscene` is a stretch of time on an entity; the entities right below lie alo
 
 - A shot sees from `from`'s `view` or its own, riding what carries it. It cuts or `eases_over` place, turn, field, exposure,
   grade, lens and shutter (`blended`); the first from the player; `comes_back_over` eases back within the cutscene's time.
+- A shot has the last word over a view a script looks through and gives back to it (`scene.md`, *Who is seen through*).
 - **A cut is a jump to the renderer however near** (`Take`, compared with the shot last cut to).
 - Lanes may lead shared values (`sets.number`, `materials.md`), grade and focus (`lens.md`).
 - **`along` leads along a `dolly`** (not `rail`, a physics joint): centripetal Catmull-Rom through child `point`s by `rank`,

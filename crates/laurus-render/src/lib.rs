@@ -130,7 +130,7 @@ pub use crate::{
     rings::{Stir, Stirred, Stirring},
     scene::{
         Aside, Cone, Exposure, Flat, Fog, Lamp, METRES_A_FLAT_EYE_STANDS_BACK, Moon, OnScreen,
-        Pattern, PicturedSky, PicturedSun, Placing, Pose, Scene, Sky, Stars, View,
+        Pattern, PicturedSky, PicturedSun, Placing, Pose, Scene, Sightline, Sky, Stars, View,
     },
     shone::LampsLit,
     sight::{Seeable, Sight},

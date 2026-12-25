@@ -57,6 +57,12 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   - `shared_value`, `set_shared_value` (`shared_values.rs`): every material reads it; the setter entity is its `sets` owner
     (`materials.md`).
   - `jolt` (`jolts.rs`, `physics.md`), `cut_to` (`panning.rs`, `2d.md`).
+  - `pointer_at`, `under_screen`, `on_screen`, `screen_size` (`sighting.rs`): places on the screen in the interface's lengths
+    (1080 down it, `interface.md`), taped with `Pointing`. The pointer is this screen's alone (no player), `()` while held, off the
+    window or by a pad. The eye is the view on screen, a cutscene's shot included, without shake; `View::projected` and
+    `View::sightline` do the sums. A flat ray begins just before the plane, since the eye stands far back (`2d.md`), and `ahead`
+    is from that eye. In a view from within a walker, `ray` must pass the player over.
+  - `look_through`, `looks_through` (`sighting.rs`, `scene.md`, *Who is seen through*).
   - `bring(scene, at, given)`, `goes_after`, `goes_once_eased` (`brought.rs`, `interface.md`): checked before anything is made.
   - `words_of`, `given`, `language()`, hook `speaks` (`scripted.rs`, `interface.md`); `voices_in`, `set_voices_in`
     (`voices/scripted.rs`): this machine's person only (`sound.md`).

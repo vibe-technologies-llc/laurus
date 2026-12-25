@@ -166,6 +166,8 @@ mod shelter;
 #[cfg(target_os = "linux")]
 mod shooting;
 #[cfg(target_os = "linux")]
+mod sighting;
+#[cfg(target_os = "linux")]
 mod sketches;
 #[cfg(target_os = "linux")]
 mod skies;

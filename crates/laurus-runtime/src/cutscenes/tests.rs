@@ -581,6 +581,8 @@ fn jumps_of(text: &str) -> Vec<f64> {
                 take: filmed.map(|filmed| filmed.take),
                 from: filmed.map_or(eye, |filmed| filmed.view).position,
                 times_it_cut: 0,
+                goes_over: false,
+                times_broken_off: 0,
             };
 
             cuts.is_one_to(looking, A_FRAME)

@@ -1,7 +1,27 @@
+use bevy_ecs::world::World as Everything;
+use glam::DVec3;
 use laurus_render::View;
 
 use super::Stage;
-use crate::{cuts::Looking, game::Seat, jolts::as_it_is_shaken, panning::times_it_cut};
+use crate::{
+    cuts::{Looking, Take},
+    jolts::as_it_is_shaken,
+    panning::times_it_cut,
+    sighting,
+};
+
+pub fn looking_at(world: &Everything, take: Option<Take>, from: DVec3) -> Looking {
+    let through = sighting::eyes_of(world);
+
+    Looking {
+        through,
+        take,
+        from,
+        times_it_cut: through.map_or(0, |eyes| times_it_cut(world, eyes)),
+        goes_over: sighting::going_over(world).is_some(),
+        times_broken_off: sighting::times_broken_off(world),
+    }
+}
 
 pub struct Looks {
     pub view: View,
@@ -16,14 +36,8 @@ impl Stage {
 
         let steady = filmed.map_or_else(|| self.as_it_is_looked_at(eye), |filmed| filmed.view);
         let world = &self.game.world;
-        let through = world.resource::<Seat>().watches;
 
-        let looking = Looking {
-            through,
-            take: filmed.map(|filmed| filmed.take),
-            from: steady.position,
-            times_it_cut: through.map_or(0, |eyes| times_it_cut(world, eyes)),
-        };
+        let looking = looking_at(world, filmed.map(|filmed| filmed.take), steady.position);
 
         Looks {
             view: self.as_the_person_has_it(as_it_is_shaken(world, steady)),

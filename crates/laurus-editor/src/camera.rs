@@ -26,6 +26,7 @@ pub struct Camera {
     pub toward: Vec3,
     half_height: f32,
     shown_in: Rect,
+    drawn: View,
     about: DVec3,
     is_flat: bool,
     is_an_onlooker: bool,
@@ -114,6 +115,7 @@ impl Camera {
             toward,
             half_height: (view.vertical_field * 0.5).tan(),
             shown_in,
+            drawn: view,
             about: looked.position,
             is_flat: looked.flat.is_some(),
             is_an_onlooker: false,
@@ -214,11 +216,14 @@ impl Camera {
     }
 
     pub fn ray(&self, through: Pos2) -> Ray {
-        let aside = (through - self.shown_in.center()) / self.pixels_a_slope();
+        let in_it = through - self.shown_in.min;
+        let size = self.shown_in.size();
+
+        let sightline = self.drawn.sightline([in_it.x, in_it.y], [size.x, size.y]);
 
         Ray {
-            from: self.at,
-            toward: (self.toward + self.right * aside.x - self.up * aside.y).normalize(),
+            from: sightline.from,
+            toward: sightline.toward,
         }
     }
 

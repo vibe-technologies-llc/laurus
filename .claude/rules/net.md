@@ -181,6 +181,8 @@ A menu says `host`, `host_by_code`, `join(whom)`, `go_on_alone` (`with_others.rs
   - **What both bring is one thing** (`Origin`; marks too), though `brought-N` counts drift: same file within a second, hung
     alike, nearest; theirs takes host ids, or theirs replaces the host's so the script's handle stays good. `make` under an id
     returns the host's within the second.
+- **What one looks through is each machine's own** (`look_through`), as the interface is, and is never told: a joiner's script
+  moves their own screen and it stays; the host's moves the host's alone, a hook run there for a joiner too.
 - What shows on their screen (`is_of_the_interface`), their walk and person, cutscene-held parts and id-less things stay theirs. A
   script keeping a brought entity asks `exists`.
 - Host data is untrusted: nonsense is refused whole, said, dropped.

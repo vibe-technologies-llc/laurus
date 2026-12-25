@@ -133,6 +133,7 @@ use crate::{
     scripts::scripting,
     shared_values::{self, Sets, SharedValues},
     shelter::shelter_is_looked_for,
+    sighting::{self, LookedThrough},
     sketches::{self, MAKING, Sketches, while_it_is_made},
     slowing::{self, Slowing, slows_by_now},
     sound::{
@@ -331,6 +332,7 @@ impl Default for Game {
         world.init_resource::<Asked>();
         world.init_resource::<HeldByHand>();
         world.init_resource::<Seat>();
+        world.init_resource::<LookedThrough>();
         world.init_resource::<Companions>();
         world.init_resource::<ViewsBehind>();
         world.init_resource::<Trailing>();
@@ -550,6 +552,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(cutscenes::VERBS);
         world.resource_mut::<Scripts>().also_know(panning::VERBS);
+        world.resource_mut::<Scripts>().also_know(sighting::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         world
             .resource_mut::<Scripts>()

@@ -285,6 +285,10 @@ gone = true
 - Controls come through `Asked` and `Bound`; `Seat` is the person's view and pointer. Watching nothing, they fly (`Walk`).
 - A game asks leaving, loading, restarting, another scene or others to play with (`net.md`) by a `Wish` (`course.rs`, `Wished`), granted after the frame by
   session or editor. Restart keeps the stage and models; so a game is given as what makes it (`Makes`, `another_after`).
+- **Who is seen through** is `Seat`'s view unless a script chose another (`LookedThrough`, `eyes_of`): `watched` answers with
+  it, so sound, interface, regions and a cutscene's first and last blends follow, while `Seat` still says who plays, whose
+  surroundings stay loaded. A view that is gone gives back; going over is by game time from the picture as it stood (`blended`)
+  and is no cut unless broken off. Kept in saves (`looks_through`), not the going over.
 - **The renderer is told when the view jumps** (`Cuts`): other eyes, farther than 340 m/s and 2 m, shot cuts (`Take`), a panning
   view's cut (`times_it_cut`), restart or load. Else ghosts stay (`Eye::jumps`).
 - `Kept` goes from scene to scene, plain values by name, no entities; restart resets it to as the scene began. What outlives

@@ -42,6 +42,7 @@ use crate::{
     net::holds_what_was_told,
     prefabs::PrefabFiles,
     saves::{self, Heard},
+    sighting,
 };
 
 const TIMES_ITS_REACH_WHERE_IT_GOES: f64 = 1.1;
@@ -170,7 +171,7 @@ pub fn where_it_truly_is(world: &World, entity: Entity) -> DVec3 {
 }
 
 pub fn from_where_one_looks(world: &World) -> Option<DVec3> {
-    let watches = world.resource::<Seat>().watches;
+    let watches = sighting::eyes_of(world);
     let who_is_watched = watches.map(|eyes| where_it_truly_is(world, eyes));
 
     let looks = match *world.resource::<LooksFrom>() {
@@ -185,9 +186,19 @@ pub fn from_where_one_looks(world: &World) -> Option<DVec3> {
 pub fn from_all_one_looks(world: &World) -> impl Iterator<Item = DVec3> + '_ {
     let beside = &world.resource::<LooksBeside>().0;
 
+    let left_behind = world
+        .resource::<Seat>()
+        .watches
+        .filter(|eyes| sighting::eyes_of(world) != Some(*eyes))
+        .map(|eyes| where_it_truly_is(world, eyes));
+
     from_where_one_looks(world)
         .into_iter()
-        .flat_map(|from| iter::once(from).chain(beside.iter().copied()))
+        .flat_map(move |from| {
+            iter::once(from)
+                .chain(left_behind)
+                .chain(beside.iter().copied())
+        })
 }
 
 fn is_under(world: &World, entity: Entity, above: Entity) -> bool {

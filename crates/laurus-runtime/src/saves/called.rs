@@ -14,8 +14,8 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT,
-    KEPT_BEFORE, LATER, LIMP, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS, SHELTERED, SWINGS, Saved,
-    TABLE, WALKING, WATCHES, changes_in,
+    KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS, SHELTERED,
+    SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
 };
 use crate::{
     breaking::{STRIKERS, WHO},
@@ -652,11 +652,13 @@ impl<'a> Names<'a> {
             }
         }
 
-        if let Some(Value::String(watches)) = held.get(WATCHES) {
-            match self.text_now(&watches.clone()) {
-                Some(now) => held.insert(WATCHES.to_owned(), now.into()),
-                None => held.remove(WATCHES),
-            };
+        for key in [WATCHES, LOOKS_THROUGH] {
+            if let Some(Value::String(eyes)) = held.get(key) {
+                match self.text_now(&eyes.clone()) {
+                    Some(now) => held.insert(key.to_owned(), now.into()),
+                    None => held.remove(key),
+                };
+            }
         }
     }
 }

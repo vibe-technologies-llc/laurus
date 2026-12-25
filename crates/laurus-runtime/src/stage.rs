@@ -45,6 +45,8 @@ use laurus_scene::{
 };
 use laurus_script::{Halt, Said, Scripts, Telling, Told, bytes_scripts_keep};
 
+#[cfg(test)]
+pub(crate) use self::looks::looking_at;
 use self::{
     aside::Asides, consoled::Consoled, eyes::EyesOfPanels, recordings::Recordings,
     scrubbed::Scrubbed,
@@ -76,7 +78,7 @@ use crate::{
     counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
-    cutscenes::{Filmed, SaidIn, Shot, filmed, lines_said},
+    cutscenes::{Filmed, SaidIn, Shot, blended, filmed, lines_said},
     decals::{PicturesOfDecals, decals_into, reach_of_a_decal},
     depths::Depths,
     error::{Error, Result},
@@ -121,6 +123,7 @@ use crate::{
     settings::read_as_asked,
     shapes::Shapes,
     shared_values::{SharedValueFiles, SharedValues},
+    sighting,
     sketches::{MAKING, SHOWS_SKETCHES, Sketched},
     skies::PictureOfTheSky,
     sound::{Sound, Sounds},
@@ -531,7 +534,17 @@ pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
 }
 
 pub fn watched(world: &Everything) -> Option<View> {
-    let watched = world.resource::<Seat>().watches?;
+    let to = sighting::eyes_of(world)
+        .and_then(|eyes| seen_through(world, eyes))
+        .or_else(|| seen_through(world, world.resource::<Seat>().watches?))?;
+
+    Some(match sighting::going_over(world) {
+        Some((from, share)) => blended(from, to, share),
+        None => to,
+    })
+}
+
+fn seen_through(world: &Everything, watched: Entity) -> Option<View> {
     let flat = flat_of(world);
     let behind = world
         .get_resource::<Trailing>()
