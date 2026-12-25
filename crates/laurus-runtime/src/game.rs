@@ -152,7 +152,9 @@ use crate::{
     },
     systems::Tells,
     undrawn::follows_what_is_undrawn,
-    verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
+    verbs::{
+        PointerHeldBy, SCRIPTED, VERBS, scripts_ask_what_blows_are_like, scripts_feel_what_touches,
+    },
     voices::{self, hears_voices_in, voices_asked_for_in},
     walk::{FLYING, flying},
     weather::{self, Blown, lightning::Stormed, weather_goes_on},
@@ -722,6 +724,7 @@ impl Default for Game {
                 stories_are_heard,
                 scripts_lead_who_plays_here,
                 scripts_each_step,
+                scripts_ask_what_blows_are_like,
             )
                 .told()
                 .chain()

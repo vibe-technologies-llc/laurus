@@ -8,14 +8,15 @@ use std::{
 };
 
 use bevy_ecs::{entity::Entity, world::World};
+use glam::DVec3;
 use laurus_fuzz::{Fuzzer, Verdict};
 use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
 
 use crate::{
-    Attended, Halt, Halts, Hook, Onward, Outcome, Result, Resumes, Script, Scripting, Scripts,
-    Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS, defined_in, faults_of, files_used_by,
-    quoted_in, script_keeps, scripts_are_known, scripts_begin, scripts_each_frame,
-    scripts_each_step, scripts_hear, scripts_touch, span_of, trials::tests::Stand, used_in,
+    Attended, Halt, Halts, Hook, Onward, Outcome, Result, Resumes, Said, Script, Scripting,
+    Scripts, Slate, THAT_ONLY_ASK, Trials, VERBS, VERBS_OF_TESTS, defined_in, faults_of,
+    files_used_by, quoted_in, script_keeps, scripts_answer_each, scripts_are_known, scripts_begin,
+    scripts_each_frame, scripts_each_step, scripts_hear, span_of, trials::tests::Stand, used_in,
     what_is_wrong_with_a_condition, where_it_halts,
 };
 
@@ -52,7 +53,10 @@ fn each_step(seconds) {
     while i < 4 { i += 1; if i == 2 { continue; } speed *= 1.01; }
     print(speed);
 }
-fn touches(other) { if other != me && exists(other) { remove(other); } }
+fn touches(other, blow) {
+    if blow.speed != () && blow.speed > 1 { me.place.at += blow.facing * blow.push + blow.at; }
+    if other != me && exists(other) { remove(other); }
+}
 fn lets_go(other) { throw "let go"; }
 fn told(what, with_it) {
     switch what { "later" => twice(), "hello" if speed > 1 => { me.lamp = (); } _ => tell(me, what) }
@@ -285,9 +289,22 @@ impl Stood {
             scripts_each_frame(&mut self.world);
         }
 
-        for hook in [Hook::Touches, Hook::LetsGo] {
-            scripts_touch(&mut self.world, hook, &[[self.one, self.other]]);
+        let blow = Said::Table(BTreeMap::from([
+            ("at".to_owned(), Said::Vector(DVec3::ONE)),
+            ("facing".to_owned(), Said::Vector(DVec3::Y)),
+            ("speed".to_owned(), Said::Number(4.0)),
+            ("push".to_owned(), Said::Number(2.0)),
+        ]));
+
+        for blow in [blow, Said::Table(BTreeMap::new())] {
+            let felt = vec![(self.one, vec![Said::Entity(self.other), blow])];
+
+            scripts_answer_each(&mut self.world, Hook::Touches, felt);
         }
+
+        let let_go = vec![(self.one, vec![Said::Entity(self.other)])];
+
+        scripts_answer_each(&mut self.world, Hook::LetsGo, let_go);
     }
 
     fn is_sound(&mut self) -> bool {

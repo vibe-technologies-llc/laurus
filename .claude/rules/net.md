@@ -266,6 +266,8 @@ What a joiner holds plays on the host as a pad under a number, so same-screen sc
 - `joins` and `leaves` run for them; leaving releases all.
 - Nameless input stays the host screen's: host menus answer only the host.
 - A joiner's scripts hear no game actions except in `leads`; window, interface and flight stay theirs.
+- **`touches`, `lets_go` and `touching` are of the joiner's own machine**, from what its own steps move and what it is told: loose
+  bodies are led there, so a crate meets sensors and people but not the floor it lies on, which the host alone says.
 - **Peer input is untrusted** (`input.rs`): oversize, unknown, duplicate or non-finite input is dropped and the link goes on;
   wishes are held to their pace and leap.
 

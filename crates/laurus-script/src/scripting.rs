@@ -144,18 +144,22 @@ impl fmt::Display for Signature<'_> {
     }
 }
 
-pub fn hook_written(hook: Hook) -> String {
-    let takes = hook
-        .takes()
-        .iter()
-        .map(|(name, _)| *name)
-        .collect::<Vec<_>>()
-        .join(", ");
+pub fn hook_written(hook: Hook) -> Vec<String> {
+    hook.shapes()
+        .into_iter()
+        .map(|shape| {
+            let takes = shape
+                .iter()
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>()
+                .join(", ");
 
-    match hook.gives() {
-        Gives::Nothing => format!("fn {}({takes})", hook.name()),
-        gives => format!("fn {}({takes}) gives {gives}", hook.name()),
-    }
+            match hook.gives() {
+                Gives::Nothing => format!("fn {}({takes})", hook.name()),
+                gives => format!("fn {}({takes}) gives {gives}", hook.name()),
+            }
+        })
+        .collect()
 }
 
 fn sample_of(field: &Field) -> String {
@@ -201,12 +205,11 @@ impl fmt::Display for Scripting {
         writeln!(formatter, "a script is called with")?;
 
         for hook in &self.hooks {
-            writeln!(
-                formatter,
-                "  {}\n      {}",
-                hook_written(*hook),
-                hook.says()
-            )?;
+            for written in hook_written(*hook) {
+                writeln!(formatter, "  {written}")?;
+            }
+
+            writeln!(formatter, "      {}", hook.says())?;
         }
 
         writeln!(formatter, "\nand can call")?;

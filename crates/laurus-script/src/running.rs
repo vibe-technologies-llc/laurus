@@ -44,7 +44,7 @@ pub struct Program {
     made_of: Vec<(String, Arc<Written>)>,
     tree: AST,
     homes: Homes,
-    hooks: BTreeSet<Hook>,
+    hooks: BTreeMap<Hook, usize>,
     keeps: Scope<'static>,
 }
 
@@ -149,7 +149,7 @@ impl Written {
 
         for written in tree.iter_functions() {
             if let Some(hook) = Hook::named(written.name)
-                && written.params.len() != hook.takes().len()
+                && !hook.is_written_to_take(written.params.len())
             {
                 return Err(Error::AnotherShape {
                     file: file.to_owned(),
@@ -216,11 +216,15 @@ impl Program {
         homes.takes_in(file, written);
 
         let tree = tree.merge(&written.tree);
-        let hooks = written
-            .tree
-            .iter_functions()
-            .filter_map(|function| Hook::named(function.name))
-            .collect();
+        let mut hooks = BTreeMap::new();
+
+        for function in written.tree.iter_functions() {
+            if let Some(hook) = Hook::named(function.name) {
+                let takes = hooks.entry(hook).or_default();
+
+                *takes = function.params.len().max(*takes);
+            }
+        }
 
         let mut program = Self {
             file: file.to_owned(),
@@ -340,6 +344,10 @@ impl Running {
 
         self.variables.clone_from(&script.variables);
         self.heeded = heeded;
+    }
+
+    fn hears_all_of(&self, hook: Hook) -> bool {
+        !self.is_off && self.program.hooks.get(&hook) == Some(&hook.takes().len())
     }
 
     fn takes_up(&mut self, kept_then: BTreeMap<String, Said>) {
@@ -639,7 +647,8 @@ impl Tools {
         let hook = wanted.hook;
         let options = CallFnOptions::new().eval_ast(false).rewind_scope(true);
         let before = keeps.len();
-        let with: Vec<Dynamic> = wanted.with.into_iter().map(given).collect();
+        let takes = program.hooks.get(&hook).copied().unwrap_or_default();
+        let with: Vec<Dynamic> = wanted.with.into_iter().take(takes).map(given).collect();
 
         self.host.lock().is_about(wanted.of);
         keeps.push(ME, Handle(wanted.of));
@@ -686,7 +695,7 @@ impl Tools {
             .lock()
             .world()
             .get_mut::<Running>(of)
-            .filter(|running| !running.is_off && running.program.hooks.contains(&wanted.hook))
+            .filter(|running| !running.is_off && running.program.hooks.contains_key(&wanted.hook))
             .map(|mut running| (running.program.clone(), mem::take(&mut running.keeps)))?;
 
         let outcome = self.called(&program, &mut keeps, wanted);
@@ -757,7 +766,7 @@ fn everyone_with(world: &mut World, hook: Hook, with: &[Said]) -> Vec<Wanted> {
 
     let mut all: Vec<Wanted> = running
         .iter(world)
-        .filter(|(_, running)| !running.is_off && running.program.hooks.contains(&hook))
+        .filter(|(_, running)| !running.is_off && running.program.hooks.contains_key(&hook))
         .map(|(of, _)| Wanted {
             of,
             hook,
@@ -897,7 +906,7 @@ pub fn scripts_answer(world: &mut World, hook: Hook, with: &[Said]) {
 pub fn script_answers(world: &World, of: Entity, hook: Hook) -> bool {
     world
         .get::<Running>(of)
-        .is_some_and(|running| !running.is_off && running.program.hooks.contains(&hook))
+        .is_some_and(|running| !running.is_off && running.program.hooks.contains_key(&hook))
 }
 
 pub fn any_script_answers(world: &mut World, hook: Hook) -> bool {
@@ -905,7 +914,21 @@ pub fn any_script_answers(world: &mut World, hook: Hook) -> bool {
 
     running
         .iter(world)
-        .any(|running| !running.is_off && running.program.hooks.contains(&hook))
+        .any(|running| !running.is_off && running.program.hooks.contains_key(&hook))
+}
+
+pub fn script_hears_all_of(world: &World, of: Entity, hook: Hook) -> bool {
+    world
+        .get::<Running>(of)
+        .is_some_and(|running| running.hears_all_of(hook))
+}
+
+pub fn any_script_hears_all_of(world: &mut World, hook: Hook) -> bool {
+    let mut running = world.query::<&Running>();
+
+    running
+        .iter(world)
+        .any(|running| running.hears_all_of(hook))
 }
 
 pub fn scripts_answer_each(world: &mut World, hook: Hook, each: Vec<(Entity, Vec<Said>)>) {
@@ -963,16 +986,6 @@ pub fn scripts_hear(world: &mut World) {
         .collect();
 
     answers(world, Hook::Told, all);
-}
-
-pub fn scripts_touch(world: &mut World, hook: Hook, pairs: &[[Entity; 2]]) {
-    let both = pairs
-        .iter()
-        .flat_map(|[one, other]| [(*one, *other), (*other, *one)])
-        .map(|(of, other)| (of, vec![Said::Entity(other)]))
-        .collect();
-
-    answers(world, hook, both);
 }
 
 pub fn scripts_are_known(world: &mut World) {

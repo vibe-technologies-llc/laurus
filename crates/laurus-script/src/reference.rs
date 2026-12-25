@@ -72,7 +72,7 @@ fn handle_blocks(blocks: &mut Vec<Block>, handle: &Handle) {
 
 fn hook_blocks(blocks: &mut Vec<Block>, hook: Hook) {
     blocks.push(heading(3, &format!("hook-{}", hook.name()), hook.name()));
-    blocks.push(Block::Signature(hook_written(hook)));
+    blocks.extend(hook_written(hook).into_iter().map(Block::Signature));
     blocks.push(Block::Words(hook.says().to_owned()));
     blocks.push(Block::Code(hook.example().to_owned()));
 }

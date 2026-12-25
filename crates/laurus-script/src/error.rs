@@ -63,14 +63,18 @@ impl From<rhai::Position> for Where {
 }
 
 pub fn takes(hook: Hook) -> String {
-    match hook.takes() {
-        [] => "nothing".to_owned(),
-        takes => takes
-            .iter()
-            .map(|(name, _)| *name)
-            .collect::<Vec<_>>()
-            .join(" and "),
-    }
+    hook.shapes()
+        .into_iter()
+        .map(|shape| match shape {
+            [] => "nothing".to_owned(),
+            takes => takes
+                .iter()
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>()
+                .join(" and "),
+        })
+        .collect::<Vec<_>>()
+        .join(", or ")
 }
 
 fn within(hook: Option<Hook>) -> String {

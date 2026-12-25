@@ -2,7 +2,7 @@ use std::{iter, mem};
 
 use bevy_ecs::{
     change_detection::{DetectChanges, DetectChangesMut, Ref},
-    entity::{Entity, EntityHashMap, EntityHashSet},
+    entity::{Entities, Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
     query::{Has, Or, With, Without},
     system::{Commands, Query, Res, ResMut, SystemParam},
@@ -447,7 +447,7 @@ pub fn bodies_move(
     clock: Res<'_, Clock>,
     mut bodies: Query<'_, '_, Moved<'_>, Loose>,
     mut places: Query<'_, '_, &mut Place>,
-    above: Query<'_, '_, &ChildOf>,
+    (above, there): (Query<'_, '_, &ChildOf>, &Entities),
     (shards, on_wheels): (Query<'_, '_, Shards<'_>>, Query<'_, '_, (), With<Vehicle>>),
 ) {
     let plane = physics.plane;
@@ -492,7 +492,7 @@ pub fn bodies_move(
     }
 
     let kept_apart = KeptApart::now(&clock, &shards, plane);
-    let (heard, events) = Heard::listening();
+    let (heard, events) = Heard::listening(&physics, seconds);
 
     physics.world.integration_parameters.dt = seconds;
     physics.goes_a_step(&kept_apart, &heard);
@@ -500,7 +500,11 @@ pub fn bodies_move(
 
     let touched = physics.takes_what_it_found_to_touch();
 
-    touches.hear(&mut physics, touched.into_iter().chain(events.try_iter()));
+    touches.hear(
+        &mut physics,
+        touched.into_iter().chain(events.try_iter()),
+        |entity| there.contains(entity),
+    );
 
     let mut in_order: Vec<(usize, Entity)> = bodies
         .iter()

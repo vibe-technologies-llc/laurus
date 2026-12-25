@@ -26,6 +26,7 @@ pub enum Hook {
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
 const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
+const OTHER_AND_BLOW: &[(&str, Takes)] = &[("other", Takes::Entity), ("blow", Takes::Table)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
@@ -82,7 +83,8 @@ impl Hook {
             Self::Begins | Self::ComesBack => &[],
             Self::EachFrame | Self::EachStep => SECONDS,
             Self::Leads => &[("player", Takes::Number), ("seconds", Takes::Number)],
-            Self::Touches | Self::LetsGo => OTHER,
+            Self::Touches => OTHER_AND_BLOW,
+            Self::LetsGo => OTHER,
             Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
             Self::Joins | Self::Leaves => PLAYER,
             Self::Ends => &[("what", Takes::Entity)],
@@ -99,6 +101,17 @@ impl Hook {
             Self::SetsDown => &[("thing", Takes::Entity), ("place", Takes::Anything)],
             Self::StandsOn => &[("what", Takes::Text), ("button", Takes::Entity)],
         }
+    }
+
+    pub fn shapes(self) -> Vec<&'static [(&'static str, Takes)]> {
+        match self {
+            Self::Touches => vec![OTHER, OTHER_AND_BLOW],
+            _ => vec![self.takes()],
+        }
+    }
+
+    pub fn is_written_to_take(self, takes: usize) -> bool {
+        self.shapes().iter().any(|shape| shape.len() == takes)
     }
 
     pub const fn gives(self) -> Gives {
@@ -128,7 +141,10 @@ impl Hook {
                 "Called every fixed step for each player with its seconds, hearing what that player holds alone; what it walks or moves is moved at once on the machine of one who joined, and put right by the host."
             }
 
-            Self::Touches => "Called when a solid of the entity begins to touch another's.",
+            Self::Touches => {
+                "Called when a solid of the entity begins to touch another's; one that also takes blow is handed a table of at, where they met, facing, the way out of other toward the entity, speed, the metres a second at which they came together along it, and push, the newton seconds between them, each left out where there is none: what only passes through a solid that lets through has at alone."
+            }
+
             Self::LetsGo => "Called when a solid of the entity stops touching another's.",
 
             Self::Told => {
@@ -201,7 +217,7 @@ impl Hook {
             }
 
             Self::Touches => {
-                "fn touches(other) {\n    if other.id == \"floor\" {\n        play(\"thud.ogg\", stands_at(me), -6);\n    }\n}"
+                "fn touches(other, blow) {\n    if blow.speed != () && blow.speed > 2.0 {\n        play(\"thud.ogg\", blow.at, -6);\n    }\n}"
             }
 
             Self::LetsGo => "fn lets_go(other) {\n    print(`no longer on ${other.id}`);\n}",

@@ -32,7 +32,7 @@ fn taken(takes: Takes) -> &'static str {
         Takes::EntityOrNothing => "entity | ()",
         Takes::VectorOrEntity => "vector | entity",
         Takes::Passed => "String | [entity | String]",
-        Takes::Table => "map",
+        Takes::Table => "Map",
         Takes::Anything => "?",
     }
 }
@@ -283,20 +283,21 @@ fn part_written(text: &mut String, part: &Registered) {
 }
 
 fn hook_declared(text: &mut String, hook: Hook) {
-    doc(text, "    ", hook.says(), Some(hook.example()));
-
     let gives = match hook.gives() {
         Gives::Nothing => String::new(),
         gives => format!(" -> {}", given(gives)),
     };
 
-    writeln!(
-        text,
-        "    fn {}({}){gives};\n",
-        hook.name(),
-        parameters(hook.takes())
-    )
-    .ok();
+    for shape in hook.shapes() {
+        doc(text, "    ", hook.says(), Some(hook.example()));
+        writeln!(
+            text,
+            "    fn {}({}){gives};\n",
+            hook.name(),
+            parameters(shape)
+        )
+        .ok();
+    }
 }
 
 fn definitions_of(scripting: &Scripting) -> String {

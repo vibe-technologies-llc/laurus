@@ -39,7 +39,7 @@ fn each_frame(seconds) {
     me.helps(opens_by);
 }
 
-fn touches(other) {
+fn touches(other, blow) {
     play(\"thud.ogg\", stands_at(me), -6);
 }
 ";

@@ -317,7 +317,7 @@ fn calls(example: &str, name: &str, given: usize) -> bool {
 }
 
 fn called_as(hook: Hook) -> String {
-    let written = hook_written(hook);
+    let written = hook_written(hook).pop().expect("it is written somehow");
 
     written
         .split_once(" gives ")
@@ -412,7 +412,7 @@ fn every_example_runs_in_a_small_world() {
     for hook in &scripting.hooks {
         let called = (*hook != Hook::Begins).then_some(*hook);
 
-        runs(hook_written(*hook), hook.example().to_owned(), called);
+        runs(hook.name().to_owned(), hook.example().to_owned(), called);
     }
 
     for handle in &scripting.handles {

@@ -21,6 +21,15 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   `sets_down`, `would_take`; `laurus scripting` prints them). `would_take` is asked of the nearest script that has it (`script_is_asked`); the
   others are called on all (`scripts_answer_each`). A hook with the wrong arity is an error, not silence, as rhai finds by name
   and arity.
+- **`touches` is written `(other)` or `(other, blow)`** (`Hook::shapes`); with both, the fuller alone is called. `blow` is a table of
+  `at`, `facing` (out of `other` toward `me`), `speed` and `push`, each left out where there is none: a sensor says `at` alone.
+  Blows are worked out while a script that takes them runs (`scripts_ask_what_blows_are_like`; `physics.md`, *What a blow was
+  like*). In a flat scene `at` lies at the depth of `me`.
+- **`touching(entity)` is what touches it as the last step left it**, by id, then the id-less; past `MOST_IN_A_LIST` it is refused.
+  It agrees with `touches` and `lets_go` but for what lay there before the script ran, which no hook tells.
+- **A load tells no touch again** (`HasFelt`, `felt.rs`): a save lists whom each script that hears of touches was touching (`felt`).
+  At the first step its script runs, those still there are passed over, one no longer there lets go, and one met before the script ran is told
+  with an empty `blow`. A save without the list tells all anew.
 - **Top-level `let` is what the script keeps**, per entity; the scene may set them (`script = { file = "door.rhai", opens_by =
   2.0 }`), an unknown name or wrong kind is logged. Hooks alone see them; other functions get them as arguments or `this`.
 - A `follows` shows a variable in a bar, picture or words, and `"Press {open}"` names a bound key (`interface.md`).

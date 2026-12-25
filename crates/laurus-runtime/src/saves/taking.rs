@@ -20,11 +20,11 @@ use toml::{Table, Value};
 
 use super::{
     ABOUT_TO_BREAK, ASKS, ASLEEP, BRAKE, CABLES, CALLED_ANEW, CHANGES, CLOTHS, DICE, DRIVING,
-    ENTITY, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER, IS_PAUSED,
-    KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH, MIDWAY,
-    MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS, REGIONS, RPM,
-    SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS, TABLE, THROTTLE,
-    TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES,
+    ENTITY, FELT, FILMS, GEAR, HANDBRAKE, HAS_BLOWN, HAS_STORMED, HOLDS, HOLDS_THE_POINTER,
+    IS_PAUSED, KEEPS_TO_THE_KEYBOARD, KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_FROM, LOOKS_THROUGH,
+    MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PAD_LIGHTS, PANS, PLAYED, PLAYERS,
+    REGIONS, RPM, SAYS, SCENE, SCRIPTS, SECONDS, SHELTERED, STEER, STEERED, STEPS_TAKEN, SWINGS,
+    TABLE, THROTTLE, TIME_PLAYED, TRACKS_IN_SNOW, VECTOR, WAITS_GIVEN, WALKING, WATCHES,
     head::{headed_save, says_written},
     midstride, names_what_has_none, three, time_played, track_written,
 };
@@ -35,6 +35,7 @@ use crate::{
     cloths::{Blows, Hangs, Lies},
     course::Kept,
     error::{Error, Result},
+    felt::{HasFelt, felt_by_scripts},
     films::{Playhead, Video},
     game::{Bound, Seat},
     holdings::{self, Holdings},
@@ -67,6 +68,7 @@ struct GoesOn {
     panned: Vec<(Entity, Panned)>,
     films: Vec<(Entity, f64)>,
     about_to_break: Vec<(Entity, AboutToBreak)>,
+    felt: Vec<(Entity, Vec<Entity>, HasFelt)>,
     later: Vec<Waiting>,
 }
 
@@ -235,6 +237,7 @@ impl GoesOn {
                 .filter(|(_, seconds)| *seconds > 0.0)
                 .collect(),
             about_to_break: about_to_break(world),
+            felt: felt_by_scripts(world),
             scripts: scripts_keep(world),
             later,
         }
@@ -249,6 +252,10 @@ impl GoesOn {
             moving: self
                 .moving
                 .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
+            felt: self
+                .felt
+                .extract_if(.., |(entity, ..)| among.contains(entity))
                 .collect(),
             asleep: self
                 .asleep
@@ -305,7 +312,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 15] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 16] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -405,6 +412,18 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, waits)| Some((names(*entity)?.to_string(), waits.written(names))))
             .collect();
+        let felt: Table = self
+            .felt
+            .iter()
+            .filter_map(|(entity, touched, before)| {
+                let touched = touched.iter().filter_map(|other| names(*other));
+
+                Some((
+                    names(*entity)?.to_string(),
+                    before.clone().beside(touched).written(),
+                ))
+            })
+            .collect();
         let later: Vec<Value> = self
             .later
             .iter()
@@ -426,6 +445,7 @@ impl GoesOn {
             (PANS, panned.into()),
             (FILMS, films.into()),
             (ABOUT_TO_BREAK, about_to_break.into()),
+            (FELT, felt.into()),
             (LATER, later.into()),
         ]
     }

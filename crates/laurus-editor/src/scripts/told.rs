@@ -46,7 +46,7 @@ fn takes_of(takes: &[(&str, Takes)]) -> Vec<String> {
 
 pub fn of_a_hook(hook: Hook) -> Told {
     Told {
-        written: vec![hook_written(hook)],
+        written: hook_written(hook),
         says: hook.says().to_owned(),
         takes: takes_of(hook.takes()),
         gives: match hook.gives() {

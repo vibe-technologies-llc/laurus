@@ -629,6 +629,7 @@ mod blown;
 mod breaking;
 mod costs;
 mod edited;
+mod felt;
 mod flat;
 mod flooded;
 mod flying;

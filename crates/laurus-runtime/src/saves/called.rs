@@ -13,16 +13,16 @@ use laurus_scene::{
 use toml::{Table, Value};
 
 use super::{
-    ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FILMS, KEPT,
-    KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS, SHELTERED,
-    SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
+    ABOUT_TO_BREAK, ASLEEP, CABLES, CHANGES, CLOTHS, DEEPEST_SAID, DRIVING, ENTITY, FELT, FILMS,
+    KEPT, KEPT_BEFORE, LATER, LIMP, LOOKS_THROUGH, MIDWAY, MOVING, NOTHING, PANS, SCRIPTS,
+    SHELTERED, SWINGS, Saved, TABLE, WALKING, WATCHES, changes_in,
 };
 use crate::{
     breaking::{STRIKERS, WHO},
     prefabs::PrefabFiles,
 };
 
-const NAMED_BY_ENTITY: [&str; 13] = [
+const NAMED_BY_ENTITY: [&str; 14] = [
     SCRIPTS,
     MOVING,
     WALKING,
@@ -36,6 +36,7 @@ const NAMED_BY_ENTITY: [&str; 13] = [
     SWINGS,
     FILMS,
     ABOUT_TO_BREAK,
+    FELT,
 ];
 
 pub type Heard = BTreeMap<String, CalledAnew>;
@@ -604,6 +605,16 @@ impl<'a> Names<'a> {
         }
     }
 
+    fn listed_now(&mut self, named: &mut Vec<Value>) {
+        named.retain_mut(|name| {
+            let Value::String(id) = name else {
+                return true;
+            };
+
+            self.text_now(id).map(|now| *id = now).is_some()
+        });
+    }
+
     fn goes_on_now(&mut self, held: &mut Table) {
         for key in NAMED_BY_ENTITY {
             let Some(Value::Table(table)) = held.get_mut(key) else {
@@ -616,19 +627,14 @@ impl<'a> Names<'a> {
                 match (key, value) {
                     (SCRIPTS, Value::Table(keeps)) => self.every_said_now(keeps, DEEPEST_SAID),
                     (ABOUT_TO_BREAK, waits) => self.strikers_now(waits),
+                    (FELT, Value::Array(others)) => self.listed_now(others),
                     _ => {}
                 }
             }
         }
 
         if let Some(Value::Array(asleep)) = held.get_mut(ASLEEP) {
-            asleep.retain_mut(|slept| {
-                let Value::String(id) = slept else {
-                    return true;
-                };
-
-                self.text_now(id).map(|now| *id = now).is_some()
-            });
+            self.listed_now(asleep);
         }
 
         if let Some(Value::Array(later)) = held.get_mut(LATER) {

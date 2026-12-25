@@ -1,6 +1,7 @@
 mod bounds;
 mod halts;
 mod plays;
+mod shapes;
 mod shared;
 mod slates;
 mod stood;

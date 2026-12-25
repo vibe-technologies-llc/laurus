@@ -1005,7 +1005,7 @@ fn scripting_reference(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<A
         HOOKS => scripting
             .hooks
             .iter()
-            .map(|hook: &Hook| (hook_written(*hook), hook.says()))
+            .map(|hook: &Hook| (hook_written(*hook).join("\n"), hook.says()))
             .collect(),
         VERBS => scripting
             .verbs

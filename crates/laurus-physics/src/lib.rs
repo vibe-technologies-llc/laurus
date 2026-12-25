@@ -21,6 +21,7 @@ mod form;
 mod groundwork;
 mod hanging;
 mod hearing;
+mod impact;
 mod joints;
 mod layers;
 mod leant_on;
@@ -85,6 +86,7 @@ pub use crate::{
     groundwork::{Groundwork, groundwork_is_laid},
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},
+    impact::{Impact, Knock},
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     leant_on::pieces_lean_on_walkers,
     limbs::{
@@ -92,7 +94,9 @@ pub use crate::{
         limbs_lie_as, struck,
     },
     parts::{Body, IsSolid, Solid, SolidByItself, Walker},
-    physics::{Embodied, Met, Moving, Past, Physics, Touches, would_meet},
+    physics::{
+        Embodied, Met, Moving, Past, Physics, Touches, can_be_touched, touching, would_meet,
+    },
     plane::{Flattened, Plane},
     rapids::{Rapids, rapids_are_sounded, rapids_are_sounded_at_rest},
     rivers::{Rivers, rivers_are_laid},

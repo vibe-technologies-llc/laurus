@@ -133,7 +133,7 @@ pub fn faults_of(source: &str) -> Vec<Fault> {
             let Defines::Function { takes, .. } = defined.what else {
                 return None;
             };
-            let hook = Hook::named(&defined.name).filter(|hook| hook.takes().len() != takes)?;
+            let hook = Hook::named(&defined.name).filter(|hook| !hook.is_written_to_take(takes))?;
 
             Some(Fault {
                 at: where_in(source, defined.span.start),

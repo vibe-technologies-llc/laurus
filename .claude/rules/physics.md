@@ -89,6 +89,25 @@ what is felt**.
   (`along.md`, then while played too), rebuilt only for changed solids. A flat scene has none. `Hanging` climbs both the world
   and a system's `Whereabouts`.
 
+## What a blow was like
+
+`Touches` says which pairs began to touch and let go in a step, `impacts` beside `began` what each `Impact` was (`impact.rs`).
+
+- **It is worked out only while asked** (`Physics::tells_impacts`), as rapier tells of the pair, before the solver stops anything:
+  `speed` is that of the two at the place, out of one another, never negative. The push is read after the step.
+- **At several places it is the side met deepest, and the middle of its contacts**, so what lands flat is met in the middle.
+- `facing` leads out of the other; `-impact` is the blow as the other has it.
+- **`push` counts what the solver left** (`left_to_stop`): rapier finds a pair up to 2 cm early, and a slow one is stopped a step or
+  more later.
+- What was led over 2 m in a step was set down, not swung, and has no speed.
+- **What lets through has a place and no `Knock`**: one within both, or where they first met if they crossed within the step.
+- A tilemap is one solid: its deepest tile speaks for it and the pushes of all are summed. Any other pair is told solid by
+  solid, so a thing of several may be told of twice while `touching` names it once, until the last lets go.
+- **`touching(world, entity)` reads the narrow phase**, so it needs no history: what lay there, came or sleeps is in it, what is gone
+  is not. Nobody touches themselves.
+- **A solid made anew where it touches tells nothing**; one taken off a thing that stays lets go; a thing that is gone is not told of.
+- `what_it_costs_to_be_told_of_blows`: with 1000 balls tumbling, nothing to be measured; `touching` 1.5 µs for one of them.
+
 ## What slept when saved
 
 A save and a region that went name the loose bodies that slept (`SleepsOn`). A body made anew has touched nothing yet, and rapier wakes

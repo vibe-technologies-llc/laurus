@@ -18,9 +18,9 @@ use rapier3d_f64::{
         shape::{ConvexPolyhedron, Shape},
     },
     prelude::{
-        Aabb, Ball, Capsule, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
-        Cuboid, EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose,
-        QueryFilter, QueryFilterFlags, Ray, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
+        Aabb, ActiveEvents, Ball, Capsule, Collider, ColliderHandle, ColliderSet, CollisionEvent,
+        ContactPair, Cuboid, EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld,
+        Pose, QueryFilter, QueryFilterFlags, Ray, RigidBodyBuilder, RigidBodyHandle, RigidBodySet,
         ShapeCastHit, SoftBodySet, SoftBodyTearEvent, Vector,
     },
 };
@@ -28,7 +28,9 @@ use rapier3d_f64::{
 use crate::{
     facets::WholeFacets,
     form::{pose, vector},
+    impact::{Heeded, Impact},
     layers::Layers,
+    limbs::Limbs,
     lying::Lying,
     parts::Solid,
     plane::{Plane, flat, within_the_plane},
@@ -64,9 +66,12 @@ pub struct Moving {
     pub spin: Vec3,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
+type Pieces = [ColliderHandle; 2];
+
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Touches {
     pub began: Vec<[Entity; 2]>,
+    pub impacts: Vec<Impact>,
     pub ended: Vec<[Entity; 2]>,
     pub broke: Vec<Entity>,
 }
@@ -99,6 +104,8 @@ pub struct Physics {
     pub(crate) thickets: Thickets,
     pub(crate) tiled: EntityHashMap<Tiled>,
     tiles_touched: TilesTouched,
+    solids_touched: HashMap<Pieces, [Entity; 2]>,
+    tells_impacts: bool,
     maps_numbered: u64,
     let_go_bodies: Vec<RigidBodyHandle>,
     let_go_solids: Vec<ColliderHandle>,
@@ -125,6 +132,8 @@ impl Default for Physics {
             thickets: Thickets::default(),
             tiled: EntityHashMap::default(),
             tiles_touched: TilesTouched::default(),
+            solids_touched: HashMap::new(),
+            tells_impacts: false,
             maps_numbered: 0,
             let_go_bodies: Vec::new(),
             let_go_solids: Vec::new(),
@@ -184,7 +193,11 @@ impl Default for InSolids {
     }
 }
 
-pub struct Heard(mpsc::Sender<CollisionEvent>);
+pub(crate) struct Heard {
+    events: mpsc::Sender<Heeded>,
+    seconds: f64,
+    tells_impacts: bool,
+}
 
 fn a_body_is_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
     let body = world
@@ -212,6 +225,11 @@ fn solids_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
                 .extend(tiled.solids().map(|(_, solid)| solid));
         }
     }
+}
+
+fn in_order(mut pieces: Pieces) -> Pieces {
+    pieces.sort_by_key(|piece| piece.into_raw_parts());
+    pieces
 }
 
 pub fn owner(of: u128) -> Option<Entity> {
@@ -366,33 +384,54 @@ pub fn near(one: Vector) -> Vec3 {
 }
 
 impl Touches {
-    fn tells(&mut self, began: bool, pair: [Entity; 2]) {
-        let is_itself = pair[0] == pair[1];
+    fn begin(&mut self, pair: [Entity; 2], impact: Impact) {
+        self.began.push(pair);
+        self.impacts.push(impact);
+    }
 
-        if is_itself {
-            return;
+    fn goes_on(&mut self, [one, other]: [Entity; 2]) -> bool {
+        let began_anew = self
+            .began
+            .iter()
+            .position(|pair| *pair == [one, other] || *pair == [other, one]);
+
+        if let Some(anew) = began_anew {
+            self.began.remove(anew);
+            self.impacts.remove(anew);
         }
 
-        if began {
-            self.began.push(pair);
-        } else {
-            self.ended.push(pair);
-        }
+        began_anew.is_some()
     }
 
     pub(crate) fn hear(
         &mut self,
         physics: &mut Physics,
-        events: impl Iterator<Item = CollisionEvent>,
+        heeded: impl Iterator<Item = Heeded>,
+        is_there: impl Fn(Entity) -> bool,
     ) {
         self.began.clear();
+        self.impacts.clear();
         self.ended.clear();
 
-        for event in events {
+        let mut taken_away = Vec::new();
+
+        let mut ends = |ended: &mut Vec<[Entity; 2]>, pair: [Entity; 2], is_taken_away: bool| {
+            if is_taken_away {
+                taken_away.push(pair);
+            } else {
+                ended.push(pair);
+            }
+        };
+
+        for Heeded { event, impact } in heeded {
             let pieces = [event.collider1(), event.collider2()];
 
-            if !event.started() && physics.tiles_touched.hold(pieces) {
-                physics.tiles_touched.ends(pieces);
+            if !event.started() {
+                physics.tiles_touched.ends(pieces, event.removed());
+
+                if let Some(pair) = physics.solids_touched.remove(&in_order(pieces)) {
+                    ends(&mut self.ended, pair, event.removed());
+                }
 
                 continue;
             }
@@ -400,32 +439,39 @@ impl Touches {
             let [Some(one), Some(other)] = pieces.map(|piece| physics.touching(piece)) else {
                 continue;
             };
+            let impact = physics.as_it_was_solved(impact, pieces);
 
             match [one, other] {
-                [Touching::Solid(one), Touching::Solid(other)] => {
-                    if let (Some(one), Some(other)) =
-                        (physics.owner_of(one), physics.owner_of(other))
-                    {
-                        self.tells(event.started(), [one, other]);
+                [Touching::Solid(_, one), Touching::Solid(_, other)] => {
+                    if one != other {
+                        physics
+                            .solids_touched
+                            .insert(in_order(pieces), [one, other]);
+                        self.begin([one, other], impact);
                     }
                 }
 
-                pair => {
-                    if event.started() {
-                        physics.tiles_touched.begins(pieces, pair);
-                    }
-                }
+                pair => physics.tiles_touched.begins(pieces, pair, impact),
             }
         }
 
         for turned in physics.tiles_touched.takes_what_turned() {
-            let pair = turned.pair.map(|one| match one {
-                Touching::Tiles(map) => physics.tiled.contains_key(&map).then_some(map),
-                Touching::Solid(solid) => physics.owner_of(solid),
-            });
+            let is_itself = turned.pair[0] == turned.pair[1];
 
-            if let [Some(one), Some(other)] = pair {
-                self.tells(turned.touches, [one, other]);
+            if is_itself {
+                continue;
+            }
+
+            if turned.touches {
+                self.begin(turned.pair, turned.impact);
+            } else {
+                ends(&mut self.ended, turned.pair, turned.was_taken_away);
+            }
+        }
+
+        for pair in taken_away {
+            if !self.goes_on(pair) && pair.into_iter().all(&is_there) {
+                self.ended.push(pair);
             }
         }
     }
@@ -449,22 +495,33 @@ impl<'a> Past<'a> {
 }
 
 impl Heard {
-    pub fn listening() -> (Self, mpsc::Receiver<CollisionEvent>) {
+    pub fn listening(physics: &Physics, seconds: f64) -> (Self, mpsc::Receiver<Heeded>) {
         let (events, heard) = mpsc::channel();
+        let listens = Self {
+            events,
+            seconds,
+            tells_impacts: physics.tells_impacts,
+        };
 
-        (Self(events), heard)
+        (listens, heard)
     }
 }
 
 impl EventHandler for Heard {
     fn handle_collision_event(
         &self,
-        _: &RigidBodySet,
-        _: &ColliderSet,
+        bodies: &RigidBodySet,
+        colliders: &ColliderSet,
         event: CollisionEvent,
-        _: Option<&ContactPair>,
+        pair: Option<&ContactPair>,
     ) {
-        self.0.send(event).ok();
+        let impact = if self.tells_impacts && event.started() {
+            Impact::as_they_meet(event, pair, (bodies, colliders), self.seconds)
+        } else {
+            Impact::default()
+        };
+
+        self.events.send(Heeded { event, impact }).ok();
     }
 
     fn handle_contact_force_event(
@@ -494,7 +551,78 @@ pub fn would_meet(world: &World, entity: Entity, toward: Vec3, farthest: f64) ->
     physics.first_met_by(&solids, toward, farthest)
 }
 
+fn solids_held_by(world: &World, physics: &Physics, entity: Entity) -> HashSet<ColliderHandle> {
+    let borne = world
+        .get::<Embodied>(entity)
+        .map(|embodied| embodied.body)
+        .into_iter()
+        .chain(world.get::<Limbs>(entity).into_iter().flat_map(Limbs::held))
+        .filter_map(|body| physics.world.bodies.get(body))
+        .flat_map(|body| body.colliders().iter().copied());
+    let stands = world
+        .get::<InSolids>(entity)
+        .into_iter()
+        .flat_map(|held| physics.solids_of(entity, held));
+
+    borne
+        .chain(stands)
+        .filter(|solid| physics.owner_of(*solid) == Some(entity))
+        .collect()
+}
+
+pub fn can_be_touched(world: &World, entity: Entity) -> bool {
+    world
+        .get_resource::<Physics>()
+        .is_some_and(|physics| !solids_held_by(world, physics, entity).is_empty())
+}
+
+pub fn touching(world: &World, entity: Entity) -> Vec<Entity> {
+    let Some(physics) = world.get_resource::<Physics>() else {
+        return Vec::new();
+    };
+
+    let touched: EntityHashSet = solids_held_by(world, physics, entity)
+        .into_iter()
+        .flat_map(|solid| physics.touched_by(solid))
+        .filter(|other| *other != entity && world.get_entity(*other).is_ok())
+        .collect();
+    let mut touched: Vec<Entity> = touched.into_iter().collect();
+
+    touched.sort_unstable();
+    touched
+}
+
 impl Physics {
+    pub fn tells_impacts(&mut self, tells: bool) {
+        self.tells_impacts = tells;
+    }
+
+    fn touched_by(&self, solid: ColliderHandle) -> impl Iterator<Item = Entity> {
+        let narrow_phase = &self.world.narrow_phase;
+        let met = narrow_phase
+            .contact_pairs_with(solid)
+            .filter(|pair| pair.has_any_active_contact())
+            .map(|pair| [pair.collider1, pair.collider2]);
+        let passed = narrow_phase
+            .intersection_pairs_with(solid)
+            .filter(|(.., intersect)| *intersect)
+            .map(|(one, other, _)| [one, other]);
+
+        met.chain(passed)
+            .filter(|pair| self.is_told_of(*pair))
+            .filter_map(move |[one, other]| self.owner_of(if one == solid { other } else { one }))
+    }
+
+    fn is_told_of(&self, pair: Pieces) -> bool {
+        pair.into_iter()
+            .filter_map(|solid| self.world.colliders.get(solid))
+            .any(|solid| {
+                solid
+                    .active_events()
+                    .contains(ActiveEvents::COLLISION_EVENTS)
+            })
+    }
+
     pub(crate) fn of_the_same_kind(&self) -> Self {
         let mut physics = Self {
             plane: self.plane,
@@ -969,7 +1097,7 @@ impl Physics {
         if is_of_tiles(of) {
             owner(of).map(Touching::Tiles)
         } else {
-            Some(Touching::Solid(solid))
+            owner(of).map(|entity| Touching::Solid(solid, entity))
         }
     }
 

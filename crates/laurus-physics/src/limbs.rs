@@ -300,6 +300,10 @@ impl Laid {
 }
 
 impl Limbs {
+    pub(crate) fn held(&self) -> impl Iterator<Item = RigidBodyHandle> {
+        self.held.iter().copied()
+    }
+
     pub fn of(limbs: Vec<Limb>) -> Self {
         Self {
             limbs,

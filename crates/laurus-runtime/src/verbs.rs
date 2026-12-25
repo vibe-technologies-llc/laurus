@@ -9,16 +9,18 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
-    Body, Doing, Met, Moving, Past, Physics, Shove, Touches, Walker, Walking, shove, would_meet,
+    Body, Doing, Impact, Met, Moving, Past, Physics, Shove, Touches, Walker, Walking, shove,
+    touching, would_meet,
 };
 use laurus_platform::Rumble;
-use laurus_scene::{Part, Place, Standing, Value};
+use laurus_scene::{Id, Part, Place, Standing, Value, truly_standing};
 use laurus_script::{
-    Allowance, Call, Gives, Hook, Refusal, Refuses, Said, Takes, Telling, Told, Verb, running_file,
-    scripts_touch,
+    Allowance, Call, Gives, Hook, MOST_IN_A_LIST, Refusal, Refuses, Said, Takes, Telling, Told,
+    Verb, any_script_hears_all_of, running_file, script_hears_all_of, scripts_answer_each,
 };
 
 use crate::{
+    felt::{CaughtUp, catch_up},
     game::{Asked, Bound, Seat},
     person::{Person, speed_of_a_leap},
     players::player_in,
@@ -403,6 +405,15 @@ pub const VERBS: &[Verb] = &[
         says: "The same, passing the solids of the layers named.",
         example: "let near = within(stands_at(me), 3, \"cloth\");",
         does: within,
+    },
+    Verb {
+        name: "touching",
+        takes: &[("entity", Takes::Entity)],
+        gives: Gives::List(&Gives::Entity),
+        refuses: &[Refuses::Gone, Refuses::TooMany],
+        says: "Every entity that touches the solids of this one as the last step left them, those within one that lets through among them, whether they came, lay there from the start or sleep; in the order of their ids, then those without one.",
+        example: "for thing in touching(me) {\n    print(thing.id);\n}",
+        does: touched,
     },
     Verb {
         name: "play",
@@ -870,6 +881,30 @@ fn within(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     ))
 }
 
+fn touched(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+
+    world.get_entity(entity).map_err(|_| Refusal::Gone)?;
+
+    let mut touched = touching(world, entity);
+
+    if touched.len() > MOST_IN_A_LIST {
+        return Err(Refusal::TooMany {
+            what: "things touched at once",
+            most: MOST_IN_A_LIST,
+        });
+    }
+
+    world.resource_mut::<Allowance>().looks_at(touched.len())?;
+    touched.sort_by_cached_key(|entity| {
+        let id = world.get::<Id>(*entity).cloned();
+
+        (id.is_none(), id, *entity)
+    });
+
+    Ok(Said::List(touched.into_iter().map(Said::Entity).collect()))
+}
+
 fn said_of(met: Option<Met>) -> Said {
     met.map_or(Said::Nothing, |met| {
         Said::Table(
@@ -980,11 +1015,85 @@ fn walks(
     Ok(Said::Nothing)
 }
 
+pub fn scripts_ask_what_blows_are_like(world: &mut World) {
+    let asks = any_script_hears_all_of(world, Hook::Touches);
+
+    world.resource_mut::<Physics>().tells_impacts(asks);
+}
+
+fn said_of_a_blow(world: &World, me: Entity, impact: Impact) -> Said {
+    let is_flat = world.resource::<Physics>().plane().is_some();
+    let depth = is_flat.then(|| {
+        truly_standing(
+            me,
+            |entity| world.get::<Place>(entity).cloned(),
+            |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+        )
+        .at
+        .z
+    });
+
+    let at = impact
+        .at
+        .map(|at| ("at", Said::Vector(at.with_z(depth.unwrap_or(at.z)))));
+    let knock = impact.knock.map(|knock| {
+        [
+            ("facing", vector(knock.facing)),
+            ("speed", Said::Number(knock.speed)),
+        ]
+    });
+    let push = impact
+        .knock
+        .and_then(|knock| knock.push())
+        .map(|push| ("push", Said::Number(push)));
+
+    Said::Table(
+        at.into_iter()
+            .chain(knock.into_iter().flatten())
+            .chain(push)
+            .map(|(name, said)| (name.to_owned(), said))
+            .collect(),
+    )
+}
+
 pub fn scripts_feel_what_touches(world: &mut World) {
     let touches = world.resource::<Touches>().clone();
+    let CaughtUp {
+        told_before,
+        came,
+        left,
+    } = catch_up(world, &touches);
 
-    scripts_touch(world, Hook::Touches, &touches.began);
-    scripts_touch(world, Hook::LetsGo, &touches.ended);
+    let began = touches
+        .began
+        .iter()
+        .zip(&touches.impacts)
+        .flat_map(|([one, other], impact)| [(*one, *other, *impact), (*other, *one, -*impact)])
+        .filter(|(me, other, _)| !told_before.contains(&(*me, *other)))
+        .chain(
+            came.into_iter()
+                .map(|(me, other)| (me, other, Impact::default())),
+        )
+        .map(|(me, other, impact)| {
+            let mut with = vec![Said::Entity(other)];
+
+            if script_hears_all_of(world, me, Hook::Touches) {
+                with.push(said_of_a_blow(world, me, impact));
+            }
+
+            (me, with)
+        })
+        .collect();
+    let ended = touches
+        .ended
+        .iter()
+        .flat_map(|[one, other]| [(*one, *other), (*other, *one)])
+        .chain(left)
+        .map(|(me, other)| (me, vec![Said::Entity(other)]))
+        .collect();
+
+    scripts_answer_each(world, Hook::Touches, began);
+    scripts_answer_each(world, Hook::LetsGo, ended);
 
     for joint in touches.broke {
         all_that_hold_it_are_told(world, joint);

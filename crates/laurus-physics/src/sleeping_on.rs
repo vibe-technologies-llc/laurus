@@ -11,13 +11,12 @@ use bevy_ecs::{
     system::{Commands, Query, Res, ResMut},
 };
 use laurus_scene::Clock;
-use rapier3d_f64::prelude::{
-    ColliderHandle, CollisionEvent, ContactPair, RigidBody, RigidBodyHandle, Vector,
-};
+use rapier3d_f64::prelude::{ColliderHandle, ContactPair, RigidBody, RigidBodyHandle, Vector};
 
 use crate::{
     apart::KeptApart,
     breaking::Shard,
+    impact::Heeded,
     physics::{Embodied, Heard, Moving, Physics},
 };
 
@@ -47,7 +46,7 @@ struct Drowsy {
 
 #[derive(Debug, Default)]
 pub(crate) struct Waking {
-    touched: Vec<CollisionEvent>,
+    touched: Vec<Heeded>,
     drowsy: Vec<Drowsy>,
 }
 
@@ -120,15 +119,15 @@ impl Physics {
     }
 
     fn finds_what_touches_what(&mut self, kept_apart: &KeptApart) {
-        let (heard, events) = Heard::listening();
         let seconds = mem::take(&mut self.world.integration_parameters.dt);
+        let (heard, events) = Heard::listening(self, seconds);
 
         self.world.step_with_events(kept_apart, &heard);
         self.world.integration_parameters.dt = seconds;
         self.waking.touched.extend(events.try_iter());
     }
 
-    pub(crate) fn takes_what_it_found_to_touch(&mut self) -> Vec<CollisionEvent> {
+    pub(crate) fn takes_what_it_found_to_touch(&mut self) -> Vec<Heeded> {
         mem::take(&mut self.waking.touched)
     }
 

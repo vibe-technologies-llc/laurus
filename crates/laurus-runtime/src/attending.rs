@@ -86,6 +86,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "sweep_capsule",
     "table_of",
     "tile_at",
+    "touching",
     "toward",
     "under_screen",
     "value",

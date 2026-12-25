@@ -542,7 +542,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 84] = [
+const WORDS: [&str; 85] = [
     "called_anew",
     "laurus",
     "version",
@@ -554,6 +554,7 @@ const WORDS: [&str; 84] = [
     "scripts",
     "moving",
     "asleep",
+    "felt",
     "driving",
     "gear",
     "rpm",

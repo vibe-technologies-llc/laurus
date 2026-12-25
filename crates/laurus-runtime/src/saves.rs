@@ -46,6 +46,7 @@ use crate::{
     cloths::{Blows, Lies},
     course::Kept,
     error::{Error, Result},
+    felt::HasFelt,
     films::Playhead,
     game::{Bound, Game, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
@@ -92,6 +93,7 @@ const KEPT_BEFORE: &str = "kept_before";
 const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
 pub(crate) const ASLEEP: &str = "asleep";
+const FELT: &str = "felt";
 const WALKING: &str = "walking";
 const DRIVING: &str = "driving";
 const GEAR: &str = "gear";
@@ -667,6 +669,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
             Some((entity(id)?, Resumes(keeps)))
         })
         .collect();
+    let felt: Vec<(Entity, HasFelt)> = table(FELT)
+        .filter_map(|(id, value)| Some((entity(id)?, HasFelt::read(value)?)))
+        .collect();
     let later: Vec<Waiting> = section
         .get(LATER)
         .and_then(Value::as_array)
@@ -729,6 +734,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, resumes) in resumes {
         world.entity_mut(entity).insert(resumes);
+    }
+
+    for (entity, felt) in felt {
+        world.entity_mut(entity).insert(felt);
     }
 
     let mut waits = world.resource_mut::<Later>();

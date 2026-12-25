@@ -48,6 +48,8 @@ mod error;
 #[cfg(target_os = "linux")]
 mod export;
 #[cfg(target_os = "linux")]
+mod felt;
+#[cfg(target_os = "linux")]
 mod films;
 
 mod finer;

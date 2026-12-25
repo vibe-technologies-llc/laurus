@@ -54,8 +54,13 @@ fn written_takes(takes: &[(&str, Takes)]) -> String {
         .join(", ")
 }
 
-fn hook_offered(hook: Hook, with_fn: bool) -> Offer {
-    let written = hook_written(hook);
+fn hooks_offered(hook: Hook, with_fn: bool) -> impl Iterator<Item = Offer> {
+    hook_written(hook)
+        .into_iter()
+        .map(move |written| hook_offered(hook, written, with_fn))
+}
+
+fn hook_offered(hook: Hook, written: String, with_fn: bool) -> Offer {
     let head = if with_fn {
         written.clone()
     } else {
@@ -358,7 +363,7 @@ fn anywhere(read: &Read<'_>, from: usize) -> Vec<Offer> {
                 .hooks
                 .iter()
                 .filter(|hook| read.function_named(hook.name()).is_none())
-                .map(|hook| hook_offered(*hook, true)),
+                .flat_map(|hook| hooks_offered(*hook, true)),
         );
     }
 
@@ -393,7 +398,7 @@ pub fn offered(read: &Read<'_>, caret: usize) -> Offers {
                     .hooks
                     .iter()
                     .filter(|hook| read.function_named(hook.name()).is_none())
-                    .map(|hook| hook_offered(*hook, false))
+                    .flat_map(|hook| hooks_offered(*hook, false))
                     .collect()
             } else {
                 Vec::new()
