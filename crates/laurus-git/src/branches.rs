@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::fs;
 
 use gix::{
     ObjectId,
@@ -13,7 +13,7 @@ use gix::{
 use crate::{
     BRANCHES, Head, Repository, carries_large_files_itself,
     error::{Doing, Done, Error, Result},
-    moving::written_through,
+    replacing::{Beside, linked_to, written_with_the_mode_of},
     short,
 };
 
@@ -141,7 +141,7 @@ impl Repository {
 
         self.stands_on_no_other(from)?;
 
-        let mut config = self.local_config()?;
+        let (held, mut config) = self.holds_local_config()?;
 
         if exists {
             self.moves_the_reference(&old, &new, is_stood_on)?;
@@ -153,7 +153,7 @@ impl Repository {
             .rename_section(SECTION, Some(from.into()), SECTION, Some(to.into()))
             .is_ok()
         {
-            self.keeps_local_config(&config)?;
+            held.takes_the_place_with(config.to_bstring().as_slice())?;
         }
 
         self.reads_its_configuration_again()
@@ -180,7 +180,7 @@ impl Repository {
                 })?;
             }
 
-            written_through(&moved, &kept, false)?;
+            written_with_the_mode_of(&log, &moved, &kept)?;
         }
 
         self.git
@@ -274,7 +274,7 @@ impl Repository {
             });
         }
 
-        let mut config = self.local_config()?;
+        let (held, mut config) = self.holds_local_config()?;
 
         self.takes_the_reference_away(branch, tip)?;
 
@@ -285,7 +285,7 @@ impl Repository {
         }
 
         if is_said_of {
-            self.keeps_local_config(&config)?;
+            held.takes_the_place_with(config.to_bstring().as_slice())?;
         }
 
         self.reads_its_configuration_again()
@@ -320,21 +320,14 @@ impl Repository {
         Ok(())
     }
 
-    fn local_config_path(&self) -> PathBuf {
-        self.git.common_dir().join("config")
-    }
+    fn holds_local_config(&self) -> Result<(Beside, gix::config::File)> {
+        let path = linked_to(&self.git.common_dir().join("config"))?;
+        let held = Beside::holding_the_lock_of(&path)?;
 
-    fn local_config(&self) -> Result<gix::config::File> {
-        gix::config::File::from_path_no_includes(self.local_config_path(), Source::Local)
-            .doing(Doing::ReadingTheConfiguration)
-    }
+        let config = gix::config::File::from_path_no_includes(path, Source::Local)
+            .doing(Doing::ReadingTheConfiguration)?;
 
-    fn keeps_local_config(&self, config: &gix::config::File) -> Result<()> {
-        written_through(
-            &self.local_config_path(),
-            config.to_bstring().as_slice(),
-            false,
-        )
+        Ok((held, config))
     }
 
     fn reads_its_configuration_again(&mut self) -> Result<()> {

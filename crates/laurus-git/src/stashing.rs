@@ -24,7 +24,7 @@ use crate::{
     error::{Doing, Done, Error, Result},
     history::Changed,
     merging::conflicts_in,
-    moving::written_through,
+    replacing::{linked_to, written_with_the_mode_of},
 };
 
 pub(crate) const STASHED: &str = "refs/stash";
@@ -568,7 +568,9 @@ impl Repository {
             return Ok(false);
         };
 
-        written_through(&log, &rest, false)?;
+        let log = linked_to(&log)?;
+
+        written_with_the_mode_of(&log, &log, &rest)?;
 
         lock.write_all(&newest)
             .and_then(|()| lock.write_all(b"\n"))

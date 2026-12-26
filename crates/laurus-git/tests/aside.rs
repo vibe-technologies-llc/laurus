@@ -146,6 +146,33 @@ fn what_was_put_aside_is_listed_newest_first_and_one_can_be_thrown_away_from_amo
     assert!(read(&folder, "scene.toml").contains("one"));
 }
 
+#[cfg(unix)]
+#[test]
+fn the_log_of_what_is_put_aside_is_read_by_those_who_read_it_before_one_is_forgotten() {
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+    let log = folder.join(".git/logs/refs/stash");
+
+    let (repository, _) = begun(&folder);
+
+    for said in ["one", "two"] {
+        written(&folder, "old.rhai", &format!("fn {said}() {{}}\n"));
+        put(&repository, &["old.rhai"], said);
+    }
+
+    fs::set_permissions(&log, Permissions::from_mode(0o600)).expect("a mode");
+    repository
+        .forgets_aside(kept(&repository)[0].id)
+        .expect("forgotten");
+
+    let mode = fs::metadata(&log).expect("a log").permissions().mode();
+
+    assert_eq!(mode & 0o7777, 0o600);
+    assert_eq!(kept(&repository).len(), 1);
+}
+
 #[test]
 fn a_large_file_is_put_aside_by_its_pointer_and_taken_back_whole() {
     let scratch = Scratch::made();

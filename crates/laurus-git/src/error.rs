@@ -60,6 +60,8 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("{} is held by another program at work on the repository", path.display())]
+    Locked { path: PathBuf },
     #[error("{} is no folder inside the repository", folder.display())]
     OutsideTheRepository { folder: PathBuf },
     #[error("{file} leads out of the repository's folder, so it was not written")]

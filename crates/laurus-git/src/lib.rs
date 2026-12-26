@@ -16,6 +16,7 @@ mod moving;
 mod progress;
 mod pulling;
 mod pushing;
+mod replacing;
 mod stashing;
 mod surroundings;
 mod web;

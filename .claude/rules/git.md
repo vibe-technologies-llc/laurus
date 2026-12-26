@@ -37,6 +37,9 @@ Switch, pull and merge write one tree over another (`moving.rs`).
 - **Uncommitted tracked work is never overwritten**: refused (`Uncommitted`), untracked in the way by name (`WouldWriteOver`).
   Making a branch moves no file, so is allowed.
 - Files are written through a sibling, sync and rename (`written_through`), with exec bit and links.
+- **A file of git's that is replaced keeps who may read it** (`replacing.rs`), never wider while written: the configuration,
+  where its link leads and under git's own `config.lock` (`Locked`), and the logs of a renamed branch and of what is put
+  aside.
 - **The index is read from its file each time** (`index`), never gix's shared copy, stale when two writes share a time grain.
 - **Every write of an index goes through `keeps`** (`indexed.rs`), as gix's own marks nothing: an entry racily clean
   against the time the index was read, whose file is not what was recorded, loses its stat, as git does, so it is compared

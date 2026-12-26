@@ -395,3 +395,128 @@ fn no_branch_is_renamed_while_a_merge_is_underway() {
         Err(laurus_git::Error::MergeUnderway)
     ));
 }
+
+#[cfg(unix)]
+fn may_be_read_as(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+}
+
+#[cfg(unix)]
+fn mode_of(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+
+    let metadata = std::fs::metadata(path).expect("a file");
+
+    metadata.permissions().mode() & 0o7777
+}
+
+fn with_a_followed_branch(folder: &std::path::Path) -> laurus_git::Repository {
+    made_in(folder);
+    crate::appended(
+        &folder.join(".git/config"),
+        "[branch \"other\"]\n\tremote = origin\n\tmerge = refs/heads/other\n",
+    );
+
+    let repository = crate::opened(folder);
+
+    written(folder, "scene.toml", SCENE);
+    committed(&repository, &["scene.toml"], "Begin");
+
+    let first = repository.head().expect("a head");
+    let first = first.branch().expect("a branch").to_owned();
+
+    repository.make_branch("other").expect("a branch");
+    repository.switch_to(&first).expect("switched");
+
+    repository
+}
+
+#[cfg(unix)]
+#[test]
+fn who_may_read_the_configuration_is_as_before_once_a_branch_is_renamed_or_taken_away() {
+    for mode in [0o600, 0o664] {
+        let scratch = Scratch::made();
+        let folder = scratch.path("project");
+        let config = folder.join(".git/config");
+
+        let mut repository = with_a_followed_branch(&folder);
+
+        may_be_read_as(&config, mode);
+        repository.renames_branch("other", "warm").expect("renamed");
+
+        assert_eq!(mode_of(&config), mode);
+        assert!(tracked(&folder).contains("[branch \"warm\"]"));
+
+        repository.removes_branch("warm", 0).expect("removed");
+
+        assert_eq!(mode_of(&config), mode);
+        assert!(!tracked(&folder).contains("[branch \"warm\"]"));
+        assert!(!folder.join(".git/config.lock").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_configuration_that_is_a_link_is_written_where_it_leads_and_stays_one() {
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+    let elsewhere = scratch.path("kept-config");
+    let config = folder.join(".git/config");
+
+    let mut repository = with_a_followed_branch(&folder);
+
+    std::fs::rename(&config, &elsewhere).expect("moved");
+    std::os::unix::fs::symlink(&elsewhere, &config).expect("linked");
+    may_be_read_as(&elsewhere, 0o600);
+
+    repository.renames_branch("other", "warm").expect("renamed");
+
+    let link = std::fs::symlink_metadata(&config).expect("a link");
+    let kept = std::fs::read_to_string(&elsewhere).expect("the configuration");
+
+    assert!(link.is_symlink());
+    assert_eq!(mode_of(&elsewhere), 0o600);
+    assert!(kept.contains("[branch \"warm\"]"), "{kept}");
+}
+
+#[test]
+fn a_configuration_another_program_holds_is_refused_by_name_and_nothing_moves() {
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+
+    let mut repository = with_a_followed_branch(&folder);
+    let before = tracked(&folder);
+    let branches = repository.branches().expect("branches");
+
+    written(&folder, ".git/config.lock", "another's");
+
+    for refused in [
+        repository.renames_branch("other", "warm"),
+        repository.removes_branch("other", 0),
+    ] {
+        assert!(
+            matches!(&refused, Err(Error::Locked { path }) if path.ends_with("config.lock")),
+            "{refused:?}"
+        );
+    }
+
+    assert_eq!(repository.branches().expect("branches"), branches);
+    assert_eq!(tracked(&folder), before);
+    assert_eq!(read(&folder, ".git/config.lock"), "another's");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_log_of_a_renamed_branch_is_read_by_those_who_read_it_before() {
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+
+    let mut repository = with_a_followed_branch(&folder);
+
+    may_be_read_as(&folder.join(".git/logs/refs/heads/other"), 0o600);
+    repository.renames_branch("other", "warm").expect("renamed");
+
+    assert_eq!(mode_of(&folder.join(".git/logs/refs/heads/warm")), 0o600);
+}
