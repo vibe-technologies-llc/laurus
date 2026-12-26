@@ -120,5 +120,7 @@ with a file linked from elsewhere, or whose family cannot be read, is never stal
   **Incremental is never turned off**, by profile or variable.
 - `release`: shipped and timed. `panic = "abort"`: **nothing from a script, file or network may reach a panic**: sort a
   clamp's outside bounds first, and stop a runaway script by budget, not `catch_unwind`.
+- **No path of the machine that built it is in a program handed on** (`trim-paths` of `release`, which `quick` and `profiling`
+  inherit): an exported game is that very program, and a home folder names its person.
 - `profiling`: release with line tables.
 - `target-cpu=native` everywhere; packaging will set its own baseline.

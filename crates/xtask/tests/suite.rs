@@ -38,6 +38,9 @@ disallowed_types = \"deny\"
 [workspace.dependencies]
 thiserror = { version = \"2.0.21\", default-features = false }
 laurus-core = { version = \"0.1.0\", path = \"crates/laurus-core\" }
+
+[profile.release]
+trim-paths = \"all\"
 ";
 const CORE_MANIFEST: &str = "\
 [package]

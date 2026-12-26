@@ -16,6 +16,9 @@ const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build
 const TABLES_OF_WHAT_SHIPS: [&str; 2] = ["dependencies", "build-dependencies"];
 const INHERITED_FIELDS: [&str; 3] = ["version", "edition", "license"];
 const MINIMUM_TOOLCHAIN: &str = "rust-version";
+const SHIPPED: &str = "release";
+const TRIMMED_PATHS: &str = "trim-paths";
+const EVERY_PATH: &str = "all";
 const PARTS_OF_A_VERSION: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -178,6 +181,9 @@ pub enum Fault {
     IncrementalOff {
         profile: String,
     },
+    PathsKept {
+        profile: String,
+    },
 }
 
 impl fmt::Display for Fault {
@@ -265,6 +271,13 @@ impl fmt::Display for Fault {
                 write!(
                     formatter,
                     "[profile.{profile}] turns incremental builds off"
+                )
+            }
+
+            Self::PathsKept { profile } => {
+                write!(
+                    formatter,
+                    "[profile.{profile}] leaves paths of the machine that builds in the program"
                 )
             }
         }
@@ -401,6 +414,20 @@ fn profiles(workspace: &Workspace, found: &mut Vec<Fault>) {
                 profile: profile.clone(),
             });
         }
+
+        let trimmed = within_value(says, TRIMMED_PATHS);
+
+        if trimmed.is_some_and(|trimmed| trimmed.as_str() != Some(EVERY_PATH)) {
+            found.push(Fault::PathsKept {
+                profile: profile.clone(),
+            });
+        }
+    }
+
+    if within(&workspace.root.table, &["profile", SHIPPED, TRIMMED_PATHS]).is_none() {
+        found.push(Fault::PathsKept {
+            profile: SHIPPED.to_owned(),
+        });
     }
 }
 

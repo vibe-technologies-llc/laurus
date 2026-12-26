@@ -272,6 +272,26 @@ fn a_library_that_would_run_doctests_is_refused() {
 }
 
 #[test]
+fn a_program_handed_on_that_keeps_paths_of_who_built_it_is_refused() {
+    let untrimmed = ROOT_MANIFEST.replace("trim-paths = \"all\"\n", "");
+    let partly = ROOT_MANIFEST.replace("trim-paths = \"all\"", "trim-paths = \"macro\"");
+    let undone = format!("{ROOT_MANIFEST}\n[profile.quick]\ntrim-paths = false\n");
+
+    for (root, profile) in [
+        (untrimmed, "release"),
+        (partly, "release"),
+        (undone, "quick"),
+    ] {
+        assert_eq!(
+            found_in(&root, CORE_MANIFEST, VK_MANIFEST),
+            [Fault::PathsKept {
+                profile: profile.to_owned()
+            }]
+        );
+    }
+}
+
+#[test]
 fn a_profile_that_turns_incremental_builds_off_is_refused() {
     let with = |incremental: bool| {
         format!("{ROOT_MANIFEST}\n[profile.quick]\nincremental = {incremental}\n")
