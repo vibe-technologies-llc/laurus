@@ -124,6 +124,8 @@ pub struct Drafted {
     folder: PathBuf,
     release: String,
     groups: Vec<GroupRow>,
+    groups_before: BTreeMap<String, String>,
+    files_before: BTreeMap<Of, String>,
     choices: Choices,
     seen: BTreeMap<Of, Seen>,
     is_held: bool,
@@ -330,6 +332,18 @@ impl Drafted {
                     of: of.clone(),
                 })
                 .collect(),
+            groups_before: project.sound.groups.clone(),
+            files_before: [
+                (Of::Icon, &project.icon),
+                (Of::Waiting, &project.waiting),
+                (Of::Values, &project.values),
+                (Of::Program, &project.program),
+                (Of::Package, &project.program_package),
+                (Of::Tests, &project.tests),
+            ]
+            .into_iter()
+            .filter_map(|(of, said)| Some((of, said.clone()?)))
+            .collect(),
             choices: Choices {
                 pictures: within(Kind::Picture),
                 scenes: within(Kind::Scene),
@@ -650,7 +664,7 @@ impl Drafted {
         }
 
         if let Some(wrong) = self.wrong_with(row.of, said.as_deref()) {
-            self.is_held = true;
+            self.is_held |= self.files_before.get(&row.of) != said.as_ref();
             said_under(ui, &wrong);
         }
     }
@@ -700,7 +714,7 @@ impl Drafted {
             }
 
             if let Some(wrong) = self.wrong_with_group(at) {
-                self.is_held = true;
+                self.is_held |= self.is_changed_among_groups(at);
                 said_under(ui, &wrong);
             }
         }
@@ -730,6 +744,13 @@ impl Drafted {
         if is_edited {
             project.sound.groups = self.groups_said();
         }
+    }
+
+    fn is_changed_among_groups(&self, at: usize) -> bool {
+        let row = &self.groups[at];
+        let is_named_twice = self.groups[..at].iter().any(|other| other.name == row.name);
+
+        is_named_twice || self.groups_before.get(&row.name) != Some(&row.of)
     }
 
     fn groups_said(&self) -> BTreeMap<String, String> {

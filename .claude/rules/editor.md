@@ -642,7 +642,8 @@ other place, in groups under short headings, then language, voices and keys, scr
   `every_field_of_a_project_is_said_here_or_elsewhere`. A field left unsaid reads as what the engine does then and can be made
   unsaid again. A group whose effect waits says until when.
 - **A row is judged by the engine's own check** (`seen_as_an_icon`, `may_be_shipped`, `SoundGroups`, `Release::read` and
-  their like), never a second one, said under it, and Save waits until it is mended. A file is judged again only once it or
+  their like), never a second one, said under it, and Save waits until it is mended, but
+  not for what was wrong in the file already and is left as it was. A file is judged again only once it or
   its name changes, since a program is read whole.
 - **Save writes only what the dialogue changed** (`takes_what_differs`), into the file as it lies then, and nothing where
   that changes nothing.

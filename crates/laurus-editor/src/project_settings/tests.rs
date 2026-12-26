@@ -545,6 +545,27 @@ fn a_file_that_is_mended_on_disk_no_longer_holds_save() {
 }
 
 #[test]
+fn what_was_wrong_in_the_file_already_is_said_and_keeps_nothing_else_from_being_saved() {
+    let mut shown = Shown::of("icon = \"art/gone.png\"\n\n[sound.groups]\nvoice = \"effects\"\n");
+
+    assert!(shown.is_told("gone.png"));
+    assert!(!shown.is_save_held());
+
+    shown.clicks(TAKES_MODS);
+
+    let saved = shown.saves();
+
+    assert!(saved.takes_mods);
+    assert_eq!(saved.icon.as_deref(), Some("art/gone.png"));
+
+    let mut shown = Shown::of("icon = \"art/gone.png\"\n");
+
+    shown.types(ICON, "art/torn.png");
+
+    assert!(shown.is_save_held());
+}
+
+#[test]
 fn sound_groups_are_added_named_given_one_of_the_five_and_removed() {
     let mut shown = Shown::of("");
 
