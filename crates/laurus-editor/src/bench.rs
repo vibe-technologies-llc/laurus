@@ -22,7 +22,7 @@ use laurus_scene::{
     Resolved, Sprite, Standing, Value, Written, ecs::world::World, folder_of_the_clips_of,
     name_of_a_made_clip,
 };
-use laurus_script::{Onward, quoted_in};
+use laurus_script::{Onward, Scripting, quoted_in};
 use tracing::Level;
 
 use crate::{
@@ -527,12 +527,7 @@ impl Bench {
         self.kept_back = KeptBack::default();
         self.project = Opened::around(path);
         self.scripts.scripting = Some(Arc::new(stage.game.scripting()));
-        self.scripts.has_tests_and_tools_in(
-            self.project
-                .as_ref()
-                .map(|project| [project.tests(), project.tools()]),
-            &stage.game.scripting(),
-        );
+        self.has_the_folders_of_the_project(&stage.game.scripting());
 
         if let Some(project) = &self.project
             && let Err(error) = project.keeps_the_definitions_of(&stage.game.scripting())
@@ -574,6 +569,25 @@ impl Bench {
         self.document = Some(document);
         self.shared = stage.shared_values().clone();
         self.chooses_what_was_gone_to(path);
+    }
+
+    fn has_the_folders_of_the_project(&mut self, scripting: &Scripting) {
+        self.scripts.has_tests_and_tools_in(
+            self.project
+                .as_ref()
+                .map(|project| [project.tests(), project.tools()]),
+            scripting,
+        );
+    }
+
+    pub fn heeds_the_project(&mut self) {
+        if let Some(scripting) = self.scripts.scripting.clone() {
+            self.has_the_folders_of_the_project(&scripting);
+        }
+
+        if let Some((document, project)) = self.document.as_mut().zip(self.project.as_ref()) {
+            document.knows_the_sound_groups(SoundGroups::of(&project.project.sound.groups));
+        }
     }
 
     pub fn adds_a_pack(&mut self, pack: &Path) {

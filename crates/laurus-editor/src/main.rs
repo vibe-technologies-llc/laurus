@@ -123,6 +123,7 @@ mod popup;
 mod portraying;
 
 mod profiling;
+mod project_settings;
 #[cfg(target_os = "linux")]
 mod rooms;
 #[cfg(target_os = "linux")]

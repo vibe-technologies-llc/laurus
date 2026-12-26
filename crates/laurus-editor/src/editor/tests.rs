@@ -94,7 +94,7 @@ use crate::{
     bench::Ask,
     camera::Camera,
     device::a_device,
-    dialog::{Answer, Beginning, Dialog, MAKING_AIDS},
+    dialog::{Answer, Beginning, Dialog},
     dock::Pane,
     document::Document,
     error::Error,
@@ -105,6 +105,7 @@ use crate::{
         files::KIND_SHOWN, graph::SHOWS_THE_WORLD_AGAIN, inspector::MARKS_THIS_MOMENT,
         tree::OF_AN_INTERFACE,
     },
+    project_settings::MAKING_AIDS,
 };
 
 const SIZE: Size = Size {
@@ -876,13 +877,15 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
         panic!("{:?}", driven.editor.dialog);
     };
 
-    let mut project = of.project;
+    let before = of.before;
+    let mut said = of.project;
 
-    project.flight = false;
-    project.window.size = Some([1600, 900]);
-    driven
-        .editor
-        .answered(Answer::TheProjectIs(Box::new(project)));
+    said.flight = false;
+    said.window.size = Some([1600, 900]);
+    driven.editor.answered(Answer::TheProjectIs {
+        before: Box::new(before),
+        said: Box::new(said),
+    });
 
     let project = Opened::at(&folder).expect("a project").project;
 
@@ -2149,7 +2152,7 @@ lift = { less = [\"KeyQ\"], more = [\"KeyE\"] }
 
 impl Driven {
     fn scrolls_to(&mut self, row: &str) {
-        self.scrolls_between(["Keys", "Save"], row);
+        self.scrolls_between(["Project settings", "Save"], row);
     }
 
     fn scrolls_between(&mut self, [head, foot]: [&str; 2], row: &str) {

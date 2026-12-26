@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use egui::{ComboBox, RichText, ScrollArea, Ui};
+use egui::{ComboBox, RichText, Ui};
 use laurus_asset::files;
 use laurus_runtime::settings::{
     capitalized, languages, name_of_a_language, scripts_written_in, understood,
@@ -17,8 +17,6 @@ use crate::{
 const UNLESS_SAID: &str = "en";
 const WRITTEN_WITHOUT_A_FONT: [&str; 3] = ["cyrillic", "greek", "latin"];
 const WIDTH_OF_A_CHOICE: f32 = 180.0;
-const ROWS_OF_FONTS_SEEN: usize = 4;
-const ROWS_BESIDE_THE_FONTS: usize = 4;
 const HINT_OF_THE_LANGUAGE: &str =
     "What the game is written in. A word another language lacks is said in it.";
 const HINT_OF_A_FONT: &str =
@@ -83,15 +81,7 @@ fn chosen_among<'a>(
     picked
 }
 
-fn height_of(rows: usize) -> f32 {
-    rows as f32 * (look::CONTROL + look::SMALL)
-}
-
 impl Lettering {
-    pub fn height(project: &Project) -> f32 {
-        height_of(ROWS_BESIDE_THE_FONTS + project.fonts.len().min(ROWS_OF_FONTS_SEEN))
-    }
-
     pub fn among(files: &Files, folder: &Path) -> Self {
         Self {
             fonts: files
@@ -106,11 +96,7 @@ impl Lettering {
     pub fn rows(&mut self, ui: &mut Ui, project: &mut Project) {
         language(ui, project);
 
-        ScrollArea::vertical()
-            .id_salt("fonts")
-            .max_height(height_of(ROWS_OF_FONTS_SEEN))
-            .auto_shrink([false, true])
-            .show(ui, |ui| self.fonts_of_scripts(ui, project));
+        self.fonts_of_scripts(ui, project);
 
         self.another(ui, project);
         self.of_the_subtitles(ui, project);

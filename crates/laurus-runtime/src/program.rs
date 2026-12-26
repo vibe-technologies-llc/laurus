@@ -239,7 +239,7 @@ fn may_be_run(_: &fs::Metadata) -> bool {
     true
 }
 
-pub(crate) fn checked(program: &Path) -> Result<Stamps, NotShipped> {
+fn opened_as_a_program(program: &Path) -> Result<(Vec<u8>, File), NotShipped> {
     let reading = |source| NotShipped::Unreadable {
         path: program.to_owned(),
         source,
@@ -275,7 +275,25 @@ pub(crate) fn checked(program: &Path) -> Result<Stamps, NotShipped> {
         return Err(refused(Unrunnable::NotExecutable));
     }
 
-    let stamps = stamps_in(header.as_slice().chain(file)).map_err(reading)?;
+    Ok((header, file))
+}
+
+pub fn is_runnable(program: &Path) -> bool {
+    opened_as_a_program(program).is_ok()
+}
+
+pub fn may_be_shipped(program: &Path) -> Result<(), NotShipped> {
+    checked(program).map(drop)
+}
+
+pub(crate) fn checked(program: &Path) -> Result<Stamps, NotShipped> {
+    let (header, file) = opened_as_a_program(program)?;
+
+    let stamps =
+        stamps_in(header.as_slice().chain(file)).map_err(|source| NotShipped::Unreadable {
+            path: program.to_owned(),
+            source,
+        })?;
 
     match stamps.engines.first() {
         Some(found) if !stamps.engines.iter().any(|engine| engine == OURS) => {
@@ -309,11 +327,16 @@ fn program_said_by(message: &str, manifest: &Path) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-pub(crate) fn built(package: &Path, told: &mut dyn FnMut(&str)) -> Result<PathBuf, NotShipped> {
+pub fn manifest_of_a_package(package: &Path) -> Result<PathBuf, NotShipped> {
     let manifest = package.join(MANIFEST_OF_A_PACKAGE);
-    let manifest = fs::canonicalize(&manifest).map_err(|_| NotShipped::NoPackage {
+
+    fs::canonicalize(&manifest).map_err(|_| NotShipped::NoPackage {
         path: manifest.clone(),
-    })?;
+    })
+}
+
+pub(crate) fn built(package: &Path, told: &mut dyn FnMut(&str)) -> Result<PathBuf, NotShipped> {
+    let manifest = manifest_of_a_package(package)?;
     let reading = |source| NotShipped::ReadingTheBuild {
         package: package.to_owned(),
         source,

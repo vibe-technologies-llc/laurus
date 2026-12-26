@@ -339,6 +339,10 @@ fn read_from(path: &Path) -> Result<SharedFile, Error> {
     })
 }
 
+pub fn seen_as_shared_values(path: &Path) -> Result<(), Error> {
+    read_from(path).map(drop)
+}
+
 fn its_own(folder: &Path, file: Option<&String>) -> Option<Source> {
     let file = file?;
 

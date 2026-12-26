@@ -12,7 +12,7 @@ use egui::{
 use laurus_git::{Heavy, Lock, Spare, Tracks};
 use laurus_platform::Event;
 use laurus_runtime::{Namer, Rate, Sizes, Template};
-use laurus_scene::{Id as EntityId, Project, Windowed};
+use laurus_scene::{Id as EntityId, Project};
 
 use crate::{
     aloud,
@@ -24,7 +24,7 @@ use crate::{
     following::{Following, Follows},
     glyph::Icon,
     hub::{TEMPLATES, by_its_end, from_home},
-    keys::{OfTheProject, asks_for_a_key, room_of_a_label},
+    keys::{OfTheProject, asks_for_a_key, group, room_of_a_label},
     lettering::listed_voices,
     look,
     making_files::Begun,
@@ -35,6 +35,7 @@ use crate::{
         git::{name_of, track_of},
         locks::since,
     },
+    project_settings::follows_the_focus,
     scripts::across::Replacing,
     unsaved::Left,
     versions::pattern_said,
@@ -42,12 +43,13 @@ use crate::{
 
 const BUTTON: egui::Vec2 = vec2(72.0, look::SECTION);
 const NUMBER: f32 = 96.0;
+const ROOM_BESIDE_THE_SETTINGS: f32 = 4.0 * look::SECTION;
+const LEAST_ROOM_FOR_THE_SETTINGS: f32 = 160.0;
 const LARGEST_SHOWN: usize = 10;
 const HEAVY_FILES_NAMED: usize = 8;
 const CANNOT_BE_UNDONE: &str = "Discarding changes cannot be undone.";
 const SHARE_OF_WHAT_NAMES_IT: f32 = 0.4;
 const SHARE_OF_THE_LINES: f32 = 0.36;
-pub const MAKING_AIDS: &str = "Making aids";
 pub const RENAMES_ELSEWHERE: &str = "Rename there too";
 pub const LEAVES_ELSEWHERE: &str = "Leave them";
 pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
@@ -221,7 +223,10 @@ pub enum Answer {
     Deletes(Vec<Goes>),
     ShowsWhoNames(Deleting),
     PlaysAnEffectInstead(EntityId),
-    TheProjectIs(Box<Project>),
+    TheProjectIs {
+        before: Box<Project>,
+        said: Box<Project>,
+    },
     SaveThen(Ask),
     LoseThen(Ask),
     SaveScriptsThen {
@@ -1003,30 +1008,6 @@ pub fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) -> Respon
     .inner
 }
 
-fn said_or_not<T: Copy>(
-    ui: &mut Ui,
-    label: &str,
-    said: &mut Option<T>,
-    unsaid: T,
-    edited: impl FnOnce(&mut Ui, &mut T),
-) {
-    labelled(ui, label, |ui| {
-        let mut is_said = said.is_some();
-
-        if look::switch(ui, &mut is_said, label).changed() {
-            *said = is_said.then_some(unsaid);
-        }
-
-        match said {
-            Some(said) => edited(ui, said),
-
-            None => {
-                ui.label(RichText::new("Default").color(look::DIM));
-            }
-        }
-    });
-}
-
 fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
     headed(
         ui,
@@ -1034,16 +1015,30 @@ fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
         "What every player of the game begins with",
     );
 
-    ui.add_enabled_ui(of.listening().is_none(), |ui| {
-        said_of_the_project(ui, &mut of.project);
-        of.lettering.rows(ui, &mut of.project);
-        listed_voices(ui, &mut of.project.voices);
-        ui.add_space(look::PAD);
-        look::rule(ui);
-        ui.add_space(look::SMALL);
-        of.keys(ui);
-        look::rule(ui);
-    });
+    let footer = Id::unique("foot of the project settings");
+    let outside: [Id; 2] = ui.data(|data| data.get_temp(footer)).unwrap_or([footer; 2]);
+    let room =
+        (ui.ctx().content_rect().height() - ui.min_rect().height() - ROOM_BESIDE_THE_SETTINGS)
+            .max(LEAST_ROOM_FOR_THE_SETTINGS);
+
+    ScrollArea::vertical()
+        .id_salt("settings of the project")
+        .max_height(room)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.add_enabled_ui(of.listening().is_none(), |ui| {
+                of.drafted.rows(ui, &mut of.project);
+                ui.add_space(look::SPACE);
+                group(ui, "Words and voices");
+                of.lettering.rows(ui, &mut of.project);
+                listed_voices(ui, &mut of.project.voices);
+                ui.add_space(look::PAD);
+                look::rule(ui);
+                ui.add_space(look::SMALL);
+                of.keys(ui);
+            });
+            follows_the_focus(ui, &outside);
+        });
 
     if let Some(listening) = of.listening() {
         ui.add_space(look::SPACE);
@@ -1052,76 +1047,25 @@ fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
         return None;
     }
 
+    look::rule(ui);
+
+    let is_whole = !of.drafted.is_held();
+
     answered(ui, |ui| {
-        if confirm(ui, "Save", true) {
-            return Some(Answer::TheProjectIs(Box::new(of.project.clone())));
+        let save = look::primary(ui, is_whole, Button::new("Save").min_size(BUTTON));
+        let cancel = look::flat(ui, |ui| ui.add(Button::new("Cancel").min_size(BUTTON)));
+
+        ui.data_mut(|data| data.insert_temp(footer, [save.id, cancel.id]));
+
+        if save.clicked() {
+            return Some(Answer::TheProjectIs {
+                before: Box::new(of.before.clone()),
+                said: Box::new(of.project.clone()),
+            });
         }
 
-        cancels(ui)
+        cancel.clicked().then_some(Answer::Never)
     })
-}
-
-fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
-    ui.spacing_mut().item_spacing.y = look::SMALL;
-
-    labelled(ui, "Name", |ui| {
-        ui.add(look::field(&mut project.name).desired_width(f32::INFINITY));
-    });
-    labelled(ui, "Start scene", |ui| {
-        match &project.opens {
-            Some(opens) => ui.label(opens),
-            None => ui.label(RichText::new("None").color(look::DIM)),
-        };
-    });
-
-    said_or_not(
-        ui,
-        "Window size",
-        &mut project.window.size,
-        [1280, 720],
-        |ui, size| {
-            for (side, said) in size.iter_mut().zip([" wide", " high"]) {
-                let unit = RichText::new(said).color(look::DIM);
-
-                look::number(
-                    ui,
-                    NUMBER,
-                    DragValue::new(side).range(Windowed::SIDES).suffix(unit),
-                )
-                .accessible_name(format!("Window{said}"));
-            }
-        },
-    );
-    said_or_not(
-        ui,
-        "Frame rate limit",
-        &mut project.frames_a_second,
-        60.0,
-        |ui, frames| {
-            let unit = RichText::new(" fps").color(look::DIM);
-
-            look::number(
-                ui,
-                NUMBER,
-                DragValue::new(frames)
-                    .range(Project::FRAMES_A_SECOND)
-                    .suffix(unit),
-            );
-        },
-    );
-
-    labelled(ui, "Full screen", |ui| {
-        look::switch(ui, &mut project.window.fills_the_screen, "Full screen");
-        ui.label(RichText::new("When the game starts").color(look::DIM));
-    });
-    labelled(ui, "Allow flight", |ui| {
-        look::switch(ui, &mut project.flight, "Allow flight");
-        ui.label(RichText::new("With the keys the editor flies by").color(look::DIM));
-    });
-    labelled(ui, MAKING_AIDS, |ui| {
-        look::switch(ui, &mut project.making_aids, MAKING_AIDS);
-        ui.label(RichText::new("Console and sketches in an export").color(look::DIM));
-    });
 }
 
 fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {

@@ -354,6 +354,16 @@ impl Opened {
     }
 }
 
+pub fn file_is_there(path: &Path) -> Result<()> {
+    if files::is_file(path) {
+        Ok(())
+    } else {
+        Err(Error::NoSuchFile {
+            path: path.to_owned(),
+        })
+    }
+}
+
 pub fn begin_a_scene(path: &Path) -> Result<()> {
     if path.exists() || files::is_file(path) {
         return Err(Error::AlreadyThere {

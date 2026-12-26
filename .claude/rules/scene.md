@@ -186,9 +186,10 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - A project from before lighting was chosen is stepped to say `lighting = "traced"` (version 2), so a later default does not
   change it.
 - `icon` is any picture inside the folder; unreadable is logged and the engine's used.
-- Other keys, most kept by the editor with no row: `waiting` (panel shown while opening, *Staging*), `values` (`materials.md`),
-  `making_aids` (keeps maker's aids in an export, `making.md`), `language`, `fonts`, `subtitle_font` (`interface.md`,
-  `video.md`), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder, `tests` unsaid, `game-tests.md`).
+- Other keys, each with a row in the editor's *Project settings* (`editor.md`): `waiting` (panel shown while opening,
+  *Staging*), `values` (`materials.md`), `making_aids` (keeps maker's aids in an export, `making.md`), `language`, `fonts`,
+  `subtitle_font` (`interface.md`, `video.md`), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder,
+  `tests` unsaid, `game-tests.md`).
 - **`laurus new` and the editor begin one alike** (`Opened::begun`) from a `Template` (`Walk`, taken by `new`, or `Empty`), with
   `models/` and `definitions/` (`script.md`). What is there is never written over (`AlreadyThere`).
 - **A named file is looked for** beside the scene, in the project (nearest `project.toml` above, `Opened::around`), then among

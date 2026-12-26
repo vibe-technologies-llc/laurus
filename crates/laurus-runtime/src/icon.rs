@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use glam::Vec2;
 use laurus_asset::files;
 use laurus_color::ColoursIn;
@@ -162,11 +164,7 @@ fn out_of(picture: &Levels<u8>) -> Vec<Icon> {
         .collect()
 }
 
-fn its_own(opened: &Opened) -> Result<Option<Vec<Icon>>> {
-    let Some(path) = opened.icon() else {
-        return Ok(None);
-    };
-
+fn read_at(path: PathBuf) -> Result<Vec<Icon>> {
     if !files::is_file(&path) {
         return Err(Error::NoSuchFile { path });
     }
@@ -174,7 +172,15 @@ fn its_own(opened: &Opened) -> Result<Option<Vec<Icon>>> {
     let (size, coloured) = seen(path, MOST)?;
     let picture = coloured.kept_in(ColoursIn::Bt709).picture;
 
-    Ok(Some(out_of(&Levels::of(size, &picture.pixels))))
+    Ok(out_of(&Levels::of(size, &picture.pixels)))
+}
+
+pub fn seen_as_an_icon(path: &Path) -> Result<()> {
+    read_at(path.to_owned()).map(drop)
+}
+
+fn its_own(opened: &Opened) -> Result<Option<Vec<Icon>>> {
+    opened.icon().map(read_at).transpose()
 }
 
 pub fn icon_of(opened: Option<&Opened>) -> Vec<Icon> {

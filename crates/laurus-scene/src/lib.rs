@@ -116,7 +116,8 @@ pub use crate::{
     },
     prefab::{Amiss, Differing, Differs, Piece, Prefabs, Said, Unfolded},
     project::{
-        Lighting, Project, SoundSaid, Windowed, frames_a_second, is_a_group_name, is_a_pack_name,
+        Lighting, PackageRefused, Project, SoundSaid, Windowed, frames_a_second, is_a_group_name,
+        is_a_pack_name, refusal_of_a_package, staying_within,
     },
     registry::{Registered, Registry},
     release::Release,

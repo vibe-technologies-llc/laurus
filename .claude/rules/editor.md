@@ -633,6 +633,20 @@ Lines marked here stop a game played here (*Standing still at a mark* in `script
 - Stopped (`Stood`, `panels/scripts/standing.rs`): focus stays, so values can be watched. The game gives the keys back and regains
   them; its wishes (scene, save) wait. F10, F11, Shift+F11, Escape, Stop; commands in `HELD`.
 
+## The settings of a project
+
+*Project settings* is one dialogue over `project.toml` (`OfTheProject`, `project_settings.rs`): every setting that has no
+other place, in groups under short headings, then language, voices and keys, scrolling as one and following the focus.
+
+- **Every field of `Project` has a row or is said elsewhere** (`opens`, `packs`), held by
+  `every_field_of_a_project_is_said_here_or_elsewhere`. A field left unsaid reads as what the engine does then and can be made
+  unsaid again. A group whose effect waits says until when.
+- **A row is judged by the engine's own check** (`seen_as_an_icon`, `may_be_shipped`, `SoundGroups`, `Release::read` and
+  their like), never a second one, said under it, and Save waits until it is mended. A file is judged again only once it or
+  its name changes, since a program is read whole.
+- **Save writes only what the dialogue changed** (`takes_what_differs`), into the file as it lies then, and nothing where
+  that changes nothing.
+
 ## The keys of a project
 
 - Settings edit every action's `bindings` (`OfTheProject`); shared keys in warning.

@@ -66,6 +66,7 @@ use crate::{
     played::{Under, asked_of_it, told_under_the_view},
     portraying::Portraying,
     profiling::recording,
+    project_settings::{Drafted, saved},
     samples::shipped_with_the_editor,
     scripts::{across::Replacing, tab::copied_into},
     settings::Settings,
@@ -2419,11 +2420,7 @@ impl Editor {
         };
 
         let changed = Opened::at(&opened.folder).and_then(|mut opened| {
-            let mut project = opened.project.clone();
-
-            changes(&opened, &mut project);
-            opened.project = project;
-            opened.save()?;
+            saved(&mut opened, changes)?;
 
             Ok(opened)
         });
@@ -2437,7 +2434,8 @@ impl Editor {
         }
     }
 
-    fn says_of_the_project(&mut self, mut said: Project) {
+    fn says_of_the_project(&mut self, before: &Project, mut said: Project) {
+        let are_voices_changed = said.voices != before.voices;
         let voices = std::mem::take(&mut said.voices);
         let has_a_document = self.bench.document.is_some();
         let mut listed_before = None;
@@ -2445,19 +2443,24 @@ impl Editor {
         self.changes_the_project(|_, project| {
             listed_before = Some(project.voices.clone());
 
-            if has_a_document {
-                said.voices = project.voices.clone();
+            said.voices = if has_a_document || !are_voices_changed {
+                before.voices.clone()
             } else {
-                said.voices = voices.clone();
-            }
+                voices.clone()
+            };
 
-            *project = said;
+            project.takes_what_differs(before, said);
         });
 
         if let Some((document, listed_before)) = self.bench.document.as_mut().zip(listed_before) {
             document.knows_the_voices(listed_before);
-            document.lists_voices(voices);
+
+            if are_voices_changed {
+                document.lists_voices(voices);
+            }
         }
+
+        self.bench.heeds_the_project();
     }
 
     fn lists_voices(&mut self, voices: Vec<String>) {
@@ -2536,10 +2539,12 @@ impl Editor {
 
         if let Some(opened) = self.bench.tried(read) {
             let lettering = Lettering::among(&self.bench.files, &opened.folder);
+            let drafted = Drafted::among(&self.bench.files, &opened.folder, &opened.project);
 
             self.dialog = Some(Dialog::OfTheProject(Box::new(OfTheProject::of(
                 opened.project,
                 lettering,
+                drafted,
             ))));
         }
     }
@@ -2714,7 +2719,7 @@ impl Editor {
                 self.bench.makes_a_new_file(of, within.as_deref(), &named);
             }
 
-            Answer::TheProjectIs(said) => self.says_of_the_project(*said),
+            Answer::TheProjectIs { before, said } => self.says_of_the_project(&before, *said),
 
             Answer::SaveAs(word) => {
                 let path = self.bench.scene_named(&word);

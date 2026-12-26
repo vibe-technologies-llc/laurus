@@ -1,6 +1,6 @@
 use egui::{
-    Align, ComboBox, Context, DragValue, FontId, Id, Label, Layout, RichText, ScrollArea, Shape,
-    Ui, epaint::RectShape, vec2,
+    Align, ComboBox, Context, DragValue, FontId, Id, Label, Layout, RichText, Shape, Ui,
+    epaint::RectShape, vec2,
 };
 use laurus_input::{Acts, Made, Making, Reads};
 use laurus_platform::{Caps, Event};
@@ -10,13 +10,11 @@ use laurus_runtime::{
 };
 use laurus_scene::Project;
 
-use crate::{glyph::Icon, lettering::Lettering, look};
+use crate::{glyph::Icon, lettering::Lettering, look, project_settings::Drafted};
 
 const SHARE_OF_A_LABEL: f32 = 0.32;
 const WIDEST_LABEL: f32 = 180.0;
 const MOST_TIMES: f32 = 100.0;
-const LOWEST: f32 = 120.0;
-const HIGHEST: f32 = 340.0;
 const TIMES: f32 = 72.0;
 const WIDEST_WAY_OF_ACTING: f32 = 124.0;
 const WAYS_OF_ACTING: [(&str, Acts); 4] = [
@@ -43,7 +41,9 @@ enum Sort {
 #[derive(Clone, Debug, PartialEq)]
 pub struct OfTheProject {
     pub project: Project,
+    pub before: Project,
     pub lettering: Lettering,
+    pub drafted: Drafted,
     listening: Option<Listening>,
     action: String,
     sort: Sort,
@@ -315,10 +315,12 @@ fn when_it_acts(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
 }
 
 impl OfTheProject {
-    pub fn of(project: Project, lettering: Lettering) -> Self {
+    pub fn of(project: Project, lettering: Lettering, drafted: Drafted) -> Self {
         Self {
+            before: project.clone(),
             project,
             lettering,
+            drafted,
             listening: None,
             action: String::new(),
             sort: Sort::default(),
@@ -366,9 +368,6 @@ impl OfTheProject {
         let made = making.made_of(&self.project.bindings);
         let mut asked = None;
 
-        let taken = look::DIALOG + Lettering::height(&self.project);
-        let height = (ui.ctx().content_rect().height() - taken).clamp(LOWEST, HIGHEST);
-
         ui.label(look::title("Keys"));
         ui.label(
             RichText::new("Bold actions are set by this project. Orange marks a conflict.")
@@ -376,43 +375,37 @@ impl OfTheProject {
                 .color(look::QUIET),
         );
 
-        ScrollArea::vertical()
-            .id_salt("keys")
-            .max_height(height)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for (context, action) in &made.bound_to_nothing {
-                    asked = bound_to_nothing(ui, context, action).or(asked.take());
-                }
+        for (context, action) in &made.bound_to_nothing {
+            asked = bound_to_nothing(ui, context, action).or(asked.take());
+        }
 
-                let (scripted, engines): (Vec<_>, Vec<_>) = made
-                    .actions
-                    .iter()
-                    .partition(|one| one.context == making.adds_to());
+        let (scripted, engines): (Vec<_>, Vec<_>) = made
+            .actions
+            .iter()
+            .partition(|one| one.context == making.adds_to());
 
-                ui.add_space(look::SMALL);
-                group(ui, "Asked for by scripts");
+        ui.add_space(look::SMALL);
+        group(ui, "Asked for by scripts");
 
-                for one in scripted {
-                    asked = action(ui, one).or(asked.take());
-                }
+        for one in scripted {
+            asked = action(ui, one).or(asked.take());
+        }
 
-                if self.adds(ui, &making) {
-                    asked = Some(Asks::Adds);
-                }
+        if self.adds(ui, &making) {
+            asked = Some(Asks::Adds);
+        }
 
-                let mut context = "";
+        let mut context = "";
 
-                for one in engines {
-                    if one.context != context {
-                        context = one.context;
-                        ui.add_space(look::SPACE);
-                        group(ui, &named_context(context));
-                    }
+        for one in engines {
+            if one.context != context {
+                context = one.context;
+                ui.add_space(look::SPACE);
+                group(ui, &named_context(context));
+            }
 
-                    asked = action(ui, one).or(asked.take());
-                }
-            });
+            asked = action(ui, one).or(asked.take());
+        }
 
         self.does(asked, &making);
     }

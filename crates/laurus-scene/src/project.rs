@@ -53,6 +53,12 @@ pub enum Lighting {
     Rasterized,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackageRefused {
+    IsTheProjectItself,
+    BesideAProgram,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Project {
     pub name: String,
@@ -141,6 +147,12 @@ pub fn is_a_group_name(word: &str) -> bool {
             .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'_')
 }
 
+fn taken<T: PartialEq>(held: &mut T, before: &T, after: T) {
+    if *before != after {
+        *held = after;
+    }
+}
+
 fn packs(said: Value) -> Option<Vec<String>> {
     each_once(said, is_a_pack_name)
 }
@@ -222,7 +234,21 @@ fn file_within(says: &mut Table, key: &'static str) -> Result<Option<String>> {
     said(says, key, text)?.map(staying_within).transpose()
 }
 
-fn staying_within(path: String) -> Result<String> {
+pub fn refusal_of_a_package(program: Option<&str>, package: &str) -> Option<PackageRefused> {
+    let is_the_project_itself = !Path::new(package)
+        .components()
+        .any(|part| matches!(part, Component::Normal(_)));
+
+    if is_the_project_itself {
+        Some(PackageRefused::IsTheProjectItself)
+    } else if program.is_some() {
+        Some(PackageRefused::BesideAProgram)
+    } else {
+        None
+    }
+}
+
+pub fn staying_within(path: String) -> Result<String> {
     let stays = Path::new(&path)
         .components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
@@ -353,6 +379,84 @@ impl Project {
         }
     }
 
+    pub fn takes_what_differs(&mut self, before: &Self, after: Self) {
+        let Self {
+            name,
+            release,
+            takes_mods,
+            opens,
+            icon,
+            waiting,
+            program,
+            program_package,
+            flight,
+            making_aids,
+            frames_a_second,
+            memory_for_regions,
+            lighting,
+            window,
+            sound,
+            bindings,
+            packs,
+            voices,
+            values,
+            tests,
+            language,
+            fonts,
+            subtitle_font,
+            besides: _,
+        } = after;
+        let said_of = |release: &Option<Release>| release.as_ref().map(ToString::to_string);
+
+        if said_of(&release) != said_of(&before.release) {
+            self.release = release;
+        }
+
+        taken(&mut self.name, &before.name, name);
+        taken(&mut self.takes_mods, &before.takes_mods, takes_mods);
+        taken(&mut self.opens, &before.opens, opens);
+        taken(&mut self.icon, &before.icon, icon);
+        taken(&mut self.waiting, &before.waiting, waiting);
+        taken(&mut self.program, &before.program, program);
+        taken(
+            &mut self.program_package,
+            &before.program_package,
+            program_package,
+        );
+        taken(&mut self.flight, &before.flight, flight);
+        taken(&mut self.making_aids, &before.making_aids, making_aids);
+        taken(
+            &mut self.frames_a_second,
+            &before.frames_a_second,
+            frames_a_second,
+        );
+        taken(
+            &mut self.memory_for_regions,
+            &before.memory_for_regions,
+            memory_for_regions,
+        );
+        taken(&mut self.lighting, &before.lighting, lighting);
+        taken(&mut self.window.size, &before.window.size, window.size);
+        taken(
+            &mut self.window.fills_the_screen,
+            &before.window.fills_the_screen,
+            window.fills_the_screen,
+        );
+        taken(&mut self.sound.groups, &before.sound.groups, sound.groups);
+        taken(&mut self.bindings, &before.bindings, bindings);
+        taken(&mut self.packs, &before.packs, packs);
+        taken(&mut self.voices, &before.voices, voices);
+        taken(&mut self.values, &before.values, values);
+        taken(&mut self.tests, &before.tests, tests);
+        taken(&mut self.language, &before.language, language);
+        taken(&mut self.fonts, &before.fonts, fonts);
+        taken(
+            &mut self.subtitle_font,
+            &before.subtitle_font,
+            subtitle_font,
+        );
+    }
+
     pub fn read(written: &str) -> Result<Self> {
         let mut says = undated(written, KIND, STEPS)?;
 
@@ -361,13 +465,13 @@ impl Project {
         let waiting = file_within(&mut says, WAITING)?;
         let program = file_within(&mut says, PROGRAM)?;
         let program_package = file_within(&mut says, PROGRAM_PACKAGE)?;
-        let is_the_project_itself = program_package.as_deref().is_some_and(|package| {
-            !Path::new(package)
-                .components()
-                .any(|part| matches!(part, Component::Normal(_)))
-        });
 
-        if is_the_project_itself || program.is_some() && program_package.is_some() {
+        let is_refused = program_package
+            .as_deref()
+            .and_then(|package| refusal_of_a_package(program.as_deref(), package))
+            .is_some();
+
+        if is_refused {
             return Err(Error::SaysWrong {
                 kind: KIND,
                 key: PROGRAM_PACKAGE,
@@ -489,8 +593,10 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lighting, Project, is_a_group_name, is_a_pack_name};
-    use crate::error::Error;
+    use super::{
+        Lighting, PackageRefused, Project, is_a_group_name, is_a_pack_name, refusal_of_a_package,
+    };
+    use crate::{error::Error, release::Release};
 
     #[test]
     fn a_project_names_a_program_or_a_package_to_build_but_not_both_nor_one_outside() {
@@ -828,6 +934,55 @@ leap = ["KeyJ"]
 
         assert!(is_a_group_name(&"a".repeat(32)));
         assert!(!is_a_group_name(&"a".repeat(33)));
+    }
+
+    #[test]
+    fn a_package_is_refused_where_it_is_the_project_itself_or_a_program_is_named_too() {
+        let refused = |program, package| refusal_of_a_package(program, package);
+
+        assert_eq!(refused(None, "game"), None);
+        assert_eq!(refused(None, "."), Some(PackageRefused::IsTheProjectItself));
+        assert_eq!(refused(None, ""), Some(PackageRefused::IsTheProjectItself));
+        assert_eq!(
+            refused(Some("bin/walk"), "game"),
+            Some(PackageRefused::BesideAProgram)
+        );
+    }
+
+    #[test]
+    fn what_differs_from_before_is_taken_and_what_was_written_meanwhile_stays() {
+        let before = Project::read(
+            "laurus = \"project\"\nversion = 2\nname = \"Walk\"\nrelease = \"1.0\"\n",
+        )
+        .expect("a project");
+        let meanwhile = Project::read(
+            "laurus = \"project\"\nversion = 2\nname = \"Walk\"\nrelease = \"1.0\"\ntests = \"checks\"\nby = 1\n",
+        )
+        .expect("a project");
+        let after = {
+            let mut after = before.clone();
+
+            after.release = Release::read("1");
+            after.takes_mods = true;
+            after.window.size = Some([800, 600]);
+            after
+        };
+
+        let mut taken = meanwhile.clone();
+
+        taken.takes_what_differs(&before, after);
+
+        assert_eq!(taken.tests.as_deref(), Some("checks"));
+        assert!(taken.written().contains("by = 1"));
+        assert!(taken.written().contains("release = \"1\"\n"));
+        assert!(taken.takes_mods);
+        assert_eq!(taken.window.size, Some([800, 600]));
+
+        let mut unchanged = meanwhile.clone();
+
+        unchanged.takes_what_differs(&before, before.clone());
+
+        assert_eq!(unchanged, meanwhile);
     }
 
     #[test]
