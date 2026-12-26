@@ -284,7 +284,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Exports to hand on** (`scene.md`): a folder, and an entry for the desktop that breaks when it is moved. Left: one file of it, sums to check it by, an entry that finds its program, and words about the game for a shop.
 - [S] **More to choose for a player** (`accessibility.md`, `platform.md`): how fast one looks across and up are one number, and the screen a game fills is the compositor's choice.
 - [M] **A guide to making games** (`README.md`): what there is to learn from is the reference of scripts, the samples and rules written for who builds the engine. Left: a first scene in 3D and in 2D, a first script, playing together, a plugin and exporting, from the hub too; and beginnings of a project beside `Empty` and `Walk`, in 2D, for several and with a plugin, which `laurus new` takes by name.
-- [S] **Several mods held against one another** (`mods.md`): `check --over` takes one folder and looks at its changes alone. Left: several, with where two set one field, and what each `needs`, cannot be with and is for; and a mod begun by a command.
 
 ## Scripts
 
