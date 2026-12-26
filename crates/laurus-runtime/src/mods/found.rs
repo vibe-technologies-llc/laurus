@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeSet,
+    fs,
     io::Read as _,
     path::{Path, PathBuf},
 };
@@ -69,6 +70,14 @@ fn is_meant_as_a_mod(text: &str) -> bool {
     )
 }
 
+fn fallback_name(path: &Path) -> String {
+    path.file_stem()
+        .or_else(|| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
 fn unread(pack: &Path) -> Found {
     let name = name_of_a_pack(pack).unwrap_or_default();
 
@@ -81,6 +90,72 @@ fn unread(pack: &Path) -> Found {
         by: None,
         pack: pack.to_owned(),
         modifies: None,
+    }
+}
+
+fn unread_at(path: &Path) -> Found {
+    let name = fallback_name(path);
+
+    Found {
+        key: words_of(&name),
+        named: Named {
+            name,
+            release: String::new(),
+        },
+        by: None,
+        pack: path.to_owned(),
+        modifies: None,
+    }
+}
+
+fn from_manifest(manifest: Manifest, path: &Path) -> Option<Found> {
+    let modifies = manifest.modifies?;
+    let release = manifest.release.unwrap_or_default();
+
+    if !release.is_empty() && !is_a_title(&release) {
+        return Some(unread_at(path));
+    }
+
+    Some(Found {
+        key: words_of(&manifest.name),
+        named: Named {
+            name: manifest.name,
+            release,
+        },
+        by: manifest.credit.by.filter(|by| is_a_title(by)),
+        pack: path.to_owned(),
+        modifies: Some(modifies),
+    })
+}
+
+fn mod_in_folder(folder: &Path) -> Found {
+    let manifest_path = folder.join(MANIFEST);
+    let Ok(about) = fs::metadata(&manifest_path) else {
+        return unread_at(folder);
+    };
+
+    if !about.is_file() || about.len() > MOST_BYTES_OF_A_MANIFEST {
+        return unread_at(folder);
+    }
+
+    let Ok(text) = fs::read_to_string(&manifest_path) else {
+        return unread_at(folder);
+    };
+    let Ok(manifest) = Manifest::read(&text) else {
+        return unread_at(folder);
+    };
+
+    from_manifest(manifest, folder).unwrap_or_else(|| unread_at(folder))
+}
+
+pub(super) fn at(path: &Path) -> Found {
+    if path.is_dir() {
+        return mod_in_folder(path);
+    }
+
+    match mod_in(path) {
+        Some(found) if found.modifies.is_some() => found,
+        _ => unread_at(path),
     }
 }
 

@@ -3,12 +3,16 @@ use std::{fs, time::Duration};
 use laurus_asset::files;
 use laurus_scene::{Id, Known, Lamp, Met, Place};
 
-use super::{FIRST, Played, changes, names, project};
+use super::{FIRST, Played, changes, names, project, said_of};
 use crate::{
     course::Kept,
     export::{exported, packed_beside},
     game::Game,
-    mods::{ModsOfAGame, ModsPlayed, Named, Note, lays_the_mods_of, met_by_a_folder},
+    mods::{
+        AmissOver, FoundOver, LeftOut, ModsOfAGame, ModsPlayed, Named, Note, lays_the_mods_of,
+        met_by_a_folder, mods_checked_over,
+    },
+    project::Opened,
     saves::{Head, Saved},
     scenario::Scenario,
 };
@@ -440,5 +444,116 @@ fn a_folder_of_a_mod_is_checked_against_the_game() {
             at: "entities.nobody".to_owned(),
             taken_by: None
         }])
+    );
+}
+
+#[test]
+fn several_mods_checked_over_a_game_report_clashes_needs_odds_and_unfit_packs_beside_folders() {
+    let played = Played::with_mods();
+    let opened = Opened::at(&played.game()).expect("the game");
+    let registry = Game::default().registry().clone();
+
+    let bright = changes("[entities.lamp.lamp]\nlumens = 90.0\n");
+    let dim = changes("[entities.lamp.lamp]\nlumens = 5.0\n");
+
+    played.adds("Bright", "", &[("first.changes.toml", &bright)]);
+
+    let bright_pack = played.0.path("walk/added/Bright.laurus");
+    let dim_folder = played.0.path("dim");
+
+    fs::create_dir_all(&dim_folder).expect("a folder");
+    fs::write(dim_folder.join("pack.toml"), said_of("Dim", "1.0", "")).expect("a manifest");
+    fs::write(dim_folder.join("first.changes.toml"), &dim).expect("changes");
+
+    let clash = mods_checked_over(
+        &[bright_pack.clone(), dim_folder.clone()],
+        &opened,
+        &registry,
+    );
+
+    assert_eq!(clash.files, 2);
+    assert_eq!(clash.how_many_fail(), 0);
+    assert_eq!(
+        clash.findings,
+        [FoundOver {
+            mod_name: "Dim".to_owned(),
+            is: AmissOver::Note(Note::Met {
+                file: "first.changes.toml".to_owned(),
+                met: Met::ByBoth {
+                    at: "entities.lamp.lamp.lumens".to_owned(),
+                    earlier: "Bright".to_owned(),
+                },
+            }),
+        }]
+    );
+    assert_eq!(
+        clash.findings[0].to_string(),
+        "Dim: entities.lamp.lamp.lumens of first.changes.toml is changed by Bright too; Dim wins"
+    );
+
+    let needs_bright = played.0.path("needs-bright");
+
+    fs::create_dir_all(&needs_bright).expect("a folder");
+    fs::write(
+        needs_bright.join("pack.toml"),
+        said_of("Camp", "1.0", "needs = [\"Bright\"]\n"),
+    )
+    .expect("a manifest");
+
+    let missing_need = mods_checked_over(std::slice::from_ref(&needs_bright), &opened, &registry);
+
+    assert_eq!(missing_need.how_many_fail(), 1);
+    assert_eq!(
+        missing_need.findings,
+        [FoundOver {
+            mod_name: "Camp".to_owned(),
+            is: AmissOver::LeftOut(LeftOut::Lacks {
+                needs: "Bright".to_owned(),
+            }),
+        }]
+    );
+
+    for order in [
+        [needs_bright.clone(), bright_pack.clone()],
+        [bright_pack.clone(), needs_bright],
+    ] {
+        let met = mods_checked_over(&order, &opened, &registry);
+
+        assert_eq!(met.how_many_fail(), 0, "{order:?}");
+        assert!(met.findings.is_empty(), "{order:?}");
+    }
+
+    let dark_folder = played.0.path("dark");
+
+    fs::create_dir_all(&dark_folder).expect("a folder");
+    fs::write(
+        dark_folder.join("pack.toml"),
+        said_of("Dark", "1.0", "cannot_be_with = [\"Bright\"]\n"),
+    )
+    .expect("a manifest");
+
+    let at_odds = mods_checked_over(&[bright_pack, dark_folder], &opened, &registry);
+
+    assert_eq!(at_odds.how_many_fail(), 1);
+    assert_eq!(
+        at_odds.findings,
+        [FoundOver {
+            mod_name: "Dark".to_owned(),
+            is: AmissOver::LeftOut(LeftOut::CannotBeWith {
+                other: "Bright".to_owned(),
+            }),
+        }]
+    );
+
+    let missing_folder = played.0.path("ghost");
+    let unread = mods_checked_over(&[missing_folder], &opened, &registry);
+
+    assert_eq!(unread.how_many_fail(), 1);
+    assert_eq!(
+        unread.findings,
+        [FoundOver {
+            mod_name: "ghost".to_owned(),
+            is: AmissOver::LeftOut(LeftOut::Unreadable),
+        }]
     );
 }

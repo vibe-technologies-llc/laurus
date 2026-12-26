@@ -30,6 +30,8 @@ pub enum Error {
     NoFolder,
     #[error("no folder was named to make a pack of")]
     NothingToPack,
+    #[error("no mod was named to check over the game")]
+    NothingToCheckOver,
     #[error("no folder was named that holds the libraries of {brand}")]
     NothingToTakeIn { brand: laurus_runtime::Brand },
     #[error("no file was named to write hills to")]
@@ -154,7 +156,7 @@ pub enum Error {
     #[error("{broken} of what was found is broken: named and not there, or not to be read")]
     FoundBroken { broken: usize },
     #[cfg(target_os = "linux")]
-    #[error("{amiss} of what the mod changes is not as it was written for")]
+    #[error("{amiss} of what was checked of the mods is amiss")]
     ChangesAmiss { amiss: usize },
     #[cfg(target_os = "linux")]
     #[error(transparent)]

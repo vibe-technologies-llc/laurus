@@ -5,7 +5,7 @@ use serde_json::json;
 use super::{Document, Names, named};
 use crate::{
     error::Result,
-    mods::Note,
+    mods::{AmissOver, CheckedOver, FoundOver, LeftOut, Note},
     uses::{Finding, Found, Unread, Uses},
 };
 
@@ -98,6 +98,32 @@ fn of_the_note(note: &Note) -> (&'static str, Names) {
         Note::CannotBeChanged { file: _ } => ("cannot_be_changed", Names::new()),
         Note::BringsCodeForTheCard => ("brings_code_for_the_card", Names::new()),
         Note::BringsAProject => ("brings_a_project", Names::new()),
+    }
+}
+
+fn of_the_left_out(why: &LeftOut) -> (&'static str, Names) {
+    match why {
+        LeftOut::Unreadable => ("unreadable", Names::new()),
+        LeftOut::ForAnotherGame { game } => ("for_another_game", named([("game", json!(game))])),
+
+        LeftOut::ForOtherReleases { lowest, highest } => {
+            let mut names = Names::new();
+
+            if let Some(lowest) = lowest {
+                names.insert("lowest".to_owned(), json!(lowest.to_string()));
+            }
+
+            if let Some(highest) = highest {
+                names.insert("highest".to_owned(), json!(highest.to_string()));
+            }
+
+            ("for_other_releases", names)
+        }
+
+        LeftOut::TurnedOnAs { release } => ("turned_on_as", named([("release", json!(release))])),
+        LeftOut::Lacks { needs } => ("lacks", named([("needs", json!(needs))])),
+        LeftOut::CannotBeWith { other } => ("cannot_be_with", named([("other", json!(other))])),
+        LeftOut::KeptTheGameFromOpening => ("kept_the_game_from_opening", Names::new()),
     }
 }
 
@@ -269,17 +295,31 @@ fn entry_of_a_found(found: &Found) -> Entry {
     }
 }
 
-fn entry_of_a_note(note: &Note) -> Entry {
-    let (kind, names) = of_the_note(note);
+fn entry_of_a_found_over(found: &FoundOver) -> Entry {
+    let (kind, mut names, file) = match &found.is {
+        AmissOver::LeftOut(why) => {
+            let (kind, names) = of_the_left_out(why);
+
+            (kind, names, None)
+        }
+
+        AmissOver::Note(note) => {
+            let (kind, names) = of_the_note(note);
+
+            (kind, names, note.file().map(str::to_owned))
+        }
+    };
+
+    names.insert("mod".to_owned(), json!(found.mod_name));
 
     Entry {
         kind,
-        fails: true,
-        file: note.file().map(str::to_owned),
+        fails: found.fails(),
+        file,
         line: None,
         entity: None,
         names,
-        said: note.to_string(),
+        said: found.to_string(),
     }
 }
 
@@ -293,12 +333,12 @@ impl Uses {
     }
 }
 
-impl Note {
-    pub fn document_of_changes(amiss: &[Self], files: usize) -> Result<Document> {
+impl CheckedOver {
+    pub fn document(&self) -> Result<Document> {
         Document::of(Checked {
-            broken: amiss.len(),
-            of: files,
-            findings: amiss.iter().map(entry_of_a_note).collect(),
+            broken: self.how_many_fail(),
+            of: self.files,
+            findings: self.findings.iter().map(entry_of_a_found_over).collect(),
         })
     }
 }

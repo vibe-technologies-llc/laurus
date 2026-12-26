@@ -521,6 +521,45 @@ fn a_mod_is_begun_only_over_an_exported_game_that_takes_mods_and_outside_its_fol
         game.begins_a_mod(&camp, "Another"),
         Err(Error::AlreadyThere { .. })
     ));
+
+    let full = making.path("full");
+
+    fs::create_dir_all(&full).expect("a folder");
+    fs::write(full.join("notes.txt"), "kept").expect("a file");
+
+    assert!(matches!(
+        game.begins_a_mod(&full, "Full"),
+        Err(Error::AlreadyThere { .. })
+    ));
+
+    let empty = making.path("empty");
+
+    fs::create_dir_all(&empty).expect("an empty folder");
+    game.begins_a_mod(&empty, "Empty").expect("a mod");
+
+    assert!(is_a_mods_folder(&empty));
+
+    let from_project = GameToMod::at(&making.path("walk")).expect("a project that takes mods");
+    let over_project = making.path("over-project");
+
+    assert!(matches!(
+        from_project.begins_a_mod(&making.path("walk/nested"), "Nested"),
+        Err(Error::WithinTheGame { .. })
+    ));
+
+    from_project
+        .begins_a_mod(&over_project, "Over")
+        .expect("a mod over a project");
+
+    assert!(is_a_mods_folder(&over_project));
+
+    let without_mods = Making::of(&PROJECT.replace("takes_mods = true", "takes_mods = false"));
+
+    assert!(matches!(
+        GameToMod::at(&without_mods.path("walk")),
+        Err(Error::TakesNoMods { game }) if game == "Walk"
+    ));
+
     assert_eq!(making.is_laid(), []);
 
     lets_go_of_the_game(&camp);

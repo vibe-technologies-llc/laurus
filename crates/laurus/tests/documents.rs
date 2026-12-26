@@ -164,6 +164,134 @@ fn a_mod_checked_over_its_game_is_said_as_json() {
 }
 
 #[test]
+fn several_mods_checked_over_a_game_are_said_as_json_for_each_kind() {
+    let scratch = Scratch::made();
+    let release_project = "laurus = \"project\"\nversion = 2\nname = \"Stall\"\nopens = \"first.toml\"\nrelease = \"1.2\"\ntakes_mods = true\n";
+    let bright_changes =
+        "laurus = \"changes\"\nversion = 1\n\n[entities.chest]\nplace.at = [2.0, 0.0, 0.0]\n";
+    let dim_changes =
+        "laurus = \"changes\"\nversion = 1\n\n[entities.chest]\nplace.at = [5.0, 0.0, 0.0]\n";
+
+    scratch.a_stall(&[
+        ("stall/project.toml", release_project),
+        ("bright/pack.toml", &CAMP.replace("Camp", "Bright")),
+        ("bright/first.changes.toml", bright_changes),
+        ("dim/pack.toml", &CAMP.replace("Camp", "Dim")),
+        ("dim/first.changes.toml", dim_changes),
+        (
+            "dark/pack.toml",
+            &format!(
+                "{}cannot_be_with = [\"Bright\"]\n",
+                CAMP.replace("Camp", "Dark")
+            ),
+        ),
+        (
+            "needs-dim/pack.toml",
+            &format!("{}needs = [\"Dim\"]\n", CAMP),
+        ),
+        ("other-game/pack.toml", &CAMP.replace("Stall", "Harbour")),
+        (
+            "other-release/pack.toml",
+            &format!("{}from_release = \"2.0\"\nto_release = \"3.0\"\n", CAMP),
+        ),
+        ("broken/pack.toml", "laurus = \"pack\"\n[mod"),
+    ]);
+
+    assert!(
+        scratch
+            .asks(&["pack", "bright", "--out", "bright.laurus"])
+            .status
+            .success()
+    );
+
+    let clash = scratch.asks(&["check", "bright.laurus", "dim", "--over", "stall", "--json"]);
+    let clash_doc = document(&clash);
+    let clash_findings = listed(&clash_doc, "findings");
+
+    assert!(clash.status.success(), "{clash:?}");
+    assert_eq!(clash_doc["broken"], 0);
+    assert_eq!(clash_doc["of"], 2);
+    assert_eq!(clash_findings.len(), 1);
+    assert_eq!(clash_findings[0]["kind"], "met");
+    assert_eq!(clash_findings[0]["met"], "by_both");
+    assert_eq!(clash_findings[0]["fails"], false);
+    assert_eq!(clash_findings[0]["file"], "first.changes.toml");
+    assert_eq!(clash_findings[0]["at"], "entities.chest.place.at");
+    assert_eq!(clash_findings[0]["earlier"], "Bright");
+    assert_eq!(clash_findings[0]["mod"], "Dim");
+    assert!(text(&clash_findings[0], "said").contains("Dim wins"));
+
+    let odds = scratch.asks(&[
+        "check",
+        "bright.laurus",
+        "dark",
+        "--over",
+        "stall",
+        "--json",
+    ]);
+    let odds_doc = document(&odds);
+    let odds_findings = listed(&odds_doc, "findings");
+
+    assert_eq!(odds.status.code(), Some(1));
+    assert_eq!(odds_doc["broken"], 1);
+    assert_eq!(odds_findings[0]["kind"], "cannot_be_with");
+    assert_eq!(odds_findings[0]["fails"], true);
+    assert_eq!(odds_findings[0]["mod"], "Dark");
+    assert_eq!(odds_findings[0]["other"], "Bright");
+
+    let lacks = scratch.asks(&["check", "needs-dim", "--over", "stall", "--json"]);
+    let lacks_doc = document(&lacks);
+    let lacks_findings = listed(&lacks_doc, "findings");
+
+    assert_eq!(lacks.status.code(), Some(1));
+    assert_eq!(lacks_doc["broken"], 1);
+    assert_eq!(lacks_findings[0]["kind"], "lacks");
+    assert_eq!(lacks_findings[0]["fails"], true);
+    assert_eq!(lacks_findings[0]["mod"], "Camp");
+    assert_eq!(lacks_findings[0]["needs"], "Dim");
+
+    let met = scratch.asks(&["check", "needs-dim", "dim", "--over", "stall", "--json"]);
+    let met_doc = document(&met);
+
+    assert!(met.status.success(), "{met:?}");
+    assert_eq!(met_doc["broken"], 0);
+    assert!(listed(&met_doc, "findings").is_empty());
+
+    let other_game = scratch.asks(&["check", "other-game", "--over", "stall", "--json"]);
+    let other_game_doc = document(&other_game);
+    let other_game_findings = listed(&other_game_doc, "findings");
+
+    assert_eq!(other_game.status.code(), Some(1));
+    assert_eq!(other_game_doc["broken"], 1);
+    assert_eq!(other_game_findings[0]["kind"], "for_another_game");
+    assert_eq!(other_game_findings[0]["fails"], true);
+    assert_eq!(other_game_findings[0]["game"], "Harbour");
+    assert_eq!(other_game_findings[0]["mod"], "Camp");
+
+    let other_release = scratch.asks(&["check", "other-release", "--over", "stall", "--json"]);
+    let other_release_doc = document(&other_release);
+    let other_release_findings = listed(&other_release_doc, "findings");
+
+    assert_eq!(other_release.status.code(), Some(1));
+    assert_eq!(other_release_doc["broken"], 1);
+    assert_eq!(other_release_findings[0]["kind"], "for_other_releases");
+    assert_eq!(other_release_findings[0]["fails"], true);
+    assert_eq!(other_release_findings[0]["lowest"], "2.0");
+    assert_eq!(other_release_findings[0]["highest"], "3.0");
+    assert_eq!(other_release_findings[0]["mod"], "Camp");
+
+    let unread = scratch.asks(&["check", "broken", "--over", "stall", "--json"]);
+    let unread_doc = document(&unread);
+    let unread_findings = listed(&unread_doc, "findings");
+
+    assert_eq!(unread.status.code(), Some(1));
+    assert_eq!(unread_doc["broken"], 1);
+    assert_eq!(unread_findings[0]["kind"], "unreadable");
+    assert_eq!(unread_findings[0]["fails"], true);
+    assert_eq!(unread_findings[0]["mod"], "broken");
+}
+
+#[test]
 fn a_projects_tests_are_said_as_json_with_what_fell() {
     let scratch = Scratch::made();
 

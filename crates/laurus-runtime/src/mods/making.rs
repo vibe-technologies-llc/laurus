@@ -80,6 +80,31 @@ fn nearest_there(path: &Path) -> PathBuf {
         .unwrap_or_else(|| path.to_owned())
 }
 
+fn is_empty_or_absent(folder: &Path) -> Result<()> {
+    if folder.is_file() {
+        return Err(Error::AlreadyThere {
+            path: folder.to_owned(),
+        });
+    }
+
+    match fs::read_dir(folder) {
+        Ok(mut entries) => match entries.next() {
+            None => Ok(()),
+            Some(Ok(entry)) => Err(Error::AlreadyThere { path: entry.path() }),
+            Some(Err(source)) => Err(Error::ReadingAFolder {
+                path: folder.to_owned(),
+                source,
+            }),
+        },
+
+        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(Error::ReadingAFolder {
+            path: folder.to_owned(),
+            source,
+        }),
+    }
+}
+
 impl GameToMod {
     pub fn in_folder(folder: &Path) -> Result<Self> {
         let root = if folder.file_name().is_some_and(|name| name == GAME) {
@@ -94,6 +119,21 @@ impl GameToMod {
             });
         }
 
+        Self::opened(root)
+    }
+
+    pub fn at(folder: &Path) -> Result<Self> {
+        let packed = folder.join(GAME);
+        let root = if packed.is_file() {
+            packed
+        } else {
+            folder.to_owned()
+        };
+
+        Self::opened(root)
+    }
+
+    fn opened(root: PathBuf) -> Result<Self> {
         let root = whole(&root);
         let project = Opened::at(&root)?;
 
@@ -111,7 +151,11 @@ impl GameToMod {
     }
 
     pub fn folder(&self) -> &Path {
-        self.root.parent().unwrap_or(&self.root)
+        if self.root.is_dir() {
+            &self.root
+        } else {
+            self.root.parent().unwrap_or(&self.root)
+        }
     }
 
     fn is(&self) -> GameIs {
@@ -142,13 +186,7 @@ impl GameToMod {
             });
         }
 
-        for file in [MANIFEST, project::FILE] {
-            let path = folder.join(file);
-
-            if path.exists() {
-                return Err(Error::AlreadyThere { path });
-            }
-        }
+        is_empty_or_absent(folder)?;
 
         let mut modifies = Modifies::default();
 

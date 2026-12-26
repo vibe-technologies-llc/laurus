@@ -41,10 +41,11 @@ pub const HELP: &str =
 laurus serve <scene> [--port n] [--network ...] [--mod file.laurus]
 laurus rendezvous [--port n]
 laurus new <folder>
+laurus new <folder> --mod-of <game>
 laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch] [--anyway]
 laurus cook [project] [--json [file.json]]
 laurus check [project|scene] [--json [file.json]]
-laurus check <folder of a mod> --over <game> [--json [file.json]]
+laurus check <mod>... --over <game> [--json [file.json]]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code] [--json [file.json]]
@@ -84,7 +85,8 @@ it back where the device has them. --latency usual lets the queue fill, and so d
 its settings and low_latency = false in preferences.toml.
 A game shows every picture whole. With tears = true in preferences.toml, or Allow tearing in its
 settings, one that fills the screen is shown as soon as it is drawn, over half of the one before.
-New begins a project: a scene to walk about in and a few plain shapes to build with.
+New begins a project: a scene to walk about in and a few plain shapes to build with. With --mod-of it
+begins a mod over the game named instead, the folder of an export or of a project that takes mods.
 
 Hills writes the heights of hills that rain has worn, for a terrain to be laid out by: as many
 samples to a side as are asked for, 1025 unless said, and other hills for another number.
@@ -145,8 +147,10 @@ those it ends as a failure, for a machine to run. It also says, and does not fai
 names, files that hold the same, and sounds and pictures finer than anything plays or shows. A name
 a script puts together as it runs is not known, so a file only reached so is said to be named by
 nothing; nothing is ever removed. A scene's file checks that scene and what it reaches alone.
-With --over the folder is that of a mod, and what is checked is whether every change its files of
-changes make finds what it is of in the game named: the folder of an export or of a project.
+With --over each path is the folder or .laurus pack of a mod, laid in the order given over the game
+named, the folder of an export or of a project: it says whether each fits that game and release, what
+it needs or cannot be with, which changes find nothing, and where two set one field, where the later
+wins and fails no check.
 
 Sweep says what can go of the library everything cooked is kept in, and --remove frees it: what
 an older laurus cooked otherwise, textures no model names, and what was not used for so many
@@ -356,6 +360,11 @@ pub enum Asked {
         folder: PathBuf,
     },
 
+    NewMod {
+        folder: PathBuf,
+        game: PathBuf,
+    },
+
     Export {
         project: PathBuf,
         into: PathBuf,
@@ -376,7 +385,7 @@ pub enum Asked {
     },
 
     CheckOver {
-        folder: PathBuf,
+        mods: Vec<PathBuf>,
         game: PathBuf,
         json: Option<Told>,
     },
@@ -532,6 +541,7 @@ struct Options {
     from_scratch: bool,
     anyway: bool,
     over: Option<PathBuf>,
+    mod_of: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
     removes: bool,
@@ -842,6 +852,7 @@ impl Options {
                 "--from-scratch" => options.from_scratch = true,
                 "--anyway" => options.anyway = true,
                 "--over" => options.over = Some(value()?.into()),
+                "--mod-of" => options.mod_of = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
@@ -1106,6 +1117,11 @@ impl Asked {
                 from: PathBuf::from(from),
             }),
 
+            ["new", folder] if options.mod_of.is_some() => Ok(Self::NewMod {
+                folder: PathBuf::from(folder),
+                game: options.mod_of.unwrap_or_default(),
+            }),
+
             ["new", folder] => Ok(Self::New {
                 folder: PathBuf::from(folder),
             }),
@@ -1128,8 +1144,10 @@ impl Asked {
                 json: options.json,
             }),
 
-            ["check", folder] if options.over.is_some() => Ok(Self::CheckOver {
-                folder: folder.into(),
+            ["check"] if options.over.is_some() => Err(Error::NothingToCheckOver),
+
+            ["check", mods @ ..] if options.over.is_some() => Ok(Self::CheckOver {
+                mods: mods.iter().map(PathBuf::from).collect(),
                 game: options.over.unwrap_or_default(),
                 json: options.json,
             }),
@@ -1856,11 +1874,38 @@ mod tests {
         assert_eq!(
             asked("check mods/camp --over games/walk").expect("a mod over its game"),
             Asked::CheckOver {
-                folder: "mods/camp".into(),
+                mods: vec!["mods/camp".into()],
                 game: "games/walk".into(),
                 json: None,
             }
         );
+        assert_eq!(
+            asked("check mods/camp mods/dim.laurus --over games/walk").expect("several mods"),
+            Asked::CheckOver {
+                mods: vec!["mods/camp".into(), "mods/dim.laurus".into()],
+                game: "games/walk".into(),
+                json: None,
+            }
+        );
+        assert!(matches!(
+            asked("check --over games/walk"),
+            Err(Error::NothingToCheckOver)
+        ));
+        assert_eq!(
+            asked("new mods/camp --mod-of games/walk").expect("a new mod"),
+            Asked::NewMod {
+                folder: "mods/camp".into(),
+                game: "games/walk".into(),
+            }
+        );
+        assert!(matches!(
+            asked("new --mod-of games/walk"),
+            Err(Error::NoFolder)
+        ));
+        assert!(matches!(
+            asked("new mods/camp --mod-of"),
+            Err(Error::WithoutItsValue { option }) if option == "--mod-of"
+        ));
         assert!(matches!(
             asked("check games/mine games/yours"),
             Err(Error::OneWordTooMany { .. })

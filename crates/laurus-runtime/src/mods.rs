@@ -60,6 +60,24 @@ pub enum Note {
     BringsAProject,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AmissOver {
+    LeftOut(LeftOut),
+    Note(Note),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundOver {
+    pub mod_name: String,
+    pub is: AmissOver,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOver {
+    pub files: usize,
+    pub findings: Vec<FoundOver>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlayedMod {
     pub named: Named,
@@ -205,6 +223,67 @@ impl fmt::Display for Note {
             }
         }
     }
+}
+
+impl FoundOver {
+    pub const fn fails(&self) -> bool {
+        match &self.is {
+            AmissOver::LeftOut(_) => true,
+
+            AmissOver::Note(
+                Note::Met {
+                    met: Met::ByBoth { .. },
+                    ..
+                }
+                | Note::AlsoBroughtBy { .. },
+            ) => false,
+
+            AmissOver::Note(_) => true,
+        }
+    }
+}
+
+impl fmt::Display for FoundOver {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.is {
+            AmissOver::LeftOut(why) => write!(formatter, "{}: {why}", self.mod_name),
+
+            AmissOver::Note(Note::Met {
+                file,
+                met: Met::ByBoth { at, earlier },
+            }) => write!(
+                formatter,
+                "{}: {at} of {file} is changed by {earlier} too; {} wins",
+                self.mod_name, self.mod_name
+            ),
+
+            AmissOver::Note(Note::AlsoBroughtBy { file, other }) => write!(
+                formatter,
+                "{}: {file} lies over the one of {other}; {} wins",
+                self.mod_name, self.mod_name
+            ),
+
+            AmissOver::Note(note) => write!(formatter, "{}: {note}", self.mod_name),
+        }
+    }
+}
+
+impl CheckedOver {
+    pub fn how_many_fail(&self) -> usize {
+        self.findings
+            .iter()
+            .filter(|finding| finding.fails())
+            .count()
+    }
+}
+
+pub fn mods_checked_over(mods: &[PathBuf], game: &Opened, registry: &Registry) -> CheckedOver {
+    let game_is = GameIs {
+        key: words_of(&game.project.name),
+        release: game.project.release.clone(),
+    };
+
+    reckoned::checked(mods, &game_is, &game.folder, registry)
 }
 
 impl ModsPlayed {

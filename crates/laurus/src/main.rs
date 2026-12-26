@@ -33,7 +33,7 @@ mod here {
         cell::RefCell,
         env,
         os::unix::process::CommandExt as _,
-        path::{Path, PathBuf},
+        path::{self, Path, PathBuf},
         process::Command,
         rc::Rc,
         time::{Duration, Instant},
@@ -41,10 +41,10 @@ mod here {
 
     use laurus_runtime::{
         Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
-        Folders, Game, Gpu, HeldFor, Lags, Language, Layout, MeetingPlace, Metering, Net,
-        NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score, Scored,
-        Server, Session, Shipping, Size, Spent, SpokenIn, Stage, Step, Streaming, Template, Timed,
-        Validation, VoicedIn, account_into, block_into, captured, captured_metered,
+        Folders, Game, GameToMod, Gpu, HeldFor, Lags, Language, Layout, MeetingPlace, Metering,
+        Net, NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score,
+        Scored, Server, Session, Shipping, Size, Spent, SpokenIn, Stage, Step, Streaming, Template,
+        Timed, Validation, VoicedIn, account_into, block_into, captured, captured_metered,
         costs_of_a_stage_played, definitions_written, exported_with, hills_into,
         key_of_this_person, network_played_over, pack_made, packed_beside, plain_into, plant_into,
         reference_written, rendezvous_of_this_person, sample_pictured, scene_asked_for,
@@ -387,6 +387,24 @@ mod here {
                 );
             }
 
+            Asked::NewMod { folder, game } => {
+                let name = folder
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .or_else(|| {
+                        path::absolute(&folder)
+                            .ok()?
+                            .file_name()
+                            .map(|name| name.to_string_lossy().into_owned())
+                    })
+                    .unwrap_or_default();
+                let found = GameToMod::at(&game)?;
+
+                found.begins_a_mod(&folder, &name)?;
+
+                println!("{} is a mod of {}", folder.display(), found.name());
+            }
+
             Asked::Export {
                 project,
                 into,
@@ -422,7 +440,7 @@ mod here {
             }
 
             Asked::Check { what, json } => checked(&what, json.as_ref())?,
-            Asked::CheckOver { folder, game, json } => checked_over(&folder, &game, json.as_ref())?,
+            Asked::CheckOver { mods, game, json } => checked_over(&mods, &game, json.as_ref())?,
             Asked::Cook { project, json } => cooked(&project, json.as_ref())?,
             Asked::Words {
                 at,

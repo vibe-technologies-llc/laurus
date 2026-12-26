@@ -11,7 +11,11 @@ use laurus_asset::{
 };
 use laurus_scene::{Altered, Alters, Id, Met, Registry, Sort, altered_by};
 
-use super::{Named, Note, PlayedMod};
+use super::{
+    AmissOver, CheckedOver, FoundOver, Named, Note, PlayedMod,
+    fits::{GameIs, LeftOut, Row, left_out_by_what_they_say},
+    found,
+};
 use crate::{
     error::{self, Error},
     packs::{MANIFEST, is_cooked},
@@ -31,18 +35,104 @@ const SOUNDS: &str = "sounds";
 const WORDS: &str = "words";
 const WRITTEN: &str = ".toml";
 
+enum Source {
+    Pack(Pack),
+    Folder(PathBuf),
+}
+
 struct Opened {
     named: Named,
     path: PathBuf,
-    pack: Pack,
+    source: Source,
     without: BTreeSet<String>,
     notes: Vec<Note>,
     brought: BTreeMap<String, BTreeSet<Id>>,
 }
 
-struct Whole {
-    mod_at: usize,
-    digests: Option<Vec<[u8; 32]>>,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MetFile {
+    Target,
+    Changes,
+}
+
+impl Source {
+    fn names(&self) -> Vec<String> {
+        match self {
+            Self::Pack(pack) => pack.names().map(str::to_owned).collect(),
+            Self::Folder(folder) => files::names_of_its_own(folder).into_iter().collect(),
+        }
+    }
+
+    fn bytes_of(&self, file: &str) -> Option<u64> {
+        match self {
+            Self::Pack(pack) => pack.bytes_of(file),
+            Self::Folder(folder) => fs::metadata(folder.join(file))
+                .ok()
+                .filter(fs::Metadata::is_file)
+                .map(|about| about.len()),
+        }
+    }
+
+    fn read_to_string(&self, file: &str) -> io::Result<String> {
+        match self {
+            Self::Pack(pack) => {
+                let mut text = String::new();
+
+                pack.file(file)?.read_to_string(&mut text)?;
+
+                Ok(text)
+            }
+
+            Self::Folder(folder) => fs::read_to_string(folder.join(file)),
+        }
+    }
+
+    fn read_bytes(&self, file: &str) -> io::Result<Vec<u8>> {
+        match self {
+            Self::Pack(pack) => {
+                let mut bytes = Vec::new();
+
+                pack.file(file)?.read_to_end(&mut bytes)?;
+
+                Ok(bytes)
+            }
+
+            Self::Folder(folder) => fs::read(folder.join(file)),
+        }
+    }
+
+    fn digests_of(&self, file: &str) -> Option<Vec<[u8; 32]>> {
+        match self {
+            Self::Pack(pack) => pack.digests_of(file),
+            Self::Folder(_) => None,
+        }
+    }
+
+    fn digest_of_all(&self) -> Option<[u8; 32]> {
+        match self {
+            Self::Pack(pack) => pack.digest_of_all(is_played_by),
+            Self::Folder(_) => None,
+        }
+    }
+}
+
+fn holds_the_same(one: &Source, other: &Source, file: &str) -> bool {
+    if let (Some(these), Some(those)) = (one.digests_of(file), other.digests_of(file)) {
+        return these == those;
+    }
+
+    let Some(bytes) = one.bytes_of(file) else {
+        return false;
+    };
+
+    if other.bytes_of(file) != Some(bytes) || bytes > MOST_BYTES_CHANGED {
+        return false;
+    }
+
+    matches!(
+        (one.read_bytes(file), other.read_bytes(file)),
+        (Ok(these), Ok(those)) if these == those
+    )
 }
 
 fn is_cooked_as(file: &str, shelf: &str) -> bool {
@@ -109,6 +199,27 @@ impl Note {
 }
 
 impl Opened {
+    fn from_source(named: Named, path: PathBuf, source: Source) -> Self {
+        let without: BTreeSet<String> = source
+            .names()
+            .into_iter()
+            .filter(|name| name == MANIFEST || Note::of_what_is_not_let_in(name).is_some())
+            .collect();
+        let notes: BTreeSet<Note> = without
+            .iter()
+            .filter_map(|name| Note::of_what_is_not_let_in(name))
+            .collect();
+
+        Self {
+            named,
+            path,
+            source,
+            without,
+            notes: notes.into_iter().collect(),
+            brought: BTreeMap::new(),
+        }
+    }
+
     fn of((named, path): (Named, PathBuf)) -> Option<Self> {
         let pack = Pack::opened(&path)
             .inspect_err(|error| {
@@ -120,24 +231,15 @@ impl Opened {
             })
             .ok()?;
 
-        let without: BTreeSet<String> = pack
-            .names()
-            .filter(|name| *name == MANIFEST || Note::of_what_is_not_let_in(name).is_some())
-            .map(str::to_owned)
-            .collect();
-        let notes: BTreeSet<Note> = without
-            .iter()
-            .filter_map(|name| Note::of_what_is_not_let_in(name))
-            .collect();
+        Some(Self::from_source(named, path, Source::Pack(pack)))
+    }
 
-        Some(Self {
-            named,
-            path,
-            pack,
-            without,
-            notes: notes.into_iter().collect(),
-            brought: BTreeMap::new(),
-        })
+    fn from_path(named: Named, path: PathBuf) -> Option<Self> {
+        if path.is_dir() {
+            Some(Self::from_source(named, path.clone(), Source::Folder(path)))
+        } else {
+            Self::of((named, path))
+        }
     }
 
     fn notes(&mut self, note: Note) {
@@ -147,17 +249,22 @@ impl Opened {
     }
 
     fn whole_files(&self) -> Vec<String> {
-        self.pack
+        self.source
             .names()
-            .filter(|name| !self.without.contains(*name) && altered_by(name).is_none())
-            .map(str::to_owned)
+            .into_iter()
+            .filter(|name| !self.without.contains(name) && altered_by(name).is_none())
             .collect()
     }
 
     fn changes(&self) -> Vec<(String, String)> {
-        self.pack
+        self.source
             .names()
-            .filter_map(|name| Some((name.to_owned(), altered_by(name)?)))
+            .into_iter()
+            .filter_map(|name| {
+                let target = altered_by(&name)?;
+
+                Some((name, target))
+            })
             .take(MOST_FILES_CHANGED)
             .collect()
     }
@@ -166,26 +273,21 @@ impl Opened {
         let unread = || Note::ChangesUnread {
             file: file.to_owned(),
         };
-        let bytes = self.pack.bytes_of(file).unwrap_or(u64::MAX);
+        let bytes = self.source.bytes_of(file).unwrap_or(u64::MAX);
 
         if bytes > MOST_BYTES_OF_CHANGES {
             return Err(unread());
         }
 
-        let mut text = String::new();
+        let text = self.source.read_to_string(file).map_err(|error| {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                file,
+                "the changes a mod makes could not be read"
+            );
 
-        self.pack
-            .file(file)
-            .and_then(|mut opened| opened.read_to_string(&mut text))
-            .map_err(|error| {
-                tracing::error!(
-                    error = &error as &dyn std::error::Error,
-                    file,
-                    "the changes a mod makes could not be read"
-                );
-
-                unread()
-            })?;
+            unread()
+        })?;
 
         Alters::read(&text).map_err(|error| {
             tracing::error!(
@@ -250,20 +352,51 @@ fn base_of(root: &Path, file: &str, registry: &Registry) -> Result<Altered, Note
     base_at(&path, file, ReadFrom::WhateverIsLaid, registry)
 }
 
+fn base_from_source(source: &Source, file: &str, registry: &Registry) -> Result<Altered, Note> {
+    let not_changed = || Note::CannotBeChanged {
+        file: file.to_owned(),
+    };
+    let bytes = source.bytes_of(file).ok_or_else(not_changed)?;
+
+    if bytes > MOST_BYTES_CHANGED {
+        return Err(not_changed());
+    }
+
+    let text = source.read_to_string(file).map_err(|_| not_changed())?;
+
+    Altered::read(&text, registry).map_err(|error| {
+        tracing::debug!(
+            error = &error as &dyn std::error::Error,
+            file,
+            "a mod changes a file that cannot be changed"
+        );
+
+        not_changed()
+    })
+}
+
 fn entities_beneath(root: &Path, file: &str, registry: &Registry) -> Option<BTreeSet<Id>> {
     Some(base_of(root, file, registry).ok()?.entities())
 }
 
-fn compares_whole_files(opened: &mut [Opened], root: &Path, registry: &Registry) {
-    let mut whole: BTreeMap<String, Whole> = BTreeMap::new();
+fn compares_whole_files(
+    opened: &mut [Opened],
+    root: &Path,
+    registry: &Registry,
+    tracks_brought: bool,
+) -> BTreeMap<String, usize> {
+    let mut whole: BTreeMap<String, usize> = BTreeMap::new();
 
     for at in 0..opened.len() {
         for file in opened[at].whole_files() {
-            let digests = opened[at].pack.digests_of(&file);
             let earlier = whole
                 .get(&file)
-                .filter(|earlier| earlier.digests != digests && !is_cooked(&file))
-                .map(|earlier| opened[earlier.mod_at].named.name.clone());
+                .copied()
+                .filter(|&before| {
+                    !is_cooked(&file)
+                        && !holds_the_same(&opened[before].source, &opened[at].source, &file)
+                })
+                .map(|before| opened[before].named.name.clone());
 
             if let Some(other) = earlier {
                 opened[at].notes(Note::AlsoBroughtBy {
@@ -272,10 +405,11 @@ fn compares_whole_files(opened: &mut [Opened], root: &Path, registry: &Registry)
                 });
             }
 
-            if file.ends_with(WRITTEN)
+            if tracks_brought
+                && file.ends_with(WRITTEN)
                 && !is_cooked(&file)
                 && let Some(beneath) = entities_beneath(root, &file, registry)
-                && let Some(says) = says_of(&opened[at].pack, &file, registry)
+                && let Some(says) = says_of(&opened[at].source, &file, registry)
             {
                 let brings: BTreeSet<Id> = says.difference(&beneath).cloned().collect();
 
@@ -284,46 +418,47 @@ fn compares_whole_files(opened: &mut [Opened], root: &Path, registry: &Registry)
                 }
             }
 
-            whole.insert(
-                file,
-                Whole {
-                    mod_at: at,
-                    digests,
-                },
-            );
+            whole.insert(file, at);
         }
     }
+
+    whole
 }
 
-fn says_of(pack: &Pack, file: &str, registry: &Registry) -> Option<BTreeSet<Id>> {
-    pack.bytes_of(file)
+fn says_of(source: &Source, file: &str, registry: &Registry) -> Option<BTreeSet<Id>> {
+    source
+        .bytes_of(file)
         .filter(|bytes| *bytes <= MOST_BYTES_CHANGED)?;
 
-    let mut text = String::new();
-
-    pack.file(file).ok()?.read_to_string(&mut text).ok()?;
+    let text = source.read_to_string(file).ok()?;
 
     Some(Altered::read(&text, registry).ok()?.entities())
 }
 
-fn made_of_changes(
+fn applies_changes(
     opened: &mut [Opened],
-    root: &Path,
+    base: impl Fn(&[Opened], &str) -> Result<Altered, Note>,
     registry: &Registry,
-) -> BTreeMap<String, Vec<u8>> {
+    met_file: MetFile,
+) -> (BTreeMap<String, Altered>, usize) {
     let mut altered: BTreeMap<String, Altered> = BTreeMap::new();
+    let mut files = 0;
 
-    for one in opened.iter_mut() {
-        for (changes, file) in one.changes() {
+    for at in 0..opened.len() {
+        let changes = opened[at].changes();
+
+        files += changes.len();
+
+        for (changes, file) in changes {
             if is_not_changed(&file) {
-                one.notes(Note::CannotBeChanged { file });
+                opened[at].notes(Note::CannotBeChanged { file });
 
                 continue;
             }
 
-            let read = one.alters(&changes).and_then(|alters| {
+            let read = opened[at].alters(&changes).and_then(|alters| {
                 if !altered.contains_key(&file) {
-                    altered.insert(file.clone(), base_of(root, &file, registry)?);
+                    altered.insert(file.clone(), base(opened, &file)?);
                 }
 
                 Ok(alters)
@@ -333,22 +468,43 @@ fn made_of_changes(
                 Ok(alters) => alters,
 
                 Err(note) => {
-                    one.notes(note);
+                    opened[at].notes(note);
 
                     continue;
                 }
             };
 
+            let named = opened[at].named.name.clone();
+            let met_named = match met_file {
+                MetFile::Target => file.clone(),
+                MetFile::Changes => changes,
+            };
+
             if let Some(altered) = altered.get_mut(&file) {
-                for met in altered.is_altered_by(&alters, &one.named.name, registry) {
-                    one.notes(Note::Met {
-                        file: file.clone(),
+                for met in altered.is_altered_by(&alters, &named, registry) {
+                    opened[at].notes(Note::Met {
+                        file: met_named.clone(),
                         met,
                     });
                 }
             }
         }
     }
+
+    (altered, files)
+}
+
+fn made_of_changes(
+    opened: &mut [Opened],
+    root: &Path,
+    registry: &Registry,
+) -> BTreeMap<String, Vec<u8>> {
+    let (altered, _) = applies_changes(
+        opened,
+        |_, file| base_of(root, file, registry),
+        registry,
+        MetFile::Target,
+    );
 
     for (file, altered) in &altered {
         for (id, who) in altered.added() {
@@ -397,7 +553,7 @@ pub(super) fn laid(
     let mut opened: Vec<Opened> = mods.into_iter().filter_map(Opened::of).collect();
 
     not_laid(files::lay_with(root, beneath(), BTreeMap::new()));
-    compares_whole_files(&mut opened, root, registry);
+    compares_whole_files(&mut opened, root, registry, true);
 
     let with_mods = || {
         beneath()
@@ -420,12 +576,84 @@ pub(super) fn laid(
     opened
         .into_iter()
         .map(|one| PlayedMod {
-            digest: one.pack.digest_of_all(is_played_by),
+            digest: one.source.digest_of_all(),
             named: one.named,
             notes: one.notes,
             brought: one.brought,
         })
         .collect()
+}
+
+pub(super) fn checked(
+    mods: &[PathBuf],
+    game: &GameIs,
+    root: &Path,
+    registry: &Registry,
+) -> CheckedOver {
+    let mut rows: Vec<Row> = mods
+        .iter()
+        .map(|path| Row {
+            found: found::at(path),
+            is_on: true,
+            left_out: None,
+        })
+        .collect();
+
+    left_out_by_what_they_say(&mut rows, game, false);
+
+    let mut opened = Vec::new();
+    let mut slot_of: Vec<Option<usize>> = Vec::with_capacity(rows.len());
+
+    for row in &mut rows {
+        if !row.is_played() {
+            slot_of.push(None);
+
+            continue;
+        }
+
+        match Opened::from_path(row.found.named.clone(), row.found.pack.clone()) {
+            Some(one) => {
+                slot_of.push(Some(opened.len()));
+                opened.push(one);
+            }
+
+            None => {
+                row.left_out = Some(LeftOut::Unreadable);
+                slot_of.push(None);
+            }
+        }
+    }
+
+    let whole = compares_whole_files(&mut opened, root, registry, false);
+    let (_, files) = applies_changes(
+        &mut opened,
+        |opened, file| match whole.get(file).copied() {
+            Some(at) => base_from_source(&opened[at].source, file, registry),
+            None => base_of(root, file, registry),
+        },
+        registry,
+        MetFile::Changes,
+    );
+
+    let mut findings = Vec::new();
+
+    for (row, slot) in rows.into_iter().zip(slot_of) {
+        if let Some(why) = row.left_out {
+            findings.push(FoundOver {
+                mod_name: row.found.named.name,
+                is: AmissOver::LeftOut(why),
+            });
+        } else if let Some(slot) = slot {
+            for note in &opened[slot].notes {
+                findings.push(FoundOver {
+                    mod_name: opened[slot].named.name.clone(),
+                    is: AmissOver::Note(note.clone()),
+                });
+            }
+        }
+    }
+
+    CheckedOver { files, findings }
 }
 
 pub(super) fn alters_in(path: &Path) -> error::Result<Alters> {

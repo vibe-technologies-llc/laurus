@@ -3,9 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_runtime::{
-    Folders, GAME, Game, ModNote, Opened, Uses, met_by_a_folder, scene_asked_for,
-};
+use laurus_runtime::{Folders, GAME, Game, Opened, Uses, mods_checked_over, scene_asked_for};
 
 use crate::{
     asked::Told,
@@ -74,46 +72,39 @@ fn game_in(folder: &Path) -> PathBuf {
     }
 }
 
-pub fn checked_over(folder: &Path, game: &Path, json: Option<&Told>) -> Result<()> {
+pub fn checked_over(mods: &[PathBuf], game: &Path, json: Option<&Told>) -> Result<()> {
     let opened = Opened::at(&game_in(game))?;
-    let checked = met_by_a_folder(folder, &opened.folder, Game::default().registry());
-    let amiss: Vec<ModNote> = checked
-        .iter()
-        .flat_map(|(changes, met)| match met {
-            Ok(met) => met
-                .iter()
-                .map(|met| ModNote::Met {
-                    file: changes.clone(),
-                    met: met.clone(),
-                })
-                .collect(),
-            Err(note) => vec![note.clone()],
-        })
-        .collect();
-
+    let checked = mods_checked_over(mods, &opened, Game::default().registry());
+    let broken = checked.how_many_fail();
     let mut out = stdout().lock();
     let is_quiet = prose_is_left_out(json);
 
     if !is_quiet {
-        for note in &amiss {
-            writeln!(out, "{note}").ok();
+        for found in &checked.findings {
+            writeln!(out, "{found}").ok();
         }
     }
 
-    document_told(json, || ModNote::document_of_changes(&amiss, checked.len()))?;
+    document_told(json, || checked.document())?;
 
-    if !amiss.is_empty() {
-        return Err(Error::ChangesAmiss { amiss: amiss.len() });
+    if broken > 0 {
+        return Err(Error::ChangesAmiss { amiss: broken });
     }
 
     if is_quiet {
         return Ok(());
     }
 
+    let tail = if checked.findings.is_empty() {
+        ""
+    } else {
+        "; what is told above fails no check"
+    };
+
     writeln!(
         out,
-        "every change finds what it is of, in {} files",
-        checked.len()
+        "every change finds what it is of, in {} files{tail}",
+        checked.files
     )
     .ok();
 

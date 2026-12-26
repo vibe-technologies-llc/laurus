@@ -73,7 +73,7 @@ cargo run --release -p laurus-editor               # start the editor on its hub
 cargo run --release -p laurus-editor -- sponza     # edit a scene
 cargo run --release -p laurus -- capture sponza    # write sponza.png
 cargo run --release -p laurus -- film arrival      # make a film of its cutscene, arrival.webm
-cargo run --release -p laurus -- new my-game       # begin a project
+cargo run --release -p laurus -- new my-game       # begin a project (or with --mod-of a mod)
 cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
 cargo run --release -p laurus -- cook my-game      # cook all it needs before it is opened
 cargo run --release -p laurus -- sweep             # what can go of the library of cooked files

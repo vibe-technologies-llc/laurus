@@ -76,8 +76,11 @@ own. Names are compared as `words_of` makes them, so case and spaces do not matt
 - **Two play together only with the same mods** (`Greeting`): name, release, order and a digest of the files the game is
   played by. Sounds, films, fonts, words and cooked textures do not count (`is_played_by`); pictures do, since ground is made
   of them. A mod of none but those is told to nobody. Both sides know what differs (`mods_that_differ`).
-- `laurus pack` refuses a mod whose changes do not read, and `laurus check <folder> --over <game>` says those that find
-  nothing (`met_by_a_folder`).
+- `laurus pack` refuses a mod whose changes do not read, and `laurus check <mod>... --over <game>` holds one or more mod
+  folders or `.laurus` packs in order against the game and each other (`mods_checked_over`, `CheckedOver`, `FoundOver`,
+  `met_by_a_folder` for a lone folder's changes): `left_out_by_what_they_say` tells another game, other releases, missing
+  `needs`, `cannot_be_with` and unreadable mods, changes are reckoned over the game and each other (`Met::ByBoth` and
+  `AlsoBroughtBy` are told with the later winning and fail no check), and `--json` carries every finding typed.
 
 ## Making one
 
@@ -96,6 +99,9 @@ own. Names are compared as `words_of` makes them, so case and spaces do not matt
 - **`--mod <file>` tries one for a run** (`tries_the_mod`), window or served: it goes by `left_out_by_what_they_say` as any
   other, is refused with the reason where it would be left out, and neither reads nor writes what the person has chosen. A
   game whose program is its own has the option only where that program reads it.
+- **`laurus new <folder> --mod-of <game>`** begins a mod through `GameToMod::at` and `GameToMod::begins_a_mod`, for a game
+  given by the folder of an export or of a project that takes mods, refusing one that does not (`TakesNoMods`) or a folder
+  that is not empty (`AlreadyThere`).
 - **The check of a mod's folder** (`Uses::of`) reads each file as it comes out over the game, says every note of the changes
   and every file no game lets in as `Finding::OfAMod`, and does not call a file unnamed that the game has too.
 
