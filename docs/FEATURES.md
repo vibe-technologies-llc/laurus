@@ -291,7 +291,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Regions asked for by scripts, tried on a card** (`regions.md`): the tests of `crates/laurus-runtime/tests/regions.rs` need one and never ran since. Left: those run, and what fades and stutters as one is brought in and let go looked at.
 - [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; held or pressed once set by a script; and a tape that hears again the press `bind` waited for.
 - [S] **Weight that rests, further** (`physics.md`, `breaking.md`): who joined reads 0 from `carries`, as their bodies are led, and a thing that gives way under its load was never looked at on a card.
-- [S] **Tools of a project's own, further** (`tools.md`): they cannot read a table (`table_of`), warn without giving up the run, set a thing down, or have a key.
 
 ## Animation
 
