@@ -40,6 +40,12 @@ const LANGUAGE: &str = "language";
 const FONTS: &str = "fonts";
 const SUBTITLE_FONT: &str = "subtitle_font";
 const KEYS_IN_CODE: &str = "keys_in_code";
+const SUMMARY: &str = "summary";
+const DESCRIPTION: &str = "description";
+const MADE_BY: &str = "made_by";
+const HOMEPAGE: &str = "homepage";
+const LICENCE: &str = "licence";
+const SCHEMES_OF_A_HOMEPAGE: [&str; 2] = ["https://", "http://"];
 const ANY_ENDING: char = '*';
 const SOUND: &str = "sound";
 const GROUPS: &str = "groups";
@@ -59,6 +65,15 @@ pub enum Lighting {
 pub enum KeyInCode<'a> {
     Whole(&'a str),
     Beginning(&'a str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum About {
+    Summary,
+    Description,
+    MadeBy,
+    Homepage,
+    Licence,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +108,11 @@ pub struct Project {
     pub fonts: BTreeMap<String, String>,
     pub subtitle_font: Option<String>,
     pub keys_in_code: Vec<String>,
+    pub summary: Option<String>,
+    pub description: Option<String>,
+    pub made_by: Option<String>,
+    pub homepage: Option<String>,
+    pub licence: Option<String>,
     besides: Table,
 }
 
@@ -136,6 +156,11 @@ impl Default for Project {
             fonts: BTreeMap::new(),
             subtitle_font: None,
             keys_in_code: Vec::new(),
+            summary: None,
+            description: None,
+            made_by: None,
+            homepage: None,
+            licence: None,
             besides: Table::new(),
         }
     }
@@ -172,6 +197,43 @@ pub fn key_in_code(said: &str) -> Option<KeyInCode<'_>> {
     } else {
         KeyInCode::Whole(key)
     })
+}
+
+impl About {
+    pub const fn longest(self) -> usize {
+        match self {
+            Self::Summary => 200,
+            Self::Description => 4000,
+            Self::MadeBy | Self::Licence => 100,
+            Self::Homepage => 500,
+        }
+    }
+
+    pub fn takes(self, said: &str) -> bool {
+        let breaks_lines = self == Self::Description;
+        let is_clean = said
+            .chars()
+            .all(|letter| !letter.is_control() || breaks_lines && "\n\r\t".contains(letter));
+        let is_an_address = self != Self::Homepage
+            || !said.contains(char::is_whitespace)
+                && SCHEMES_OF_A_HOMEPAGE.iter().any(|scheme| {
+                    said.strip_prefix(scheme)
+                        .is_some_and(|after| !after.is_empty())
+                });
+
+        !said.trim().is_empty()
+            && said.chars().count() <= self.longest()
+            && is_clean
+            && is_an_address
+    }
+}
+
+fn said_about(says: &mut Table, key: &'static str, about: About) -> Result<Option<String>> {
+    let said = said(says, key, |said| {
+        text(said).filter(|said| said.trim().is_empty() || about.takes(said))
+    })?;
+
+    Ok(said.filter(|said| !said.trim().is_empty()))
 }
 
 fn taken<T: PartialEq>(held: &mut T, before: &T, after: T) {
@@ -436,6 +498,11 @@ impl Project {
             fonts,
             subtitle_font,
             keys_in_code,
+            summary,
+            description,
+            made_by,
+            homepage,
+            licence,
             besides: _,
         } = after;
         let said_of = |release: &Option<Release>| release.as_ref().map(ToString::to_string);
@@ -488,6 +555,11 @@ impl Project {
             subtitle_font,
         );
         taken(&mut self.keys_in_code, &before.keys_in_code, keys_in_code);
+        taken(&mut self.summary, &before.summary, summary);
+        taken(&mut self.description, &before.description, description);
+        taken(&mut self.made_by, &before.made_by, made_by);
+        taken(&mut self.homepage, &before.homepage, homepage);
+        taken(&mut self.licence, &before.licence, licence);
     }
 
     pub fn read(written: &str) -> Result<Self> {
@@ -517,6 +589,11 @@ impl Project {
         let sound = said(&mut says, SOUND, table)?.unwrap_or_default();
         let fonts = files_by_name(&mut says, FONTS)?;
         let subtitle_font = file_within(&mut says, SUBTITLE_FONT)?;
+        let summary = said_about(&mut says, SUMMARY, About::Summary)?;
+        let description = said_about(&mut says, DESCRIPTION, About::Description)?;
+        let made_by = said_about(&mut says, MADE_BY, About::MadeBy)?;
+        let homepage = said_about(&mut says, HOMEPAGE, About::Homepage)?;
+        let licence = said_about(&mut says, LICENCE, About::Licence)?;
 
         Ok(Self {
             name: said(&mut says, NAME, text)?.unwrap_or_default(),
@@ -543,6 +620,11 @@ impl Project {
             fonts,
             subtitle_font,
             keys_in_code: said(&mut says, KEYS_IN_CODE, keys_in_code)?.unwrap_or_default(),
+            summary,
+            description,
+            made_by,
+            homepage,
+            licence,
             besides: says,
         })
     }
@@ -570,6 +652,11 @@ impl Project {
             (TESTS, &self.tests),
             (LANGUAGE, &self.language),
             (SUBTITLE_FONT, &self.subtitle_font),
+            (SUMMARY, &self.summary),
+            (DESCRIPTION, &self.description),
+            (MADE_BY, &self.made_by),
+            (HOMEPAGE, &self.homepage),
+            (LICENCE, &self.licence),
         ] {
             if let Some(said) = said {
                 says.insert(key.to_owned(), Value::String(said.clone()));
@@ -632,8 +719,8 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::{
-        KeyInCode, Lighting, PackageRefused, Project, is_a_group_name, is_a_pack_name, key_in_code,
-        refusal_of_a_package,
+        About, KeyInCode, Lighting, PackageRefused, Project, is_a_group_name, is_a_pack_name,
+        key_in_code, refusal_of_a_package,
     };
     use crate::{error::Error, release::Release};
 
@@ -711,6 +798,44 @@ mod tests {
                     read(&format!("keys_in_code = {wrong}\n")),
                     Err(Error::SaysWrong { .. })
                 ),
+                "{wrong}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_said_of_a_game_is_kept_as_said_and_nothing_of_it_is_said_unasked() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let read = |more: &str| Project::read(&format!("{older}{more}"));
+
+        let said = read(
+            "summary = \"A walk\"\ndescription = \"\"\"\nOne & two.\n\nThree <.\"\"\"\nmade_by = \"Us\"\nhomepage = \"https://walk.example/?a=1&b=2\"\nlicence = \"GPL-3.0-or-later\"\n",
+        )
+        .expect("all of it");
+        let none = read("summary = \"\"\n").expect("none of it");
+
+        assert_eq!(said.summary.as_deref(), Some("A walk"));
+        assert_eq!(said.description.as_deref(), Some("One & two.\n\nThree <."));
+        assert_eq!(Project::read(&said.written()).expect("a project"), said);
+        assert_eq!(none.summary, None);
+        assert_eq!(
+            Project::named("Walk", "start.toml").written(),
+            "laurus = \"project\"\nversion = 2\n\nname = \"Walk\"\nopens = \"start.toml\"\n"
+        );
+
+        let long = "a".repeat(About::Summary.longest() + 1);
+
+        for wrong in [
+            format!("summary = \"{long}\""),
+            "summary = \"two\\nlines\"".to_owned(),
+            "made_by = 3".to_owned(),
+            "homepage = \"walk.example\"".to_owned(),
+            "homepage = \"https://\"".to_owned(),
+            "homepage = \"https://a b\"".to_owned(),
+            "licence = \"a\\u0001\"".to_owned(),
+        ] {
+            assert!(
+                matches!(read(&wrong), Err(Error::SaysWrong { .. })),
                 "{wrong}"
             );
         }

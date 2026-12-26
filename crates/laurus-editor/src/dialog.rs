@@ -74,6 +74,7 @@ pub const MESSAGE_OF_THE_COMMIT: &str = "Message of the commit";
 const ROWS_OF_A_MENDED_MESSAGE: usize = 4;
 
 pub const EXPORT_ANYWAY: &str = "Export anyway";
+pub const AS_ONE_FILE_TOO: &str = "As one file too";
 pub const THE_FILE: &str = "Replace";
 pub const TAKES_ITS_PLACE: &str = "With";
 pub const REPLACES: &str = "Replace it";
@@ -111,6 +112,7 @@ pub enum Dialog {
     Export {
         typed: String,
         program: Option<String>,
+        one_file: bool,
     },
     Exported(Box<Sizes>),
     ExportRefused(Box<RefusedExport>),
@@ -196,6 +198,7 @@ pub struct RefusedExport {
     pub into: PathBuf,
     pub why: String,
     pub found: Vec<String>,
+    pub one_file: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,8 +243,14 @@ pub enum Answer {
         name: String,
         stands: Standpoint,
     },
-    Export(String),
-    ExportAnyway(PathBuf),
+    Export {
+        folder: String,
+        one_file: bool,
+    },
+    ExportAnyway {
+        into: PathBuf,
+        one_file: bool,
+    },
     Records(String),
     Film(ToFilm),
     NewBranch(String),
@@ -437,23 +446,11 @@ impl Dialog {
                         },
                     ),
 
-                    Self::Export { typed, program } => named(
-                        ui,
-                        (
-                            "Export the project",
-                            &match program {
-                                Some(program) => format!(
-                                    "Makes a folder that runs by itself, with all the game needs. {program}."
-                                ),
-                                None => "Makes a folder that runs by itself, with all the game needs"
-                                    .to_owned(),
-                            },
-                        ),
-                        "Export",
-                        "Folder to export into",
+                    Self::Export {
                         typed,
-                        Answer::Export,
-                    ),
+                        program,
+                        one_file,
+                    } => exports(ui, typed, program.as_deref(), one_file),
 
                     Self::Exported(sizes) => shipped(ui, sizes),
                     Self::ExportRefused(refused) => not_exported(ui, refused),
@@ -609,7 +606,10 @@ fn not_exported(ui: &mut Ui, refused: &RefusedExport) -> Option<Answer> {
 
     answered(ui, |ui| {
         if confirm(ui, EXPORT_ANYWAY, true) {
-            return Some(Answer::ExportAnyway(refused.into.clone()));
+            return Some(Answer::ExportAnyway {
+                into: refused.into.clone(),
+                one_file: refused.one_file,
+            });
         }
 
         cancels(ui)
@@ -685,6 +685,44 @@ fn named(
 
     let answer = answered(ui, |ui| {
         if confirm(ui, does, is_said) {
+            return Some(given());
+        }
+
+        cancels(ui)
+    });
+
+    answer.or_else(|| (entered && is_said).then(given))
+}
+
+fn exports(
+    ui: &mut Ui,
+    typed: &mut String,
+    program: Option<&str>,
+    one_file: &mut bool,
+) -> Option<Answer> {
+    let line = match program {
+        Some(program) => {
+            format!("Makes a folder that runs by itself, with all the game needs. {program}.")
+        }
+
+        None => "Makes a folder that runs by itself, with all the game needs".to_owned(),
+    };
+
+    headed(ui, "Export the project", &line);
+
+    let entered = typed_path(ui, "Folder to export into", typed);
+
+    look::checkbox(ui, one_file, AS_ONE_FILE_TOO)
+        .on_hover_text("A .tar.gz beside the folder, with its sum, to hand on");
+
+    let is_said = !typed.trim().is_empty();
+    let given = || Answer::Export {
+        folder: typed.trim().to_owned(),
+        one_file: *one_file,
+    };
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, "Export", is_said) {
             return Some(given());
         }
 

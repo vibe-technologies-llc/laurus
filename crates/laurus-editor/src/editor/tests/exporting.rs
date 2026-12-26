@@ -1,4 +1,4 @@
-use std::{fs, thread, time::Duration};
+use std::{fs, path::Path, thread, time::Duration};
 
 use laurus_platform::Key;
 use tracing::Level;
@@ -12,6 +12,13 @@ use crate::{
 
 const FRAMES_UNTIL_IT_WAS_DONE: usize = 1000;
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
+
+fn exporting_into(into: &Path) -> Answer {
+    Answer::Export {
+        folder: into.to_str().expect("a path").to_owned(),
+        one_file: false,
+    }
+}
 
 fn a_project_with_a_game(named: &str) -> Option<Driven> {
     let driven = Driven::with(named, |folder| {
@@ -58,9 +65,7 @@ fn a_project_is_exported_from_the_menu_into_the_folder_asked_for_and_the_outcome
 
     assert!(matches!(driven.editor.dialog, Some(Dialog::Export { .. })));
 
-    driven
-        .editor
-        .answered(Answer::Export(into.to_str().expect("a path").to_owned()));
+    driven.editor.answered(exporting_into(&into));
 
     assert_eq!(
         driven.editor.bench.exporting.going_into(),
@@ -76,7 +81,7 @@ fn a_project_is_exported_from_the_menu_into_the_folder_asked_for_and_the_outcome
     assert!(last.said.ends_with(&format!("into {}", into.display())));
     assert!(into.join("game.laurus").is_file());
     assert!(into.join("lifts").is_file());
-    assert!(into.join("lifts.desktop").is_file());
+    assert!(into.join("SHA256SUMS").is_file());
     assert!(into.join("icons/256x256.png").is_file());
 }
 
@@ -108,9 +113,7 @@ fn an_export_without_the_game_beside_the_editor_says_so_and_goes_nowhere() {
     let into = driven.folder.join("out");
 
     driven.editor.bench.exporting = Exporting::of(Some(driven.folder.join("not-there")));
-    driven
-        .editor
-        .answered(Answer::Export(into.to_str().expect("a path").to_owned()));
+    driven.editor.answered(exporting_into(&into));
 
     let last = driven.editor.bench.messages.last().expect("a message");
 
@@ -130,9 +133,7 @@ fn an_export_of_a_broken_project_shows_what_is_broken_and_goes_past_it_when_aske
 
     fs::write(driven.folder.join("turns.rhai"), "fn begins( {").expect("a script");
     driven.has_a_game();
-    driven
-        .editor
-        .answered(Answer::Export(into.to_str().expect("a path").to_owned()));
+    driven.editor.answered(exporting_into(&into));
     driven.waits_for_the_export();
 
     match &driven.editor.dialog {
@@ -152,7 +153,10 @@ fn an_export_of_a_broken_project_shows_what_is_broken_and_goes_past_it_when_aske
     assert!(!into.exists());
 
     driven.editor.dialog = None;
-    driven.editor.answered(Answer::ExportAnyway(into.clone()));
+    driven.editor.answered(Answer::ExportAnyway {
+        into: into.clone(),
+        one_file: false,
+    });
     driven.waits_for_the_export();
 
     assert!(into.join("game.laurus").is_file());

@@ -558,7 +558,7 @@ fn the_definitions_an_editor_reads_beside_the_scripts_are_never_packed() {
 }
 
 #[test]
-fn an_exported_folder_holds_a_desktop_entry_that_names_its_program_and_icons() {
+fn an_exported_folder_holds_its_icons_at_every_usual_size() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);
     let into = scratch.path("export");
@@ -570,17 +570,6 @@ fn an_exported_folder_holds_a_desktop_entry_that_names_its_program_and_icons() {
         &scratch.path("program"),
     )
     .expect("an export");
-
-    let entry = fs::read_to_string(into.join("a-game-of-mine.desktop")).expect("an entry");
-    let lines: Vec<&str> = entry.lines().collect();
-    let program = into.join("a-game-of-mine");
-    let icon = into.join("icons/256x256.png");
-
-    assert_eq!(lines[0], "[Desktop Entry]");
-    assert!(lines.contains(&"Name=A Game: of mine"));
-    assert!(lines.contains(&format!("Exec={}", program.display()).as_str()));
-    assert!(lines.contains(&format!("Icon={}", icon.display()).as_str()));
-    assert!(lines.contains(&"Type=Application"));
 
     for side in [16, 24, 32, 48, 64, 96, 128, 256] {
         let path = into.join(format!("icons/{side}x{side}.png"));
@@ -618,7 +607,6 @@ fn holds_the_badge_as_its_icon(in_blocks: bool) {
     )
     .expect("an export");
 
-    let entry = fs::read_to_string(into.join("badged.desktop")).expect("an entry");
     let mut sizes: Vec<_> = fs::read_dir(into.join("icons"))
         .expect("icons")
         .map(|found| {
@@ -633,10 +621,6 @@ fn holds_the_badge_as_its_icon(in_blocks: bool) {
     sizes.sort();
 
     assert_eq!(sizes, ["16x16.png", "32x32.png", "64x64.png"]);
-    assert!(entry.contains(&format!(
-        "Icon={}\n",
-        into.join("icons/64x64.png").display()
-    )));
 }
 
 #[test]
@@ -865,6 +849,7 @@ fn exported_as(
         Shipping {
             layout: Layout::Kept,
             anyway: false,
+            one_file: false,
         },
         &mut |line| told.push(line.to_owned()),
     );
@@ -1241,6 +1226,7 @@ fn an_update_of_an_export_moves_little_more_than_what_changed() {
         Shipping {
             layout: Layout::Anew,
             anyway: true,
+            one_file: false,
         },
         &mut |_| {},
     )
@@ -1267,6 +1253,7 @@ fn given_anyway(
         Shipping {
             layout: Layout::Kept,
             anyway: true,
+            one_file: false,
         },
         &mut |_| {},
     )

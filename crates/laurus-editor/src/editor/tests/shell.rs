@@ -341,6 +341,7 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
         Dialog::Export {
             typed: typed(),
             program: Some("Packs the program bin/game".to_owned()),
+            one_file: false,
         },
         Dialog::Exported(Box::default()),
         Dialog::NewBranch { typed: typed() },

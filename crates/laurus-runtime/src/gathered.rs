@@ -15,6 +15,7 @@ use laurus_scene::{
 
 use crate::{
     along::ahead::LaidAcross,
+    archive::is_one_file_of_an_export,
     decals::pictures_of_a_decal,
     error::{Error, Result},
     export::GAME,
@@ -138,7 +139,7 @@ pub fn files_in(
             continue;
         }
 
-        if is.is_file() && !is_a_pack(&path) {
+        if is.is_file() && !is_a_pack(&path) && !is_one_file_of_an_export(&path) {
             all.push(path);
         } else if is.is_dir() && deep < DEEPEST && !path.join(GAME).is_file() {
             files_in(&path, but_not, deep + 1, all)?;

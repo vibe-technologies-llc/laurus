@@ -102,6 +102,7 @@ pub fn exported_past_what_is_broken(
     let past_it = Shipping {
         layout: Layout::Kept,
         anyway: true,
+        one_file: false,
     };
 
     exported_with(

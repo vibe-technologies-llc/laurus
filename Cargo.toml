@@ -102,6 +102,7 @@ epaint_default_fonts = {
 evdev = { version = "0.13.2", default-features = false }
 exr = { version = "1.74.3", default-features = false }
 fdeflate = "0.3.7"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 fbx-rs = { version = "0.1.4", default-features = false }
 gix = {
     version = "0.91.0",

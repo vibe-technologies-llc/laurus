@@ -43,6 +43,8 @@ laurus rendezvous [--port n]
 laurus new <folder>
 laurus new <folder> --mod-of <game>
 laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch] [--anyway]
+              [--one-file]
+laurus --install-entry | --remove-entry
 laurus cook [project] [--json [file.json]]
 laurus check [project|scene] [--json [file.json]]
 laurus check <mod>... --over <game> [--json [file.json]]
@@ -110,7 +112,18 @@ folder scenes one stands in, and writes it to scenes/pictures.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked, and licences.txt with the engine's own fonts and
-what others made. It goes to export in the project's folder.
+what others made. It goes to export in the project's folder. Icons for the desktop lie beside them,
+and SHA256SUMS, which sha256sum --check reads in that folder.
+With --one-file the folder is also packed into one file beside it, named after the game, its release,
+the system and the processor, as walk-1.2-linux-x86_64.tar.gz, with the sum of it beside as .sha256.
+The same export twice gives the same bytes, and nothing of who made it or where is written in it.
+An exported game is put into the menu by whoever has it: run in its folder, the game with
+--install-entry writes a desktop entry and its icons under $XDG_DATA_HOME (~/.local/share), naming
+the program where it lies now, and says what it wrote; run again after the folder is moved, it mends
+it. --remove-entry takes both out again. Nothing is ever installed unasked.
+Where the project says anything of the game for a shop (summary, description, made_by, homepage and
+licence in project.toml), an AppStream metainfo file is written too; it needs a name, a summary and a
+description, and the export says which of them is missing.
 The program is this one unless --program names another, anywhere, or the project.toml names one of
 its own as program, or a cargo package in its folder as program_package, which is then built in
 release as it is exported, and only then. Such a program is checked to be one this system can run
@@ -382,6 +395,11 @@ pub enum Asked {
         sizes: Option<PathBuf>,
         from_scratch: bool,
         anyway: bool,
+        one_file: bool,
+    },
+
+    Entry {
+        installs: bool,
     },
 
     Cook {
@@ -553,6 +571,9 @@ struct Options {
     sizes: Option<PathBuf>,
     from_scratch: bool,
     anyway: bool,
+    one_file: bool,
+    install_entry: bool,
+    remove_entry: bool,
     over: Option<PathBuf>,
     mod_of: Option<PathBuf>,
     samples: Option<u32>,
@@ -865,6 +886,9 @@ impl Options {
                 "--sizes" => options.sizes = Some(value()?.into()),
                 "--from-scratch" => options.from_scratch = true,
                 "--anyway" => options.anyway = true,
+                "--one-file" => options.one_file = true,
+                "--install-entry" => options.install_entry = true,
+                "--remove-entry" => options.remove_entry = true,
                 "--over" => options.over = Some(value()?.into()),
                 "--mod-of" => options.mod_of = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
@@ -1027,6 +1051,16 @@ impl Asked {
             return Ok(Self::Version);
         }
 
+        if options.install_entry || options.remove_entry {
+            if !words.is_empty() || options.install_entry && options.remove_entry {
+                return Err(Error::EntryBesideMore);
+            }
+
+            return Ok(Self::Entry {
+                installs: options.install_entry,
+            });
+        }
+
         match words.as_slice() {
             ["help"] => Ok(Self::Help),
             ["version"] => Ok(Self::Version),
@@ -1149,6 +1183,7 @@ impl Asked {
                     sizes: options.sizes,
                     from_scratch: options.from_scratch,
                     anyway: options.anyway,
+                    one_file: options.one_file,
                     project,
                 })
             }
@@ -1846,6 +1881,7 @@ mod tests {
             sizes: None,
             from_scratch: false,
             anyway: false,
+            one_file: false,
         };
 
         let here = asked("export").expect("the project here");
@@ -1866,6 +1902,33 @@ mod tests {
             asked("export --anyway"),
             Ok(Asked::Export { anyway: true, .. })
         ));
+        assert!(matches!(
+            asked("export --one-file"),
+            Ok(Asked::Export { one_file: true, .. })
+        ));
+    }
+
+    #[test]
+    fn an_exported_game_is_put_into_the_menu_or_taken_out_by_that_flag_alone() {
+        assert_eq!(
+            asked("--install-entry").expect("installs"),
+            Asked::Entry { installs: true }
+        );
+        assert_eq!(
+            asked("--remove-entry").expect("removes"),
+            Asked::Entry { installs: false }
+        );
+
+        for wrong in [
+            "--install-entry --remove-entry",
+            "--install-entry walk",
+            "export --remove-entry",
+        ] {
+            assert!(
+                matches!(asked(wrong), Err(Error::EntryBesideMore)),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

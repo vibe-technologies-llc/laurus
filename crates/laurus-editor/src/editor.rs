@@ -12,9 +12,10 @@ use laurus_git::{TakenBack, Tracks};
 use laurus_platform::{Cursor, Event, Key, Placed, Position, Press, Size, Steer, Trees};
 use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
-    Around, Beside, Crashes, Desk, During, Folders, Game, Language, Lookout, Makes, OnShow, Opened,
-    Overheard, Overseer, Oversight, Sample, Samples, Snapshot, Stage, TestsChosen, Watched, Where,
-    Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played, is_made_over_a_game, scene_asked_for,
+    Around, Beside, Crashes, Desk, During, Exported, Folders, Game, Language, Layout, Lookout,
+    Makes, OnShow, Opened, Overheard, Overseer, Oversight, Sample, Samples, Shipping, Snapshot,
+    Stage, TestsChosen, Watched, Where, Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played,
+    is_made_over_a_game, scene_asked_for,
     settings::{Change as Adjust, NetworkChosen},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written, name_of_a_made_clip};
@@ -95,7 +96,11 @@ const ONE_FRAME_IN_FOR_A_VIEW_NOT_WORKED_IN: u32 = 3;
 const FRAMES_UNTIL_A_STILL_VIEW_RESTS: u32 = 32;
 const GIVES_THE_KEYS_TO_THE_NEXT: Key = Key::F4;
 
-fn refused_export(into: &Path, error: &laurus_runtime::Error) -> Option<RefusedExport> {
+fn refused_export(
+    into: &Path,
+    one_file: bool,
+    error: &laurus_runtime::Error,
+) -> Option<RefusedExport> {
     let (why, found) = match error {
         laurus_runtime::Error::ExportOfTheBroken { found } => (
             format!(
@@ -120,7 +125,51 @@ fn refused_export(into: &Path, error: &laurus_runtime::Error) -> Option<RefusedE
         into: into.to_owned(),
         why,
         found,
+        one_file,
     })
+}
+
+fn said_of_what_is_handed_on(exported: &Exported) -> Vec<(Level, String)> {
+    let mut said = Vec::new();
+
+    if !exported.shop_lacks.is_empty() {
+        let lacks: Vec<&str> = exported
+            .shop_lacks
+            .iter()
+            .map(|wanted| wanted.said())
+            .collect();
+
+        said.push((
+            Level::WARN,
+            format!(
+                "Nothing was written for a shop: the project says no {}",
+                lacks.join(" and no ")
+            ),
+        ));
+    }
+
+    if let Some(one_file) = &exported.one_file {
+        said.push((
+            Level::INFO,
+            format!(
+                "One file of it, {} MB, is at {}",
+                one_file.bytes >> 20,
+                one_file.path.display()
+            ),
+        ));
+    }
+
+    if let Some(program) = &exported.puts_itself_in_the_menu {
+        said.push((
+            Level::INFO,
+            format!(
+                "Whoever has it puts it in their menu by running {} --install-entry",
+                program.file_name().unwrap_or_default().display()
+            ),
+        ));
+    }
+
+    said
 }
 
 fn program_said(project: &Path) -> Option<String> {
@@ -898,7 +947,7 @@ impl Editor {
         is_saved
     }
 
-    fn exports_into(&mut self, into: PathBuf, anyway: bool) {
+    fn exports_into(&mut self, into: PathBuf, anyway: bool, one_file: bool) {
         let Some(project) = self
             .bench
             .project
@@ -909,7 +958,16 @@ impl Editor {
         };
 
         let folders = self.bench.folders.clone();
-        let begun = self.bench.exporting.begins(project, into, folders, anyway);
+        let shipping = Shipping {
+            layout: Layout::Kept,
+            anyway,
+            one_file,
+        };
+
+        let begun = self
+            .bench
+            .exporting
+            .begins(project, into, folders, shipping);
 
         self.bench.tried(begun);
     }
@@ -1180,7 +1238,7 @@ impl Editor {
         };
 
         if let Err(Error::Exporting { source, .. }) = &finished.outcome
-            && let Some(refused) = refused_export(&finished.into, source)
+            && let Some(refused) = refused_export(&finished.into, finished.one_file, source)
             && self.dialog.is_none()
         {
             self.dialog = Some(Dialog::ExportRefused(Box::new(refused)));
@@ -1217,6 +1275,10 @@ impl Editor {
             self.bench
                 .messages
                 .say(Level::WARN, said_of_the_voices_lacking(language, files));
+        }
+
+        for said in said_of_what_is_handed_on(&exported) {
+            self.bench.messages.say(said.0, said.1);
         }
 
         self.bench.messages.say(
@@ -1343,6 +1405,7 @@ impl Editor {
                     self.dialog = Some(Dialog::Export {
                         typed: String::new(),
                         program,
+                        one_file: false,
                     });
                 }
             }
@@ -2882,8 +2945,12 @@ impl Editor {
             Answer::NewMod { asked, folder } => self.begins_a_mod(asked, &folder),
             Answer::TheGameIs(sought) => self.is_told_where_the_game_is(sought),
             Answer::PacksTheMod(word) => self.packs_the_mod_into(&word),
-            Answer::Export(folder) => self.exports_into(PathBuf::from(folder), false),
-            Answer::ExportAnyway(into) => self.exports_into(into, true),
+
+            Answer::Export { folder, one_file } => {
+                self.exports_into(PathBuf::from(folder), false, one_file);
+            }
+
+            Answer::ExportAnyway { into, one_file } => self.exports_into(into, true, one_file),
             Answer::KeepsAPlace { name, stands } => self.keeps_a_place(&name, stands),
             Answer::Records(word) => self.saves_the_recording(Path::new(&word)),
             Answer::Film(asked) => self.films(&asked),

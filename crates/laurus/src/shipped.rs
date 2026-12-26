@@ -1,8 +1,14 @@
 use std::fmt::Write as _;
 
-use laurus_runtime::{Exported, settings::name_of_a_language};
+use laurus_runtime::{Exported, Wanted, settings::name_of_a_language};
 
 const LARGEST_SAID: usize = 10;
+
+fn listed(wanted: &[Wanted]) -> String {
+    let said: Vec<&str> = wanted.iter().map(|wanted| wanted.said()).collect();
+
+    said.join(" and no ")
+}
 
 pub fn told_of_an_export(exported: &Exported) -> String {
     let mut said = String::new();
@@ -18,6 +24,35 @@ pub fn told_of_an_export(exported: &Exported) -> String {
 
     if let Some(since) = exported.sizes.since() {
         writeln!(said, "{}", since.said()).ok();
+    }
+
+    if let Some(one_file) = &exported.one_file {
+        writeln!(
+            said,
+            "one file of it: {}, {} bytes, with its sum in {}",
+            one_file.path.display(),
+            one_file.bytes,
+            one_file.sum.display()
+        )
+        .ok();
+    }
+
+    if !exported.shop_lacks.is_empty() {
+        writeln!(
+            said,
+            "nothing was written for a shop: the project says no {}",
+            listed(&exported.shop_lacks)
+        )
+        .ok();
+    }
+
+    if let Some(program) = &exported.puts_itself_in_the_menu {
+        writeln!(
+            said,
+            "whoever has it puts it in their menu by running {} --install-entry",
+            program.file_name().unwrap_or_default().display()
+        )
+        .ok();
     }
 
     for file in &exported.missing {

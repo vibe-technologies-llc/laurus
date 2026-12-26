@@ -46,9 +46,10 @@ mod here {
         Net, NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score,
         Scored, Server, Session, Shipping, Size, Spent, SpokenIn, Stage, Step, Streaming, Template,
         Timed, Validation, VoicedIn, account_into, block_into, captured, captured_metered,
-        costs_of_a_stage_played, definitions_written, exported_with, hills_into,
-        key_of_this_person, network_played_over, pack_made, packed_beside, plain_into, plant_into,
-        reference_written, rendezvous_of_this_person, sample_pictured, scene_asked_for,
+        costs_of_a_stage_played, data_home_of_this_person, definitions_written, entry_installed,
+        entry_removed, exported_with, hills_into, key_of_this_person, network_played_over,
+        pack_made, packed_beside, plain_into, plant_into, reference_written,
+        rendezvous_of_this_person, sample_pictured, scene_asked_for,
         scored as scored_against_the_truth, tries_the_mod, upscaler_taken_in, upscalers_for,
         window_for, without_a_window_beside,
     };
@@ -396,6 +397,27 @@ mod here {
                 );
             }
 
+            Asked::Entry { installs } => {
+                let program = env::current_exe().map_err(|source| Error::NotKnown { source })?;
+                let data_home = data_home_of_this_person()?;
+
+                if installs {
+                    for path in entry_installed(&program, &data_home)? {
+                        println!("wrote {}", path.display());
+                    }
+                } else {
+                    let removed = entry_removed(&program, &data_home)?;
+
+                    if removed.is_empty() {
+                        println!("nothing of this game was in the menu");
+                    }
+
+                    for path in removed {
+                        println!("removed {}", path.display());
+                    }
+                }
+            }
+
             Asked::NewMod { folder, game } => {
                 let name = folder
                     .file_name()
@@ -421,6 +443,7 @@ mod here {
                 sizes,
                 from_scratch,
                 anyway,
+                one_file,
             } => {
                 let plain = env::current_exe().map_err(|source| Error::NotKnown { source })?;
 
@@ -436,6 +459,7 @@ mod here {
                             Layout::Kept
                         },
                         anyway,
+                        one_file,
                     },
                     &mut |line| eprintln!("{line}"),
                 )

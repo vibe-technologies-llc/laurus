@@ -125,8 +125,10 @@ impl Driven {
         let into = self.folder.join(folder);
 
         self.editor.bench.exporting = Exporting::of(Some(self.folder.join("laurus-game")));
-        self.editor
-            .answered(Given::Export(into.to_str().expect("a path").to_owned()));
+        self.editor.answered(Given::Export {
+            folder: into.to_str().expect("a path").to_owned(),
+            one_file: false,
+        });
         self.until("the export is done", |driven| {
             driven.editor.bench.exporting.going_into().is_none()
         });

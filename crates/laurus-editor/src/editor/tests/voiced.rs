@@ -2,6 +2,7 @@ use std::{collections::BTreeSet, fs, thread, time::Duration};
 
 use egui::accesskit::Action;
 use laurus_platform::Key;
+use laurus_runtime::{Layout, Shipping};
 use tracing::Level;
 
 use super::{Driven, id};
@@ -140,12 +141,18 @@ fn an_export_warns_once_for_each_language_some_voices_lack() {
     driven.editor.bench.exporting = Exporting::of(Some(program));
 
     let folders = driven.editor.bench.folders.clone();
+    let shipping = Shipping {
+        layout: Layout::Kept,
+        anyway: false,
+        one_file: false,
+    };
+
     let begun =
         driven
             .editor
             .bench
             .exporting
-            .begins(folder.clone(), folder.join("out"), folders, false);
+            .begins(folder.clone(), folder.join("out"), folders, shipping);
 
     assert!(begun.is_ok());
 

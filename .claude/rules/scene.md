@@ -191,7 +191,8 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - `icon` is any picture inside the folder; unreadable is logged and the engine's used.
 - Other keys, each with a row in the editor's *Project settings* (`editor.md`): `waiting` (panel shown while opening,
   *Staging*), `values` (`materials.md`), `making_aids` (keeps maker's aids in an export, `making.md`), `language`, `fonts`,
-  `subtitle_font` and `keys_in_code` (`interface.md`, `video.md`), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder,
+  `subtitle_font` and `keys_in_code` (`interface.md`, `video.md`), `summary`, `description`, `made_by`, `homepage` and
+  `licence` (for a shop, *Exporting*), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder,
   `tests` unsaid, `game-tests.md`).
 - **`laurus new` and the editor begin one alike** (`Opened::begun`) from a `Template` (`Walk`, taken by `new`, or `Empty`), with
   `models/` and `definitions/` (`script.md`). What is there is never written over (`AlreadyThere`).
@@ -256,7 +257,8 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   program with none is taken, and **two builds of one version are not told apart**. The plain program's header and version
   are not checked.
 - **An export says what takes the room** (`Sizes`): every file it wrote, each entry of `game.laurus` as stored (compressed),
-  its index, the program, icons, entry and licences, by kind, adding up to the byte. Files already in the folder that this
+  its index, the program, icons, sums, metainfo and licences, by kind, adding up to the byte; the single file of
+  `--one-file` is not counted. Files already in the folder that this
   export did not write are not counted. A cooked file shared by several sources is one entry naming them all; entries holding
   the same bytes under two names are each counted and say which the other is. The kind goes by the name and, for heights and
   holes, by the terrain that names them. `laurus export` prints it with the largest, `--sizes` writes all of it as JSON, and
@@ -273,9 +275,24 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - **A script's quoted texts that look like files are packed** (`files_named_by`, `files_used_by`, `looks_like_a_file`: no space,
   a known extension) and read in turn, and so are those of a table a script reads (`script.md`, *Tables of a project*). A scene
   named by a bare word is not seen.
-- A `.desktop` entry and icons are written and nothing is installed (`entry_written`). The spec wants absolute paths, so **the
-  entry names the folder as exported**: move it and export again. `StartupWMClass` is `APPLICATION`. Icons are written with
-  straight alpha.
+- **The folder holds no `.desktop` entry, and nothing is installed by exporting.** The spec wants absolute paths, so an entry
+  made at export breaks when the folder moves. The plain program writes one where it lies now, asked by `--install-entry`
+  (`entry_installed`), with icons, under the person's own `XDG_DATA_HOME` alone, and takes both out with `--remove-entry`
+  (`entry_removed`). Run again after a move, it mends it. A path no entry can spell (`=`, a control character) is refused.
+  **A program of the game's own answers these only if its `main` calls the two**, so the export says how only for the plain
+  one. The `<program>.desktop` of an earlier export is removed; one without `StartupWMClass` of `APPLICATION` is not ours.
+  Icons are written to `icons/` with straight alpha.
+- **The id is `laurus.game.<name in plain letters>`** (`id_of`), with a digest where the name has other letters, so two games
+  do not take one another's entry.
+- **`SHA256SUMS` says what `sha256sum --check` reads, for every file this export wrote** (`sums_written`); what else lies in
+  the folder is not named. `laurus check` knows nothing of it.
+- **`--one-file` makes `<name>-<release>-linux-<arch>.tar.gz` beside the folder, with `.sha256` beside it**
+  (`one_file_written`): the files the sums name and the sums, in one folder named likewise. ustar with pax for long names,
+  no time and no owner, names in order, so the same export is the same bytes. A file so named is never gathered into a game.
+- **Words for a shop are AppStream metainfo** (`metainfo_written`), written only when a project says something of `summary`,
+  `description`, `made_by`, `homepage` or `licence` and has name, summary and description; else the export says which are
+  lacking. Every one is empty unless typed, **nothing is filled from the machine or git**, and there are no `releases` (they
+  want a date). The words about the metainfo itself are under `FSFAP`.
 - A project's packs go under `packs/<name>/`, cooked textures among the game's `cooked`; a pack is never packed whole.
 - **`licences.txt` is always written** (`LICENCES`): first the fonts built into the engine with their licences' words
   (`embedded_fonts`), then what others made (`manifests_beside_what_they_say`) with licence texts.

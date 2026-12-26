@@ -4,6 +4,8 @@ use tracing_subscriber::filter::ParseError;
 pub enum Error {
     #[error("no scene was named")]
     NoScene,
+    #[error("--install-entry and --remove-entry go alone, one at a time")]
+    EntryBesideMore,
     #[error(
         "--for is how long {} is played for its costs, and no --costs was asked for", scene.display()
     )]

@@ -17,9 +17,10 @@ use laurus_runtime::{Opened, as_png};
 use laurus_scene::{Lighting, Project, Release};
 
 use super::{
-    ADDS_A_GROUP, ADDS_A_KEY, ALLOW_FLIGHT, Drafted, FOLDER_OF_TESTS, FRAME_RATE_LIMIT,
-    FULL_SCREEN, ICON, LIGHTING, MAKING_AIDS, MEMORY_FOR_REGIONS, NAME, PACKAGE, PROGRAM, RELEASE,
-    SHARED_VALUES, TAKES_MODS, WAITING_PANEL, WINDOW_SIZE, saved,
+    ADDS_A_GROUP, ADDS_A_KEY, ALLOW_FLIGHT, DESCRIPTION, Drafted, FOLDER_OF_TESTS,
+    FRAME_RATE_LIMIT, FULL_SCREEN, HOMEPAGE, ICON, LICENCE, LIGHTING, MADE_BY, MAKING_AIDS,
+    MEMORY_FOR_REGIONS, NAME, PACKAGE, PROGRAM, RELEASE, SHARED_VALUES, SUMMARY, TAKES_MODS,
+    WAITING_PANEL, WINDOW_SIZE, saved,
 };
 use crate::{
     aloud::is_read_from_now,
@@ -40,7 +41,7 @@ const SHORT: f32 = 700.0;
 const SETTLES_IN: usize = 4;
 const MOST_STOPS: usize = 1000;
 
-const SAID_HERE: [(&str, &str); 22] = [
+const SAID_HERE: [(&str, &str); 27] = [
     ("name", NAME),
     ("release", RELEASE),
     ("takes_mods", TAKES_MODS),
@@ -63,6 +64,11 @@ const SAID_HERE: [(&str, &str); 22] = [
     ("voices", VOICES),
     ("bindings", "Keys"),
     ("keys_in_code", ADDS_A_KEY),
+    ("summary", SUMMARY),
+    ("description", DESCRIPTION),
+    ("made_by", MADE_BY),
+    ("homepage", HOMEPAGE),
+    ("licence", LICENCE),
 ];
 const SAID_ELSEWHERE: [&str; 2] = ["opens", "packs"];
 
@@ -287,7 +293,9 @@ impl Shown {
     }
 
     fn types(&mut self, named: &str, text: &str) {
-        let (target, _) = self.node(named, |node| node.role() == Role::TextInput);
+        let (target, _) = self.node(named, |node| {
+            matches!(node.role(), Role::TextInput | Role::MultilineTextInput)
+        });
 
         self.does(target, Action::Focus, None);
         self.presses(Key::A, Modifiers::COMMAND);
@@ -472,6 +480,49 @@ fn what_an_export_heeds_is_set_written_and_left_out_again() {
     assert_eq!(project.release, None);
     assert!(!project.takes_mods);
     assert!(!project.making_aids);
+}
+
+#[test]
+fn what_is_said_of_a_game_for_a_shop_is_written_left_out_again_and_held_where_it_is_no_address() {
+    let mut shown = Shown::of("");
+
+    shown.types(SUMMARY, "A walk");
+    shown.types(DESCRIPTION, "About a yard.");
+    shown.types(MADE_BY, "Us");
+    shown.types(LICENCE, "GPL-3.0-or-later");
+    shown.types(HOMEPAGE, "walk.example");
+
+    assert!(shown.is_told("an address beginning with https://"));
+    assert!(shown.is_save_held());
+
+    shown.types(HOMEPAGE, "https://walk.example");
+
+    assert!(!shown.is_save_held());
+
+    let said = shown.saves();
+
+    assert_eq!(said.summary.as_deref(), Some("A walk"));
+    assert_eq!(said.description.as_deref(), Some("About a yard."));
+    assert_eq!(said.made_by.as_deref(), Some("Us"));
+    assert_eq!(said.licence.as_deref(), Some("GPL-3.0-or-later"));
+    assert_eq!(said.homepage.as_deref(), Some("https://walk.example"));
+
+    for row in [SUMMARY, DESCRIPTION, MADE_BY, LICENCE, HOMEPAGE] {
+        shown.types(row, "");
+    }
+
+    let none = shown.saves();
+
+    assert_eq!(
+        (
+            none.summary,
+            none.description,
+            none.made_by,
+            none.licence,
+            none.homepage
+        ),
+        (None, None, None, None, None)
+    );
 }
 
 #[test]

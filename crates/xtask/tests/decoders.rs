@@ -607,8 +607,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
     ("laurus-runtime/src/cloths/lying.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/console/typed.rs", TriedBy(TYPED_LINES)),
+    ("laurus-runtime/src/archive.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/counted.rs", LeftOut(GivenByTheSystem)),
     ("laurus-runtime/src/crashes.rs", TriedBy(MARKS)),
+    ("laurus-runtime/src/entry.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
@@ -759,6 +761,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&[STORIES[0], CASTS[0]]),
     ),
     ("laurus-runtime/src/subtitles.rs", TriedBy(SUBTITLES)),
+    ("laurus-runtime/src/sums.rs", LeftOut(AnyLettersWillDo)),
     (
         "laurus-runtime/src/upscaling.rs",
         TriedBy(LIBRARIES_OF_OTHERS),

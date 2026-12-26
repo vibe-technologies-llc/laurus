@@ -8,14 +8,14 @@ use std::{
     time::SystemTime,
 };
 
-use egui::{Button, ComboBox, DragValue, Id, Label, Response, RichText, Ui};
+use egui::{Button, ComboBox, DragValue, Id, Label, Response, RichText, TextEdit, Ui};
 use laurus_asset::files;
 use laurus_runtime::{
     GroupLeftOut, MOST_OWN_GROUPS, NotShipped, Opened, SOUND_GROUPS, SoundGroups, file_is_there,
     is_runnable, manifest_of_a_package, may_be_shipped, seen_as_an_icon, seen_as_shared_values,
 };
 use laurus_scene::{
-    Lighting, PackageRefused, Project, Release, Windowed, key_in_code, refusal_of_a_package,
+    About, Lighting, PackageRefused, Project, Release, Windowed, key_in_code, refusal_of_a_package,
     staying_within,
 };
 
@@ -46,6 +46,13 @@ pub const PROGRAM: &str = "Program";
 pub const PACKAGE: &str = "Package to build";
 pub const ADDS_A_GROUP: &str = "Add a group";
 pub const ADDS_A_KEY: &str = "Add a key";
+pub const SUMMARY: &str = "Summary";
+pub const DESCRIPTION: &str = "Description";
+pub const MADE_BY: &str = "Made by";
+pub const HOMEPAGE: &str = "Homepage";
+pub const LICENCE: &str = "Licence";
+
+pub const WORDS_FOR_A_SHOP: &str = "For a shop";
 
 pub const AS_THE_GAME_STARTS: &str = "From the next time the game starts";
 pub const AS_A_SCENE_OPENS: &str = "From the next scene opened";
@@ -62,6 +69,7 @@ const DEEPEST_LOOKED_FOR_A_PROGRAM: usize = 4;
 const MOST_LOOKED_AT_FOR_A_PROGRAM: usize = 4096;
 const MOST_PROGRAMS_OFFERED: usize = 64;
 const BUILT_BY_CARGO: &str = "target";
+const ROWS_OF_A_DESCRIPTION: usize = 4;
 
 #[derive(Debug, thiserror::Error)]
 enum Wrong {
@@ -85,6 +93,10 @@ enum Wrong {
     NoKey,
     #[error("this key is listed already")]
     ListedTwice,
+    #[error("an address beginning with https:// or http://, without spaces")]
+    NoAddress,
+    #[error("it holds a sign that cannot be said here")]
+    Unfit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -387,6 +399,7 @@ impl Drafted {
         self.opening(ui, project);
         self.files(ui, project);
         self.export(ui, project);
+        self.for_a_shop(ui, project);
         self.sound_groups(ui, project);
         self.keys_in_code(ui, project);
     }
@@ -594,6 +607,58 @@ impl Drafted {
                 &match refused {
                     PackageRefused::IsTheProjectItself => Wrong::TheProjectItself,
                     PackageRefused::BesideAProgram => Wrong::BesideAProgram,
+                },
+            );
+        }
+    }
+
+    fn for_a_shop(&mut self, ui: &mut Ui, project: &mut Project) {
+        heading(ui, WORDS_FOR_A_SHOP, Some(AS_IT_IS_EXPORTED));
+
+        self.about_row(ui, About::Summary, SUMMARY, &mut project.summary);
+        self.about_row(
+            ui,
+            About::Description,
+            DESCRIPTION,
+            &mut project.description,
+        );
+        self.about_row(ui, About::MadeBy, MADE_BY, &mut project.made_by);
+        self.about_row(ui, About::Homepage, HOMEPAGE, &mut project.homepage);
+        self.about_row(ui, About::Licence, LICENCE, &mut project.licence);
+    }
+
+    fn about_row(&mut self, ui: &mut Ui, about: About, label: &str, said: &mut Option<String>) {
+        let mut typed = said.clone().unwrap_or_default();
+        let mut is_edited = false;
+
+        labelled(ui, label, |ui| {
+            let field = if about == About::Description {
+                TextEdit::multiline(&mut typed).desired_rows(ROWS_OF_A_DESCRIPTION)
+            } else {
+                look::field(&mut typed)
+            };
+            let response = ui.add(
+                field
+                    .hint_text("None")
+                    .char_limit(about.longest())
+                    .desired_width(f32::INFINITY),
+            );
+
+            is_edited = response.accessible_name(label.to_owned()).changed();
+        });
+
+        if is_edited {
+            *said = (!typed.trim().is_empty()).then_some(typed);
+        }
+
+        if said.as_deref().is_some_and(|said| !about.takes(said)) {
+            self.is_held = true;
+            said_under(
+                ui,
+                &if about == About::Homepage {
+                    Wrong::NoAddress
+                } else {
+                    Wrong::Unfit
                 },
             );
         }

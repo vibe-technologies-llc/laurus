@@ -269,6 +269,7 @@ fn a_sound_that_cannot_be_cooked_is_packed_as_it_is() {
         Shipping {
             layout: Layout::Kept,
             anyway: true,
+            one_file: false,
         },
         &mut |_| {},
     )

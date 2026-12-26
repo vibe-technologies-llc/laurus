@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 mod ahead;
 #[cfg(target_os = "linux")]
+mod archive;
+#[cfg(target_os = "linux")]
 mod askers;
 #[cfg(target_os = "linux")]
 mod attending;
@@ -194,6 +196,8 @@ mod shelter;
 #[cfg(target_os = "linux")]
 mod shooting;
 #[cfg(target_os = "linux")]
+mod shop;
+#[cfg(target_os = "linux")]
 mod sighting;
 #[cfg(target_os = "linux")]
 mod sizes;
@@ -219,6 +223,8 @@ mod stories;
 mod strewn;
 #[cfg(target_os = "linux")]
 mod subtitles;
+#[cfg(target_os = "linux")]
+mod sums;
 #[cfg(target_os = "linux")]
 mod systems;
 mod tables;
@@ -304,10 +310,11 @@ pub use crate::{
     cutscenes::{Act, Cue, Cutscene, Dolly, Lane, Line, Prompt, Shot},
     decals::facing_out,
     documents::{CookedFiles, Document},
+    entry::{entry_installed, entry_removed},
     error::{Error, Result},
     export::{
-        ADDED, Exported, GAME, LICENCES, Planned, PlannedFile, Shipping, exported, exported_with,
-        packed_beside, planned_export,
+        ADDED, Exported, GAME, LICENCES, OneFile, Planned, PlannedFile, Shipping, exported,
+        exported_with, packed_beside, planned_export,
     },
     films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Systems, Taped},
@@ -403,6 +410,7 @@ pub use crate::{
         Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in, seen_as_shared_values,
     },
     shooting::{FilmShot, Reached, Shooting, Subject, Wrapped, shoots_a_film},
+    shop::Wanted,
     sizes::{Content, Since, Sizes, Stored},
     solid_as_written::SolidAsWritten,
     solid_lines::{
@@ -429,11 +437,12 @@ pub use crate::{
     stage::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,
         PointedOut, Preview, Reach, Recording, SeenAlone, Stage, Touch, WhyNoRun,
-        an_effect_pictured,
+        an_effect_pictured, data_home_of_this_person,
     },
     stories::{
         AsksOfAStory, Story, StoryComes, StoryHands, StoryStand, a_story_goes_on, seconds_to_read,
     },
+    sums::SUMS,
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},

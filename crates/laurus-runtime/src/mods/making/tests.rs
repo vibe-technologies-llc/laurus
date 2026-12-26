@@ -111,6 +111,7 @@ impl Making {
             Shipping {
                 layout: Layout::Kept,
                 anyway: true,
+                one_file: false,
             },
             &mut |_| {},
         )

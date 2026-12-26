@@ -89,7 +89,9 @@ paths:
   unsaved work. Own saves are known by a digest; with no stage watching, `takes_up_what_was_written_elsewhere` looks
   (`written_again`).
 - **Export** (`Ask::Export`, `Dialog::Export`) asks about unsaved changes first and runs the runtime's `exported` on a thread
-  (`Exporting`). The program copied is the `laurus` beside the editor, since the editor is no game.
+  (`Exporting`). The program copied is the `laurus` beside the editor, since the editor is no game. *As one file too* is
+  `--one-file`, and *Export anyway* keeps it. Messages say where that file is, what a shop's words lack and how the game
+  is put into a menu (`said_of_what_is_handed_on`, `scene.md`, *Exporting*).
 - **In a mod's folder what is saved over a file of the game is kept as changes** (`writes_text`, `mods.md`), and the menu packs the
   mod in place of exporting and tries it in the game, both on that same thread.
 - **Filming a cutscene** goes as an export does, from the Timeline (`Ask::Film`, `Filming`, `filming.md`).

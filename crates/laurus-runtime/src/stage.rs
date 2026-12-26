@@ -188,21 +188,27 @@ pub struct Folders {
     pub packs: PathBuf,
 }
 
+fn folder_said_by(name: &str) -> Option<PathBuf> {
+    env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+fn under_home(within: &str) -> Option<PathBuf> {
+    folder_said_by("HOME").map(|home| home.join(within))
+}
+
+pub fn data_home_of_this_person() -> Result<PathBuf> {
+    folder_said_by("XDG_DATA_HOME")
+        .or_else(|| under_home(".local/share"))
+        .ok_or(Error::NoDataFolder)
+}
+
 impl Folders {
     pub fn of_this_person() -> Result<Self> {
-        let set = |name| {
-            env::var_os(name)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-        };
-        let home = |within| set("HOME").map(|home| home.join(within));
-
-        let data = set("XDG_DATA_HOME")
-            .or_else(|| home(".local/share"))
-            .ok_or(Error::NoDataFolder)?
-            .join("laurus");
-        let settings = set("XDG_CONFIG_HOME")
-            .or_else(|| home(".config"))
+        let data = data_home_of_this_person()?.join("laurus");
+        let settings = folder_said_by("XDG_CONFIG_HOME")
+            .or_else(|| under_home(".config"))
             .ok_or(Error::NoDataFolder)?
             .join("laurus");
 

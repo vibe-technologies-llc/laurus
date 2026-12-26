@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Exported, Folders, GameToMod, Layout, MadeAPack, Opened, Shipping, exported_with, pack_made,
+    Exported, Folders, GameToMod, MadeAPack, Opened, Shipping, exported_with, pack_made,
 };
 
 use crate::error::{Error, Result};
@@ -33,6 +33,7 @@ struct Tried {
 
 struct Going {
     into: PathBuf,
+    one_file: bool,
     came: Receiver<Result<Made>>,
     lines: Receiver<String>,
     thread: JoinHandle<()>,
@@ -41,6 +42,7 @@ struct Going {
 #[derive(Debug)]
 pub struct Finished {
     pub into: PathBuf,
+    pub one_file: bool,
     pub outcome: Result<Made>,
 }
 
@@ -124,6 +126,7 @@ impl Exporting {
 
         self.going = Some(Going {
             into,
+            one_file: false,
             came,
             lines,
             thread,
@@ -196,7 +199,7 @@ impl Exporting {
         project: PathBuf,
         into: PathBuf,
         folders: Folders,
-        anyway: bool,
+        shipping: Shipping,
     ) -> Result<()> {
         let program = self.program.clone().unwrap_or_default();
 
@@ -205,23 +208,19 @@ impl Exporting {
         }
 
         self.goes(into, move |into, says| {
-            exported_with(
-                &project,
-                into,
-                &folders,
-                (&program, None),
-                Shipping {
-                    layout: Layout::Kept,
-                    anyway,
-                },
-                says,
-            )
-            .map(|exported| Made::AGame(Box::new(exported)))
-            .map_err(|source| Error::Exporting {
-                into: into.to_owned(),
-                source: Box::new(source),
-            })
-        })
+            exported_with(&project, into, &folders, (&program, None), shipping, says)
+                .map(|exported| Made::AGame(Box::new(exported)))
+                .map_err(|source| Error::Exporting {
+                    into: into.to_owned(),
+                    source: Box::new(source),
+                })
+        })?;
+
+        if let Some(going) = &mut self.going {
+            going.one_file = shipping.one_file;
+        }
+
+        Ok(())
     }
 
     pub fn said(&self) -> Vec<String> {
@@ -244,10 +243,19 @@ impl Exporting {
             }),
         };
 
-        let Going { into, thread, .. } = mem::take(&mut self.going)?;
+        let Going {
+            into,
+            one_file,
+            thread,
+            ..
+        } = mem::take(&mut self.going)?;
 
         thread.join().ok();
 
-        Some(Finished { into, outcome })
+        Some(Finished {
+            into,
+            one_file,
+            outcome,
+        })
     }
 }

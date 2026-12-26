@@ -16,8 +16,9 @@ use laurus_scene::{Credit, Manifest};
 
 use crate::{
     along::ahead,
+    archive::{file_of, one_file_written, stem_of_one_file},
     cook::{Is, all_cooked, to_cook},
-    entry::entry_written,
+    entry::{entry_left_by_an_earlier_export_removed, icons_written},
     error::{Error, Result},
     gathered::{Gathered, named_within},
     mods::is_a_mod,
@@ -25,8 +26,10 @@ use crate::{
     program::{self, NotShipped, Stamps},
     project::Opened,
     settings::understood,
+    shop::{Wanted, metainfo_written},
     sizes::{Content, Since, Sizes, Sources},
     stage::Folders,
+    sums::{sum_written_beside, sums_written},
     uses::Uses,
     voices::Voicing,
 };
@@ -45,6 +48,14 @@ const HEAD_OF_THE_ENGINES_FONTS: &str = "\nThe engine's own fonts, in the game's
 pub struct Shipping {
     pub layout: Layout,
     pub anyway: bool,
+    pub one_file: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OneFile {
+    pub path: PathBuf,
+    pub sum: PathBuf,
+    pub bytes: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +67,9 @@ pub struct Exported {
     pub voices_lacking: BTreeMap<Language, BTreeSet<String>>,
     pub sizes: Sizes,
     pub left_to_play: usize,
+    pub puts_itself_in_the_menu: Option<PathBuf>,
+    pub one_file: Option<OneFile>,
+    pub shop_lacks: Vec<Wanted>,
 }
 
 fn voicing_of(gathered: &mut Gathered, opened: &Opened) -> Voicing {
@@ -461,6 +475,32 @@ fn copied(program: &Path, runs: &Path) -> Result<()> {
     })
 }
 
+fn one_file_beside(opened: &Opened, folder: &Path, files: &[PathBuf]) -> Result<OneFile> {
+    let none_beside = || Error::NoFolderBesideTheExport {
+        folder: folder.to_owned(),
+    };
+    let beside = folder
+        .file_name()
+        .and(folder.parent())
+        .ok_or_else(none_beside)?;
+
+    let stem = stem_of_one_file(
+        &program_of(&opened.project.name),
+        opened.project.release.as_ref(),
+    );
+    let path = beside.join(file_of(&stem));
+
+    one_file_written(folder, files, &stem, &path)?;
+
+    let sum = sum_written_beside(&path)?;
+    let bytes = files::bytes_of(&path).map_err(|source| Error::MeasuringTheExport {
+        path: path.clone(),
+        source,
+    })?;
+
+    Ok(OneFile { path, sum, bytes })
+}
+
 fn since_the_last(earlier: Earlier) -> Option<Since> {
     match earlier {
         Earlier::Missing => None,
@@ -568,6 +608,7 @@ pub fn exported(
         Shipping {
             layout: Layout::Kept,
             anyway: false,
+            one_file: false,
         },
         &mut |_| {},
     )
@@ -578,7 +619,11 @@ pub fn exported_with(
     into: &Path,
     folders: &Folders,
     (plain, given): (&Path, Option<&Path>),
-    Shipping { layout, anyway }: Shipping,
+    Shipping {
+        layout,
+        anyway,
+        one_file,
+    }: Shipping,
     told: &mut dyn FnMut(&str),
 ) -> Result<Exported> {
     let into = &made_absolute(into)?;
@@ -639,17 +684,34 @@ pub fn exported_with(
         copied(&program, &runs)?;
     }
 
-    let written = entry_written(&opened, into, &runs)?;
-    let licences = into.join(LICENCES);
+    entry_left_by_an_earlier_export_removed(&runs)?;
 
-    let others: Vec<(&Path, Content)> = written
+    let shop = metainfo_written(&opened.project, into)?;
+    let mut beside = icons_written(&opened, into)?;
+
+    beside.push(into.join(LICENCES));
+    beside.extend(shop.written);
+
+    let mut shipped = vec![pack.clone(), runs.clone()];
+
+    shipped.extend(beside.iter().cloned());
+
+    let sums = sums_written(into, &shipped)?;
+
+    shipped.push(sums.clone());
+    beside.push(sums);
+
+    let others: Vec<(&Path, Content)> = beside
         .iter()
-        .chain([&licences])
         .map(|path| (path.as_path(), Content::Rest))
         .collect();
 
     let since = since_the_last(earlier);
     let sizes = Sizes::measured(&pack, &sources, &runs, &others, since)?;
+    let one_file = one_file
+        .then(|| one_file_beside(&opened, into, &shipped))
+        .transpose()?;
+    let puts_itself_in_the_menu = is_the_same_file(&program, plain).then(|| runs.clone());
 
     Ok(Exported {
         folder: into.to_owned(),
@@ -659,5 +721,8 @@ pub fn exported_with(
         voices_lacking: voicing.lacking,
         sizes,
         left_to_play,
+        puts_itself_in_the_menu,
+        one_file,
+        shop_lacks: shop.lacks,
     })
 }

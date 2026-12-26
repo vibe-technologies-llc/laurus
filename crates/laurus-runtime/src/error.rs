@@ -418,6 +418,36 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("no exported game lies beside this program, in {}: run it from a folder laurus export made", folder.display())]
+    NoGameBesideTheProgram { folder: PathBuf },
+    #[error("a desktop entry cannot name {}, which holds an equals sign or a control character: move the folder", path.display())]
+    PathNoEntryCanName { path: PathBuf },
+    #[error("{} could not be taken out of the menu", path.display())]
+    RemovingTheEntry {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{}, left by an earlier export, could not be removed", path.display())]
+    RemovingWhatIsStale {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} could not be read to sum it", path.display())]
+    Summing {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("there is no folder beside {} to write one file of it into", folder.display())]
+    NoFolderBesideTheExport { folder: PathBuf },
+    #[error("one file of the export could not be written to {}", path.display())]
+    WritingOneFile {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("what is broken in the project is {}, and it is not exported unless that is gone past (--anyway)", found.len())]
     ExportOfTheBroken { found: Vec<Found> },
     #[error("{} was built by the {profile} profile, without release's optimisation: build it with --release, or export it all the same (--anyway)", path.display())]
