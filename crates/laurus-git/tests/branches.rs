@@ -369,3 +369,29 @@ fn a_branch_another_working_folder_stands_on_is_neither_renamed_nor_taken_away()
         Err(Error::CheckedOutElsewhere { .. })
     ));
 }
+
+#[test]
+fn no_branch_is_renamed_while_a_merge_is_underway() {
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+    let mut repository = made_in(&folder);
+
+    written(&folder, "scene.toml", SCENE);
+    committed(&repository, &["scene.toml"], "Begin");
+
+    let first = repository.head().expect("a head");
+    let first = first.branch().expect("a branch").to_owned();
+
+    repository.make_branch("other").expect("a branch");
+    written(&folder, "scene.toml", &SCENE.replace("500.0", "1800.0"));
+    committed(&repository, &["scene.toml"], "Brighten");
+    repository.switch_to(&first).expect("switched");
+    written(&folder, "scene.toml", &SCENE.replace("500.0", "100.0"));
+    committed(&repository, &["scene.toml"], "Dim");
+    repository.merge_branch("other").expect("merged");
+
+    assert!(matches!(
+        repository.renames_branch("other", "brighter"),
+        Err(laurus_git::Error::MergeUnderway)
+    ));
+}
