@@ -46,8 +46,8 @@ pub fn report(root: &Path, remove: bool, days: Option<u64>) -> Result<()> {
     } else {
         println!(
             "nothing removed; `cargo xtask sweep --remove` removes what is stale: units a newer \
-             build of the same crate supersedes and incremental folders, untouched for {days} days \
-             (`--days <n>` changes it)"
+             build of the same crate supersedes, incremental folders and scratch folders under \
+             `target/tmp`, untouched for {days} days (`--days <n>` changes it)"
         );
     }
 

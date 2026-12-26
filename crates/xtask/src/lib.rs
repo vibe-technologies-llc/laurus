@@ -6,6 +6,7 @@ pub mod layering;
 pub mod lock;
 pub mod manifests;
 pub mod rules;
+pub mod scratch;
 pub mod source;
 pub mod sweep;
 pub mod variables;

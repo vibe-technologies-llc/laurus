@@ -18,6 +18,7 @@ const GIT: &str = "git";
 const TARGET: &str = "target";
 const BUILD: &str = "build";
 const INCREMENTAL: &str = "incremental";
+const TMP: &str = "tmp";
 const FINGERPRINT: &str = "fingerprint";
 const OUT: &str = "out";
 const WORKTREE_FIELD: &str = "worktree ";
@@ -55,6 +56,7 @@ impl fmt::Display for Bytes {
 pub enum Kind {
     SupersededUnit,
     UntouchedIncremental,
+    UntouchedScratch,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,11 +123,12 @@ impl Survey {
 
     pub fn describe(&self) -> String {
         format!(
-            "{}, stale {} ({} superseded units, {} untouched incremental folders)",
+            "{}, stale {} ({} superseded units, {} untouched incremental folders, {} untouched scratch folders)",
             self.bytes,
             self.stale_bytes(),
             self.count_of(Kind::SupersededUnit),
             self.count_of(Kind::UntouchedIncremental),
+            self.count_of(Kind::UntouchedScratch),
         )
     }
 }
@@ -199,6 +202,13 @@ pub fn survey(worktree: &Path, now: SystemTime, untouched_for: Duration) -> Resu
             path,
             bytes: Bytes(tally.bytes),
             kind: Kind::UntouchedIncremental,
+        })
+    }));
+    stale.extend(walk.scratch.into_iter().filter_map(|(path, tally)| {
+        (!tally.linked && is_untouched(tally.touched, now, untouched_for)).then_some(Stale {
+            path,
+            bytes: Bytes(tally.bytes),
+            kind: Kind::UntouchedScratch,
         })
     }));
     stale.sort_by(|first, second| first.path.cmp(&second.path));
@@ -316,6 +326,7 @@ struct Walk {
     seen: BTreeSet<(u64, u64)>,
     units: Vec<Unit>,
     incremental: Vec<(PathBuf, Tally)>,
+    scratch: Vec<(PathBuf, Tally)>,
 }
 
 #[derive(Default)]
@@ -331,6 +342,8 @@ enum Folder<'a> {
     Profile,
     Incremental,
     Crate,
+    Tmp,
+    Scratch,
     Builds,
     Package,
     Unit(Files),
@@ -345,6 +358,7 @@ impl Folder<'_> {
 
         match self {
             Self::Worktree => Folder::Target,
+            Self::Target if name == Some(TMP) => Folder::Tmp,
 
             Self::Target
                 if is_a_real_folder(&path.join(BUILD))
@@ -354,6 +368,7 @@ impl Folder<'_> {
             }
 
             Self::Target => Folder::Triple,
+            Self::Tmp => Folder::Scratch,
             Self::Triple => Folder::Profile,
             Self::Profile if name == Some(INCREMENTAL) => Folder::Incremental,
             Self::Profile if name == Some(BUILD) => Folder::Builds,
@@ -533,6 +548,7 @@ impl Walk {
 
         match folder {
             Folder::Crate => self.incremental.push((path.to_owned(), tally)),
+            Folder::Scratch => self.scratch.push((path.to_owned(), tally)),
 
             Folder::Unit(files) => {
                 if let Some(kinship) = kinship_of(path, files)? {

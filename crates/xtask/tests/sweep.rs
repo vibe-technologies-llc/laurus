@@ -327,6 +327,41 @@ fn an_incremental_folder_untouched_for_days_is_stale_and_a_recent_one_is_kept() 
 }
 
 #[test]
+fn a_scratch_folder_under_tmp_untouched_for_days_is_stale_and_a_recent_one_is_kept() {
+    let worktree = scratch_folder();
+    let target = target_of(&worktree);
+
+    let old = target.join("tmp/runtime-123-0");
+    let recent = target.join("tmp/runtime-456-0");
+
+    write(&old.join("scene.toml"), "leftover");
+    write(&recent.join("scene.toml"), "fresh");
+    write(&target.join("tmp/lock-file"), "held");
+    aged(&old, 9);
+    aged(&recent, 1);
+    aged(&target.join("tmp/lock-file"), 9);
+
+    let found = surveyed(&worktree);
+
+    assert_eq!(
+        found.stale,
+        [Stale {
+            path: old.clone(),
+            bytes: Bytes(8),
+            kind: Kind::UntouchedScratch,
+        }]
+    );
+
+    let removed = remove(&found).expect("removed");
+
+    assert_eq!(removed.items, 1);
+    assert_eq!(removed.bytes, Bytes(8));
+    assert!(!old.exists());
+    assert!(recent.exists());
+    assert!(target.join("tmp/lock-file").exists());
+}
+
+#[test]
 fn one_walk_counts_shared_files_once_and_protects_both_folders_that_hold_them() {
     let worktree = scratch_folder();
     let target = target_of(&worktree);
@@ -594,12 +629,17 @@ fn a_survey_says_its_size_and_what_of_it_is_stale() {
                 bytes: Bytes(512 * 1024),
                 kind: Kind::UntouchedIncremental,
             },
+            Stale {
+                path: PathBuf::from("/work/target/tmp/runtime-1-0"),
+                bytes: Bytes(512 * 1024),
+                kind: Kind::UntouchedScratch,
+            },
         ],
     };
 
-    assert_eq!(survey.stale_bytes(), Bytes(2 * 1024 * 1024 + 512 * 1024));
+    assert_eq!(survey.stale_bytes(), Bytes(3 * 1024 * 1024));
     assert_eq!(
         survey.describe(),
-        "3.0 GiB, stale 2.5 MiB (2 superseded units, 1 untouched incremental folders)"
+        "3.0 GiB, stale 3.0 MiB (2 superseded units, 1 untouched incremental folders, 1 untouched scratch folders)"
     );
 }

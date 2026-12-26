@@ -39,6 +39,7 @@ Checks that read the tree and run as tests of `xtask`'s `suite`. Logic is in the
 | `variables` | every `LAURUS_*` variable the source names is in `README.md` (*Environment*), and back | `build.md` |
 | `devices` | no test of the editor opens a device but through `a_device`, which honours `LAURUS_GPU` | `editor.md` |
 | `decoders` | whatever reads what comes from outside is tried by a target or left out for a reason | `fuzzing.md` |
+| `scratch` | no test outside `laurus-fuzz` and `xtask` calls `process::id()`, so every scratch folder goes through `Scratch` | `rust-style.md` |
 
 A rule a machine can check becomes one of these: a library function returning findings, a test over the tree and
 tests over inputs that break it.
@@ -65,8 +66,9 @@ crates reached purely (`reached`), so it is tested without git.
 `sweep` measures each worktree's `target` (hard links once) and lists the stale; `--remove` frees it. It follows no
 symbolic link and removes only strictly inside a folder named `target` (`Error::OutsideATarget`).
 
-Stale, untouched for `--days`: a build unit superseded by a newer one of its family, and an incremental folder. A unit
-with a file linked from elsewhere, or whose family cannot be read, is never stale. Removal costs a rebuild at worst.
+Stale, untouched for `--days`: a build unit superseded by a newer one of its family, an incremental folder and a
+scratch folder left under `target/tmp`. A unit with a file linked from elsewhere, or whose family cannot be read, is
+never stale. Removal costs a rebuild at worst.
 
 ## Tests
 
