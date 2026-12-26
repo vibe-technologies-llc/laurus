@@ -56,6 +56,14 @@ fn place_of<T: Ord + Clone>(places: &mut BTreeMap<T, usize>, one: &T, next: usiz
 }
 
 impl Pieces {
+    pub fn names(&self) -> Vec<String> {
+        self.pieces
+            .iter()
+            .filter(|piece| !piece.name.is_empty())
+            .map(|piece| piece.name.clone())
+            .collect()
+    }
+
     pub fn of(scanned: &Scanned) -> Self {
         let has_objects = scanned
             .says

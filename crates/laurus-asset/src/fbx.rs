@@ -25,6 +25,7 @@ use crate::{
     library::Library,
     model::Model,
     stored::read_whole,
+    tailored::Tailored,
     tidied::Tidied,
 };
 
@@ -93,6 +94,22 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     let walked = walked_over(&read_whole(path, MOST_BYTES)?)?;
 
     Ok(pictures_beside(&walked, &Beside::of(path)))
+}
+
+pub fn nodes_of(path: &Path) -> Result<Vec<String>> {
+    let bytes = read_whole(path, MOST_BYTES)?;
+    let walked = walked_over(&bytes)?;
+    let scene = load_with_limits(&bytes, &LoadOptions::default(), &limits_for(&bytes))
+        .map_err(|source| Error::BrokenFbx { source })?;
+
+    let hierarchy = Hierarchy::of(&scene, &walked);
+
+    Ok(scene.nodes()[hierarchy.first..]
+        .iter()
+        .map(|node| node.name())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 const fn named(kind: &UnsupportedKind) -> Option<&'static str> {
@@ -259,7 +276,7 @@ impl Sourced for FbxSourced {
             .collect()
     }
 
-    fn made(self, path: &Path, library: &Library) -> Result<(Model, Tidied)> {
-        self.told(path)?.made(library)
+    fn made(self, path: &Path, says: &Tailored, library: &Library) -> Result<(Model, Tidied)> {
+        self.told(path)?.made(path, says, library)
     }
 }

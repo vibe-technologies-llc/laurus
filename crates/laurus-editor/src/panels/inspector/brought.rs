@@ -2,15 +2,17 @@ use std::path::Path;
 
 use egui::{RichText, ScrollArea, Ui};
 use laurus_asset::{
-    Field, LONGEST_LOOP, LOUDEST_SILENCE, MOST_ACROSS, QUIETEST_SILENCE, SHORTEST_LOOP, Tailored,
+    FEWEST_CLIPS_A_SECOND, FURTHEST_TURN, Field, LARGEST_SCALE, LONGEST_LOOP, LOUDEST_SILENCE,
+    MOST_ACROSS, MOST_CLIPS_A_SECOND, MOST_LEFT_OUT, Pattern, QUIETEST_SILENCE, SHORTEST_LOOP,
+    SMALLEST_SCALE, Tailored,
 };
 use laurus_scene::{Kind, Value};
 
 use super::{
-    headline_in,
+    AXES, headline_in,
     material::name_of,
     noded::{NODE, Row},
-    picker, within,
+    picker, three, within,
 };
 use crate::{
     bench::{Ask, Bench},
@@ -29,6 +31,8 @@ const HERE: &str = "asked here";
 const USUAL_SILENCE: f64 = -60.0;
 const USUAL_LOOP: f64 = 0.5;
 const USUAL_ACROSS: u32 = 2048;
+const USUAL_SCALE: f64 = 1.0;
+const USUAL_CLIPS_A_SECOND: u32 = 30;
 const LABEL_SHARE: f32 = 0.42;
 const WIDEST_LABEL: f32 = 150.0;
 
@@ -41,6 +45,10 @@ pub const fn said_of(field: Field) -> &'static str {
         Field::TurnsGreen => "Green turned over",
         Field::AsNumbers => "Read as numbers",
         Field::Packs => "Packed in blocks",
+        Field::Scale => "Scale",
+        Field::Turned => "Turned",
+        Field::LeavesOut => "Leaves out",
+        Field::ClipsASecond => "Clips a second",
     }
 }
 
@@ -64,6 +72,19 @@ const fn hint_of(field: Field) -> &'static str {
         }
 
         Field::Packs => "Turn off to keep texels as they are instead of packing them into blocks",
+        Field::Scale => "How many times as large the whole model is made",
+
+        Field::Turned => {
+            "How far the model is turned about its origin, in degrees, about X, Y and Z"
+        }
+
+        Field::LeavesOut => {
+            "Nodes whose name matches are left out with all beneath them; joints of a staying skin keep their bone"
+        }
+
+        Field::ClipsASecond => {
+            "Clips are read at no more than this many moments a second, thinning closer keys"
+        }
     }
 }
 
@@ -77,6 +98,14 @@ const fn kind_of(field: Field) -> Kind {
         Field::SilenceUnder => Kind::number(QUIETEST_SILENCE, LOUDEST_SILENCE, "dB"),
         Field::LoopsOver => Kind::number(SHORTEST_LOOP, LONGEST_LOOP, "s"),
         Field::MostAcross => Kind::number(1.0, MOST_ACROSS as f64, "texels"),
+        Field::Scale => Kind::number(SMALLEST_SCALE, LARGEST_SCALE, "×"),
+        Field::Turned => Kind::Turn,
+        Field::LeavesOut => Kind::Names,
+        Field::ClipsASecond => Kind::number(
+            FEWEST_CLIPS_A_SECOND as f64,
+            MOST_CLIPS_A_SECOND as f64,
+            "/s",
+        ),
     }
 }
 
@@ -89,6 +118,13 @@ fn value_of(says: &Tailored, field: Field) -> Option<Value> {
         Field::TurnsGreen => says.turns_green.map(Value::Flag),
         Field::AsNumbers => says.as_numbers.map(Value::Flag),
         Field::Packs => says.packs.map(Value::Flag),
+        Field::Scale => says.scale.map(Value::Number),
+        Field::Turned => says.turned.map(Value::Three),
+        Field::LeavesOut => says
+            .leaves_out
+            .as_ref()
+            .map(|names| Value::Texts(names.iter().map(|name| name.as_str().to_owned()).collect())),
+        Field::ClipsASecond => says.clips_a_second.map(|rate| Value::Number(rate.into())),
     }
 }
 
@@ -131,6 +167,43 @@ fn with(says: Tailored, field: Field, value: Option<&Value>) -> Tailored {
             packs: flag,
             ..says
         },
+
+        Field::Scale => Tailored {
+            scale: number.map(|scale| scale.clamp(SMALLEST_SCALE, LARGEST_SCALE)),
+            ..says
+        },
+
+        Field::Turned => Tailored {
+            turned: match value {
+                Some(Value::Three(three)) => {
+                    Some(three.map(|part| part.clamp(-FURTHEST_TURN, FURTHEST_TURN)))
+                }
+
+                _ => None,
+            },
+            ..says
+        },
+
+        Field::LeavesOut => Tailored {
+            leaves_out: match value {
+                Some(Value::Texts(names)) => Some(
+                    names
+                        .iter()
+                        .filter_map(|name| Pattern::read(name).ok())
+                        .take(MOST_LEFT_OUT)
+                        .collect(),
+                ),
+                _ => None,
+            },
+            ..says
+        },
+
+        Field::ClipsASecond => Tailored {
+            clips_a_second: number.map(|rate| {
+                (rate.round() as u32).clamp(FEWEST_CLIPS_A_SECOND, MOST_CLIPS_A_SECOND)
+            }),
+            ..says
+        },
     }
 }
 
@@ -141,6 +214,10 @@ fn begins_as(field: Field) -> Value {
         Field::SilenceUnder => Value::Number(USUAL_SILENCE),
         Field::LoopsOver => Value::Number(USUAL_LOOP),
         Field::MostAcross => Value::Number(USUAL_ACROSS.into()),
+        Field::Scale => Value::Number(USUAL_SCALE),
+        Field::Turned => Value::Three([0.0; 3]),
+        Field::LeavesOut => Value::Texts(Vec::new()),
+        Field::ClipsASecond => Value::Number(USUAL_CLIPS_A_SECOND.into()),
     }
 }
 
@@ -148,6 +225,9 @@ fn told(value: &Value, field: Field) -> String {
     match (value, kind_of(field)) {
         (Value::Flag(is_on), _) => if *is_on { "yes" } else { "no" }.to_owned(),
         (Value::Number(number), Kind::Number { unit, .. }) => format!("{number} {unit}"),
+        (Value::Three([x, y, z]), _) => format!("{x}°, {y}°, {z}°"),
+        (Value::Texts(names), _) if names.is_empty() => "nothing".to_owned(),
+        (Value::Texts(names), _) => names.join(", "),
         _ => String::new(),
     }
 }
@@ -224,7 +304,10 @@ fn one(
                     .unwrap_or_else(|| begins_as(field));
                 let value = is_asked.then_some(begins);
 
-                asks = Some((with(stands.of_the_file, field, value.as_ref()), false));
+                asks = Some((
+                    with(stands.of_the_file.clone(), field, value.as_ref()),
+                    false,
+                ));
             }
         });
 
@@ -234,14 +317,24 @@ fn one(
             said: said_of(field),
             kind: kind_of(field),
             usual: None,
-            is_whole: field == Field::MostAcross,
+            is_whole: matches!(field, Field::MostAcross | Field::ClipsASecond),
         };
 
         if let Some(here) = &here {
-            let changed = row(ui, HERE, wide, |ui| shown.show(ui, here, bench));
+            let changed = row(ui, HERE, wide, |ui| match (field, here) {
+                (Field::Turned, Value::Three(held)) => three(
+                    ui,
+                    *held,
+                    [-FURTHEST_TURN, FURTHEST_TURN],
+                    (said_of(field), AXES),
+                )
+                .map(Value::Three),
+
+                _ => shown.show(ui, here, bench),
+            });
 
             if let Some(value) = changed {
-                asks = Some((with(stands.of_the_file, field, Some(&value)), true));
+                asks = Some((with(stands.of_the_file.clone(), field, Some(&value)), true));
             }
         }
     }

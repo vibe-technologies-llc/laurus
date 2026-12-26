@@ -22,6 +22,7 @@ use crate::{
     library::Library,
     model::Model,
     stored::read_whole,
+    tailored::Tailored,
     tidied::Tidied,
 };
 
@@ -117,6 +118,13 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     Ok(libraries.into_iter().chain(pictures).collect())
 }
 
+pub fn nodes_of(path: &Path) -> Result<Vec<String>> {
+    let text = read_whole(path, MOST_BYTES)?;
+    let scanned = Scanned::of(&text)?;
+
+    Ok(Pieces::of(&scanned).names())
+}
+
 impl ObjSourced {
     pub fn read(path: &Path) -> Result<Self> {
         let text = read_whole(path, MOST_BYTES)?;
@@ -192,7 +200,7 @@ impl Sourced for ObjSourced {
             .collect()
     }
 
-    fn made(self, path: &Path, library: &Library) -> Result<(Model, Tidied)> {
-        self.told(path)?.made(library)
+    fn made(self, path: &Path, says: &Tailored, library: &Library) -> Result<(Model, Tidied)> {
+        self.told(path)?.made(path, says, library)
     }
 }

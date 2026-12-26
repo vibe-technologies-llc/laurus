@@ -5,7 +5,7 @@ use std::{
 
 use laurus_asset::{
     AmissInRules, Around, BROUGHT, Cells, Library, Role, Rule, Rules, SoundKept, Tailored, files,
-    size_of_a_picture,
+    nodes_of, size_of_a_picture,
 };
 
 use super::{
@@ -120,7 +120,7 @@ fn asked_of<'a>(folder: &Path, reads: &'a Reads) -> Vec<Asked<'a>> {
 
     reads
         .iter()
-        .filter(|(_, read)| matches!(read.is, Is::Sound | Is::Picture))
+        .filter(|(_, read)| matches!(read.is, Is::Sound | Is::Picture | Is::Model))
         .map(|(file, read)| Asked {
             file,
             is: read.is,
@@ -136,7 +136,7 @@ fn in_step_with_films(asked: &[Asked<'_>], reads: &Reads) -> Vec<Found> {
 
     asked
         .iter()
-        .filter(|asked| asked_of_a_sound(asked.says).is_some())
+        .filter(|asked| asked_of_a_sound(&asked.says).is_some())
         .filter(|asked| of_films.contains(asked.file))
         .map(|asked| Found {
             at: Where::of(asked.file),
@@ -146,7 +146,7 @@ fn in_step_with_films(asked: &[Asked<'_>], reads: &Reads) -> Vec<Found> {
 }
 
 fn quiet_all_through(folder: &Path, asked: &[Asked<'_>], library: &Library) -> Vec<Found> {
-    let is_all_quiet = |file: &str, says: Tailored| {
+    let is_all_quiet = |file: &str, says: &Tailored| {
         let path = library.path_of_a_sound(&folder.join(file), says).ok()?;
         let cut = SoundKept::at(&path).ok()?.cut?;
 
@@ -159,7 +159,7 @@ fn quiet_all_through(folder: &Path, asked: &[Asked<'_>], library: &Library) -> V
         .filter_map(|asked| {
             let under = asked.says.silence_under?;
 
-            is_all_quiet(asked.file, asked.says)?;
+            is_all_quiet(asked.file, &asked.says)?;
 
             Some(Found {
                 at: Where::of(asked.file),
@@ -181,7 +181,7 @@ fn not_done_for_pictures(
     asked: &[Asked<'_>],
     sorted: &Sorted,
 ) -> Vec<Found> {
-    let pictures: Vec<(&str, Tailored)> = asked
+    let pictures: Vec<(&str, &Tailored)> = asked
         .iter()
         .filter(|asked| {
             asked.is == Is::Picture
@@ -192,7 +192,7 @@ fn not_done_for_pictures(
                     || asked.says.as_numbers.is_some()
                     || asked.says.packs == Some(false))
         })
-        .map(|asked| (asked.file, asked.says))
+        .map(|asked| (asked.file, &asked.says))
         .collect();
 
     let Some(opened) = looking.opened.filter(|_| !pictures.is_empty()) else {
@@ -278,6 +278,37 @@ fn not_done_for_pictures(
     found
 }
 
+fn not_left_out_of_models(folder: &Path, asked: &[Asked<'_>]) -> Vec<Found> {
+    let mut found = Vec::new();
+
+    for asked in asked.iter().filter(|asked| asked.is == Is::Model) {
+        let Some(leaves_out) = asked
+            .says
+            .leaves_out
+            .as_deref()
+            .filter(|list| !list.is_empty())
+        else {
+            continue;
+        };
+        let Ok(nodes) = nodes_of(&folder.join(asked.file)) else {
+            continue;
+        };
+
+        for pattern in leaves_out {
+            if !nodes.iter().any(|node| pattern.names(node)) {
+                found.push(Found {
+                    at: Where::of(asked.file),
+                    is: Finding::NoSuchNodeLeftOut {
+                        named: pattern.to_string(),
+                    },
+                });
+            }
+        }
+    }
+
+    found
+}
+
 pub fn what_rules_are_amiss(looking: &Looking<'_>, reads: &Reads, sorted: &Sorted) -> Vec<Found> {
     let texts = reads
         .keys()
@@ -298,6 +329,7 @@ pub fn what_rules_are_amiss(looking: &Looking<'_>, reads: &Reads, sorted: &Sorte
         in_step_with_films(&asked, reads),
         quiet_all_through(looking.folder, &asked, looking.library),
         not_done_for_pictures(looking, &asked, sorted),
+        not_left_out_of_models(looking.folder, &asked),
     ]
     .concat()
 }

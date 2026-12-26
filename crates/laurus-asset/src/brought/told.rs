@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 use super::drawn::Drawn;
 use crate::{
@@ -15,6 +15,7 @@ use crate::{
     },
     library::Library,
     model::Model,
+    tailored::Tailored,
     tidied::Tidied,
 };
 
@@ -187,13 +188,13 @@ impl Told {
         }
     }
 
-    pub fn made(self, library: &Library) -> Result<(Model, Tidied)> {
+    pub fn made(self, path: &Path, says: &Tailored, library: &Library) -> Result<(Model, Tidied)> {
         let Self {
             document,
             columns,
             drawn,
         } = self;
 
-        made(&Data::told(&document, columns, &drawn), library)
+        made(&Data::told(&document, columns, &drawn), path, says, library)
     }
 }

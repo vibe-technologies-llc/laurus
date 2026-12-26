@@ -323,7 +323,7 @@ impl ToCook {
             }
 
             Is::Sound(says) => {
-                let cooked = sound_cooked(&self.path, *says, library)?;
+                let cooked = sound_cooked(&self.path, says, library)?;
 
                 (cooked.path, Vec::new(), cooked.made)
             }

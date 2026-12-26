@@ -36,7 +36,7 @@ enum Ask {
         eye: u64,
         file: String,
         links: Option<Vec<PathBuf>>,
-        as_asked: Stamps,
+        as_asked: Box<Stamps>,
         tells: Sender<String>,
     },
 
@@ -160,7 +160,7 @@ fn watches(roots: &Roots, asked: &Receiver<Ask>, looks_every: Duration) {
                     (before, links) => {
                         let known = match &before {
                             Some(before) => as_asked.where_not_known_before(&before.known),
-                            None => as_asked,
+                            None => *as_asked,
                         };
 
                         Watched {
@@ -256,11 +256,11 @@ impl Eye {
             let ask = Ask::On {
                 eye: looking.eye,
                 file: file.to_owned(),
-                as_asked: Stamps::of(
+                as_asked: Box::new(Stamps::of(
                     &looking.asking.roots,
                     (file, links.as_deref().unwrap_or_default()),
                     &mut Around::default(),
-                ),
+                )),
                 links,
                 tells: looking.tells.clone(),
             };
@@ -394,13 +394,30 @@ mod tests {
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
         assert!(hears_nothing(&told));
 
+        fs::write(folder.join("hero.glb"), "one").expect("a model");
+        eye.on("hero.glb");
+
+        fs::write(
+            folder.join("brought.toml"),
+            asks("wind.wav")
+                + "[[files]]\nnamed = \"*.png\"\nmost_across = 8\nturns_green = true\n\
+                   [[files]]\nnamed = \"hero.glb\"\nscale = 2.0\n",
+        )
+        .expect("a file");
+
+        assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("hero.glb"));
+        assert!(hears_nothing(&told));
+
         fs::remove_file(folder.join("brought.toml")).expect("it goes");
 
-        let gone: BTreeSet<String> = (0..2)
+        let gone: BTreeSet<String> = (0..3)
             .map_while(|_| told.recv_timeout(LONG_ENOUGH).ok())
             .collect();
 
-        assert_eq!(gone, ["model", "wind.wav"].map(str::to_owned).into());
+        assert_eq!(
+            gone,
+            ["hero.glb", "model", "wind.wav"].map(str::to_owned).into()
+        );
 
         fs::remove_dir_all(&folder).ok();
     }

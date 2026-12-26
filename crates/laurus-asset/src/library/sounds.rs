@@ -136,7 +136,7 @@ fn digest_of(path: &Path) -> io::Result<[u8; 32]> {
     }
 }
 
-fn name_of_a_sound(source: &[u8; 32], says: Tailored) -> [u8; BYTES_OF_A_NAME] {
+fn name_of_a_sound(source: &[u8; 32], says: &Tailored) -> [u8; BYTES_OF_A_NAME] {
     let mono = [u8::from(says.mono == Some(true))];
     let silence = says
         .silence_under
@@ -153,7 +153,7 @@ fn name_of_a_sound(source: &[u8; 32], says: Tailored) -> [u8; BYTES_OF_A_NAME] {
 }
 
 impl Library {
-    pub fn path_of_a_sound(&self, path: &Path, says: Tailored) -> Result<PathBuf> {
+    pub fn path_of_a_sound(&self, path: &Path, says: &Tailored) -> Result<PathBuf> {
         let source = digest_of(path).map_err(|source| Error::Reading {
             path: path.to_owned(),
             source,
@@ -165,7 +165,7 @@ impl Library {
     pub fn sound<E>(
         &self,
         path: &Path,
-        says: Tailored,
+        says: &Tailored,
         cook: impl FnOnce(&mut File) -> StdResult<SoundCut, E>,
     ) -> StdResult<SoundOnItsShelf, Uncooked<E>> {
         self.wanted.still()?;
@@ -240,15 +240,12 @@ pub mod tests {
         is_all_quiet: false,
     };
 
-    const MONO: Tailored = Tailored {
-        mono: Some(true),
-        silence_under: None,
-        loops_over: None,
-        most_across: None,
-        turns_green: None,
-        as_numbers: None,
-        packs: None,
-    };
+    fn mono() -> Tailored {
+        Tailored {
+            mono: Some(true),
+            ..Tailored::default()
+        }
+    }
 
     pub fn kept_in(folder: &std::path::Path) -> PathBuf {
         let source = folder.join("wind.wav");
@@ -257,7 +254,7 @@ pub mod tests {
         fs::write(&source, "a sound").expect("a file");
 
         Library::in_folder(folder.join("library"))
-            .sound(&source, MONO, |file| {
+            .sound(&source, &mono(), |file| {
                 file.write_all(b"RIFF and so on").expect("written");
 
                 Ok::<_, Infallible>(A_CUT)
@@ -268,7 +265,7 @@ pub mod tests {
 
     #[test]
     fn a_sound_is_named_by_what_is_done_to_it() {
-        let name = |says| name_of_a_sound(&[7; 32], says);
+        let name = |says: &Tailored| name_of_a_sound(&[7; 32], says);
         let quieter = Tailored {
             silence_under: Some(-60.0),
             ..Tailored::default()
@@ -279,17 +276,17 @@ pub mod tests {
         };
 
         let names = [
-            name(MONO),
-            name(quieter),
-            name(looped),
-            name(MONO.or(quieter)),
+            name(&mono()),
+            name(&quieter),
+            name(&looped),
+            name(&mono().or(quieter)),
         ];
 
         for (at, one) in names.iter().enumerate() {
             assert!(!names[at + 1..].contains(one), "{at}");
         }
 
-        assert_ne!(name(MONO), name_of_a_sound(&[8; 32], MONO));
+        assert_ne!(name(&mono()), name_of_a_sound(&[8; 32], &mono()));
     }
 
     #[test]
@@ -306,7 +303,7 @@ pub mod tests {
         assert!((A_CUT.begins_after() - 0.5).abs() < 1e-12);
 
         let again = Library::in_folder(folder.join("library"))
-            .sound(&folder.join("wind.wav"), MONO, |_| Err("cooked twice"))
+            .sound(&folder.join("wind.wav"), &mono(), |_| Err("cooked twice"))
             .expect("a sound");
 
         assert_eq!((again.path, again.made), (path.clone(), Made::Before));
@@ -332,7 +329,7 @@ pub mod tests {
 
         let refused = Library::in_folder(folder.join("library")).sound(
             &folder.join("wind.wav"),
-            MONO,
+            &mono(),
             |_| Err("no sound"),
         );
         let left = fs::read_dir(folder.join("library/sounds")).expect("a shelf");

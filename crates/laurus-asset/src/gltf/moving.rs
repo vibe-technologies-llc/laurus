@@ -395,6 +395,7 @@ fn clip_of(
     number: usize,
     animation: &Animation,
     places: &BTreeMap<usize, u32>,
+    joints: usize,
     runs: &BTreeMap<usize, Run>,
 ) -> Result<Clip> {
     let tracks: Vec<Track> = animation
@@ -403,7 +404,7 @@ fn clip_of(
         .filter_map(|channel| track_of(data, animation, channel, places).transpose())
         .collect::<Result<_>>()?;
 
-    if !tracks.iter().all(|track| track.is_whole(places.len())) {
+    if !tracks.iter().all(|track| track.is_whole(joints)) {
         return Err(Error::UnevenClip { clip: number });
     }
 
@@ -435,21 +436,33 @@ fn clip_of(
 }
 
 impl Rigged {
-    pub fn of(data: &Data<'_>, placed: &[Placed<'_>]) -> Result<Self> {
+    pub fn of(
+        data: &Data<'_>,
+        placed: &[Placed<'_>],
+        skin_remap: &[Option<usize>],
+    ) -> Result<Self> {
         let document = data.document;
 
         let mut morphs = Vec::new();
         let mut runs = BTreeMap::new();
 
         for (joint, placed) in (0..).zip(placed) {
-            let Some(index) = placed.node.mesh else {
+            if !placed.keeps_mesh {
+                continue;
+            }
+
+            let Some((node_index, node)) = placed.index.zip(placed.node) else {
+                continue;
+            };
+            let Some(index) = node.mesh else {
                 continue;
             };
             let mesh = document.meshes.get(index).ok_or(Error::Missing {
                 part: Part::Mesh,
                 index,
             })?;
-            let of_the_node = morphings_of(placed.node, mesh, joint);
+
+            let of_the_node = morphings_of(node, mesh, joint);
 
             if !of_the_node.iter().all(|morph| morph.at_rest.is_finite()) {
                 return Err(Error::NotFinite {
@@ -460,7 +473,7 @@ impl Rigged {
 
             if !of_the_node.is_empty() {
                 runs.insert(
-                    placed.index,
+                    node_index,
                     Run {
                         first: morphs.len() as u32,
                         morphs: of_the_node.len(),
@@ -470,15 +483,24 @@ impl Rigged {
             }
         }
 
-        if document.skins.is_empty() && document.animations.is_empty() && morphs.is_empty() {
+        let staying_skins: Vec<usize> = skin_remap
+            .iter()
+            .enumerate()
+            .filter_map(|(index, kept)| kept.map(|_| index))
+            .collect();
+
+        if staying_skins.is_empty() && document.animations.is_empty() && morphs.is_empty() {
             return Ok(Self {
                 rig: Rig::default(),
                 runs,
             });
         }
 
-        let places: BTreeMap<usize, u32> =
-            placed.iter().map(|placed| placed.index).zip(0..).collect();
+        let places: BTreeMap<usize, u32> = placed
+            .iter()
+            .enumerate()
+            .filter_map(|(joint, placed)| Some((placed.index?, joint as u32)))
+            .collect();
 
         Ok(Self {
             rig: Rig {
@@ -487,21 +509,23 @@ impl Rigged {
                     .map(|placed| Joint {
                         name: placed
                             .node
-                            .name
-                            .as_deref()
+                            .and_then(|node| node.name.as_deref())
                             .map_or_else(String::new, name_short_enough_to_keep),
                         under: placed.under.map(|under| under as u32),
                         rows: rows_of(&placed.own),
                     })
                     .collect(),
-                skins: (0..document.skins.len())
+                skins: staying_skins
+                    .into_iter()
                     .map(|number| skin_of(data, number, &places))
                     .collect::<Result<_>>()?,
                 clips: document
                     .animations
                     .iter()
                     .enumerate()
-                    .map(|(number, animation)| clip_of(data, number, animation, &places, &runs))
+                    .map(|(number, animation)| {
+                        clip_of(data, number, animation, &places, placed.len(), &runs)
+                    })
                     .collect::<Result<_>>()?,
                 morphs,
                 dials: Vec::new(),

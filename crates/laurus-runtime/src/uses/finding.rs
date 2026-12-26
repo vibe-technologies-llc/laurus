@@ -175,6 +175,9 @@ pub enum Finding {
         as_numbers: bool,
     },
     NotPackedInBlocks,
+    NoSuchNodeLeftOut {
+        named: String,
+    },
     KeptInStepWithItsFilm,
     QuietAllThrough {
         under: f64,
@@ -234,6 +237,7 @@ impl Finding {
             | Self::GreenNotTurnedOver
             | Self::RoleNotChanged { .. }
             | Self::NotPackedInBlocks
+            | Self::NoSuchNodeLeftOut { .. }
             | Self::KeptInStepWithItsFilm
             | Self::QuietAllThrough { .. } => false,
         }
@@ -434,6 +438,12 @@ impl fmt::Display for Finding {
             Self::NotPackedInBlocks => formatter.write_str(
                 "is asked not to be packed into blocks, and is never packed where it is named",
             ),
+
+            Self::NoSuchNodeLeftOut { named } => {
+                formatter.write_str("is asked to leave out ")?;
+                on_one_line(formatter, named)?;
+                formatter.write_str(", and no node in it is called that")
+            }
 
             Self::KeptInStepWithItsFilm => {
                 formatter.write_str("is the voice of a film and is left as it is, to keep in step")

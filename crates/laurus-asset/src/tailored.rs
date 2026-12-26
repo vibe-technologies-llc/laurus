@@ -24,6 +24,12 @@ pub const LOUDEST_SILENCE: f64 = -6.0;
 pub const SHORTEST_LOOP: f64 = 0.001;
 pub const LONGEST_LOOP: f64 = 30.0;
 pub const MOST_ACROSS: u32 = 16_384;
+pub const SMALLEST_SCALE: f64 = 0.0001;
+pub const LARGEST_SCALE: f64 = 10_000.0;
+pub const FURTHEST_TURN: f64 = 360.0;
+pub const FEWEST_CLIPS_A_SECOND: u32 = 1;
+pub const MOST_CLIPS_A_SECOND: u32 = 240;
+pub const MOST_LEFT_OUT: usize = 256;
 
 const PROJECT: &str = "project.toml";
 const KIND_KEY: &str = "laurus";
@@ -38,6 +44,7 @@ const STEPS: &[fn(Table) -> Table] = &[];
 
 const SOUNDS: [&str; 5] = ["ogg", "opus", "wav", "flac", "mp3"];
 const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "dds", "ktx2"];
+const MODELS: [&str; 4] = ["gltf", "glb", "obj", "fbx"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Field {
@@ -48,9 +55,13 @@ pub enum Field {
     TurnsGreen,
     AsNumbers,
     Packs,
+    Scale,
+    Turned,
+    LeavesOut,
+    ClipsASecond,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tailored {
     pub mono: Option<bool>,
     pub silence_under: Option<f64>,
@@ -59,6 +70,10 @@ pub struct Tailored {
     pub turns_green: Option<bool>,
     pub as_numbers: Option<bool>,
     pub packs: Option<bool>,
+    pub scale: Option<f64>,
+    pub turned: Option<[f64; 3]>,
+    pub leaves_out: Option<Vec<Pattern>>,
+    pub clips_a_second: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -155,7 +170,7 @@ fn undated(text: &str) -> Result<Table> {
 }
 
 impl Field {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Mono,
         Self::SilenceUnder,
         Self::LoopsOver,
@@ -163,6 +178,10 @@ impl Field {
         Self::TurnsGreen,
         Self::AsNumbers,
         Self::Packs,
+        Self::Scale,
+        Self::Turned,
+        Self::LeavesOut,
+        Self::ClipsASecond,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -174,6 +193,10 @@ impl Field {
             Self::TurnsGreen => "turns_green",
             Self::AsNumbers => "as_numbers",
             Self::Packs => "packs",
+            Self::Scale => "scale",
+            Self::Turned => "turned",
+            Self::LeavesOut => "leaves_out",
+            Self::ClipsASecond => "clips_a_second",
         }
     }
 
@@ -187,6 +210,10 @@ impl Field {
 
             Self::MostAcross | Self::TurnsGreen | Self::AsNumbers | Self::Packs => {
                 PICTURES.contains(&extension.as_str())
+            }
+
+            Self::Scale | Self::Turned | Self::LeavesOut | Self::ClipsASecond => {
+                MODELS.contains(&extension.as_str())
             }
         }
     }
@@ -206,6 +233,10 @@ impl Tailored {
             Field::TurnsGreen => self.turns_green.is_some(),
             Field::AsNumbers => self.as_numbers.is_some(),
             Field::Packs => self.packs.is_some(),
+            Field::Scale => self.scale.is_some(),
+            Field::Turned => self.turned.is_some(),
+            Field::LeavesOut => self.leaves_out.is_some(),
+            Field::ClipsASecond => self.clips_a_second.is_some(),
         }
     }
 
@@ -227,6 +258,10 @@ impl Tailored {
             turns_green: self.turns_green.or(farther.turns_green),
             as_numbers: self.as_numbers.or(farther.as_numbers),
             packs: self.packs.or(farther.packs),
+            scale: self.scale.or(farther.scale),
+            turned: self.turned.or(farther.turned),
+            leaves_out: self.leaves_out.or(farther.leaves_out),
+            clips_a_second: self.clips_a_second.or(farther.clips_a_second),
         }
     }
 
@@ -234,6 +269,7 @@ impl Tailored {
     pub fn as_suits(self, file: &Path) -> Self {
         let is_heard = Field::Mono.suits(file);
         let is_seen = Field::MostAcross.suits(file);
+        let is_shaped = Field::Scale.suits(file);
 
         Self {
             mono: self.mono.filter(|_| is_heard),
@@ -243,6 +279,10 @@ impl Tailored {
             turns_green: self.turns_green.filter(|_| is_seen),
             as_numbers: self.as_numbers.filter(|_| is_seen),
             packs: self.packs.filter(|_| is_seen),
+            scale: self.scale.filter(|_| is_shaped),
+            turned: self.turned.filter(|_| is_shaped),
+            leaves_out: self.leaves_out.filter(|_| is_shaped),
+            clips_a_second: self.clips_a_second.filter(|_| is_shaped),
         }
     }
 
@@ -264,6 +304,14 @@ impl Tailored {
             turns_green: changed(self.turns_green, &before.turns_green, theirs.turns_green),
             as_numbers: changed(self.as_numbers, &before.as_numbers, theirs.as_numbers),
             packs: changed(self.packs, &before.packs, theirs.packs),
+            scale: changed(self.scale, &before.scale, theirs.scale),
+            turned: changed(self.turned, &before.turned, theirs.turned),
+            leaves_out: changed(self.leaves_out, &before.leaves_out, theirs.leaves_out),
+            clips_a_second: changed(
+                self.clips_a_second,
+                &before.clips_a_second,
+                theirs.clips_a_second,
+            ),
         }
     }
 
@@ -310,6 +358,47 @@ impl Tailored {
                 self.packs = said.as_bool();
                 self.packs.is_some()
             }
+
+            Field::Scale => {
+                self.scale = number_within(said, [SMALLEST_SCALE, LARGEST_SCALE]);
+                self.scale.is_some()
+            }
+
+            Field::Turned => {
+                self.turned = said.as_array().and_then(|parts| {
+                    let [x, y, z] = parts.as_slice() else {
+                        return None;
+                    };
+
+                    Some([
+                        number_within(x, [-FURTHEST_TURN, FURTHEST_TURN])?,
+                        number_within(y, [-FURTHEST_TURN, FURTHEST_TURN])?,
+                        number_within(z, [-FURTHEST_TURN, FURTHEST_TURN])?,
+                    ])
+                });
+                self.turned.is_some()
+            }
+
+            Field::LeavesOut => {
+                self.leaves_out = said
+                    .as_array()
+                    .filter(|parts| parts.len() <= MOST_LEFT_OUT)
+                    .and_then(|parts| {
+                        parts
+                            .iter()
+                            .map(|part| Pattern::read(part.as_str()?).ok())
+                            .collect()
+                    });
+                self.leaves_out.is_some()
+            }
+
+            Field::ClipsASecond => {
+                self.clips_a_second = said
+                    .as_integer()
+                    .and_then(|rate| u32::try_from(rate).ok())
+                    .filter(|rate| (FEWEST_CLIPS_A_SECOND..=MOST_CLIPS_A_SECOND).contains(rate));
+                self.clips_a_second.is_some()
+            }
         }
     }
 
@@ -325,6 +414,27 @@ impl Tailored {
             (Field::TurnsGreen, self.turns_green.map(Value::Boolean)),
             (Field::AsNumbers, self.as_numbers.map(Value::Boolean)),
             (Field::Packs, self.packs.map(Value::Boolean)),
+            (Field::Scale, self.scale.map(Value::Float)),
+            (
+                Field::Turned,
+                self.turned
+                    .map(|three| Value::Array(three.into_iter().map(Value::Float).collect())),
+            ),
+            (
+                Field::LeavesOut,
+                self.leaves_out.as_ref().map(|names| {
+                    Value::Array(
+                        names
+                            .iter()
+                            .map(|name| Value::String(name.as_str().to_owned()))
+                            .collect(),
+                    )
+                }),
+            ),
+            (
+                Field::ClipsASecond,
+                self.clips_a_second.map(|rate| Value::Integer(rate.into())),
+            ),
         ];
 
         for (field, said) in said {
@@ -505,7 +615,9 @@ impl Rules {
             .iter()
             .rev()
             .filter(|rule| rule.names(file))
-            .fold(Tailored::default(), |later, rule| later.or(rule.says))
+            .fold(Tailored::default(), |later, rule| {
+                later.or(rule.says.clone())
+            })
     }
 
     pub fn says_of_one(&self, file: &str) -> Tailored {
@@ -513,7 +625,9 @@ impl Rules {
             .iter()
             .rev()
             .filter(|rule| rule.is_of_one(file))
-            .fold(Tailored::default(), |later, rule| later.or(rule.says))
+            .fold(Tailored::default(), |later, rule| {
+                later.or(rule.says.clone())
+            })
     }
 
     pub fn says_from_now_on_of_one(&mut self, file: &str, says: Tailored) {
@@ -543,7 +657,7 @@ impl Rules {
         for name in named {
             let [mine, was, is] = [self, before, theirs].map(|rules| rules.says_of_one(name));
 
-            let says = mine.taking_what_changed(was, is);
+            let says = mine.taking_what_changed(was, is.clone());
 
             if says != is {
                 taking.says_from_now_on_of_one(name, says);
@@ -608,6 +722,26 @@ impl Display for Amiss {
                     Field::MostAcross => {
                         write!(formatter, "no number of texels from 1 to {MOST_ACROSS}")
                     }
+
+                    Field::Scale => write!(
+                        formatter,
+                        "no number from {SMALLEST_SCALE} to {LARGEST_SCALE}"
+                    ),
+
+                    Field::Turned => write!(
+                        formatter,
+                        "not three angles in degrees from -{FURTHEST_TURN} to {FURTHEST_TURN}"
+                    ),
+
+                    Field::LeavesOut => write!(
+                        formatter,
+                        "no list of at most {MOST_LEFT_OUT} node names or patterns"
+                    ),
+
+                    Field::ClipsASecond => write!(
+                        formatter,
+                        "no whole number of moments a second from {FEWEST_CLIPS_A_SECOND} to {MOST_CLIPS_A_SECOND}"
+                    ),
                 }
             }
 

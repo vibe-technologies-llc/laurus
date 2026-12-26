@@ -13,7 +13,7 @@ mod varied;
 
 use std::path::{Path, PathBuf};
 
-pub use self::made::made;
+pub use self::made::{made, node_names};
 use self::{
     data::{Data, Source, json_of},
     document::Document,
@@ -26,6 +26,7 @@ use crate::{
     folder::{Folder, INLINE},
     library::Library,
     model::Model,
+    tailored::Tailored,
     tidied::Tidied,
 };
 
@@ -96,6 +97,12 @@ pub fn clips_of(path: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
+pub fn nodes_of(path: &Path) -> Result<Vec<String>> {
+    let document = document_in(&json_of(path)?, path)?;
+
+    node_names(&document)
+}
+
 pub struct GltfSourced {
     folder: Folder,
     json: Vec<u8>,
@@ -148,7 +155,7 @@ impl Sourced for GltfSourced {
             .collect()
     }
 
-    fn made(self, path: &Path, library: &Library) -> Result<(Model, Tidied)> {
+    fn made(self, path: &Path, says: &Tailored, library: &Library) -> Result<(Model, Tidied)> {
         self.needs_only_what_is_read()?;
 
         let Self {
@@ -163,7 +170,12 @@ impl Sourced for GltfSourced {
         }
 
         let inside = inside.filter(|inside| !inside.is_empty());
-        let cooked = made(&Data::fetched(&document, &folder, inside)?, library)?;
+        let cooked = made(
+            &Data::fetched(&document, &folder, inside)?,
+            path,
+            says,
+            library,
+        )?;
 
         tells_what_is_not_moved(&document, path)?;
 

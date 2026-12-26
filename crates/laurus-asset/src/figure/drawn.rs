@@ -325,9 +325,14 @@ impl Sourced for FigureSourced {
             .collect()
     }
 
-    fn made(self, path: &Path, library: &Library) -> Result<(Model, Tidied)> {
+    fn made(
+        self,
+        path: &Path,
+        _says: &crate::tailored::Tailored,
+        library: &Library,
+    ) -> Result<(Model, Tidied)> {
         self.figure
-            .made(path.parent().unwrap_or(Path::new("")), library)
+            .made(path.parent().unwrap_or(Path::new("")), path, library)
     }
 }
 
@@ -366,7 +371,7 @@ impl Figure {
         stands
     }
 
-    fn made(&self, folder: &Path, library: &Library) -> Result<(Model, Tidied)> {
+    fn made(&self, folder: &Path, path: &Path, library: &Library) -> Result<(Model, Tidied)> {
         let joints = self.joints_from_the_top().map_err(misdrawn)?;
         let stands = self.stands(&joints);
         let opened = self.opened(folder)?;
@@ -456,7 +461,8 @@ impl Figure {
 
         self.tells(&mut told, shape, (&joints, &rows, &stands), material);
 
-        let (mut model, tidied) = told.made(library)?;
+        let (mut model, tidied) =
+            told.made(path, &crate::tailored::Tailored::default(), library)?;
 
         let pieces = pieces
             .into_iter()

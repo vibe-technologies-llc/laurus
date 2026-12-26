@@ -166,6 +166,36 @@ impl Clip {
         }
     }
 
+    #[must_use]
+    pub(crate) fn thinned_to(self, clips_a_second: u32) -> Self {
+        let weighed = |weighings: Vec<Weighing>| {
+            weighings
+                .into_iter()
+                .map(|weighing| {
+                    Run::of_weights(&weighing)
+                        .thinned_to(clips_a_second)
+                        .into_weighing(weighing.morph)
+                        .thinned()
+                })
+                .collect()
+        };
+
+        Self {
+            tracks: self
+                .tracks
+                .into_iter()
+                .map(|track| {
+                    Run::of(&track)
+                        .thinned_to(clips_a_second)
+                        .into_track(track.joint)
+                })
+                .collect(),
+            weighings: weighed(self.weighings),
+            turnings: weighed(self.turnings),
+            ..self
+        }
+    }
+
     fn track_of(&self, joint: usize, channel: Channel) -> Option<&Track> {
         self.tracks
             .iter()

@@ -1,7 +1,7 @@
 use std::{fs, path::PathBuf};
 
 use egui::{Context, Shape};
-use laurus_asset::{BROUGHT, Field, Pack, Packing, Rules, Tailored};
+use laurus_asset::{BROUGHT, Field, Pack, Packing, Pattern, Rules, Tailored};
 use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Opened, PrefabFiles, Template};
 use laurus_scene::Registry;
@@ -104,7 +104,7 @@ fn what_is_asked_of_one_file_is_one_deed_written_beside_it_as_the_scene_is_saved
     );
     assert!(!benched.document().is_unsaved());
 
-    benched.bench.asks_of_the_file(quieter, None);
+    benched.bench.asks_of_the_file(quieter.clone(), None);
 
     let beside = benched.rules();
 
@@ -291,7 +291,7 @@ fn the_page_of_a_picture_shows_its_four_fields_and_writes_and_undoes_them() {
         ..Tailored::default()
     };
 
-    benched.bench.asks_of_the_file(asked, None);
+    benched.bench.asks_of_the_file(asked.clone(), None);
     benched.document().save().expect("it is saved");
 
     let beside = benched.rules();
@@ -300,6 +300,89 @@ fn the_page_of_a_picture_shows_its_four_fields_and_writes_and_undoes_them() {
         Rules::at(&beside).expect("rules").say_of("rocks.png"),
         asked
     );
+
+    benched.document().undo();
+
+    assert_eq!(benched.says(), Tailored::default());
+    assert!(benched.document().is_unsaved());
+}
+
+#[test]
+fn the_page_of_a_model_shows_its_four_fields_and_writes_and_undoes_them() {
+    const HERO: &str = "sounds/hero.glb";
+
+    let mut benched = Benched::set_up();
+    let context = Context::default();
+    let mut words = Vec::new();
+    let game = benched.scratch.path("game");
+
+    fs::write(game.join(HERO), b"a model").expect("a model");
+    look::dressed(&context);
+    benched.bench.opens_what_is_asked_of(HERO);
+
+    for _ in 0..3 {
+        let bench = &mut benched.bench;
+        let mut shown = context.run_ui(egui::RawInput::default(), |ui| brought::show(ui, bench));
+
+        words.clear();
+        shown.textures_delta.clear();
+
+        for clipped in &shown.shapes {
+            words_in(&clipped.shape, &mut words);
+        }
+    }
+
+    let shows = |said: &str| words.iter().any(|word| word == said);
+
+    for field in [
+        Field::Scale,
+        Field::Turned,
+        Field::LeavesOut,
+        Field::ClipsASecond,
+    ] {
+        assert!(shows(brought::said_of(field)), "{field:?}: {words:?}");
+    }
+
+    assert!(!shows(brought::said_of(Field::Mono)), "{words:?}");
+    assert!(!shows(brought::said_of(Field::MostAcross)), "{words:?}");
+
+    let asked = Tailored {
+        scale: Some(0.5),
+        turned: Some([0.0, 90.0, 0.0]),
+        leaves_out: Some(vec![
+            Pattern::read("Helper").expect("a pattern"),
+            Pattern::read("LOD*").expect("a pattern"),
+        ]),
+        clips_a_second: Some(15),
+        ..Tailored::default()
+    };
+
+    benched.bench.asks_of_the_file(asked.clone(), None);
+
+    let stands = benched.bench.what_is_asked().expect("a file");
+
+    assert_eq!(
+        brought::told_of(&stands, Field::Scale, Some(&game)),
+        "0.5 ×, by sounds/brought.toml"
+    );
+    assert_eq!(
+        brought::told_of(&stands, Field::Turned, Some(&game)),
+        "0°, 90°, 0°, by sounds/brought.toml"
+    );
+    assert_eq!(
+        brought::told_of(&stands, Field::LeavesOut, Some(&game)),
+        "Helper, LOD*, by sounds/brought.toml"
+    );
+    assert_eq!(
+        brought::told_of(&stands, Field::ClipsASecond, Some(&game)),
+        "15 /s, by sounds/brought.toml"
+    );
+
+    benched.document().save().expect("it is saved");
+
+    let beside = benched.rules();
+
+    assert_eq!(Rules::at(&beside).expect("rules").say_of("hero.glb"), asked);
 
     benched.document().undo();
 

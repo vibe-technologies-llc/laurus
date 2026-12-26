@@ -2,10 +2,11 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     f32::consts::TAU,
     iter,
+    path::Path,
     sync::Arc,
 };
 
-use glam::{Affine3A, Mat4, Quat, Vec3};
+use glam::{Affine3A, EulerRot, Mat4, Quat, Vec3};
 use laurus_core::{Coding, Edge, Edges, Filter, Sampling, span};
 use rayon::prelude::*;
 
@@ -32,6 +33,7 @@ use crate::{
         Model, Placing, Reflects, RoughnessIn, Seeping, Sheen, Stuff, Surface, Textured, View,
     },
     rig::{name_short_enough_to_keep, rows_of},
+    tailored::{Pattern, Tailored},
     texture::{Bumps, FinishTimes, Over, Role},
     tidied::{Rough, Tidied},
 };
@@ -70,11 +72,25 @@ struct Stands {
 }
 
 pub struct Placed<'a> {
-    pub index: usize,
-    pub node: &'a Node,
+    pub index: Option<usize>,
+    pub node: Option<&'a Node>,
     pub under: Option<usize>,
     pub own: Affine3A,
+    pub keeps_mesh: bool,
+    keeps_content: bool,
     transform: Affine3A,
+}
+
+struct Tree<'a> {
+    placed: Vec<Placed<'a>>,
+    skin_remap: Vec<Option<usize>>,
+}
+
+struct RawNode<'a> {
+    index: usize,
+    node: &'a Node,
+    parent: Option<usize>,
+    own: Affine3A,
 }
 
 fn cut_below(alpha: f32) -> u8 {
@@ -277,12 +293,18 @@ fn images_of(
 }
 
 impl Pictures {
-    fn cooked(data: &Data<'_>, library: &Library) -> Result<Self> {
+    fn cooked(
+        data: &Data<'_>,
+        library: &Library,
+        used_materials: Option<&BTreeSet<usize>>,
+    ) -> Result<Self> {
         let asked: BTreeSet<_> = data
             .document
             .materials
             .iter()
-            .map(|material| images_of(data.document, material))
+            .enumerate()
+            .filter(|(index, _)| used_materials.is_none_or(|used| used.contains(index)))
+            .map(|(_, material)| images_of(data.document, material))
             .collect::<Result<Vec<_>>>()?
             .into_iter()
             .flatten()
@@ -747,28 +769,29 @@ fn slots_of(document: &Document) -> Vec<String> {
         .collect()
 }
 
-fn least_tints(data: &Data<'_>) -> Result<Vec<f32>> {
+fn least_tints(data: &Data<'_>, used_meshes: Option<&BTreeSet<usize>>) -> Result<Vec<f32>> {
     let materials = &data.document.materials;
     let mut least = vec![1.0_f32; materials.len() + 1];
 
-    for primitive in data
-        .document
-        .meshes
-        .iter()
-        .flat_map(|mesh| &mesh.primitives)
-    {
-        let worn_in_variants = primitive
-            .extensions
-            .variants
-            .mappings
-            .iter()
-            .map(|mapping| mapping.material);
+    for (mesh_index, mesh) in data.document.meshes.iter().enumerate() {
+        if used_meshes.is_some_and(|used| !used.contains(&mesh_index)) {
+            continue;
+        }
 
-        for index in primitive.material.into_iter().chain(worn_in_variants) {
-            if let Some(material) = materials.get(index)
-                && material.alpha_mode != AlphaMode::Opaque
-            {
-                least[index] = least[index].min(shape::least_alpha_of(data, primitive)?);
+        for primitive in &mesh.primitives {
+            let worn_in_variants = primitive
+                .extensions
+                .variants
+                .mappings
+                .iter()
+                .map(|mapping| mapping.material);
+
+            for index in primitive.material.into_iter().chain(worn_in_variants) {
+                if let Some(material) = materials.get(index)
+                    && material.alpha_mode != AlphaMode::Opaque
+                {
+                    least[index] = least[index].min(shape::least_alpha_of(data, primitive)?);
+                }
             }
         }
     }
@@ -791,9 +814,35 @@ fn transform_of(node: &Node) -> Affine3A {
     )
 }
 
-fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
-    let roots = match document.scene_shown() {
-        Some(scene) => scene.nodes.clone(),
+fn turned_by_degrees(degrees: [f64; 3]) -> Quat {
+    let [x, y, z] = degrees.map(|part| (part % 360.0).to_radians() as f32);
+
+    Quat::from_euler(EulerRot::YXZ, y, x, z)
+}
+
+fn root_of(says: &Tailored) -> Option<Affine3A> {
+    let is_scaled = says.scale.is_some_and(|scale| scale != 1.0);
+    let is_turned = says
+        .turned
+        .is_some_and(|turned| turned.iter().any(|degrees| *degrees % 360.0 != 0.0));
+
+    if !is_scaled && !is_turned {
+        return None;
+    }
+
+    let scale = says.scale.unwrap_or(1.0) as f32;
+    let turn = says.turned.map(turned_by_degrees).unwrap_or(Quat::IDENTITY);
+
+    Some(Affine3A::from_scale_rotation_translation(
+        Vec3::splat(scale),
+        turn,
+        Vec3::ZERO,
+    ))
+}
+
+fn roots_of(document: &Document) -> Result<Vec<usize>> {
+    match document.scene_shown() {
+        Some(scene) => Ok(scene.nodes.clone()),
 
         None if document.scenes.is_empty() => {
             let children: BTreeSet<usize> = document
@@ -802,28 +851,27 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
                 .flat_map(|node| node.children.iter().copied())
                 .collect();
 
-            (0..document.nodes.len())
+            Ok((0..document.nodes.len())
                 .filter(|index| !children.contains(index))
-                .collect()
+                .collect())
         }
 
-        None => {
-            return Err(Error::Missing {
-                part: Part::Scene,
-                index: document.scene.unwrap_or(0),
-            });
-        }
-    };
+        None => Err(Error::Missing {
+            part: Part::Scene,
+            index: document.scene.unwrap_or(0),
+        }),
+    }
+}
+
+fn walked(document: &Document) -> Result<Vec<RawNode<'_>>> {
+    let roots = roots_of(document)?;
 
     let mut seen = vec![false; document.nodes.len()];
-    let mut placed = Vec::with_capacity(document.nodes.len());
-    let mut waiting: Vec<(usize, Option<usize>, Affine3A)> = roots
-        .into_iter()
-        .rev()
-        .map(|root| (root, None, Affine3A::IDENTITY))
-        .collect();
+    let mut raw = Vec::with_capacity(document.nodes.len());
+    let mut waiting: Vec<(usize, Option<usize>)> =
+        roots.into_iter().rev().map(|root| (root, None)).collect();
 
-    while let Some((index, under, above)) = waiting.pop() {
+    while let Some((index, parent)) = waiting.pop() {
         let node = document.nodes.get(index).ok_or(Error::Missing {
             part: Part::Node,
             index,
@@ -834,31 +882,174 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
         }
 
         let own = transform_of(node);
-        let transform = above * own;
 
-        if !transform.is_finite() {
+        if !own.is_finite() {
             return Err(Error::NotFinite {
                 part: Part::Node,
                 index,
             });
         }
 
+        let position = raw.len();
+
         waiting.extend(
             node.children
                 .iter()
                 .rev()
-                .map(|child| (*child, Some(placed.len()), transform)),
+                .map(|child| (*child, Some(position))),
         );
-        placed.push(Placed {
+        raw.push(RawNode {
             index,
             node,
-            under,
+            parent,
             own,
+        });
+    }
+
+    Ok(raw)
+}
+
+pub fn node_names(document: &Document) -> Result<Vec<String>> {
+    Ok(walked(document)?
+        .into_iter()
+        .filter_map(|raw| raw.node.name.as_deref())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+fn placed<'a>(document: &'a Document, says: &Tailored) -> Result<Tree<'a>> {
+    let raw = walked(document)?;
+    let leaves_out: &[Pattern] = says.leaves_out.as_deref().unwrap_or(&[]);
+
+    let (dropped, is_staying_joint, stays_for_skin, skin_remap) = if leaves_out.is_empty() {
+        let len = raw.len();
+
+        (
+            vec![false; len],
+            vec![false; len],
+            vec![false; len],
+            (0..document.skins.len()).map(Some).collect(),
+        )
+    } else {
+        let mut dropped = vec![false; raw.len()];
+
+        for (at, entry) in raw.iter().enumerate() {
+            let matched = entry
+                .node
+                .name
+                .as_deref()
+                .is_some_and(|name| leaves_out.iter().any(|pattern| pattern.names(name)));
+
+            dropped[at] = matched || entry.parent.is_some_and(|parent| dropped[parent]);
+        }
+
+        let mut skin_stays = vec![false; document.skins.len()];
+
+        for (at, entry) in raw.iter().enumerate() {
+            if !dropped[at]
+                && entry.node.mesh.is_some()
+                && let Some(skin) = entry.node.skin
+                && let Some(stays) = skin_stays.get_mut(skin)
+            {
+                *stays = true;
+            }
+        }
+
+        let positions: BTreeMap<usize, usize> = raw
+            .iter()
+            .enumerate()
+            .map(|(at, entry)| (entry.index, at))
+            .collect();
+        let mut is_staying_joint = vec![false; raw.len()];
+
+        for (skin, stays) in document.skins.iter().zip(&skin_stays) {
+            if !*stays {
+                continue;
+            }
+
+            for joint in &skin.joints {
+                if let Some(&at) = positions.get(joint) {
+                    is_staying_joint[at] = true;
+                }
+            }
+        }
+
+        let mut stays_for_skin = is_staying_joint.clone();
+
+        for at in (0..raw.len()).rev() {
+            if stays_for_skin[at]
+                && let Some(parent) = raw[at].parent
+            {
+                stays_for_skin[parent] = true;
+            }
+        }
+
+        let mut next_skin = 0;
+
+        let skin_remap = skin_stays
+            .into_iter()
+            .map(|stays| {
+                stays.then(|| {
+                    let mapped = next_skin;
+
+                    next_skin += 1;
+                    mapped
+                })
+            })
+            .collect();
+
+        (dropped, is_staying_joint, stays_for_skin, skin_remap)
+    };
+
+    let root = root_of(says);
+    let any_stays = (0..raw.len()).any(|at| !dropped[at] || stays_for_skin[at]);
+    let mut placed = Vec::with_capacity(raw.len() + usize::from(root.is_some()));
+
+    if let Some(root) = root.filter(|_| any_stays) {
+        placed.push(Placed {
+            index: None,
+            node: None,
+            under: None,
+            own: root,
+            keeps_mesh: false,
+            keeps_content: false,
+            transform: root,
+        });
+    }
+
+    let top = root.filter(|_| any_stays).map(|_| 0);
+    let mut remapped = vec![None; raw.len()];
+
+    for (at, entry) in raw.iter().enumerate() {
+        if dropped[at] && !stays_for_skin[at] {
+            continue;
+        }
+
+        let under = entry.parent.and_then(|parent| remapped[parent]).or(top);
+        let above = under.map_or(Affine3A::IDENTITY, |under| placed[under].transform);
+        let transform = above * entry.own;
+
+        if !transform.is_finite() {
+            return Err(Error::NotFinite {
+                part: Part::Node,
+                index: entry.index,
+            });
+        }
+
+        remapped[at] = Some(placed.len());
+        placed.push(Placed {
+            index: Some(entry.index),
+            node: Some(entry.node),
+            under,
+            own: entry.own,
+            keeps_mesh: !dropped[at],
+            keeps_content: !dropped[at] || is_staying_joint[at],
             transform,
         });
     }
 
-    Ok(placed)
+    Ok(Tree { placed, skin_remap })
 }
 
 fn lamp_of(
@@ -867,9 +1058,12 @@ fn lamp_of(
     joint: Option<u32>,
     moved: &Moved,
 ) -> Result<Option<(Lamp, Shining)>> {
-    let Some(NodeLight { light: index }) = placed.node.extensions.light else {
+    let Some(NodeLight { light: index }) =
+        placed.node.and_then(|node| node.extensions.light.as_ref())
+    else {
         return Ok(None);
     };
+    let index = *index;
     let light = document
         .extensions
         .lights
@@ -926,7 +1120,10 @@ fn lamp_of(
 }
 
 fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
-    let Some(index) = placed.node.camera else {
+    let Some(node) = placed.node else {
+        return Ok(None);
+    };
+    let Some(index) = node.camera else {
         return Ok(None);
     };
     let camera = document.cameras.get(index).ok_or(Error::Missing {
@@ -945,8 +1142,7 @@ fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
     };
 
     Ok(Some(View {
-        name: placed
-            .node
+        name: node
             .name
             .as_ref()
             .or(camera.name.as_ref())
@@ -960,6 +1156,7 @@ fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
 
 fn stands_of(
     placed: &Placed<'_>,
+    node_index: usize,
     instances: &[Affine3A],
     rigged: &mut Rigged,
     joint: Option<u32>,
@@ -977,25 +1174,75 @@ fn stands_of(
             } else {
                 Err(Error::NotFinite {
                     part: Part::Node,
-                    index: placed.index,
+                    index: node_index,
                 })
             }
         })
         .collect()
 }
 
-pub fn made(data: &Data<'_>, library: &Library) -> Result<(Model, Tidied)> {
+fn materials_used_by(
+    document: &Document,
+    used_meshes: &BTreeSet<usize>,
+    moved: &Moved,
+) -> BTreeSet<usize> {
+    let mut materials: BTreeSet<usize> = moved
+        .materials
+        .iter()
+        .map(|(material, _)| *material)
+        .collect();
+
+    for &mesh_index in used_meshes {
+        let Some(mesh) = document.meshes.get(mesh_index) else {
+            continue;
+        };
+
+        for primitive in &mesh.primitives {
+            materials.extend(primitive.material);
+            materials.extend(
+                primitive
+                    .extensions
+                    .variants
+                    .mappings
+                    .iter()
+                    .map(|mapping| mapping.material),
+            );
+        }
+    }
+
+    materials
+}
+
+pub fn made(
+    data: &Data<'_>,
+    path: &Path,
+    says: &Tailored,
+    library: &Library,
+) -> Result<(Model, Tidied)> {
     let document = data.document;
+    let leaves_out = says.leaves_out.as_deref().unwrap_or(&[]);
 
     let moved = Moved::within(document)?;
-    let pictures = Pictures::cooked(data, library)?;
+    let tree = placed(document, says)?;
+    let used_meshes: Option<BTreeSet<usize>> = (!leaves_out.is_empty()).then(|| {
+        tree.placed
+            .iter()
+            .filter(|placed| placed.keeps_mesh)
+            .filter_map(|placed| placed.node?.mesh)
+            .collect()
+    });
+
+    let used_materials = used_meshes
+        .as_ref()
+        .map(|used| materials_used_by(document, used, &moved));
+    let pictures = Pictures::cooked(data, library, used_materials.as_ref())?;
     let plain = document::Material::default();
 
     let materials = document
         .materials
         .iter()
         .chain([&plain])
-        .zip(least_tints(data)?)
+        .zip(least_tints(data, used_meshes.as_ref())?)
         .enumerate()
         .map(|(index, (material, least_tint))| {
             let may_be_cut = moved.may_be_cut(index);
@@ -1037,6 +1284,13 @@ pub fn made(data: &Data<'_>, library: &Library) -> Result<(Model, Tidied)> {
 
     for (index, mesh) in document.meshes.iter().enumerate() {
         first_of.push(asked.len());
+
+        if used_meshes
+            .as_ref()
+            .is_some_and(|used| !used.contains(&index))
+        {
+            continue;
+        }
 
         if mesh
             .primitives
@@ -1142,26 +1396,30 @@ pub fn made(data: &Data<'_>, library: &Library) -> Result<(Model, Tidied)> {
         ..Model::default()
     };
 
-    let placed = placed(document)?;
-    let mut rigged = Rigged::of(data, &placed)?;
+    let mut rigged = Rigged::of(data, &tree.placed, &tree.skin_remap)?;
     let mut instancer = Instancer::default();
     let mut shining = Vec::new();
 
-    for (number, placed) in (0..).zip(&placed) {
+    for (number, placed) in (0..).zip(&tree.placed) {
+        let Some((node_index, node)) = placed.index.zip(placed.node) else {
+            continue;
+        };
         let joint = rigged.joint(number);
 
-        if let Some(index) = placed.node.mesh {
+        if placed.keeps_mesh
+            && let Some(index) = node.mesh
+        {
             let mesh = document.meshes.get(index).ok_or(Error::Missing {
                 part: Part::Mesh,
                 index,
             })?;
             let first = first_of[index];
 
-            let stands = match &placed.node.extensions.instancing {
+            let stands = match &node.extensions.instancing {
                 None => None,
 
                 Some(instancing) => {
-                    instancer.instances_of(data, placed.index, instancing, mesh.primitives.len())?
+                    instancer.instances_of(data, node_index, instancing, mesh.primitives.len())?
                 }
             }
             .map_or_else(
@@ -1171,16 +1429,20 @@ pub fn made(data: &Data<'_>, library: &Library) -> Result<(Model, Tidied)> {
                         joint,
                     }])
                 },
-                |instances| stands_of(placed, &instances, &mut rigged, joint),
+                |instances| stands_of(placed, node_index, &instances, &mut rigged, joint),
             )?;
 
             let own: Vec<usize> = numbers[first..first + mesh.primitives.len()]
                 .iter()
                 .filter_map(|[mesh, _]| *mesh)
                 .collect();
-            let morphs = rigged.morphs_of(placed.index);
+            let morphs = rigged.morphs_of(node_index);
 
-            if let (Some(morphs), Some(skin)) = (morphs, placed.node.skin) {
+            if let (Some(morphs), Some(skin)) = (
+                morphs,
+                node.skin
+                    .and_then(|skin| tree.skin_remap.get(skin).copied().flatten()),
+            ) {
                 let own: Vec<&Mesh> = own.iter().map(|mesh| &model.meshes[*mesh]).collect();
 
                 rigged.morphs_go_with_what_pulls_them(morphs, skin, &own);
@@ -1188,12 +1450,22 @@ pub fn made(data: &Data<'_>, library: &Library) -> Result<(Model, Tidied)> {
 
             for mesh in own {
                 let held_by = model.meshes[mesh].joints();
-                let skin = placed.node.skin.filter(|_| held_by > 0);
+                let skin = node.skin.filter(|_| held_by > 0);
 
                 let morphs = morphs.filter(|_| !model.meshes[mesh].morphs.is_empty());
                 let mesh = mesh as u32;
 
-                if let Some(skin) = skin {
+                if let Some(original_skin) = skin {
+                    let skin = tree
+                        .skin_remap
+                        .get(original_skin)
+                        .copied()
+                        .flatten()
+                        .ok_or(Error::Missing {
+                            part: Part::Skin,
+                            index: original_skin,
+                        })?;
+
                     rigged.holds(index, skin, held_by)?;
                     model.placings.push(Placing {
                         mesh,
@@ -1216,15 +1488,42 @@ pub fn made(data: &Data<'_>, library: &Library) -> Result<(Model, Tidied)> {
             }
         }
 
-        if let Some((lamp, shines)) = lamp_of(document, placed, joint, &moved)? {
-            model.lamps.push(lamp);
-            shining.push(shines);
-        }
+        if placed.keeps_content {
+            if let Some((lamp, shines)) = lamp_of(document, placed, joint, &moved)? {
+                model.lamps.push(lamp);
+                shining.push(shines);
+            }
 
-        model.views.extend(view_of(document, placed)?);
+            model.views.extend(view_of(document, placed)?);
+        }
     }
 
     rigged.is_turned_by(data, &moved, &shining)?;
+
+    if let Some(rate) = says.clips_a_second {
+        rigged.rig.clips = rigged
+            .rig
+            .clips
+            .into_iter()
+            .map(|clip| clip.thinned_to(rate))
+            .collect();
+    }
+
+    let has_clips = rigged.rig.clips.iter().any(|clip| {
+        !clip.tracks.is_empty() || !clip.weighings.is_empty() || !clip.turnings.is_empty()
+    });
+
+    if !leaves_out.is_empty()
+        && model.placings.is_empty()
+        && model.lamps.is_empty()
+        && model.views.is_empty()
+        && !has_clips
+    {
+        return Err(Error::AllLeftOut {
+            path: path.to_owned(),
+        });
+    }
+
     model.rig = Arc::new(rigged.rig);
 
     let model = model.in_hierarchies();

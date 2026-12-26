@@ -49,8 +49,8 @@ pub use crate::{
     blockout::{Blockout, MOST_DOORWAYS, Opening, Sort as SortOfABlock, Way as ThroughAWall},
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     brought::{
-        begun, clips_of, drafted_figure, imported, links_of, name_of_a_model, plain_cooked,
-        rig_once_cooked,
+        begun, clips_of, drafted_figure, imported, links_of, name_of_a_model, nodes_of,
+        plain_cooked, rig_once_cooked,
     },
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
@@ -94,8 +94,10 @@ pub use crate::{
         Kind, Step, read_stored, write_a_folder_through, write_stored, write_through, write_whole,
     },
     tailored::{
-        Amiss as AmissInRules, Around, BROUGHT, Field, LONGEST_LOOP, LOUDEST_SILENCE, MOST_ACROSS,
-        Pattern, QUIETEST_SILENCE, Rule, Rules, SHORTEST_LOOP, SaidBy, Tailored,
+        Amiss as AmissInRules, Around, BROUGHT, FEWEST_CLIPS_A_SECOND, FURTHEST_TURN, Field,
+        LARGEST_SCALE, LONGEST_LOOP, LOUDEST_SILENCE, MOST_ACROSS, MOST_CLIPS_A_SECOND,
+        MOST_LEFT_OUT, Pattern, QUIETEST_SILENCE, Rule, Rules, SHORTEST_LOOP, SMALLEST_SCALE,
+        SaidBy, Tailored,
     },
     terrain::{
         Area, Bed, Beside, Brush, Covering, Does, Ground, Grown, Heights, Lay, Limit,

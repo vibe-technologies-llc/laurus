@@ -105,13 +105,17 @@ const NAMES: [&str; 10] = [
     "words/en.toml",
     "pack.toml",
 ];
-const WORDS: [&str; 31] = [
+const WORDS: [&str; 35] = [
     "[[files]]",
     "named",
     "most_across",
     "turns_green",
     "as_numbers",
     "packs",
+    "scale",
+    "turned",
+    "leaves_out",
+    "clips_a_second",
     "\"**\"",
     "laurus",
     "version",

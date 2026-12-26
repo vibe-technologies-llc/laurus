@@ -313,6 +313,7 @@ impl Drawn {
 
             Self::CutOut { colour, covers } => {
                 let of_colour = colour.as_ref().map(Source::tailored);
+                let as_numbers = of_colour.as_ref().and_then(|says| says.as_numbers);
                 let of_covers = covers.source.tailored();
 
                 let each: Vec<Tailored> = of_colour.into_iter().chain([of_covers]).collect();
@@ -323,7 +324,7 @@ impl Drawn {
                         .map(|says| says.most_across)
                         .collect::<Option<Vec<u32>>>()
                         .and_then(|sides| sides.into_iter().max()),
-                    as_numbers: of_colour.and_then(|says| says.as_numbers),
+                    as_numbers,
                     packs: each
                         .iter()
                         .any(|says| says.packs == Some(false))

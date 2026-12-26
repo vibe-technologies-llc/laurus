@@ -62,6 +62,75 @@ fn in_order(mut moments: Vec<f32>) -> Vec<f32> {
     moments
 }
 
+fn thinned_moments(seconds: &[f32], clips_a_second: u32) -> Option<Vec<f32>> {
+    if seconds.len() <= 2 {
+        return None;
+    }
+
+    let step = 1.0 / f64::from(clips_a_second);
+    let min_gap = step * (1.0 - 1e-4);
+
+    let already_sparse = seconds
+        .windows(2)
+        .all(|pair| f64::from(pair[1]) - f64::from(pair[0]) >= min_gap);
+
+    if already_sparse {
+        return None;
+    }
+
+    let last_key = *seconds.last()?;
+    let last = f64::from(last_key);
+    let mut kept = vec![seconds[0]];
+    let mut index = 1;
+
+    while index + 1 < seconds.len() {
+        let prev = f64::from(*kept.last()?);
+        let next_target = prev + step;
+
+        if next_target > last - min_gap {
+            break;
+        }
+
+        let key = f64::from(seconds[index]);
+
+        if key >= next_target - 1e-6 * step {
+            kept.push(seconds[index]);
+            index += 1;
+
+            continue;
+        }
+
+        while index + 1 < seconds.len() && f64::from(seconds[index + 1]) < next_target {
+            index += 1;
+        }
+
+        if index + 1 < seconds.len() {
+            let next_key = f64::from(seconds[index + 1]);
+
+            if next_key - f64::from(seconds[index]) < min_gap {
+                let moment = next_target as f32;
+
+                if moment > *kept.last()? && moment < last_key {
+                    kept.push(moment);
+                } else {
+                    break;
+                }
+            } else if next_key <= last - min_gap {
+                kept.push(seconds[index + 1]);
+                index += 2;
+            } else {
+                break;
+            }
+        }
+    }
+
+    if last > f64::from(*kept.last()?) {
+        kept.push(last_key);
+    }
+
+    Some(kept)
+}
+
 impl Run {
     pub fn of(track: &Track) -> Self {
         let (of, keys) = match &track.keys {
@@ -378,6 +447,35 @@ impl Run {
                     ..self.clone()
                 }
             }
+        }
+    }
+
+    pub fn thinned_to(self, clips_a_second: u32) -> Self {
+        let Some(seconds) = thinned_moments(&self.seconds, clips_a_second) else {
+            return self;
+        };
+        let between = match self.between {
+            Between::Held => Between::Held,
+            Between::Straight | Between::Curved => Between::Straight,
+        };
+        let keys = seconds
+            .iter()
+            .map(|at| {
+                let value = self.at(*at);
+
+                if self.is_turned() {
+                    value.normalize_or(Vec4::W)
+                } else {
+                    value
+                }
+            })
+            .collect();
+
+        Self {
+            of: self.of,
+            between,
+            seconds,
+            keys,
         }
     }
 

@@ -110,3 +110,62 @@ fn a_picture_is_asked_for_its_rules_from_the_files_and_undo_takes_them_back() {
         None
     );
 }
+
+#[test]
+fn a_model_is_asked_for_its_rules_from_the_files_and_undo_takes_them_back() {
+    const HERO: &str = "hero.glb";
+
+    let Some(mut driven) = Driven::in_a_project("brought-model") else {
+        return;
+    };
+    let game = driven.folder.join("game");
+
+    fs::write(game.join(HERO), b"a model").expect("a model");
+    driven.until("the model is listed", |driven| driven.finds(HERO).is_some());
+
+    let at = driven.finds(HERO).expect("the model");
+
+    driven.right_click(at);
+    driven.asks_of(SAYS_WHAT_IS_ASKED, Action::Click);
+
+    assert!(driven.said().contains(&TITLE));
+
+    for field in [
+        Field::Scale,
+        Field::Turned,
+        Field::LeavesOut,
+        Field::ClipsASecond,
+    ] {
+        driven.asks_of(&asks_here(field), Action::Click);
+    }
+
+    driven.editor.bench.asks.push(Ask::Save);
+    driven.until("it is saved", |driven| !driven.document().is_unsaved());
+
+    let rules = Rules::at(&game.join(BROUGHT)).expect("rules");
+
+    assert_eq!(
+        rules.say_of(HERO),
+        Tailored {
+            scale: Some(1.0),
+            turned: Some([0.0; 3]),
+            leaves_out: Some(Vec::new()),
+            clips_a_second: Some(30),
+            ..Tailored::default()
+        }
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(driven.document().is_unsaved());
+    assert_eq!(
+        driven
+            .editor
+            .bench
+            .what_is_asked()
+            .expect("asked")
+            .of_the_file
+            .clips_a_second,
+        None
+    );
+}

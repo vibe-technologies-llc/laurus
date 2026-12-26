@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_asset::{BROUGHT, Layout, Library, Made, Pack, Role, Since, files};
+use laurus_asset::{BROUGHT, Layout, Library, Made, Pack, Role, Since, files, imported};
 use laurus_core::Coding;
 use laurus_fuzz::Scratch;
 use parking_lot::Mutex;
@@ -539,4 +539,100 @@ turns_green = true
             "land/rocks.png: is asked to have its green turned over, and is not read as a normal map",
         ]
     );
+}
+
+#[test]
+fn an_export_and_a_pack_find_a_tailored_model_without_any_rule_and_check_tells_unmatched_nodes() {
+    let ruled = Ruled::set_up();
+    let obj =
+        b"o Main\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\no LOD1\nv 5 0 0\nv 6 0 0\nv 5 1 0\nf 4 5 6\n";
+    let scene = format!("{SCENE}\n[entities.box]\nmodel.file = \"box.obj\"\n");
+
+    ruled.holds("first.toml", scene.as_bytes());
+    ruled.holds("box.obj", obj);
+    ruled.holds(
+        BROUGHT,
+        br#"laurus = "brought"
+version = 1
+
+[[files]]
+named = "box.obj"
+scale = 3.0
+turned = [0, 90, 0]
+leaves_out = ["LOD*", "Ghost"]
+
+[[files]]
+named = "ring.wav"
+scale = 2.0
+"#,
+    );
+
+    let told: Vec<String> = ruled
+        .told()
+        .into_iter()
+        .filter(|said| !said.contains("nothing names it"))
+        .collect();
+
+    assert_eq!(
+        told,
+        [
+            "box.obj: is asked to leave out Ghost, and no node in it is called that",
+            "brought.toml:10: scale means nothing for what ring.wav names",
+        ]
+    );
+
+    ruled.holds(
+        BROUGHT,
+        br#"laurus = "brought"
+version = 1
+
+[[files]]
+named = "box.obj"
+scale = 3.0
+turned = [0, 90, 0]
+leaves_out = ["LOD*"]
+"#,
+    );
+
+    let into = ruled.scratch.path("export");
+
+    exported(
+        &ruled.project(),
+        &into,
+        &ruled.folders,
+        &ruled.scratch.path("program"),
+    )
+    .expect("an export");
+
+    let made = pack_made(&ruled.project(), Some("Yard"), None, &ruled.folders).expect("a pack");
+    let game = ruled.scratch.path("game");
+    let pack = game.join("packs/yard.laurus");
+
+    fs::create_dir_all(game.join("packs")).expect("a folder");
+    fs::copy(&made.path, &pack).expect("the pack, taken in");
+    fs::write(game.join("project.toml"), PROJECT).expect("a project");
+    fs::write(
+        game.join(BROUGHT),
+        "laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"**\"\nscale = 0.5\n",
+    )
+    .expect("rules of the project");
+
+    ruled.forgets_all_it_was_made_of();
+
+    let exported_pack = into.join("game.laurus");
+    let theirs = ruled.scratch.path("theirs");
+
+    for (library, root) in [
+        (
+            Library::in_folder(exported_pack.join("cooked")),
+            exported_pack.as_path(),
+        ),
+        (Library::in_folder(&theirs), pack.as_path()),
+    ] {
+        let model = imported(&root.join("box.obj"), &library).expect("model");
+
+        assert_eq!(model.made, Made::Before);
+        assert_eq!(model.it.placings.len(), 1);
+        assert!((model.it.placings[0].rows[2][0] + 3.0).abs() < 1e-4);
+    }
 }

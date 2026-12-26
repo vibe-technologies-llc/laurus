@@ -208,6 +208,8 @@ pub enum Error {
     },
     #[error("{} has no face that could be shown", path.display())]
     HoldsNoFace { path: PathBuf },
+    #[error("everything in {} was left out by what was asked of it", path.display())]
+    AllLeftOut { path: PathBuf },
     #[error("line {line} of the table holds {why}")]
     GarbledTable { line: u32, why: Garbled },
     #[error("line {line} of what a lamp was measured to give holds {why}")]

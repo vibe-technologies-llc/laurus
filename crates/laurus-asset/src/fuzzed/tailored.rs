@@ -29,6 +29,12 @@ fn what_is_done_to_files_said_in_any_text_is_read_and_written_as_the_same_or_ref
         "turns_green",
         "as_numbers",
         "packs",
+        "scale",
+        "turned",
+        "leaves_out",
+        "clips_a_second",
+        "[0, 90, 0]",
+        "[\"LOD*\"]",
         "\"**/*\"",
         "\"../a\"",
         "\"*a*a*a*a*b\"",
@@ -54,12 +60,22 @@ fn what_is_done_to_files_said_in_any_text_is_read_and_written_as_the_same_or_ref
             assert_eq!(again.written(), written);
             assert_eq!(again.amiss(), rules.amiss());
 
-            for file in ["ambience/wind.wav", "a/voices/one.ogg", "rocks-1.png"] {
+            for file in [
+                "ambience/wind.wav",
+                "a/voices/one.ogg",
+                "rocks-1.png",
+                "hero.glb",
+            ] {
                 let says = rules.say_of(file);
 
                 assert_eq!(says, again.say_of(file));
                 assert!(says.loops_over.is_none_or(f64::is_finite));
                 assert!(says.silence_under.is_none_or(f64::is_finite));
+                assert!(says.scale.is_none_or(f64::is_finite));
+                assert!(
+                    says.turned
+                        .is_none_or(|three| three.iter().all(|part| part.is_finite()))
+                );
             }
         }
 

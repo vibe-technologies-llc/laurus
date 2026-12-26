@@ -17,6 +17,10 @@ const SAID_OF_A_SIDE: &[u8] = b"most across";
 const SAID_TO_TURN_GREEN: &[u8] = b"turns green";
 const SAID_AS_NUMBERS: &[u8] = b"as numbers";
 const SAID_NOT_TO_PACK: &[u8] = b"unpacked";
+const SAID_OF_A_SCALE: &[u8] = b"scale";
+const SAID_TO_TURN: &[u8] = b"turned";
+const SAID_TO_LEAVE_OUT: &[u8] = b"leaves out";
+const SAID_OF_CLIPS_A_SECOND: &[u8] = b"clips a second";
 
 pub struct Folder {
     path: PathBuf,
@@ -105,6 +109,50 @@ pub fn what_is_asked_of(picture: &Path) -> Vec<u8> {
 
     if says.packs == Some(false) {
         stamp.extend(SAID_NOT_TO_PACK);
+    }
+
+    stamp
+}
+
+pub fn what_is_asked_of_a_model(says: &Tailored) -> Vec<u8> {
+    let mut stamp = Vec::new();
+
+    if let Some(scale) = says.scale.filter(|scale| *scale != 1.0) {
+        stamp.extend(SAID_OF_A_SCALE);
+        stamp.extend(scale.to_bits().to_le_bytes());
+    }
+
+    if let Some(turned) = says.turned {
+        let wrapped = turned.map(|part| {
+            let part = part.rem_euclid(360.0);
+
+            if part == 360.0 { 0.0 } else { part }
+        });
+
+        if wrapped != [0.0; 3] {
+            stamp.extend(SAID_TO_TURN);
+
+            for part in wrapped {
+                stamp.extend(part.to_bits().to_le_bytes());
+            }
+        }
+    }
+
+    if let Some(leaves_out) = says.leaves_out.as_deref().filter(|list| !list.is_empty()) {
+        stamp.extend(SAID_TO_LEAVE_OUT);
+        stamp.extend((leaves_out.len() as u64).to_le_bytes());
+
+        for pattern in leaves_out {
+            let text = pattern.as_str().as_bytes();
+
+            stamp.extend((text.len() as u64).to_le_bytes());
+            stamp.extend(text);
+        }
+    }
+
+    if let Some(rate) = says.clips_a_second {
+        stamp.extend(SAID_OF_CLIPS_A_SECOND);
+        stamp.extend(rate.to_le_bytes());
     }
 
     stamp

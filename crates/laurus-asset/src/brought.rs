@@ -16,7 +16,7 @@ use crate::{
     fbx::{self, FbxSourced},
     figure::{self, FIGURE, FigureSourced},
     files,
-    folder::{length_and_time_of, what_is_asked_of},
+    folder::{length_and_time_of, what_is_asked_of, what_is_asked_of_a_model},
     gltf::{self, GltfSourced, data::Source},
     library::{Cooked, Library, shelf::MODELS},
     model::{
@@ -26,13 +26,14 @@ use crate::{
     obj::{self, ObjSourced},
     plain::Plain,
     rig::Rig,
+    tailored::Tailored,
     tidied::Tidied,
 };
 
 pub trait Sourced {
     fn parts(&self) -> Vec<&[u8]>;
 
-    fn made(self, path: &Path, library: &Library) -> Result<(Model, Tidied)>;
+    fn made(self, path: &Path, says: &Tailored, library: &Library) -> Result<(Model, Tidied)>;
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,23 +93,33 @@ fn whole(cooked: Cooked<Begun>) -> Cooked<Model> {
     }
 }
 
-fn name_of(sourced: &impl Sourced) -> [u8; BYTES_OF_A_NAME] {
-    Library::name_of_a_model_from(&sourced.parts())
+fn name_of(sourced: &impl Sourced, says: &Tailored) -> [u8; BYTES_OF_A_NAME] {
+    let mut parts = sourced.parts();
+    let asked = what_is_asked_of_a_model(says);
+
+    if !asked.is_empty() {
+        parts.push(&asked);
+    }
+
+    Library::name_of_a_model_from(&parts)
 }
 
 fn cooked_from(
     sourced: impl Sourced,
     path: &Path,
+    says: &Tailored,
     library: &Library,
     how_far: Option<HowFar<'_>>,
 ) -> Result<Cooked<Begun>> {
-    let name = name_of(&sourced);
+    let name = name_of(&sourced, says);
     let cooked = library.model_named(name, how_far, || {
-        sourced.made(path, library).map(|(mut model, tidied)| {
-            model.measures_its_skulls();
+        sourced
+            .made(path, says, library)
+            .map(|(mut model, tidied)| {
+                model.measures_its_skulls();
 
-            (model, tidied)
-        })
+                (model, tidied)
+            })
     })?;
 
     if let Some(tidied) = &cooked.tidied {
@@ -123,17 +134,19 @@ fn as_far_as(path: &Path, library: &Library, how_far: Option<HowFar<'_>>) -> Res
         return library.model_packed_at(path, how_far);
     }
 
+    let says = Tailored::of(path);
+
     match Format::of(path) {
-        Format::Fbx => cooked_from(FbxSourced::read(path)?, path, library, how_far),
-        Format::Figure => cooked_from(FigureSourced::read(path)?, path, library, how_far),
-        Format::Gltf => cooked_from(GltfSourced::read(path)?, path, library, how_far),
-        Format::Obj => cooked_from(ObjSourced::read(path)?, path, library, how_far),
+        Format::Fbx => cooked_from(FbxSourced::read(path)?, path, &says, library, how_far),
+        Format::Figure => cooked_from(FigureSourced::read(path)?, path, &says, library, how_far),
+        Format::Gltf => cooked_from(GltfSourced::read(path)?, path, &says, library, how_far),
+        Format::Obj => cooked_from(ObjSourced::read(path)?, path, &says, library, how_far),
     }
 }
 
 pub fn drafted_figure(path: &Path, text: &str, library: &Library) -> Result<Begun> {
     let sourced = FigureSourced::of(path, text.as_bytes().to_vec())?;
-    let (mut model, _) = sourced.made(path, library)?;
+    let (mut model, _) = sourced.made(path, &Tailored::default(), library)?;
 
     model.measures_its_skulls();
 
@@ -150,6 +163,19 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
         Format::Figure => figure::links_of(path),
         Format::Gltf => gltf::links_of(path),
         Format::Obj => obj::links_of(path),
+    }
+}
+
+pub fn nodes_of(path: &Path) -> Result<Vec<String>> {
+    if files::pack_around(path).is_some() {
+        return Ok(Vec::new());
+    }
+
+    match Format::of(path) {
+        Format::Fbx => fbx::nodes_of(path),
+        Format::Figure => Ok(Vec::new()),
+        Format::Gltf => gltf::nodes_of(path),
+        Format::Obj => obj::nodes_of(path),
     }
 }
 
@@ -184,11 +210,13 @@ pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
         return Ok(Library::name_of_a_packed_model(path));
     }
 
+    let says = Tailored::of(path);
+
     match Format::of(path) {
-        Format::Fbx => FbxSourced::read(path).map(|sourced| name_of(&sourced)),
-        Format::Figure => FigureSourced::read(path).map(|sourced| name_of(&sourced)),
-        Format::Gltf => GltfSourced::read(path).map(|sourced| name_of(&sourced)),
-        Format::Obj => ObjSourced::read(path).map(|sourced| name_of(&sourced)),
+        Format::Fbx => FbxSourced::read(path).map(|sourced| name_of(&sourced, &says)),
+        Format::Figure => FigureSourced::read(path).map(|sourced| name_of(&sourced, &says)),
+        Format::Gltf => GltfSourced::read(path).map(|sourced| name_of(&sourced, &says)),
+        Format::Obj => ObjSourced::read(path).map(|sourced| name_of(&sourced, &says)),
     }
 }
 
@@ -200,7 +228,7 @@ pub fn plain_cooked(plain: Plain, library: &Library) -> Result<Cooked<Model>> {
     let path = Path::new(plain.name());
     let sourced = GltfSourced::of(path, Source::of(plain.as_glb())?)?;
 
-    cooked_from(sourced, path, library, None).map(whole)
+    cooked_from(sourced, path, &Tailored::default(), library, None).map(whole)
 }
 
 pub fn begun(path: &Path, library: &Library, how_far: HowFar<'_>) -> Result<Cooked<Begun>> {

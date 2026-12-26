@@ -6,7 +6,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use super::{Amiss, Around, BROUGHT, Field, Rules, Tailored};
+use super::{Amiss, Around, BROUGHT, Field, Pattern, Rules, Tailored};
 use crate::error::Error;
 
 pub const ALL_FOUR: &str = r#"laurus = "brought"
@@ -24,6 +24,13 @@ most_across = 2048
 turns_green = true
 as_numbers = false
 packs = false
+
+[[files]]
+named = "hero.glb"
+scale = 0.5
+turned = [0.0, 90.0, -45.0]
+leaves_out = ["Helper", "LOD*"]
+clips_a_second = 30
 "#;
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
@@ -84,10 +91,7 @@ fn what_is_written_reads_again_as_the_same() {
             mono: Some(true),
             silence_under: Some(-60.0),
             loops_over: Some(0.5),
-            most_across: None,
-            turns_green: None,
-            as_numbers: None,
-            packs: None,
+            ..Tailored::default()
         }
     );
     assert_eq!(
@@ -97,6 +101,19 @@ fn what_is_written_reads_again_as_the_same() {
             turns_green: Some(true),
             as_numbers: Some(false),
             packs: Some(false),
+            ..Tailored::default()
+        }
+    );
+    assert_eq!(
+        read.say_of("hero.glb"),
+        Tailored {
+            scale: Some(0.5),
+            turned: Some([0.0, 90.0, -45.0]),
+            leaves_out: Some(vec![
+                Pattern::read("Helper").expect("a pattern"),
+                Pattern::read("LOD*").expect("a pattern"),
+            ]),
+            clips_a_second: Some(30),
             ..Tailored::default()
         }
     );
@@ -164,7 +181,7 @@ fn a_rule_holds_for_what_it_means_something_to_alone() {
     let folder = Scratch::holding(&[(
         BROUGHT,
         &rules(
-            "[[files]]\nnamed = \"*\"\nmono = true\nmost_across = 64\nturns_green = true\nas_numbers = true\npacks = false\n",
+            "[[files]]\nnamed = \"*\"\nmono = true\nmost_across = 64\nturns_green = true\nas_numbers = true\npacks = false\nscale = 2.0\nturned = [0, 90, 0]\nleaves_out = [\"LOD*\"]\nclips_a_second = 30\n",
         ),
     )]);
 
@@ -182,7 +199,26 @@ fn a_rule_holds_for_what_it_means_something_to_alone() {
         ]
     );
 
-    for other in ["sky.hdr", "hero.aseprite", "house.glb", "film.webm", "none"] {
+    for model in ["house.glb", "house.GLTF", "scan.obj", "walk.FBX"] {
+        assert_eq!(
+            folder.says_of(model).fields().collect::<Vec<_>>(),
+            [
+                Field::Scale,
+                Field::Turned,
+                Field::LeavesOut,
+                Field::ClipsASecond,
+            ],
+            "{model}"
+        );
+    }
+
+    for other in [
+        "sky.hdr",
+        "hero.aseprite",
+        "hero.figure",
+        "film.webm",
+        "none",
+    ] {
         assert!(folder.says_of(other).says_nothing(), "{other}");
     }
 }
@@ -192,7 +228,7 @@ fn nonsense_is_told_and_the_rest_still_holds() {
     let said = "files_ = 1\n\
          [[files]]\nmono = true\n\
          [[files]]\nnamed = \"../a.wav\"\nmono = true\n\
-         [[files]]\nnamed = \"a.wav\"\nmono = \"yes\"\nsilence_under = 3.0\nloops_over = nan\nmost_across = 0\nturns_green = 1\nas_numbers = \"no\"\npacks = 0\nlouder = 2\n\
+         [[files]]\nnamed = \"a.wav\"\nmono = \"yes\"\nsilence_under = 3.0\nloops_over = nan\nmost_across = 0\nturns_green = 1\nas_numbers = \"no\"\npacks = 0\nscale = 0\nturned = [0, 400, 0]\nleaves_out = [\"../bad\"]\nclips_a_second = 0\nlouder = 2\n\
          [[files]]\nnamed = \"b.wav\"\n\
          [[files]]\nnamed = \"a.wav\"\nmono = true\n";
 
@@ -217,6 +253,14 @@ fn nonsense_is_told_and_the_rest_still_holds() {
             },
             Amiss::OutOfRange {
                 rule: 3,
+                field: Field::ClipsASecond
+            },
+            Amiss::OutOfRange {
+                rule: 3,
+                field: Field::LeavesOut
+            },
+            Amiss::OutOfRange {
+                rule: 3,
                 field: Field::LoopsOver
             },
             Amiss::OutOfRange {
@@ -233,7 +277,15 @@ fn nonsense_is_told_and_the_rest_still_holds() {
             },
             Amiss::OutOfRange {
                 rule: 3,
+                field: Field::Scale
+            },
+            Amiss::OutOfRange {
+                rule: 3,
                 field: Field::SilenceUnder
+            },
+            Amiss::OutOfRange {
+                rule: 3,
+                field: Field::Turned
             },
             Amiss::OutOfRange {
                 rule: 3,
@@ -284,10 +336,10 @@ fn what_one_file_is_told_is_written_as_a_rule_of_its_own_and_taken_away_again() 
         ..Tailored::default()
     };
 
-    read.says_from_now_on_of_one("ambience/wind.wav", says);
-    read.says_from_now_on_of_one("ambience/wind.wav", says);
+    read.says_from_now_on_of_one("ambience/wind.wav", says.clone());
+    read.says_from_now_on_of_one("ambience/wind.wav", says.clone());
 
-    assert_eq!(read.rules.len(), 3);
+    assert_eq!(read.rules.len(), 4);
     assert_eq!(read.says_of_one("ambience/wind.wav"), says);
     assert_eq!(read.say_of("ambience/wind.wav").mono, Some(false));
     assert_eq!(read.say_of("ambience/wind.wav").loops_over, Some(0.5));

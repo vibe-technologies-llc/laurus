@@ -234,6 +234,11 @@ fn of_the_finding(finding: &Finding) -> (&'static str, Names) {
         ),
 
         Finding::NotPackedInBlocks => ("not_packed_in_blocks", Names::new()),
+
+        Finding::NoSuchNodeLeftOut { named: node } => {
+            ("no_such_node_left_out", named([("named", json!(node))]))
+        }
+
         Finding::KeptInStepWithItsFilm => ("kept_in_step_with_its_film", Names::new()),
 
         Finding::QuietAllThrough { under } => {

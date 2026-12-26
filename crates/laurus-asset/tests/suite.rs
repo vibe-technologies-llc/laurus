@@ -16,6 +16,7 @@ mod storing;
 mod swatching;
 #[cfg(unix)]
 mod sweeping;
+mod tailoring;
 mod textures;
 mod updating;
 mod varying;

@@ -21,7 +21,7 @@ pub(crate) struct Fitted {
     pub begins_after: f64,
 }
 
-pub(crate) const fn asked_of_a_sound(says: Tailored) -> Option<Tailoring> {
+pub(crate) const fn asked_of_a_sound(says: &Tailored) -> Option<Tailoring> {
     let asked = Tailoring {
         mono: matches!(says.mono, Some(true)),
         silence_under: says.silence_under,
@@ -37,7 +37,7 @@ pub(crate) const fn asked_of_a_sound(says: Tailored) -> Option<Tailoring> {
 
 pub(crate) fn sound_cooked(
     path: &Path,
-    says: Tailored,
+    says: &Tailored,
     library: &Library,
 ) -> Result<SoundOnItsShelf> {
     let asked = asked_of_a_sound(says).unwrap_or_default();
@@ -82,7 +82,7 @@ pub(crate) fn sounds_asked_of(
         .iter()
         .filter(|(name, _)| !of_films.contains(*name))
         .map(|(name, path)| (name, path, around.tailored(path)))
-        .filter(|(.., says)| asked_of_a_sound(*says).is_some())
+        .filter(|(.., says)| asked_of_a_sound(says).is_some())
         .collect()
 }
 
@@ -94,8 +94,8 @@ impl Tailor {
     pub fn fitted(&self, path: PathBuf) -> Result<Fitted> {
         let says = Tailored::of(&path);
 
-        let path = match (asked_of_a_sound(says), &self.0) {
-            (Some(_), Some(library)) => sound_cooked(&path, says, library)?.path,
+        let path = match (asked_of_a_sound(&says), &self.0) {
+            (Some(_), Some(library)) => sound_cooked(&path, &says, library)?.path,
             _ => path,
         };
         let begins_after = SoundKept::at(&path)
