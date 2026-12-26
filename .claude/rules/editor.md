@@ -28,8 +28,8 @@ paths:
 - **Put back as made** (`puts_back_as_made`) is what the prefab gives where one gives the entity and the part
   (`takes_back_what_differs`), else the part unsaid; one deed, offered only where it differs (`differs_as_made`), and it removes
   no part.
-- **One file is taken for another** (`replaces_file`) in the open scene alone, by the renaming the Files pane moves by
-  (`named_anew_in_a_field`), and lanes' keys. It walks the folded scene, so what a prefab gives is left and only the instance's
+- **One file is taken for another** (`replaces_file`) in the open scene alone, by the walk over fields the Files pane moves by
+  (`replaces_in`, lanes' keys too). It walks the folded scene, so what a prefab gives is left and only the instance's
   changes follow; prefabs that name the file are counted, not written (`prefabs_naming`). Counted before it is done
   (`would_replace`). Files are one where their names resolve alike.
 - **Order among siblings is said by `Among`**, taken along by the deed that hangs, places or adds. Copy, duplicate, prefab and a
@@ -467,8 +467,9 @@ Whatever is carried is one `Load` (`dragging.rs`).
 - Inspector fields take files of their kind (`names_a_file`) and refuse others; fonts only there (`stands_in_a_scene`); entity
   fields and Parent take one entity.
 - Files pane: moving a file renames every reference in the document in one deed, undo moves back (`Shelves::moving`,
-  `does_what_was_undone`). Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved, the
-  name is taken, into itself, or the open scene. Entities dropped become a prefab (*The document*).
+  `does_what_was_undone`). References are found by `replaces_in`, the one walk over the fields of parts, lanes' keys among
+  them. Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved,
+  the name is taken, into itself, or the open scene. Entities dropped become a prefab (*The document*).
 - A pack dragged onto *In the project* is added.
 
 ### Files from another program

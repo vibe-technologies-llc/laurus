@@ -1,18 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use laurus_runtime::{FieldOfAFile, Lane, NamedAs, files_named_in, names_a_file};
-use laurus_scene::{Amiss, Key, Keyed, Keys, Part, Parts, Scene, Written};
-use toml::Table;
+use laurus_runtime::{NamedAs, files_named_in, names_a_file};
+use laurus_scene::{Amiss, Scene, Written};
 
 use super::{Document, placed::news};
 use crate::{
     error::Result,
-    filing::{Shelves, named_anew_in_a_field},
+    filing::{Shelves, replaces_in},
 };
 
 const REPLACES: &str = "replace a file";
-const KEYS: &str = "keys";
-const SETS: &str = "sets";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Replaced {
@@ -139,77 +136,6 @@ fn replaces_throughout(scene: &mut Scene, anew: &impl Fn(&str) -> Option<String>
 
     replaced.fields += replaces_in(&mut scene.whole, anew);
     replaced
-}
-
-fn replaces_in(parts: &mut Parts, anew: &impl Fn(&str) -> Option<String>) -> usize {
-    let mut fields = 0;
-
-    for (part, table) in parts {
-        let keyed = (part == Lane::NAME).then(|| set_by(table)).flatten();
-
-        for (field, value) in table.iter_mut() {
-            let Some(text) = value.as_str() else {
-                continue;
-            };
-
-            let renamed = match keyed.filter(|_| field == KEYS) {
-                Some(of) => keys_anew(of, text, anew),
-
-                None => {
-                    let spelt = names_a_file(part, field).map(|of| of.spelt);
-
-                    named_anew_in_a_field(field, spelt, text, anew)
-                }
-            };
-
-            if let Some(renamed) = renamed {
-                *value = renamed.into();
-                fields += 1;
-            }
-        }
-    }
-
-    fields
-}
-
-fn set_by(lane: &Table) -> Option<FieldOfAFile> {
-    let (part, field) = lane.get(SETS)?.as_str()?.split_once('.')?;
-
-    names_a_file(part, field)
-}
-
-fn keys_anew(
-    of: FieldOfAFile,
-    text: &str,
-    anew: &impl Fn(&str) -> Option<String>,
-) -> Option<String> {
-    let mut keys = Keys::read(text).ok()?;
-
-    let renamed: Vec<Key> = keys
-        .iter()
-        .filter_map(|key| {
-            let Keyed::Text(file) = &key.is else {
-                return None;
-            };
-            let file = named_anew_in_a_field(of.field, Some(of.spelt), file, anew)?;
-
-            Some(Key {
-                at: key.at,
-                is: Keyed::Text(file.into()),
-                goes: key.goes,
-            })
-        })
-        .collect();
-
-    if renamed.is_empty() {
-        return None;
-    }
-
-    for key in renamed {
-        keys.put(key);
-    }
-
-    Some(keys.written())
 }
 
 #[cfg(test)]

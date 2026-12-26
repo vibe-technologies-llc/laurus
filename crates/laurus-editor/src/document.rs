@@ -67,7 +67,7 @@ use self::{
 use crate::{
     deleting::Deletion,
     error::{Error, Result},
-    filing::{Moving, Respelled},
+    filing::{Moving, Respelled, replaces_in},
     versions::refuses_what_wants_a_lock,
 };
 
@@ -1120,38 +1120,25 @@ impl Document {
             }
         }
 
-        let anew = |table: &mut toml::Table| {
-            for (_, value) in table.iter_mut() {
-                if let Some(new) = value.as_str().and_then(|old| names.get(old)) {
-                    *value = toml::Value::String(new.clone());
-                }
-            }
-        };
+        let anew = |file: &str| names.get(file).cloned();
+        let names_it = |parts: &Parts| replaces_in(&mut parts.clone(), &anew) > 0;
         let ids: Vec<Id> = self.scene.entities.keys().cloned().collect();
 
         self.edit_moving("move a file", None, Some((moved, called)), |editing| {
             for id in &ids {
-                let names_it = editing.scene.entities.get(id).is_some_and(|written| {
-                    written.parts.values().any(|table| {
-                        table
-                            .values()
-                            .any(|value| value.as_str().is_some_and(|old| names.contains_key(old)))
-                    })
-                });
+                let is_named = editing
+                    .scene
+                    .entities
+                    .get(id)
+                    .is_some_and(|written| names_it(&written.parts));
 
-                if names_it && let Some(written) = editing.entity(id) {
-                    written.parts.values_mut().for_each(anew);
+                if is_named && let Some(written) = editing.entity(id) {
+                    replaces_in(&mut written.parts, &anew);
                 }
             }
 
-            let whole_names_it = editing.scene.whole.values().any(|table| {
-                table
-                    .values()
-                    .any(|value| value.as_str().is_some_and(|old| names.contains_key(old)))
-            });
-
-            if whole_names_it {
-                editing.whole().values_mut().for_each(anew);
+            if names_it(&editing.scene.whole) {
+                replaces_in(editing.whole(), &anew);
             }
 
             for Respelled {

@@ -1,14 +1,18 @@
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     fs,
     path::{Component, Path, PathBuf},
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_runtime::{NamedPart, Said, Spelt, is_made_over_a_game, read_a_made_clip};
+use laurus_runtime::{
+    FieldOfAFile, Lane, NamedPart, Said, Spelt, files_named_in, is_made_over_a_game, names_a_file,
+    read_a_made_clip,
+};
 use laurus_scene::{
-    AnyOf, Began, CastFile, EffectFile, Id, MadeClip, StoryFile, Wears, altered_by,
-    folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
+    AnyOf, Began, CastFile, EffectFile, Id, Key, Keyed, Keys, MadeClip, Part, Parts, StoryFile,
+    Wears, altered_by, folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
 };
 use toml::{Table, Value};
 
@@ -38,6 +42,8 @@ const PNG: &str = "png";
 const GLB: &str = "glb";
 const FIGURE: &str = "figure";
 const BETWEEN_CLIPS: char = ',';
+const KEYS: &str = "keys";
+const SETS: &str = "sets";
 
 #[derive(Clone, Debug)]
 pub struct Shelves {
@@ -187,6 +193,15 @@ fn named_a_line_each_in(table: &Table) -> Vec<String> {
     table
         .iter()
         .flat_map(|(key, value)| match value {
+            Value::Table(within) if key == Lane::NAME => {
+                let lane = Parts::from([(key.clone(), within.clone())]);
+
+                files_named_in(&lane)
+                    .map(|named| named.file)
+                    .chain(named_a_line_each_in(within))
+                    .collect()
+            }
+
             Value::Table(within) => named_a_line_each_in(within),
 
             Value::String(text) if key == WEARS => {
@@ -202,7 +217,7 @@ fn named_a_line_each_in(table: &Table) -> Vec<String> {
         .collect()
 }
 
-pub fn named_anew_in_a_field(
+fn named_anew_in_a_field(
     field: &str,
     spelt: Option<Spelt>,
     text: &str,
@@ -219,6 +234,77 @@ pub fn named_anew_in_a_field(
         Spelt::OneALine => AnyOf::read(text).renamed(anew).map(|files| files.written()),
         Spelt::BySlot => Wears::read(text).renamed(anew).map(|wears| wears.written()),
     }
+}
+
+pub fn replaces_in(parts: &mut Parts, anew: &impl Fn(&str) -> Option<String>) -> usize {
+    let mut fields = 0;
+
+    for (part, table) in parts {
+        let keyed = (part == Lane::NAME).then(|| set_by(table)).flatten();
+
+        for (field, value) in table.iter_mut() {
+            let Some(text) = value.as_str() else {
+                continue;
+            };
+
+            let renamed = match keyed.filter(|_| field == KEYS) {
+                Some(of) => keys_anew(of, text, anew),
+
+                None => {
+                    let spelt = names_a_file(part, field).map(|of| of.spelt);
+
+                    named_anew_in_a_field(field, spelt, text, anew)
+                }
+            };
+
+            if let Some(renamed) = renamed {
+                *value = renamed.into();
+                fields += 1;
+            }
+        }
+    }
+
+    fields
+}
+
+fn set_by(lane: &Table) -> Option<FieldOfAFile> {
+    let (part, field) = lane.get(SETS)?.as_str()?.split_once('.')?;
+
+    names_a_file(part, field)
+}
+
+fn keys_anew(
+    of: FieldOfAFile,
+    text: &str,
+    anew: &impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let mut keys = Keys::read(text).ok()?;
+
+    let renamed: Vec<Key> = keys
+        .iter()
+        .filter_map(|key| {
+            let Keyed::Text(file) = &key.is else {
+                return None;
+            };
+            let file = named_anew_in_a_field(of.field, Some(of.spelt), file, anew)?;
+
+            Some(Key {
+                at: key.at,
+                is: Keyed::Text(file.into()),
+                goes: key.goes,
+            })
+        })
+        .collect();
+
+    if renamed.is_empty() {
+        return None;
+    }
+
+    for key in renamed {
+        keys.put(key);
+    }
+
+    Some(keys.written())
 }
 
 impl Shelves {
@@ -358,7 +444,6 @@ impl Shelves {
             self.is_not_named_by(&stands.path, says, &moved)?;
         }
 
-        let mut names = BTreeMap::new();
         let scene = document.scene();
         let written = scene.entities.values();
 
@@ -399,18 +484,20 @@ impl Shelves {
             }
         }
 
-        let anew = |text: &str| self.renamed(text, &self.beside, &moved);
-        let texts = written
-            .flat_map(|written| written.parts.values())
-            .chain(scene.whole.values())
-            .flat_map(|table| table.iter())
-            .filter_map(|(field, value)| Some((field, value.as_str()?)));
+        let names = RefCell::new(BTreeMap::new());
+        let anew = |text: &str| {
+            let renamed = self.renamed(text, &self.beside, &moved)?;
 
-        for (field, text) in texts {
-            let renamed = named_anew_in_a_field(field, None, text, anew);
+            names.borrow_mut().insert(text.to_owned(), renamed.clone());
 
-            names.extend(renamed.map(|anew| (text.to_owned(), anew)));
+            Some(renamed)
+        };
+
+        for parts in written.map(|written| &written.parts).chain([&scene.whole]) {
+            replaces_in(&mut parts.clone(), &anew);
         }
+
+        let names = names.into_inner();
 
         let materials = self.naming(
             (&by.materials, &moved),
@@ -971,13 +1058,24 @@ pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use std::{env, fs, path::Path, process};
 
     use laurus_runtime::{Folders, Game, PrefabFiles};
     use laurus_scene::Scene;
 
     use super::{Naming, Refused, Shelves, quoted_in};
     use crate::document::Document;
+
+    fn folders_of(project: &Path) -> Folders {
+        Folders {
+            sources: project.join("sources"),
+            library: project.join("library"),
+            settings: project.join("settings"),
+            saves: project.join("saves"),
+            upscalers: project.join("data"),
+            packs: project.join("packs"),
+        }
+    }
 
     #[test]
     fn a_table_a_script_reads_is_not_moved_from_under_it_and_one_no_script_reads_is() {
@@ -993,19 +1091,10 @@ mod tests {
         fs::write(project.join("unread.toml"), "pear = 3\n").expect("a table");
 
         let scene = project.join("first.toml");
-        let folders = Folders {
-            sources: project.join("sources"),
-            library: project.join("library"),
-            settings: project.join("settings"),
-            saves: project.join("saves"),
-            upscalers: project.join("data"),
-            packs: project.join("packs"),
-        };
-
         let document = Document::of(
             &scene,
             Scene::default(),
-            PrefabFiles::beside(&scene, &folders),
+            PrefabFiles::beside(&scene, &folders_of(&project)),
             Game::default().registry().clone(),
         );
         let by = Naming {
@@ -1025,6 +1114,67 @@ mod tests {
 
         assert!(matches!(read, Err(Refused::NamedBy(by)) if by == "reads.rhai"));
         assert!(unread.is_ok());
+    }
+
+    #[test]
+    fn a_file_the_keys_of_a_lane_name_is_moved_with_it_and_keeps_another_scene_from_moving_it() {
+        let project = env::temp_dir().join(format!("laurus-filing-lane-{}", process::id()));
+
+        fs::create_dir_all(project.join("other")).expect("a folder");
+        fs::write(project.join("a.png"), "").expect("a picture");
+        fs::write(project.join("b.png"), "").expect("another");
+
+        let registry = Game::default().registry().clone();
+        let scene = project.join("first.toml");
+        let said = "laurus = \"scene\"\nversion = 1\n\n[entities.turns]\nlane = { sets = \"sprite.picture\", keys = '''\n0 \"a.png\" hold\n1 \"b.png\" hold''' }\n";
+        let elsewhere = project.join("second.toml");
+
+        fs::write(
+            &elsewhere,
+            "laurus = \"scene\"\nversion = 1\n\n[entities.turns]\nlane = { sets = \"sprite.picture\", keys = \"0 \\\"b.png\\\"\" }\n",
+        )
+        .expect("another scene");
+
+        let mut document = Document::of(
+            &scene,
+            Scene::read(said, &registry).expect("a scene"),
+            PrefabFiles::beside(&scene, &folders_of(&project)),
+            registry,
+        );
+        let by = |others| Naming {
+            others,
+            materials: Vec::new(),
+            effects: Vec::new(),
+            stories: Vec::new(),
+            casts: Vec::new(),
+            clips: Vec::new(),
+        };
+        let shelves = Shelves::of(&document, &project);
+
+        let refused = shelves.moving(
+            "b.png",
+            Some("other"),
+            &document,
+            &by(vec![elsewhere.clone()]),
+        );
+        let moving = shelves
+            .moving("a.png", Some("other"), &document, &by(vec![elsewhere]))
+            .expect("nothing else names it");
+
+        document.names_anew(&moving);
+
+        let keys = document
+            .scene()
+            .entities
+            .values()
+            .find_map(|written| written.parts.get("lane")?.get("keys")?.as_str())
+            .expect("the keys of the lane")
+            .to_owned();
+
+        fs::remove_dir_all(&project).ok();
+
+        assert!(matches!(refused, Err(Refused::NamedBy(by)) if by == "second.toml"));
+        assert_eq!(keys, "0 \"other/a.png\" hold\n1 \"b.png\" hold\n");
     }
 
     #[test]
