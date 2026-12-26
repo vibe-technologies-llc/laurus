@@ -46,11 +46,19 @@ impl Compositor {
     }
 
     pub fn hosted_under(scale: &str, window_rules: &str) -> Option<Self> {
+        Self::with_screens_under(&[scale], window_rules)
+    }
+
+    pub fn with_screens(scales: &[&str]) -> Option<Self> {
+        Self::with_screens_under(scales, "")
+    }
+
+    fn with_screens_under(scales: &[&str], window_rules: &str) -> Option<Self> {
         if env::var(HOSTING).as_deref() == Ok(SKIPPED) {
             return None;
         }
 
-        let hosted = Self::started(scale, window_rules);
+        let hosted = Self::started(scales, window_rules);
 
         assert!(
             hosted.is_some(),
@@ -64,7 +72,7 @@ impl Compositor {
         UnixStream::connect(&self.socket).expect("the hosted compositor's socket")
     }
 
-    fn started(scale: &str, window_rules: &str) -> Option<Self> {
+    fn started(scales: &[&str], window_rules: &str) -> Option<Self> {
         let runtime = PathBuf::from(env::var_os(RUNTIME_DIR)?);
         let name = format!(
             "laurus-test-{}-{}",
@@ -85,6 +93,7 @@ impl Compositor {
             .arg("--virtual")
             .arg(format!("--socket={name}"))
             .args(["--width", "1600", "--height", "1200", "--no-lockscreen"])
+            .arg(format!("--output-count={}", scales.len()))
             .current_dir(&runtime)
             .stdout(Stdio::null());
 
@@ -103,7 +112,7 @@ impl Compositor {
             format!("unix:path={}", scratch.join("no-bus").display()),
         );
 
-        fs::write(scratch.join(OUTPUT_LAYOUT), output_layout(scale)).ok()?;
+        fs::write(scratch.join(OUTPUT_LAYOUT), output_layout(scales)).ok()?;
         fs::write(scratch.join(WINDOW_RULES), window_rules).ok()?;
 
         let (mut running, server) = watched::spawned(&mut compositor).ok()?;
@@ -127,12 +136,29 @@ impl Compositor {
     }
 }
 
-fn output_layout(scale: &str) -> String {
+fn output_layout(scales: &[&str]) -> String {
+    let outputs: Vec<String> = scales
+        .iter()
+        .enumerate()
+        .map(|(at, scale)| format!(r#"{{ "connectorName": "Virtual-{at}", "scale": {scale} }}"#))
+        .collect();
+    let placed: Vec<String> = (0..scales.len())
+        .map(|at| {
+            let across = at * 1600;
+
+            format!(
+                r#"{{ "enabled": true, "outputIndex": {at}, "position": {{ "x": {across}, "y": 0 }}, "priority": {at}, "replicationSource": "" }}"#
+            )
+        })
+        .collect();
+
     format!(
         r#"[
-    {{ "name": "outputs", "data": [ {{ "connectorName": "Virtual-0", "scale": {scale} }} ] }},
-    {{ "name": "setups", "data": [ {{ "lidClosed": false, "outputs": [ {{ "enabled": true, "outputIndex": 0, "position": {{ "x": 0, "y": 0 }}, "priority": 0, "replicationSource": "" }} ] }} ] }}
-]"#
+    {{ "name": "outputs", "data": [ {} ] }},
+    {{ "name": "setups", "data": [ {{ "lidClosed": false, "outputs": [ {} ] }} ] }}
+]"#,
+        outputs.join(", "),
+        placed.join(", ")
     )
 }
 

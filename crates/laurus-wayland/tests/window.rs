@@ -30,6 +30,7 @@ pub fn request(width: u32, height: u32) -> Request {
         ),
         least: None,
         fills_the_screen: false,
+        screen: None,
         is_a_game: false,
         icon: Vec::new(),
         decorations: Decorations::ByTheCompositor,
@@ -152,6 +153,7 @@ fn a_window_fills_the_screen_and_goes_back_to_the_size_it_had() {
         compositor.connection(),
         &Request {
             fills_the_screen: true,
+            screen: None,
             ..request(640, 480)
         },
     )

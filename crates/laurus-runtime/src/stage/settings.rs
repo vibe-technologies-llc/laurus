@@ -8,7 +8,7 @@ use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
 use laurus_input::{Acts, Binding, Player, TurnsBy};
 use laurus_interface::{Given, Inked, Interface, Language, Speech};
-use laurus_platform::{Caps, Event, PadId, PadLight, Rumble, WiredPad, Wirings};
+use laurus_platform::{Caps, Event, PadId, PadLight, Rumble, ScreenNamed, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, Helped, Lens, MadeWhole, Renderer, Shutter, View};
 
 use super::Stage;
@@ -23,14 +23,15 @@ use crate::{
     person::{CrouchStays, Person},
     project::Opened,
     rumble::felt_in,
+    screen::ScreensToFill,
     settings::{
         BACKED, CALM, CROUCH, Change, DEPTH_OF_FIELD, FULL, GENERATED, HEARD_THROUGH, HELPED_BY,
-        HELPED_TO_SEE, INVERT, INVERT_MOTION_X, INVERT_MOTION_Y, INVERT_STICK,
-        KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, MICROPHONE, MODEL, MOTION_AIM, MOTION_BLUR,
-        MOTION_SPEED, OF_THE_MICROPHONE, OF_THE_NETWORK, Page, QUALITY, RATE, RUMBLE,
-        SILENCES_EVERYONE, SPEED, STICK_REST, STICK_SPEED, SUBTITLE_SIZE, SUBTITLES, Setting,
-        UPSCALER, VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act, effort,
-        heard_through, helped_to_see, how_motion_acts, language, read_as_asked, times_larger,
+        HELPED_TO_SEE, INVERT, KEEPS_TO_THE_KEYBOARD, Kind, LANGUAGE, MICROPHONE, MODEL,
+        MOTION_AIM, MOTION_BLUR, OF_THE_MICROPHONE, OF_THE_NETWORK, ON_SCREEN, Page, QUALITY, RATE,
+        RUMBLE, SILENCES_EVERYONE, STICK_REST, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER,
+        VIEW_MOVES, VOICE_LANGUAGE, WORDS, chosen_as, chosen_to_act, effort, heard_through,
+        helped_to_see, how_motion_acts, language, motion_as_asked, mouse_as_asked, read_as_asked,
+        stick_as_asked, times_larger,
     },
     sketches::MAKING,
     speech::{
@@ -78,44 +79,34 @@ impl Stage {
     }
 
     pub(crate) fn follow_the_mouse(&mut self) {
-        let (speed, invert) = match self.preview {
-            Some(preview) if self.is_still() => (preview.sensitivity, preview.inverted),
-            _ => (self.setting(SPEED), self.setting(INVERT) != 0.0),
+        let (speeds, invert) = match self.preview {
+            Some(preview) if self.is_still() => ([preview.sensitivity; 2], preview.inverted),
+            _ => (
+                mouse_as_asked(|setting| self.setting(setting)),
+                self.setting(INVERT) != 0.0,
+            ),
         };
 
         self.game
             .world
             .resource_mut::<Bound>()
             .0
-            .moves_the_pointer_by(speed, invert);
+            .moves_the_pointer_by(speeds, invert);
     }
 
     pub(crate) fn follow_the_stick(&mut self) {
-        let of_a_lean_that_is_squared = self.setting(STICK_SPEED).sqrt();
-        let upward = if self.setting(INVERT_STICK) == 0.0 {
-            of_a_lean_that_is_squared
-        } else {
-            -of_a_lean_that_is_squared
-        };
+        let times = stick_as_asked(|setting| self.setting(setting));
 
         self.game
             .world
             .resource_mut::<Bound>()
             .0
-            .leans_by(SWIVEL, [of_a_lean_that_is_squared, upward]);
+            .leans_once_squared_by(SWIVEL, times);
     }
 
     pub(crate) fn follow_the_motion(&mut self) {
-        let speed = self.setting(MOTION_SPEED);
-        let along = |inverted: Setting| {
-            if self.setting(inverted) == 0.0 {
-                speed
-            } else {
-                -speed
-            }
-        };
         let by = TurnsBy {
-            times: [along(INVERT_MOTION_X), along(INVERT_MOTION_Y)],
+            times: motion_as_asked(|setting| self.setting(setting)),
             acts: if self.is_still() {
                 Some(Acts::Never)
             } else {
@@ -168,6 +159,10 @@ impl Stage {
     pub fn means_something_here(&self, setting: Setting) -> bool {
         if setting == VOICE_LANGUAGE {
             return !self.voice_languages().is_empty();
+        }
+
+        if setting == ON_SCREEN {
+            return !self.screens_there.is_empty();
         }
 
         setting != KEEPS_TO_THE_KEYBOARD || self.is_for_several()
@@ -380,6 +375,42 @@ impl Stage {
         is_another_board
     }
 
+    pub fn screens_are(&mut self, there: &[ScreenNamed]) -> bool {
+        let are_others = self.screens_there != there;
+
+        if are_others {
+            self.screens_there = there.to_vec();
+        }
+
+        are_others
+    }
+
+    pub(crate) fn screens_to_fill(&self) -> ScreensToFill {
+        ScreensToFill::among(&self.screens_there, self.preferences.screen())
+    }
+
+    pub fn screen_chosen(&self) -> Option<&ScreenNamed> {
+        self.preferences.screen()
+    }
+
+    fn chooses_the_screen(&mut self, value: Option<f32>) {
+        let Some(value) = value else {
+            self.preferences.set(ON_SCREEN, None);
+
+            return;
+        };
+
+        let at = value as usize;
+
+        if at == 0 {
+            self.preferences.prefers_the_screen(None);
+        } else if let Some(screen) = self.screens_there.get(at - 1) {
+            let screen = screen.clone();
+
+            self.preferences.prefers_the_screen(Some(screen));
+        }
+    }
+
     pub fn pads_are_there(&mut self, there: &[WiredPad]) -> bool {
         self.game.world.resource_mut::<Pointing>().pads = Pads::alike(there);
 
@@ -419,6 +450,10 @@ impl Stage {
     }
 
     pub(crate) fn shown_by(&self, speech: &Speech, setting: Setting, value: f32) -> String {
+        if setting == ON_SCREEN {
+            return self.screens_to_fill().shown_by(speech, value);
+        }
+
         let shown = setting.shown_by(speech, value);
 
         match self.upscaling.mode_of_dlss() {
@@ -438,6 +473,10 @@ impl Stage {
         if setting == VOICE_LANGUAGE {
             return language(value)
                 .is_none_or(|language| self.voice_languages().contains(&language));
+        }
+
+        if setting == ON_SCREEN {
+            return self.screens_to_fill().offered().contains(&(value as usize));
         }
 
         setting != UPSCALER
@@ -461,6 +500,10 @@ impl Stage {
             .offered_after(UpscaledBy::of(self.upscaling.running));
 
         place_of(next)
+    }
+
+    pub(crate) fn chosen_next_screen(&self) -> f32 {
+        self.screens_to_fill().after_the_chosen() as f32
     }
 
     pub const fn made_whole(&self) -> &MadeWhole {
@@ -520,6 +563,10 @@ impl Stage {
             });
 
             return f32::from(u8::from(fills));
+        }
+
+        if setting == ON_SCREEN {
+            return self.screens_to_fill().chosen() as f32;
         }
 
         if setting == RATE {
@@ -600,6 +647,7 @@ impl Stage {
             }
         }
 
+        all.has_the_screens(self.screens_to_fill());
         self.game.world.insert_resource(all);
     }
 
@@ -701,6 +749,12 @@ impl Stage {
                 .0
                 .has_the_dead_zone(value);
             self.keep_the_bindings();
+
+            return;
+        }
+
+        if setting == ON_SCREEN {
+            self.chooses_the_screen(value);
 
             return;
         }

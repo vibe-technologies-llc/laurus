@@ -6,13 +6,15 @@ use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading};
 use laurus_input::Player;
 use laurus_interface::Interface;
 use laurus_net::Key as NetKey;
-use laurus_platform::{Caps, Key, Writes};
+use laurus_platform::{Caps, Key, ScreenNamed, Writes};
 
 use super::{Menu, SIZE, Seen, opened};
 use crate::{
     game::Bound,
     net::{Net, Role},
-    settings::{FULL, KEEPS_TO_THE_KEYBOARD, Kind, Page, Setting, VOICE_LANGUAGE, title_in},
+    settings::{
+        FULL, KEEPS_TO_THE_KEYBOARD, Kind, ON_SCREEN, Page, Setting, VOICE_LANGUAGE, title_in,
+    },
 };
 
 fn is_a_button(part: &Read) -> bool {
@@ -113,6 +115,12 @@ fn every_setting_is_told_by_its_name_and_what_it_says_now() {
         .0
         .ask_for_players(Player::LAST);
 
+    assert!(!seen.stage.means_something_here(ON_SCREEN));
+    assert!(
+        seen.stage
+            .screens_are(&[ScreenNamed::said("", "", "HDMI-A-1")])
+    );
+
     for page in Page::ALL {
         seen.shows(page);
 
@@ -144,7 +152,10 @@ fn every_setting_is_told_by_its_name_and_what_it_says_now() {
                         is_ticked: seen.stage.setting(setting) > 0.5
                     }
                 ),
-                Kind::Choice(_) => assert_eq!(told.says, shown, "{}", setting.label),
+
+                Kind::Choice(_) | Kind::Screen => {
+                    assert_eq!(told.says, shown, "{}", setting.label);
+                }
 
                 Kind::Range { .. } => {
                     let Is::Slider(slid) = &told.is else {

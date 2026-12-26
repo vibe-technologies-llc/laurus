@@ -5,7 +5,7 @@ use std::{
 use laurus_color::ImageDescription;
 use laurus_platform::{
     Board, Caps, Cursor, Decorations, Event, Framing, Key, Picture, PointerPicture, Request, Scale,
-    Size, Steer, Wait, Writing,
+    ScreenNamed, Size, Steer, Wait, Writing,
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -56,6 +56,7 @@ use crate::{
     held::Protocols,
     icon,
     pointers::{Drawing, Pointers},
+    screens::Screens,
     seats::{Seats, Through},
     state::{Scaling, State, Suggested, points},
 };
@@ -138,10 +139,6 @@ impl Window {
 
         if let Some(least) = request.least {
             toplevel.set_min_size(points(least.width), points(least.height));
-        }
-
-        if request.fills_the_screen {
-            toplevel.set_fullscreen(None);
         }
 
         introduced(request, &surface, &toplevel, &globals, &handle);
@@ -232,14 +229,24 @@ impl Window {
             pointers: Pointers::through(drawing),
             colour: Colour::default(),
             seats: Seats::through(what_seats_are_heard_through(&globals, &handle)),
+            screens: Screens::default(),
         };
 
         for global in globals.contents().clone_list() {
-            state.seats.comes(
-                globals.registry(),
-                (&global.interface, global.name, global.version),
-                &handle,
-            );
+            let offered = (global.interface.as_str(), global.name, global.version);
+
+            state.seats.comes(globals.registry(), offered, &handle);
+            state.an_output_comes(globals.registry(), offered, &handle);
+        }
+
+        while !state.screens.is_heard_of_all() {
+            waited_on(&mut queue, &mut state)?;
+        }
+
+        state.chooses_the_screen(request.screen.as_ref());
+
+        if request.fills_the_screen {
+            state.fills(true);
         }
 
         if state.seats.are_empty() {
@@ -437,15 +444,19 @@ impl laurus_platform::Window for Window {
     }
 
     fn fill_the_screen(&mut self, fills: bool) {
-        if fills {
-            self.state.toplevel.set_fullscreen(None);
-        } else {
-            self.state.toplevel.unset_fullscreen();
-        }
+        self.state.fills(fills);
     }
 
     fn fills_the_screen(&self) -> bool {
         self.state.fills_the_screen
+    }
+
+    fn screens(&self) -> &[ScreenNamed] {
+        self.state.screens.told()
+    }
+
+    fn choose_the_screen(&mut self, chosen: Option<&ScreenNamed>) {
+        self.state.chooses_the_screen(chosen);
     }
 
     fn framing(&self) -> Framing {

@@ -8,6 +8,7 @@ mod hosted;
 mod killed;
 mod narrowed;
 mod pointers;
+mod screens;
 mod seats;
 mod session;
 mod standin;

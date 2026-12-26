@@ -37,7 +37,7 @@ use laurus_audio::{Desk, Ears, ScoreId};
 use laurus_core::{Reading, span};
 use laurus_interface::{Interface, Rect};
 use laurus_physics::{Basin, Forms, Opening, Shard, Tracks, Trodden, bytes_of_solids};
-use laurus_platform::{PointerPicture, Scale, Size};
+use laurus_platform::{PointerPicture, Scale, ScreenNamed, Size};
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
     Found, Gpu, Grading, Holdings, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined,
@@ -233,6 +233,7 @@ pub struct Stage {
     edited: Option<Edited>,
     roots: Roots,
     preferences: Preferences,
+    screens_there: Vec<ScreenNamed>,
     preview: Option<Preview>,
     pub(crate) upscaling: upscaling::Upscaling,
     bindings_at: Option<PathBuf>,
@@ -1123,6 +1124,7 @@ impl Stage {
             roots,
             upscaling: upscaling::Upscaling::within(folders, &preferences, gpu.takes(Brand::Dlss)),
             preferences,
+            screens_there: Vec::new(),
             preview: None,
             bindings_at,
             binding_files,

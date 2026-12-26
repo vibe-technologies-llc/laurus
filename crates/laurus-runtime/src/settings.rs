@@ -18,6 +18,7 @@ use toml::{Table, Value};
 use crate::{
     interface::Pointing,
     preferences::{Volumes, WHOLE},
+    screen::ScreensToFill,
     speech::engine::{EngineWords, in_english, said_by_the_name},
     upscaling::UpscaledBy,
 };
@@ -62,6 +63,7 @@ pub enum Kind {
         unit: &'static str,
     },
     Choice(&'static [&'static str]),
+    Screen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,6 +180,12 @@ pub const RATE: Setting = Setting {
     default: BEFORE_THE_FIRST_RATE,
 };
 pub const FULL: Setting = Setting::toggle("fills_the_screen", "Fullscreen", false);
+pub const ON_SCREEN: Setting = Setting {
+    key: "screen",
+    label: "Screen to fill",
+    kind: Kind::Screen,
+    default: 0.0,
+};
 pub const TEARS: Setting = Setting::toggle("tears", "Allow tearing", false);
 pub const LATENCY: Setting = Setting::toggle("low_latency", "Low latency", true);
 pub const WORDS: Setting = Setting {
@@ -241,12 +249,16 @@ pub const SPEED: Setting = Setting {
     },
     default: 1.0,
 };
+pub const UPWARD_SPEED: Setting =
+    Setting::share_of_a_speed("sensitivity_upward", "Mouse up and down");
 pub const INVERT: Setting = Setting::toggle("invert_y", "Invert mouse Y", false);
 pub const STICK_SPEED: Setting = Setting {
     key: "stick_sensitivity",
     label: "Stick sensitivity",
     ..SPEED
 };
+pub const STICK_UPWARD_SPEED: Setting =
+    Setting::share_of_a_speed("stick_sensitivity_upward", "Stick up and down");
 pub const INVERT_STICK: Setting = Setting::toggle("invert_stick_y", "Invert stick Y", false);
 pub const STICK_REST: Setting = Setting {
     key: "stick_dead_zone",
@@ -270,6 +282,8 @@ pub const MOTION_SPEED: Setting = Setting {
     label: "Motion sensitivity",
     ..SPEED
 };
+pub const MOTION_UPWARD_SPEED: Setting =
+    Setting::share_of_a_speed("motion_sensitivity_upward", "Motion up and down");
 pub const INVERT_MOTION_X: Setting = Setting::toggle("invert_motion_x", "Invert motion X", false);
 pub const INVERT_MOTION_Y: Setting = Setting::toggle("invert_motion_y", "Invert motion Y", false);
 pub const RUMBLE: Setting = Setting::volume("rumble", "Pad rumble");
@@ -373,6 +387,7 @@ impl Page {
                 GENERATED,
                 RATE,
                 FULL,
+                ON_SCREEN,
                 TEARS,
                 LATENCY,
                 LANGUAGE,
@@ -384,12 +399,15 @@ impl Page {
                 .collect(),
             Self::Controls => vec![
                 SPEED,
+                UPWARD_SPEED,
                 INVERT,
                 STICK_SPEED,
+                STICK_UPWARD_SPEED,
                 INVERT_STICK,
                 STICK_REST,
                 MOTION_AIM,
                 MOTION_SPEED,
+                MOTION_UPWARD_SPEED,
                 INVERT_MOTION_X,
                 INVERT_MOTION_Y,
                 RUMBLE,
@@ -430,6 +448,20 @@ impl Setting {
                 least: 0.0,
                 most: 1.0,
                 step: 0.01,
+                unit: "%",
+            },
+            default: 1.0,
+        }
+    }
+
+    pub const fn share_of_a_speed(key: &'static str, label: &'static str) -> Self {
+        Self {
+            key,
+            label,
+            kind: Kind::Range {
+                least: 0.1,
+                most: 2.0,
+                step: 0.05,
                 unit: "%",
             },
             default: 1.0,
@@ -485,6 +517,8 @@ impl Setting {
 
                 (least..=most).contains(&value).then_some(value)
             }
+
+            Kind::Screen => None,
         }
     }
 
@@ -521,6 +555,7 @@ impl Setting {
             }
 
             Kind::Range { least, most, .. } => Value::from(value.clamp(least, most)),
+            Kind::Screen => return,
         };
 
         table.insert(self.key.to_owned(), written);
@@ -591,6 +626,7 @@ impl Setting {
             Kind::Range { unit: "%", .. } => format!("{:.0}%", value * 100.0),
             Kind::Range { unit, step, .. } if step >= 1.0 => format!("{value:.0}{unit}"),
             Kind::Range { unit, .. } => format!("{value:.2}{unit}"),
+            Kind::Screen => ScreensToFill::default().shown_by(speech, value),
         }
     }
 }
@@ -636,6 +672,39 @@ pub fn model(chosen: f32) -> Option<Model> {
     let at = (chosen as usize).checked_sub(1)?;
 
     Model::ALL.get(at).copied()
+}
+
+pub(crate) fn mouse_as_asked(value: impl Fn(Setting) -> f32) -> [f32; 2] {
+    let across = value(SPEED);
+
+    [across, across * value(UPWARD_SPEED)]
+}
+
+pub(crate) fn stick_as_asked(value: impl Fn(Setting) -> f32) -> [f32; 2] {
+    let across = value(STICK_SPEED);
+    let upward = across * value(STICK_UPWARD_SPEED);
+
+    if value(INVERT_STICK) == 0.0 {
+        [across, upward]
+    } else {
+        [across, -upward]
+    }
+}
+
+pub(crate) fn motion_as_asked(value: impl Fn(Setting) -> f32) -> [f32; 2] {
+    let speed = value(MOTION_SPEED);
+    let along = |inverted: Setting, share: f32| {
+        if value(inverted) == 0.0 {
+            speed * share
+        } else {
+            -speed * share
+        }
+    };
+
+    [
+        along(INVERT_MOTION_X, 1.0),
+        along(INVERT_MOTION_Y, value(MOTION_UPWARD_SPEED)),
+    ]
 }
 
 pub fn how_motion_acts(chosen: f32) -> Acts {
@@ -896,7 +965,12 @@ mod tests {
     fn each_setting_round_trips_and_invalid_values_fall_back_to_its_default() {
         let mut table = Table::new();
 
-        for setting in Page::ALL.into_iter().flat_map(Page::settings) {
+        let written_as_a_value = Page::ALL
+            .into_iter()
+            .flat_map(Page::settings)
+            .filter(|setting| setting.kind != super::Kind::Screen);
+
+        for setting in written_as_a_value {
             assert_eq!(setting.read(&table), None);
 
             setting.store(&mut table, setting.default);

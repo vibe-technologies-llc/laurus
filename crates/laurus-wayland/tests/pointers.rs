@@ -148,6 +148,7 @@ fn a_compositor_takes_a_picture_for_the_pointer_at_a_scale_between_whole_ones() 
     };
     let filled = Request {
         fills_the_screen: true,
+        screen: None,
         ..request(640, 480)
     };
 

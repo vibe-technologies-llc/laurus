@@ -18,6 +18,7 @@ mod memory;
 mod pens;
 mod pipes;
 mod pointers;
+mod screens;
 mod seats;
 mod seen;
 mod state;

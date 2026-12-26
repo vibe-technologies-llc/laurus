@@ -10,6 +10,7 @@ use crate::{
     icon::Icon,
     key::Key,
     pointer_picture::PointerPicture,
+    screen::ScreenNamed,
     writing::Writing,
 };
 
@@ -20,6 +21,7 @@ pub struct Request {
     pub extent: Extent,
     pub least: Option<Extent>,
     pub fills_the_screen: bool,
+    pub screen: Option<ScreenNamed>,
     pub is_a_game: bool,
     pub icon: Vec<Icon>,
     pub decorations: Decorations,
@@ -148,6 +150,10 @@ pub trait Window {
     fn fill_the_screen(&mut self, fills: bool);
 
     fn fills_the_screen(&self) -> bool;
+
+    fn screens(&self) -> &[ScreenNamed];
+
+    fn choose_the_screen(&mut self, chosen: Option<&ScreenNamed>);
 
     fn framing(&self) -> Framing;
 

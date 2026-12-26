@@ -44,6 +44,7 @@ pub fn request() -> Request {
         ),
         least: None,
         fills_the_screen: false,
+        screen: None,
         is_a_game: false,
         icon: Vec::new(),
         decorations: Decorations::ByTheCompositor,

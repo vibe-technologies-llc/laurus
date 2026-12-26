@@ -110,9 +110,9 @@ impl Source {
 }
 
 impl Controls {
-    pub fn moves_the_pointer_by(&mut self, times: f32, inverted: bool) {
-        if times.is_finite() {
-            self.pointer = Some([times, if inverted { -times } else { times }]);
+    pub fn moves_the_pointer_by(&mut self, [across, up]: [f32; 2], inverted: bool) {
+        if across.is_finite() && up.is_finite() {
+            self.pointer = Some([across, if inverted { -up } else { up }]);
         }
     }
 

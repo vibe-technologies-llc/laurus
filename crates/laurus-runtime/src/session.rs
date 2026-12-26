@@ -2117,6 +2117,7 @@ impl Session {
                 let rebound = playing.stage.follow_bindings();
                 let others = playing.stage.pads_are_there(self.pads.wired());
                 let is_another_board = playing.stage.caps_are(self.window.caps());
+                let are_other_screens = playing.stage.screens_are(self.window.screens());
 
                 playing
                     .stage
@@ -2126,7 +2127,7 @@ impl Session {
                     .0
                     .have_these_pads(self.pads.there());
 
-                if (others || rebound || is_another_board)
+                if (others || rebound || is_another_board || are_other_screens)
                     && let Some(menu) = &mut playing.menu
                 {
                     menu.refresh(&playing.stage);
@@ -2208,6 +2209,14 @@ impl Session {
                 if before != playing.stage.setting(FULL) {
                     self.window
                         .fill_the_screen(playing.stage.setting(FULL) != 0.0);
+                }
+
+                if self
+                    .played
+                    .as_ref()
+                    .is_some_and(|played| played.opened_to == OpenedTo::Play)
+                {
+                    self.window.choose_the_screen(playing.stage.screen_chosen());
                 }
 
                 let world = &mut playing.stage.game.world;

@@ -10,7 +10,8 @@ use super::{answers_a_press, nearest};
 use crate::{
     game::Bound,
     preferences::{Preferences, Volumes},
-    settings::{KEEPS_TO_THE_KEYBOARD, Kind, MODEL, Page, Setting, VOICE_LANGUAGE},
+    screen::ScreensToFill,
+    settings::{KEEPS_TO_THE_KEYBOARD, Kind, MODEL, ON_SCREEN, Page, Setting, VOICE_LANGUAGE},
     speech::engine::EngineWords,
     voices::VoicesOfTheGame,
 };
@@ -49,12 +50,14 @@ pub struct AsItStands {
 pub struct AsSet {
     pub each: Vec<AsItStands>,
     pub wished: BTreeMap<&'static str, (Setting, f32)>,
+    pub(crate) screens: ScreensToFill,
 }
 
 impl AsItStands {
     pub fn of(setting: Setting, value: f32) -> Self {
         let offered = match setting.kind {
             Kind::Choice(names) => (0..names.len()).collect(),
+            Kind::Screen => ScreensToFill::default().offered().collect(),
             Kind::Toggle | Kind::Range { .. } => Vec::new(),
         };
 
@@ -77,7 +80,17 @@ impl AsSet {
                 .map(|setting| AsItStands::of(setting, value(setting)))
                 .collect(),
             wished: BTreeMap::new(),
+            screens: ScreensToFill::default(),
         }
+    }
+
+    pub(crate) fn has_the_screens(&mut self, screens: ScreensToFill) {
+        for one in self.each.iter_mut().filter(|one| one.setting == ON_SCREEN) {
+            one.offered = screens.offered().collect();
+            one.value = screens.chosen() as f32;
+        }
+
+        self.screens = screens;
     }
 
     pub fn preferred(preferences: &Preferences) -> Self {
@@ -108,7 +121,11 @@ impl Default for AsSet {
     }
 }
 
-fn means_something_here(world: &World, setting: Setting) -> bool {
+fn means_something_here(world: &World, all: &AsSet, setting: Setting) -> bool {
+    if setting == ON_SCREEN {
+        return all.screens.offered().len() > 1;
+    }
+
     if setting == VOICE_LANGUAGE {
         return world
             .get_resource::<VoicesOfTheGame>()
@@ -132,7 +149,11 @@ fn value_now(world: &World, one: &AsItStands) -> f32 {
         .unwrap_or(one.value)
 }
 
-fn shown(speech: &Speech, one: &AsItStands, value: f32) -> String {
+fn shown(speech: &Speech, all: &AsSet, one: &AsItStands, value: f32) -> String {
+    if one.setting == ON_SCREEN {
+        return all.screens.shown_by(speech, value);
+    }
+
     let shown = one.setting.shown_by(speech, value);
 
     match one.mode_model {
@@ -148,7 +169,15 @@ fn number(value: f32) -> Said {
     Said::Number(f64::from(value))
 }
 
-fn described(world: &World, one: &AsItStands) -> Said {
+fn names_of(all: &AsSet, setting: Setting) -> Vec<&str> {
+    match setting.kind {
+        Kind::Choice(names) => names.to_vec(),
+        Kind::Screen => all.screens.written().iter().map(String::as_str).collect(),
+        Kind::Toggle | Kind::Range { .. } => Vec::new(),
+    }
+}
+
+fn described(world: &World, all: &AsSet, one: &AsItStands) -> Said {
     let speech = world.resource::<Speech>();
     let setting = one.setting;
     let value = value_now(world, one);
@@ -158,7 +187,10 @@ fn described(world: &World, one: &AsItStands) -> Said {
         Kind::Range {
             least, most, step, ..
         } => [number(least), number(most), number(step)],
-        Kind::Toggle | Kind::Choice(_) => [Said::Nothing, Said::Nothing, Said::Nothing],
+
+        Kind::Toggle | Kind::Choice(_) | Kind::Screen => {
+            [Said::Nothing, Said::Nothing, Said::Nothing]
+        }
     };
     let (sort, said, choices, titles) = match setting.kind {
         Kind::Toggle => (
@@ -169,13 +201,14 @@ fn described(world: &World, one: &AsItStands) -> Said {
         ),
         Kind::Range { .. } => (RANGE, number(value), Said::Nothing, Said::Nothing),
 
-        Kind::Choice(names) => {
+        Kind::Choice(_) | Kind::Screen => {
+            let names = names_of(all, setting);
             let name = names.get(value as usize).copied().unwrap_or_default();
             let offered = one.offered.iter().filter_map(|&at| names.get(at));
             let titles = one
                 .offered
                 .iter()
-                .map(|&at| Said::Text(shown(speech, one, at as f32)));
+                .map(|&at| Said::Text(shown(speech, all, one, at as f32)));
 
             (
                 CHOICE,
@@ -197,7 +230,7 @@ fn described(world: &World, one: &AsItStands) -> Said {
             ("page_title", Said::Text(page.title_by(speech))),
             ("sort", Said::Text(sort.to_owned())),
             ("value", said),
-            ("shown", Said::Text(shown(speech, one, value))),
+            ("shown", Said::Text(shown(speech, all, one, value))),
             ("choices", choices),
             ("choice_titles", titles),
             ("least", least),
@@ -217,8 +250,8 @@ fn settings(world: &mut World, _: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::List(
         all.each
             .iter()
-            .filter(|one| means_something_here(world, one.setting))
-            .map(|one| described(world, one))
+            .filter(|one| means_something_here(world, all, one.setting))
+            .map(|one| described(world, all, one))
             .collect(),
     ))
 }
@@ -226,10 +259,10 @@ fn settings(world: &mut World, _: &Call<'_>) -> Result<Said, Refusal> {
 fn setting(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let all = world.resource::<AsSet>();
 
-    Ok(described(world, all.found(call.text(0)?)?))
+    Ok(described(world, all, all.found(call.text(0)?)?))
 }
 
-fn chosen(world: &World, one: &AsItStands, call: &Call<'_>) -> Result<f32, Refusal> {
+fn chosen(world: &World, all: &AsSet, one: &AsItStands, call: &Call<'_>) -> Result<f32, Refusal> {
     let of = |takes| call.refusal(1, takes);
 
     match one.setting.kind {
@@ -245,7 +278,8 @@ fn chosen(world: &World, one: &AsItStands, call: &Call<'_>) -> Result<f32, Refus
             Ok((value as f32).clamp(least, most))
         }
 
-        Kind::Choice(names) => {
+        Kind::Choice(_) | Kind::Screen => {
+            let names = names_of(all, one.setting);
             let written = call.text(1)?;
             let offered = || {
                 one.offered
@@ -264,7 +298,7 @@ fn chosen(world: &World, one: &AsItStands, call: &Call<'_>) -> Result<f32, Refus
         }
     }
     .and_then(|value| {
-        if one.cannot.is_some() || !means_something_here(world, one.setting) {
+        if one.cannot.is_some() || !means_something_here(world, all, one.setting) {
             Err(Refusal::CannotBeSet {
                 setting: one.setting.key.to_owned(),
             })
@@ -279,7 +313,8 @@ fn set_setting(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 
     let all = world.resource::<AsSet>();
     let one = all.found(call.text(0)?)?;
-    let value = chosen(world, one, call)?;
+
+    let value = chosen(world, all, one, call)?;
     let setting = one.setting;
 
     if world.resource_mut::<Volumes>().set(setting.key, value) {

@@ -1,15 +1,17 @@
 use std::{collections::BTreeSet, time::Duration};
 
-use laurus_platform::{Event, Key, Press, Size};
+use laurus_platform::{Event, Key, Press, ScreenNamed, Size};
 use laurus_render::Area;
 use laurus_scene::Scene;
 use laurus_script::{Faults, Said, Script, Scripts};
 
+use super::settings::AsSet;
 use crate::{
     course::Kept,
     game::Game,
     preferences::Volumes,
-    settings::{KEEPS_TO_THE_KEYBOARD, Page, VOICE_LANGUAGE},
+    screen::ScreensToFill,
+    settings::{KEEPS_TO_THE_KEYBOARD, ON_SCREEN, Page, VOICE_LANGUAGE},
 };
 
 const A_FRAME: Duration = Duration::from_millis(16);
@@ -89,7 +91,7 @@ fn declared() -> BTreeSet<String> {
     Page::ALL
         .into_iter()
         .flat_map(Page::settings)
-        .filter(|setting| ![VOICE_LANGUAGE, KEEPS_TO_THE_KEYBOARD].contains(setting))
+        .filter(|setting| ![VOICE_LANGUAGE, KEEPS_TO_THE_KEYBOARD, ON_SCREEN].contains(setting))
         .map(|setting| setting.key.to_owned())
         .collect()
 }
@@ -128,6 +130,48 @@ fn every_declared_setting_that_means_something_is_listed_read_and_set() {
         .collect();
 
     assert_eq!(listed, declared());
+}
+
+#[test]
+fn a_script_reads_the_screens_there_are_and_chooses_one_by_its_name() {
+    let there = [
+        ScreenNamed::said("Dell", "U2720Q", "DP-1"),
+        ScreenNamed::said("", "", "HDMI-A-1"),
+    ];
+
+    let mut played = pressing(
+        r#"
+        let before = setting("screen");
+
+        set_setting("screen", "HDMI-A-1");
+
+        let after = setting("screen");
+
+        keep("said", `${before.value}, ${before.choices}, then ${after.value}`);
+        "#,
+    );
+
+    played
+        .0
+        .world
+        .resource_mut::<AsSet>()
+        .has_the_screens(ScreensToFill::among(&there, None));
+    played.taps(Key::KeyG);
+
+    let said = played.kept("said");
+    let wished = played
+        .0
+        .world
+        .resource::<AsSet>()
+        .wished
+        .get("screen")
+        .copied();
+
+    assert_eq!(
+        said,
+        r#"As the desktop chooses, ["As the desktop chooses", "Dell U2720Q", "HDMI-A-1"], then HDMI-A-1"#
+    );
+    assert_eq!(wished, Some((ON_SCREEN, 2.0)));
 }
 
 #[test]

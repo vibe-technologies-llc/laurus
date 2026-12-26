@@ -357,6 +357,29 @@ fn a_stick_walks_by_how_far_it_leans_and_rests_within_its_dead_zone() {
 }
 
 #[test]
+fn a_lean_that_is_squared_turns_by_its_own_share_up_and_down_however_it_leans() {
+    let squared = |[right, up]: [f32; 2]| {
+        let far = right.hypot(up);
+
+        [right * far, up * far]
+    };
+    let mut as_made = with_a_pad();
+    let mut as_asked = with_a_pad();
+
+    as_asked.leans_once_squared_by("walk", [2.0, -0.5]);
+    as_asked.leans_once_squared_by("walk", [f32::NAN, 1.0]);
+
+    for (right, up) in [(1.0, 0.0), (0.0, 1.0), (0.6, 0.6), (-0.4, 0.7)] {
+        let [across, along] = squared(leaned(&mut as_made, right, up));
+        let found = squared(leaned(&mut as_asked, right, up));
+
+        assert!(near(found, [across * 2.0, along * -0.5]), "{found:?}");
+    }
+
+    assert_eq!(leaned(&mut as_asked, 0.0, 0.0), [0.0; 2]);
+}
+
+#[test]
 fn a_trigger_that_trembles_where_it_is_pressed_is_pressed_once() {
     let mut controls = with_a_pad();
 
@@ -451,7 +474,7 @@ fn a_person_can_change_one_direction_and_put_it_back_without_losing_the_rest() {
 fn mouse_settings_act_on_both_steps_and_frames_and_leave_pad_sources_alone() {
     let mut controls = controls();
 
-    controls.moves_the_pointer_by(2.0, true);
+    controls.moves_the_pointer_by([2.0, 3.0], true);
     controls.hear(&Event::PointerPushed {
         by: Position { x: 2.0, y: 3.0 },
     });
@@ -460,7 +483,7 @@ fn mouse_settings_act_on_both_steps_and_frames_and_leave_pad_sources_alone() {
         controls.since_the_last_frame(),
         controls.since_the_last_step(),
     ] {
-        assert_eq!(input.toward("look"), [2.0, -3.0]);
+        assert_eq!(input.toward("look"), [2.0, -4.5]);
     }
 
     assert_eq!(

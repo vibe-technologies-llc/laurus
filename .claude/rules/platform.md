@@ -166,6 +166,13 @@ paths:
   fractional scale is never rounded or assumed whole.
 - Fill the screen: `fill_the_screen`, `fills_the_screen` from the last configure; F11 and context `window`, remembered by the
   session.
+- **Which screen is filled is the person's** (`ON_SCREEN`, `screens`, `choose_the_screen`, and `screen` of a `Request`). The
+  backend tells a `ScreenNamed` each (make, model, connector, from `wl_output`); one that tells none hides the row.
+  - It is kept by those words, never by a number: the same three, else the only one of that make and model (`screen_meant`),
+    so a screen moved to another port is found. Two called alike are told apart by their connectors (`screens_called`).
+  - **One that is gone is left to the compositor, said to be gone and kept**, and filled again as it returns.
+  - **KWin leaves a window that fills a screen where it is** when asked for another, so the window leaves it and fills again.
+  - A session tells the window the choice for a played game alone.
 - Least size is `least`, held to the game's asked size (`window_for`). `is_a_game` asks low latency. `keep_the_screen_lit`
   every frame while a focused game runs unpaused, no settings (`Awake`).
 - **A spawned window takes focus by `XDG_ACTIVATION_TOKEN`** (`Token`, `Window::open` only, before the first commit; odd text
@@ -237,7 +244,8 @@ desktop:
 
 Helpers: `without` (`narrowed.rs`) hides protocols, `what_is_missed` hears losses; `Witness`, `Launcher` (`witness.rs`);
 `Carrier` uses KWin's fake input and is hidden by filled windows; `Taskbar` (by uuid, since KWin takes a numbered window as
-gone). `hosted_under` guards focus. KWin refuses a non-square icon and says nothing of least size or content, so those are
+gone). `hosted_under` guards focus. `Compositor::with_screens` hosts several screens of the scales given, and
+`StandIn` plugs screens in and out. KWin refuses a non-square icon and says nothing of least size or content, so those are
 tested as asked. **`StandIn`** (`standin.rs`) is our own compositor for tablets, seats and IMs, drawing nothing and holding
 only wire rules.
 

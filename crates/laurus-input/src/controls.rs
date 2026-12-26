@@ -246,6 +246,18 @@ impl Reads {
     }
 }
 
+fn whose_square_is_times(lean: [f32; 2], times: [f32; 2]) -> [f32; 2] {
+    let far = lean[0].hypot(lean[1]);
+    let squared = [lean[0] * far * times[0], lean[1] * far * times[1]];
+    let as_far = squared[0].hypot(squared[1]).sqrt();
+
+    if as_far > 0.0 {
+        squared.map(|part| part / as_far)
+    } else {
+        [0.0; 2]
+    }
+}
+
 fn all<S: Into<Source>>(sources: impl IntoIterator<Item = S>) -> Vec<Source> {
     sources.into_iter().map(Into::into).collect()
 }
@@ -477,9 +489,11 @@ impl Audible<'_> {
                     of_two(("back", back), ("forward", forward)),
                 ];
                 let length = by[0].hypot(by[1]).max(1.0);
-                let [across, along] = self.leaning.get(action.as_ref()).unwrap_or(&[1.0; 2]);
 
-                moved([by[0] / length * across, by[1] / length * along])
+                let lean = by.map(|part| part / length);
+                let times = self.leaning.get(action.as_ref());
+
+                moved(times.map_or(lean, |&times| whose_square_is_times(lean, times)))
             }
 
             Reads::Push { .. } if self.push_is_taken => moved([0.0; 2]),
@@ -743,7 +757,7 @@ impl Controls {
         self.keys_are_typed_with = are_typed_with;
     }
 
-    pub fn leans_by(&mut self, action: &'static str, times: [f32; 2]) {
+    pub fn leans_once_squared_by(&mut self, action: &'static str, times: [f32; 2]) {
         if times.iter().all(|times| times.is_finite()) {
             self.leaning.insert(action, times);
         }

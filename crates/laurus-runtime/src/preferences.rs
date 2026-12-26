@@ -8,13 +8,16 @@ use std::{
 use bevy_ecs::resource::Resource;
 use laurus_asset::write_whole;
 use laurus_net::{Conditions, PublicKey};
+use laurus_platform::ScreenNamed;
 use laurus_render::Model;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    settings::{self, FULL, LOUD_OF_ANOTHER, MODEL, NetworkChosen, RATE, Setting, UPSCALER},
+    settings::{
+        self, FULL, LOUD_OF_ANOTHER, MODEL, NetworkChosen, ON_SCREEN, RATE, Setting, UPSCALER,
+    },
     sound::GROUPS,
     upscaling::UpscaledBy,
 };
@@ -32,6 +35,9 @@ const OF_VOICES: &str = "voices";
 const ALLOWED_IN: &str = "microphone_allowed_in";
 const WHICH_MICROPHONE: &str = "microphone";
 const OTHERS: &str = "others";
+const MAKE: &str = "make";
+const MODEL_OF_A_SCREEN: &str = "model";
+const CONNECTOR: &str = "connector";
 const SILENCED: Setting = Setting::toggle("silenced", "Silenced", false);
 const MOST_GAMES_ALLOWED: usize = 256;
 const MOST_REMEMBERED: usize = 1024;
@@ -53,7 +59,25 @@ pub struct Preferences {
     kept_at: Option<PathBuf>,
     volumes: Volumes,
     besides: Table,
+    screen: Option<ScreenNamed>,
     unsaved_for: Option<Duration>,
+}
+
+fn screen_written(besides: &Table) -> Option<ScreenNamed> {
+    let written = besides.get(ON_SCREEN.key)?.as_table()?;
+    let said = |named| {
+        written
+            .get(named)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    };
+
+    Some(ScreenNamed::said(
+        said(MAKE),
+        said(MODEL_OF_A_SCREEN),
+        said(CONNECTOR),
+    ))
+    .filter(ScreenNamed::is_told_apart)
 }
 
 fn forgets_one_past_the_most(others: &mut Table) {
@@ -148,10 +172,13 @@ impl Preferences {
             }
         }
 
+        let screen = screen_written(&besides);
+
         Ok(Self {
             kept_at: Some(path.to_owned()),
             volumes,
             besides,
+            screen,
             unsaved_for: None,
         })
     }
@@ -202,6 +229,35 @@ impl Preferences {
         FULL.read(&self.besides).map(|fills| fills != 0.0)
     }
 
+    pub const fn screen(&self) -> Option<&ScreenNamed> {
+        self.screen.as_ref()
+    }
+
+    pub fn prefers_the_screen(&mut self, chosen: Option<ScreenNamed>) {
+        match &chosen {
+            Some(screen) => {
+                let written = [
+                    (MAKE, &screen.make),
+                    (MODEL_OF_A_SCREEN, &screen.model),
+                    (CONNECTOR, &screen.connector),
+                ]
+                .into_iter()
+                .map(|(named, said)| (named.to_owned(), Value::from(said.as_str())))
+                .collect();
+
+                self.besides
+                    .insert(ON_SCREEN.key.to_owned(), Value::Table(written));
+            }
+
+            None => {
+                self.besides.remove(ON_SCREEN.key);
+            }
+        }
+
+        self.screen = chosen;
+        self.unsaved_for = Some(Duration::ZERO);
+    }
+
     pub fn upscaled_by(&self) -> Option<UpscaledBy> {
         self.besides
             .get(UPSCALER.key)
@@ -239,6 +295,10 @@ impl Preferences {
     }
 
     pub fn set(&mut self, setting: Setting, value: Option<f32>) {
+        if setting == ON_SCREEN && value.is_none() {
+            self.screen = None;
+        }
+
         if let Some(value) = value {
             setting.store(&mut self.besides, value);
         } else {
@@ -669,8 +729,94 @@ mod tests {
 mod settings_tests {
     use std::path::Path;
 
+    use laurus_platform::ScreenNamed;
+
     use super::Preferences;
-    use crate::settings::{FULL, INVERT, LATENCY, QUALITY, RATE, SPEED, TEARS, WORDS};
+    use crate::settings::{
+        FULL, INVERT, LATENCY, MOTION_UPWARD_SPEED, ON_SCREEN, QUALITY, RATE, SPEED,
+        STICK_UPWARD_SPEED, TEARS, UPWARD_SPEED, WORDS, motion_as_asked, mouse_as_asked,
+        stick_as_asked,
+    };
+
+    #[test]
+    fn a_screen_chosen_is_kept_by_what_tells_it_again_until_it_is_given_up() {
+        let path = Path::new("preferences.toml");
+        let dell = ScreenNamed::said("Dell", "U2720Q", "DP-1");
+
+        let mut preferences = Preferences::understood(
+            "laurus = \"preferences\"\nversion = 1\nfills_the_screen = true",
+            path,
+        )
+        .expect("old preferences");
+
+        assert_eq!(preferences.screen(), None);
+
+        preferences.prefers_the_screen(Some(dell.clone()));
+
+        let written = preferences.written();
+        let mut again = Preferences::understood(&written, path).expect("written preferences");
+
+        assert!(written.contains("[screen]"), "{written}");
+        assert_eq!(again.screen(), Some(&dell));
+        assert_eq!(again.fills_the_screen(), Some(true));
+
+        again.set(ON_SCREEN, None);
+
+        assert_eq!(again.screen(), None);
+        assert!(!again.written().contains("screen]"));
+
+        again.prefers_the_screen(Some(dell));
+        again.prefers_the_screen(None);
+
+        assert!(!again.written().contains("screen]"));
+    }
+
+    #[test]
+    fn a_screen_written_that_nothing_tells_again_is_none_chosen() {
+        let path = Path::new("preferences.toml");
+
+        for written in [
+            "screen = 2",
+            "[screen]",
+            "[screen]\nmake = \"unknown\"\nmodel = 4",
+        ] {
+            let text = format!("laurus = \"preferences\"\nversion = 1\n{written}");
+            let preferences = Preferences::understood(&text, path).expect("preferences");
+
+            assert_eq!(preferences.screen(), None, "{written}");
+        }
+    }
+
+    #[test]
+    fn looking_as_set_before_is_as_fast_up_as_across_until_a_share_says_so_for_one_device() {
+        let text = "laurus = \"preferences\"\nversion = 1\nsensitivity = 2.0\nstick_sensitivity = 1.5\ninvert_stick_y = true\nmotion_sensitivity = 0.5\ninvert_motion_x = true";
+        let mut preferences =
+            Preferences::understood(text, Path::new("preferences.toml")).expect("old preferences");
+        let asked = |preferences: &Preferences| {
+            let value = |setting| preferences.value(setting);
+
+            [
+                mouse_as_asked(value),
+                stick_as_asked(value),
+                motion_as_asked(value),
+            ]
+        };
+
+        assert_eq!(asked(&preferences), [[2.0, 2.0], [1.5, -1.5], [-0.5, 0.5]]);
+
+        preferences.set(UPWARD_SPEED, Some(0.5));
+
+        assert_eq!(asked(&preferences), [[2.0, 1.0], [1.5, -1.5], [-0.5, 0.5]]);
+
+        preferences.set(STICK_UPWARD_SPEED, Some(2.0));
+
+        assert_eq!(asked(&preferences), [[2.0, 1.0], [1.5, -3.0], [-0.5, 0.5]]);
+
+        preferences.set(MOTION_UPWARD_SPEED, Some(0.5));
+
+        assert_eq!(asked(&preferences), [[2.0, 1.0], [1.5, -3.0], [-0.5, 0.25]]);
+        assert_eq!(preferences.value(SPEED), 2.0);
+    }
 
     #[test]
     fn old_preferences_and_unrelated_tables_survive_settings_changes() {

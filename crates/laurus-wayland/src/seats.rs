@@ -588,11 +588,18 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
                 name,
                 interface,
                 version,
-            } => state
-                .seats
-                .comes(registry, (&interface, name, version), queue),
+            } => {
+                state
+                    .seats
+                    .comes(registry, (&interface, name, version), queue);
+                state.an_output_comes(registry, (&interface, name, version), queue);
+            }
 
-            wl_registry::Event::GlobalRemove { name } => state.a_seat_goes(SeatName(name)),
+            wl_registry::Event::GlobalRemove { name } => {
+                state.a_seat_goes(SeatName(name));
+                state.an_output_goes(name);
+            }
+
             _ => {}
         }
     }

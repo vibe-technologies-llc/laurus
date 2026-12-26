@@ -47,6 +47,7 @@ use wayland_server::{
         wl_buffer::{self, WlBuffer},
         wl_compositor::{self, WlCompositor},
         wl_keyboard::WlKeyboard,
+        wl_output::{self, WlOutput},
         wl_pointer::{self, WlPointer},
         wl_region::WlRegion,
         wl_seat::{self, Capability, WlSeat},
@@ -66,6 +67,7 @@ const INPUT_METHOD: u32 = 1;
 const SHARED_MEMORY: u32 = 1;
 const VIEWPORTS: u32 = 1;
 const SHAPES: u32 = 1;
+const OUTPUT: u32 = 4;
 
 type Deed = Box<dyn FnOnce(&mut Desk) + Send>;
 
@@ -102,6 +104,20 @@ pub struct Drawn {
     pub points: [i32; 2],
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ScreenSays {
+    pub number: u32,
+    pub make: &'static str,
+    pub model: &'static str,
+    pub connector: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filled {
+    On(Option<u32>),
+    Nothing,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Offers {
     WhatEverySeatNeeds,
@@ -129,6 +145,8 @@ pub struct Desk {
     pub seats: BTreeMap<SeatNumber, Seated>,
     pub moved_by: Option<(SeatNumber, u32)>,
     pub drawn: Vec<Drawn>,
+    screens: BTreeMap<u32, GlobalId>,
+    pub filled: Vec<Filled>,
     coming: Drawn,
     serial: u32,
 }
@@ -209,6 +227,8 @@ impl Desk {
             seats: BTreeMap::new(),
             moved_by: None,
             drawn: Vec::new(),
+            screens: BTreeMap::new(),
+            filled: Vec::new(),
             coming: Drawn::default(),
             serial: 0,
         };
@@ -258,6 +278,20 @@ impl Desk {
 
     pub fn seat_goes(&mut self, number: u32) {
         let global = self.seated(number).global.clone();
+
+        self.display.remove_global::<Self>(global);
+    }
+
+    pub fn screen_comes(&mut self, says: ScreenSays) {
+        let global = self
+            .display
+            .create_global::<Self, WlOutput, ScreenSays>(OUTPUT, says);
+
+        self.screens.insert(says.number, global);
+    }
+
+    pub fn screen_goes(&mut self, number: u32) {
+        let global = self.screens.remove(&number).expect("a screen");
 
         self.display.remove_global::<Self>(global);
     }
@@ -504,9 +538,59 @@ impl Dispatch<XdgToplevel, ()> for Desk {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        if let xdg_toplevel::Request::Move { seat, serial } = request {
-            desk.moved_by = seat.data::<SeatNumber>().map(|seat| (*seat, serial));
+        match request {
+            xdg_toplevel::Request::Move { seat, serial } => {
+                desk.moved_by = seat.data::<SeatNumber>().map(|seat| (*seat, serial));
+            }
+
+            xdg_toplevel::Request::SetFullscreen { output } => {
+                let number = output.and_then(|output| output.data::<u32>().copied());
+
+                desk.filled.push(Filled::On(number));
+            }
+
+            xdg_toplevel::Request::UnsetFullscreen => desk.filled.push(Filled::Nothing),
+            _ => {}
         }
+    }
+}
+
+impl GlobalDispatch<WlOutput, ScreenSays> for Desk {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<WlOutput>,
+        says: &ScreenSays,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let output = init.init(resource, says.number);
+
+        output.geometry(
+            0,
+            0,
+            0,
+            0,
+            wl_output::Subpixel::Unknown,
+            says.make.to_owned(),
+            says.model.to_owned(),
+            wl_output::Transform::Normal,
+        );
+        output.name(says.connector.to_owned());
+        output.done();
+    }
+}
+
+impl Dispatch<WlOutput, u32> for Desk {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &WlOutput,
+        _: wl_output::Request,
+        _: &u32,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
     }
 }
 

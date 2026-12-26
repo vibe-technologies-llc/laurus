@@ -43,6 +43,7 @@ use crate::{
     colour::Colour,
     frame::Frame,
     pointers::Pointers,
+    screens::Screens,
     seats::{SeatName, Seats},
 };
 
@@ -94,6 +95,7 @@ pub struct State {
     pub pointers: Pointers,
     pub colour: Colour,
     pub seats: Seats,
+    pub screens: Screens,
 }
 
 impl State {
@@ -220,6 +222,10 @@ impl State {
         } else {
             self.extent
         };
+
+        if self.fills_the_screen != fills_the_screen {
+            self.screens.wants_to_fill = fills_the_screen;
+        }
 
         self.fills_the_screen = fills_the_screen;
         self.extent = extent.map_or(unsaid, |whole| self.within_the_frame(whole));

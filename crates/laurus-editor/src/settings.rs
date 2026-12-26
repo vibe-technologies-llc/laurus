@@ -836,6 +836,8 @@ fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Opti
 
                     ui.with_layout(across, |ui| look::slider(ui, slider));
                 }
+
+                Kind::Screen => {}
             });
         },
     );

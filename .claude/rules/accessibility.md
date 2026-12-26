@@ -33,6 +33,9 @@ depth of field and smear off where the person turned them off.
 - Actions are named by what they do, never by side (`title_in`).
 - **Held can be pressed once** per side (`is_pressed_once`, `press-once` in `bindings.toml`); pressing one side drops
   its opposite; `pressed` is still heard each press.
+- **Looking across and up are set apart**: `SPEED`, `STICK_SPEED` and `MOTION_SPEED` are the speed of both, and
+  `UPWARD_SPEED`, `STICK_UPWARD_SPEED` and `MOTION_UPWARD_SPEED` that of up and down as a share of it, one unless said. A
+  stick's share is of its lean once squared (`leans_once_squared_by`), so it holds however the stick leans.
 - Stick settings `STICK_SPEED` (a root of the choice, as turning goes by lean squared, `follow_the_stick`),
   `INVERT_STICK`, `STICK_REST`; applied before taping.
 - Aiming by moving the pad (`platform.md`, *Motion*): `MOTION_AIM` says when, as the project has it until said, `MOTION_SPEED`

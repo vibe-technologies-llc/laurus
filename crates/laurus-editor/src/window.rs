@@ -32,6 +32,7 @@ fn request() -> Request {
         extent: Extent::new(WIDTH, HEIGHT),
         least: Some(Extent::new(LEAST_WIDTH, LEAST_HEIGHT)),
         fills_the_screen: false,
+        screen: None,
         is_a_game: false,
         icon: mark(),
         decorations: Decorations::ByTheWindow,

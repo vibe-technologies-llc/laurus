@@ -1386,6 +1386,7 @@ impl Menu {
         let value = match setting.kind {
             Kind::Toggle => 1.0 - before,
             Kind::Choice(names) => stage.chosen_next(setting, names.len()),
+            Kind::Screen => stage.chosen_next_screen(),
             Kind::Range { .. } => self
                 .layout
                 .world

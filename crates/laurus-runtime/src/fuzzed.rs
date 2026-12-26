@@ -554,6 +554,11 @@ theirs = { a = [1, 2] }
 whole = 0.5
 music = 1
 effects = 0.25
+
+[screen]
+make = "Dell"
+model = "U2720Q"
+connector = "DP-1"
 "#;
 const WORDS: [&str; 92] = [
     "does",
