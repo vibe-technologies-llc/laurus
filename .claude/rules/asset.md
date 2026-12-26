@@ -428,7 +428,8 @@ to the file itself.
   skies, and pictures of the interface, which are not cooked. `laurus check` also tells where `turns_green`, `as_numbers` or
   `packs = false` does nothing for a named picture.
 - A pack holds a tailored picture under the name it has without a rule (`Cooked::unheld`), beside its source, so a game finds it with
-  no rule at hand; a project that takes the pack in takes the cooked picture straight from it (`Library::picture_of_a_pack`).
+  no rule at hand; a project that takes the pack in takes the cooked picture straight from it (`Library::picture_of_a_pack`), cached
+  by its entry's length and chunk digests so later openings stream from the library without reading the pack's picture.
 - **An export and a pack hold what was made and no `brought.toml`** (`cooked_for_a_pack`): a sound under its own name in place of its
   source, a picture as said above. Where two names hold the same picture asked to be held differently, the larger is kept. A sound that
   cannot be made goes as it is.

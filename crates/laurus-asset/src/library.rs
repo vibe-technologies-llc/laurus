@@ -349,6 +349,21 @@ fn source_no_larger_than(most: u64, path: &Path) -> Result<Vec<u8>> {
     files::read(path).map_err(reading)
 }
 
+fn name_of_a_packed_picture(
+    as_it_is: &[u8; BYTES_OF_A_NAME],
+    bytes: u64,
+    digests: &[[u8; BYTES_OF_A_NAME]],
+) -> [u8; BYTES_OF_A_NAME] {
+    let length = bytes.to_le_bytes();
+    let mut parts: Vec<&[u8]> = Vec::with_capacity(2 + digests.len());
+
+    parts.push(as_it_is);
+    parts.push(&length);
+    parts.extend(digests.iter().map(<[u8; BYTES_OF_A_NAME]>::as_slice));
+
+    named(b"texture of a pack by digests", TEXTURES_COOKED_AS, &parts)
+}
+
 fn name_held_to(as_it_is: &[u8; BYTES_OF_A_NAME], most: u32) -> [u8; BYTES_OF_A_NAME] {
     named(
         b"texture held to a side",
@@ -957,17 +972,44 @@ impl Library {
             return None;
         }
 
+        let by_index = files::packed_source(&packed.path_of_picture(as_it_is))
+            .ok()
+            .flatten()
+            .and_then(|source| {
+                source
+                    .digests
+                    .as_deref()
+                    .map(|digests| name_of_a_packed_picture(as_it_is, source.bytes, digests))
+            });
+
+        if let Some(name) = by_index
+            && let Ok(it) = self.picture_since(&name, since)
+        {
+            return Some(Ok(Cooked {
+                name,
+                unheld: Some(*as_it_is),
+                made: Made::Before,
+                tidied: None,
+                it,
+            }));
+        }
+
         let levels = packed.picture_since(as_it_is, WHOLE).ok()?;
         let texture = Texture::from(levels);
         let bytes = texture.packed();
-        let digest = *blake3::hash(&bytes).as_bytes();
-        let name = named(
-            b"texture of a pack",
-            TEXTURES_COOKED_AS,
-            &[as_it_is, &digest],
-        );
+        let name = by_index.unwrap_or_else(|| {
+            let digest = *blake3::hash(&bytes).as_bytes();
 
-        if let Ok(it) = self.picture_since(&name, since) {
+            named(
+                b"texture of a pack",
+                TEXTURES_COOKED_AS,
+                &[as_it_is, &digest],
+            )
+        });
+
+        if by_index.is_none()
+            && let Ok(it) = self.picture_since(&name, since)
+        {
             return Some(Ok(Cooked {
                 name,
                 unheld: Some(*as_it_is),

@@ -1,4 +1,9 @@
-use laurus_asset::{BROUGHT, Cells, Library, ReadAs, Role, RoughnessIn, Since, Surface, imported};
+use std::fs;
+
+use laurus_asset::{
+    BROUGHT, COOKED, Cells, Library, Pack, Packing, ReadAs, Role, RoughnessIn, Since, Surface,
+    files, imported,
+};
 use laurus_color::ColoursIn;
 use laurus_core::Coding;
 use serde_json::json;
@@ -545,4 +550,118 @@ fn a_model_is_cooked_anew_when_a_linked_picture_gets_a_new_rule_and_not_for_its_
     assert_eq!(roughness_in, RoughnessIn::Green);
     assert_eq!(normal_texture.coding, Coding::FourBytes);
     assert!(first_texel_of(normal_texture.coding, &normal_texture.levels[0])[1].abs_diff(195) <= 1);
+}
+
+#[test]
+fn a_packed_picture_opened_again_reads_only_its_copy_in_the_library_and_a_new_pack_is_told_apart() {
+    let scratch = Scratch::made();
+    let maker = Library::in_folder(scratch.path("maker"));
+    let theirs = Library::in_folder(scratch.path("theirs"));
+    let source = scratch.write("rocks.png", &picture(32, 32));
+
+    scratch.write(BROUGHT, held_to(16, "rocks.png").as_bytes());
+
+    let held_16 = maker.picture(&source, Role::Colour).expect("held to 16");
+    let unheld = held_16.unheld.expect("unheld name");
+    let entry = maker
+        .path_of_picture(&unheld)
+        .strip_prefix(maker.folder())
+        .expect("relative shelf path")
+        .to_str()
+        .expect("utf-8")
+        .to_owned();
+    let packed_entry = format!("{COOKED}/{entry}");
+
+    let pack_one = scratch.path("one.laurus");
+
+    Pack::written(
+        &pack_one,
+        &[
+            Packing {
+                name: packed_entry.clone(),
+                from: maker.path_of_picture(&held_16.name),
+            },
+            Packing {
+                name: "rocks.png".to_owned(),
+                from: source.clone(),
+            },
+        ],
+    )
+    .expect("first pack");
+
+    let first = theirs
+        .levels_of_a_picture(&pack_one.join("rocks.png"), Role::Colour, Since::Level(1))
+        .expect("opened first");
+
+    assert_eq!((first.it.width, first.it.height), (16, 16));
+    assert_eq!(first.it.left_out, 1);
+    assert_eq!(first.unheld, Some(unheld));
+    assert!(theirs.path_of_picture(&first.name).is_file());
+
+    let mut damaged_bytes = fs::read(&pack_one).expect("pack bytes");
+
+    damaged_bytes[64] ^= 0xff;
+
+    let damaged = scratch.write("damaged.laurus", &damaged_bytes);
+
+    assert!(Pack::opened(&damaged).is_ok());
+    assert!(files::read(&damaged.join("rocks.png")).is_ok());
+    assert!(files::read(&damaged.join(&packed_entry)).is_err());
+
+    let again = theirs
+        .levels_of_a_picture(&damaged.join("rocks.png"), Role::Colour, Since::Level(2))
+        .expect("opened from library copy without reading pack picture");
+
+    assert_eq!(again.name, first.name);
+    assert_eq!((again.it.width, again.it.height), (16, 16));
+    assert_eq!(again.it.left_out, 2);
+
+    let sentinel_source = scratch.write(
+        "sentinel.png",
+        &png_of(8, 8, &vec![[10, 20, 30, 255]; 64], None),
+    );
+    let sentinel = maker
+        .picture(&sentinel_source, Role::Colour)
+        .expect("sentinel");
+
+    fs::copy(
+        maker.path_of_picture(&sentinel.name),
+        theirs.path_of_picture(&first.name),
+    )
+    .expect("swap cached copy");
+
+    let from_library = theirs
+        .levels_of_a_picture(&pack_one.join("rocks.png"), Role::Colour, Since::Level(1))
+        .expect("opens library copy");
+
+    assert_eq!(from_library.name, first.name);
+    assert_eq!((from_library.it.width, from_library.it.height), (8, 8));
+    assert_eq!(from_library.it.left_out, 1);
+
+    scratch.write(BROUGHT, held_to(8, "rocks.png").as_bytes());
+
+    let held_8 = maker.picture(&source, Role::Colour).expect("held to 8");
+    let pack_two = scratch.path("two.laurus");
+
+    Pack::written(
+        &pack_two,
+        &[
+            Packing {
+                name: packed_entry,
+                from: maker.path_of_picture(&held_8.name),
+            },
+            Packing {
+                name: "rocks.png".to_owned(),
+                from: source,
+            },
+        ],
+    )
+    .expect("second pack");
+
+    let rebuilt = theirs
+        .levels_of_a_picture(&pack_two.join("rocks.png"), Role::Colour, Since::Level(0))
+        .expect("opened rebuilt pack");
+
+    assert_ne!(rebuilt.name, first.name);
+    assert_eq!((rebuilt.it.width, rebuilt.it.height), (8, 8));
 }
