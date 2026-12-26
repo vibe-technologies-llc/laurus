@@ -282,7 +282,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Which pass a lost card stood in** (`scene.md`, *Crashes*): a report of a lost card has the scene, the card and the last lines of the log, and not the pass of the frame that was being done; and no real loss has been seen to leave one.
 - [L] **Tools that know a game's own plugin** (`scene.md`, `game-tests.md`, `editor.md`): `laurus check`, `laurus test`, the Tests pane, an agent and the editor make a `Game` with no plugin, so its parts are unknown and its verbs refused there. Left: what a plugin adds told by the game's own program and read by them, and tests and films played by that program.
 - [M] **Exports to hand on** (`scene.md`): a folder, and an entry for the desktop that breaks when it is moved. Left: one file of it, sums to check it by, an entry that finds its program, and words about the game for a shop.
-- [S] **More to choose for a player** (`accessibility.md`, `platform.md`): how fast one looks across and up are one number, and the screen a game fills is the compositor's choice.
+- [S] **A screen chosen, looked at** (`platform.md`): tried on hosted screens alone. Left: two real screens on KWin and another compositor, the window that leaves one and fills the other seen, one unplugged and back, and looking up and down at a share of across felt with a mouse, a stick and a pad's motion.
 - [M] **A guide to making games** (`README.md`): what there is to learn from is the reference of scripts, the samples and rules written for who builds the engine. Left: a first scene in 3D and in 2D, a first script, playing together, a plugin and exporting, from the hub too; and beginnings of a project beside `Empty` and `Walk`, in 2D, for several and with a plugin, which `laurus new` takes by name.
 
 ## Scripts
@@ -513,7 +513,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   as FSR's and XeSS's are (`upscaling.md`).
 
 - [S] **Mods made in the editor, looked at** (`mods.md`, *In the editor*): made with no card at hand. Left: the hub's entry, both dialogs, the dimmed tiles and the menus seen, by keys and read aloud, `editor/tests/modding.rs` run on a card, and a mod tried in a game really exported.
-- [S] **Mods made in the editor, further** (`mods.md`): a picture of the ground of the game takes *Change it whole* before it can be painted, a surface of nodes can be made in a mod though the game shows it as code that is missing, and the tools of an agent do not know a mod's folder.
+- [S] **Mods made in the editor, looked at** (`mods.md`): made with no card at hand. Left: the first press of a brush on the ground of the game, the question it asks and the stroke after it, and a surface of nodes refused, all seen.
 - [S] **Mods, looked at** (`mods.md`): the page *Mods* by keys, pad and a reader, the question before a save made with others is loaded, beginning anew and the thirty frames until mods went well, all in a window. A start that failed is told on the screen only once settings are opened.
 - [M] **Platform services**: achievements, friends, saves kept online and what a storefront asks of a game it sells,
   through the storefront's own library behind a seam that names none, off unless a game asks and sending nothing about
