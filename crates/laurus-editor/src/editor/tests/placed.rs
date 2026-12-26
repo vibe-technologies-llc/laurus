@@ -118,7 +118,7 @@ fn a_prefab_is_opened_at_what_was_chosen_and_each_way_back_leads_to_where_one_wa
 
     editor.answered(Answer::LoseThen(Ask::GoBack));
     asks_are_done(&mut editor);
-    stands_at(&editor, &folder, "gate.toml", Some("left"));
+    stands_at(&editor, folder, "gate.toml", Some("left"));
 
     if let Some(document) = &mut editor.bench.document {
         document.rename(&id("bell"), "Changed", crate::document::Hand(1));

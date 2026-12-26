@@ -98,7 +98,7 @@ fn unsaved_texts_of_open_tabs_are_searched_as_they_stand() {
     let gone = folder.join("scripts/gone.rhai");
 
     let found = found(&asked(
-        &folder,
+        folder,
         &[(path, "typed lamp\n"), (gone, "lamp lamp\n")],
         Bounds::default(),
     ));
