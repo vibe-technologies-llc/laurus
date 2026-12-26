@@ -250,7 +250,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   names its sources, so an edit rebuilds only what it touched.
 - [S] **Roughness widened where there is no picture of it** (`asset.md`): a material with a relief and only a number for its roughness still turns smooth from afar, and so does one whose own code reads its pictures.
 - [S] **Files changed as they are brought in, further** (`asset.md`, `sound.md`): made with no sound or display at hand. Left: trimmed, mono and looped sounds listened to and held pictures seen, with the page of the editor; a smaller lossless form than 32-bit floats, which take 384 kB a second in the library and in an export; and a rule that goes along with a file moved or renamed.
-- [M] **More asked of a model as it is brought in** (`asset.md`): `brought.toml` speaks of sounds and of pictures. Left: a model's scale and turning, parts left out and how often its clips are read.
 
 ## Scene and runtime
 
