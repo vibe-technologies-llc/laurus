@@ -1,3 +1,4 @@
+mod aside;
 mod branches;
 mod changes;
 mod committing;
@@ -5,10 +6,12 @@ mod diffs;
 mod history;
 mod large;
 mod locks;
+mod mending;
 mod merging;
 mod remotes;
 mod served;
 mod sweeping;
+mod thrown;
 mod web;
 
 use std::{

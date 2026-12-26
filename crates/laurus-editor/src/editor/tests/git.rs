@@ -694,7 +694,7 @@ fn a_heavy_file_is_asked_about_before_it_is_committed_and_goes_into_git_lfs() {
 
     assert!(matches!(
         driven.editor.dialog.as_ref(),
-        Some(Dialog::Heavy { files }) if files.len() == 1 && files[0].file == "film.bin"
+        Some(Dialog::Heavy { files, .. }) if files.len() == 1 && files[0].file == "film.bin"
     ));
     assert_eq!(driven.kind_shown_of("film.bin"), Some(Kind::Untracked));
 

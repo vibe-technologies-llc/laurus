@@ -9,7 +9,7 @@ use std::{
 
 use laurus_git::{
     Change, Commit, Diff, Error as GitError, Fetched, Id, Kind, Lock, Look, Merged, Progress,
-    Pushed, Repository, Side, Spare, Step, Tracks,
+    Pushed, Repository, Side, Spare, Step, TakenBack, Tracks,
 };
 use laurus_scene::{Id as EntityId, Registry};
 
@@ -36,6 +36,13 @@ pub enum Deed {
     Pulling,
     Pushing,
     Merging,
+    ThrowingAway,
+    PuttingAside,
+    TakingBack,
+    ForgettingAside,
+    Mending,
+    Renaming,
+    Removing,
     Settling,
     Finishing,
     Aborting,
@@ -78,6 +85,23 @@ pub enum Done {
         branch: String,
         merged: Merged,
     },
+    ThrownAway(usize),
+    PutAside(usize),
+    TakenBack(TakenBack),
+    ForgottenAside,
+    Mended {
+        id: Id,
+        files: usize,
+    },
+    Renamed {
+        from: String,
+        to: String,
+    },
+    Removed(String),
+    Unmerged {
+        name: String,
+        commits: usize,
+    },
     Settled {
         file: String,
         side: Side,
@@ -119,6 +143,26 @@ enum Asked {
     Pull,
     Push,
     Merge(String),
+    ThrowAway(Vec<String>),
+    PutAside {
+        files: Vec<String>,
+        message: String,
+    },
+    TakeBack(Id),
+    ForgetAside(Id),
+    Mend {
+        files: Vec<String>,
+        message: String,
+        tracks: Vec<Tracks>,
+    },
+    RenameBranch {
+        from: String,
+        to: String,
+    },
+    RemoveBranch {
+        name: String,
+        may_lose: usize,
+    },
     Settle(String, Side),
     SettleAs {
         file: String,
@@ -219,6 +263,13 @@ impl Deed {
             Self::Pulling => "Pulling",
             Self::Pushing => "Pushing",
             Self::Merging => "Merging",
+            Self::ThrowingAway => "Throwing changes away",
+            Self::PuttingAside => "Putting changes aside",
+            Self::TakingBack => "Taking back what was put aside",
+            Self::ForgettingAside => "Throwing away what was put aside",
+            Self::Mending => "Mending the last commit",
+            Self::Renaming => "Renaming a branch",
+            Self::Removing => "Removing a branch",
             Self::Settling => "Settling a conflict",
             Self::Finishing => "Finishing the merge",
             Self::Aborting => "Aborting the merge",
@@ -245,6 +296,13 @@ impl fmt::Display for Deed {
             Self::Pulling => "Nothing was pulled",
             Self::Pushing => "Nothing was pushed",
             Self::Merging => "Nothing was merged",
+            Self::ThrowingAway => "The changes were not thrown away",
+            Self::PuttingAside => "Nothing was put aside",
+            Self::TakingBack => "Nothing was taken back",
+            Self::ForgettingAside => "What was put aside was not thrown away",
+            Self::Mending => "The last commit was not mended",
+            Self::Renaming => "The branch was not renamed",
+            Self::Removing => "The branch was not removed",
             Self::Settling => "The conflict was not settled",
             Self::Finishing => "The merge was not finished",
             Self::Aborting => "The merge was not aborted",
@@ -280,6 +338,26 @@ pub fn pattern_said(tracks: &Tracks) -> String {
         Tracks::Extension(extension) => format!("*.{extension}"),
         Tracks::File(file) => file.rsplit('/').next().unwrap_or(file).to_owned(),
     }
+}
+
+fn tracks_along(
+    repository: &Repository,
+    files: &mut Vec<String>,
+    tracks: &[Tracks],
+) -> laurus_git::Result<()> {
+    if tracks.is_empty() {
+        return Ok(());
+    }
+
+    let attributes = repository.attributes_file();
+
+    repository.track(tracks)?;
+
+    if !files.contains(&attributes) {
+        files.push(attributes);
+    }
+
+    Ok(())
 }
 
 fn unless_stopped(readied: laurus_git::Result<()>) -> laurus_git::Result<Option<GitError>> {
@@ -386,6 +464,56 @@ impl fmt::Display for Done {
                 formatter,
                 "Merging {branch}, {}: settle each in the Git pane",
                 in_conflict(files)
+            ),
+
+            Self::ThrownAway(files) => write!(
+                formatter,
+                "Threw away the changes of {}",
+                counted(*files, "file", "files")
+            ),
+
+            Self::PutAside(files) => write!(
+                formatter,
+                "Put aside the changes of {}",
+                counted(*files, "file", "files")
+            ),
+
+            Self::TakenBack(TakenBack::Whole) => {
+                formatter.write_str("Took back what was put aside")
+            }
+
+            Self::TakenBack(TakenBack::Conflicted { files }) => write!(
+                formatter,
+                "Nothing was taken back, since {} with what was committed since: it stays put aside",
+                in_conflict(files)
+            ),
+
+            Self::ForgottenAside => formatter.write_str("Threw away what was put aside"),
+
+            Self::Mended { id, files: 0 } => {
+                write!(formatter, "Mended the last commit as {}", id.short())
+            }
+
+            Self::Mended { id, files } => write!(
+                formatter,
+                "Mended {} into the last commit as {}",
+                counted(*files, "file", "files"),
+                id.short()
+            ),
+
+            Self::Renamed { from, to } => {
+                write!(formatter, "Renamed the branch {from} to {to}")
+            }
+
+            Self::Removed(name) => write!(formatter, "Removed the branch {name}"),
+
+            Self::Unmerged {
+                name,
+                commits: count,
+            } => write!(
+                formatter,
+                "{name} stays, since {} only it has would be lost",
+                commits(*count)
             ),
 
             Self::Settled { file, side } => {
@@ -563,6 +691,13 @@ impl Server {
             Asked::Pull => Deed::Pulling,
             Asked::Push => Deed::Pushing,
             Asked::Merge(_) => Deed::Merging,
+            Asked::ThrowAway(_) => Deed::ThrowingAway,
+            Asked::PutAside { .. } => Deed::PuttingAside,
+            Asked::TakeBack(_) => Deed::TakingBack,
+            Asked::ForgetAside(_) => Deed::ForgettingAside,
+            Asked::Mend { .. } => Deed::Mending,
+            Asked::RenameBranch { .. } => Deed::Renaming,
+            Asked::RemoveBranch { .. } => Deed::Removing,
             Asked::Settle(..) | Asked::SettleAs { .. } => Deed::Settling,
             Asked::FinishMerge(_) => Deed::Finishing,
             Asked::AbortMerge => Deed::Aborting,
@@ -576,12 +711,12 @@ impl Server {
         }
     }
 
-    fn opened(&mut self) -> laurus_git::Result<Option<&Repository>> {
+    fn opened(&mut self) -> laurus_git::Result<Option<&mut Repository>> {
         if self.repository.is_none() {
             self.repository = Repository::open(&self.folder)?;
         }
 
-        Ok(self.repository.as_ref())
+        Ok(self.repository.as_mut())
     }
 
     fn locks_after(&mut self, deed: Deed, told: &[Told]) -> Option<Locks> {
@@ -657,6 +792,7 @@ impl Server {
                     | Deed::Pulling
                     | Deed::Branching
                     | Deed::Merging
+                    | Deed::Mending
                     | Deed::Finishing
                     | Deed::Aborting
             ) {
@@ -721,15 +857,7 @@ impl Server {
                 message,
                 tracks,
             } => {
-                if !tracks.is_empty() {
-                    let attributes = repository.attributes_file();
-
-                    repository.track(&tracks)?;
-
-                    if !files.contains(&attributes) {
-                        files.push(attributes);
-                    }
-                }
+                tracks_along(repository, &mut files, &tracks)?;
 
                 let id = repository.commit_files(&files, &message)?;
 
@@ -769,6 +897,57 @@ impl Server {
                 let merged = repository.merge_branch(&branch)?;
 
                 return Ok(done_but(Done::Merged { branch, merged }, unfetched));
+            }
+
+            Asked::ThrowAway(files) => {
+                Told::Done(Done::ThrownAway(repository.throws_away(&files)?))
+            }
+
+            Asked::PutAside { files, message } => {
+                repository.puts_aside(&files, &message)?;
+
+                Told::Done(Done::PutAside(files.len()))
+            }
+
+            Asked::TakeBack(id) => Told::Done(Done::TakenBack(repository.takes_back(id)?)),
+
+            Asked::ForgetAside(id) => {
+                repository.forgets_aside(id)?;
+
+                Told::Done(Done::ForgottenAside)
+            }
+
+            Asked::Mend {
+                mut files,
+                message,
+                tracks,
+            } => {
+                tracks_along(repository, &mut files, &tracks)?;
+
+                let id = repository.mends(&files, &message)?;
+
+                Told::Done(Done::Mended {
+                    id,
+                    files: files.len(),
+                })
+            }
+
+            Asked::RenameBranch { from, to } => {
+                repository.renames_branch(&from, &to)?;
+
+                Told::Done(Done::Renamed { from, to })
+            }
+
+            Asked::RemoveBranch { name, may_lose } => {
+                let commits = repository.commits_only_on(&name)?;
+
+                if commits > may_lose {
+                    Told::Done(Done::Unmerged { name, commits })
+                } else {
+                    repository.removes_branch(&name, may_lose)?;
+
+                    Told::Done(Done::Removed(name))
+                }
             }
 
             Asked::Settle(file, side) => {
@@ -1102,6 +1281,41 @@ impl Versions {
 
     pub fn merges(&mut self, branch: String) {
         self.does(Deed::Merging, Asked::Merge(branch));
+    }
+
+    pub fn throws_away(&mut self, files: Vec<String>) {
+        self.does(Deed::ThrowingAway, Asked::ThrowAway(files));
+    }
+
+    pub fn puts_aside(&mut self, files: Vec<String>, message: String) {
+        self.does(Deed::PuttingAside, Asked::PutAside { files, message });
+    }
+
+    pub fn takes_back(&mut self, id: Id) {
+        self.does(Deed::TakingBack, Asked::TakeBack(id));
+    }
+
+    pub fn forgets_aside(&mut self, id: Id) {
+        self.does(Deed::ForgettingAside, Asked::ForgetAside(id));
+    }
+
+    pub fn mends(&mut self, files: Vec<String>, message: String, tracks: Vec<Tracks>) {
+        self.does(
+            Deed::Mending,
+            Asked::Mend {
+                files,
+                message,
+                tracks,
+            },
+        );
+    }
+
+    pub fn renames_a_branch(&mut self, from: String, to: String) {
+        self.does(Deed::Renaming, Asked::RenameBranch { from, to });
+    }
+
+    pub fn removes_a_branch(&mut self, name: String, may_lose: usize) {
+        self.does(Deed::Removing, Asked::RemoveBranch { name, may_lose });
     }
 
     pub fn settles(&mut self, file: String, side: Side) {

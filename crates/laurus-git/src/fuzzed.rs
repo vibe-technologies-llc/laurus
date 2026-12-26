@@ -8,6 +8,7 @@ use crate::{
     diff::{Diff, Line},
     error::Error,
     pushing::heard,
+    stashing::without_line,
 };
 
 const BRANCH: &str = "master";
@@ -17,6 +18,7 @@ const SCENE_AFTER: &str =
 const ENDS_THE_REPORT: [PacketLineRef<'static>; 1] = [PacketLineRef::Flush];
 const LENGTH_OF_A_LENGTH: usize = 4;
 const NEVER_IN_TEXT: u8 = 0xff;
+const HEX_OF_AN_ID: usize = 40;
 
 fn cut(bytes: &[u8]) -> (&[u8], &[u8]) {
     bytes
@@ -95,6 +97,39 @@ fn a_diff_of_any_two_files_gives_back_each_as_it_was_around_what_changed() {
             }
 
             assert_eq!(hunks.is_empty(), before == after);
+        }
+
+        Verdict::Taken
+    });
+}
+
+fn logged(before: &str, after: &str) -> String {
+    let [before, after] = [before, after].map(|digit| digit.repeat(HEX_OF_AN_ID));
+
+    format!("{before} {after} a <a@b> 0 +0000\tOn master: said\n")
+}
+
+#[test]
+fn a_line_is_taken_out_of_any_log_of_what_is_put_aside_and_no_more() {
+    let seeds = [
+        uncut(
+            [logged("0", "1"), logged("1", "2")].concat().as_bytes(),
+            "1".repeat(HEX_OF_AN_ID).as_bytes(),
+        ),
+        uncut(
+            logged("0", "1").as_bytes(),
+            "2".repeat(HEX_OF_AN_ID).as_bytes(),
+        ),
+    ];
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let (log, id) = cut(bytes);
+
+        if let Some((rest, _)) = without_line(log, id) {
+            let lines = |of: &[u8]| of.split_inclusive(|&byte| byte == b'\n').count();
+
+            assert_eq!(lines(&rest) + 1, lines(log));
+            assert!(rest.len() < log.len());
         }
 
         Verdict::Taken

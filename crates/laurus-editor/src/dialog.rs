@@ -6,10 +6,10 @@ use std::{
 };
 
 use egui::{
-    Align, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, Response, RichText,
-    ScrollArea, Sense, Ui, vec2,
+    Align, Button, Context, DragValue, Frame, Id, Key, KeyboardShortcut, Layout, Modal, Modifiers,
+    Response, RichText, ScrollArea, Sense, TextEdit, Ui, vec2,
 };
-use laurus_git::{Heavy, Lock, Spare, Tracks};
+use laurus_git::{Heavy, Id as CommitId, Lock, Spare, Tracks};
 use laurus_platform::Event;
 use laurus_runtime::{Namer, Rate, Sizes, Template};
 use laurus_scene::{Id as EntityId, Project};
@@ -65,6 +65,11 @@ pub const SHOWS_WHO_NAMES: &str = "Show them";
 pub const NOTHING_NAMES_IT: &str =
     "Nothing names it, unless a script puts its name together as it runs.";
 pub const TAKES_THE_LOCK: &str = "Take it";
+pub const MENDS: &str = "Mend";
+pub const THROWS_AWAY: &str = "Throw away";
+pub const REMOVES_THE_BRANCH: &str = "Remove the branch";
+pub const MESSAGE_OF_THE_COMMIT: &str = "Message of the commit";
+const ROWS_OF_A_MENDED_MESSAGE: usize = 4;
 
 pub const EXPORT_ANYWAY: &str = "Export anyway";
 const SHARE_OF_THE_HEIGHT_FOR_FINDINGS: f32 = 0.4;
@@ -127,6 +132,31 @@ pub enum Dialog {
     OfTheProject(Box<OfTheProject>),
     Heavy {
         files: Vec<Heavy>,
+        mends: Option<String>,
+    },
+    Mend {
+        typed: String,
+        files: usize,
+    },
+    ThrowAway {
+        files: Vec<String>,
+        unsaved: Vec<String>,
+    },
+    ForgetAside {
+        id: CommitId,
+        message: String,
+    },
+    Branches {
+        branches: Vec<String>,
+        current: Option<String>,
+    },
+    RenameBranch {
+        from: String,
+        typed: String,
+    },
+    RemoveBranch {
+        name: String,
+        commits: usize,
     },
     Spare(Spare),
     TakeALock(Box<Lock>),
@@ -218,6 +248,22 @@ pub enum Answer {
         grid: Grid,
     },
     CommitsTracking(Vec<Tracks>),
+    Mends(String),
+    MendsTracking {
+        message: String,
+        tracks: Vec<Tracks>,
+    },
+    ThrowsAway(Vec<String>),
+    ForgetsAside(CommitId),
+    AsksToRename(String),
+    RenamesABranch {
+        from: String,
+        to: String,
+    },
+    RemovesABranch {
+        name: String,
+        may_lose: usize,
+    },
     FreesLargeFiles,
     TakesTheLock(Box<Lock>),
     Deletes(Vec<Goes>),
@@ -454,7 +500,31 @@ impl Dialog {
                     } => cuts(ui, [across, seen_from], of, only_these),
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
-                    Self::Heavy { files } => heavy(ui, files),
+                    Self::Heavy { files, mends } => heavy(ui, files, mends.as_deref()),
+                    Self::Mend { typed, files } => mends(ui, typed, *files),
+                    Self::ThrowAway { files, unsaved } => throws_away(ui, files, unsaved),
+                    Self::ForgetAside { id, message } => forgets_aside(ui, *id, message),
+
+                    Self::Branches { branches, current } => {
+                        of_the_branches(ui, branches, current.as_deref())
+                    }
+
+                    Self::RenameBranch { from, typed } => named(
+                        ui,
+                        (
+                            "Rename the branch",
+                            "What it follows on the remote stays as it was",
+                        ),
+                        "Rename",
+                        "Branch name",
+                        typed,
+                        |to| Answer::RenamesABranch {
+                            from: from.clone(),
+                            to,
+                        },
+                    ),
+
+                    Self::RemoveBranch { name, commits } => removes_a_branch(ui, name, *commits),
                     Self::Spare(spare) => frees(ui, *spare),
                     Self::TakeALock(lock) => takes_a_lock(ui, lock),
                     Self::Delete(deleting) => deletes(ui, deleting),
@@ -1068,7 +1138,7 @@ fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
     })
 }
 
-fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
+fn heavy(ui: &mut Ui, files: &[Heavy], mends: Option<&str>) -> Option<Answer> {
     let tracks = track_of(files);
     let patterns: Vec<String> = tracks.iter().map(pattern_said).collect();
 
@@ -1097,6 +1167,14 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
         }
     }
 
+    let commits = |tracks: Vec<Tracks>| match mends {
+        Some(message) => Answer::MendsTracking {
+            message: message.to_owned(),
+            tracks,
+        },
+        None => Answer::CommitsTracking(tracks),
+    };
+
     answered(ui, |ui| {
         let keeps =
             look::primary(ui, true, Button::new(COMMITS_WITH_LFS).min_size(BUTTON)).on_hover_text(
@@ -1104,7 +1182,7 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
             );
 
         if keeps.clicked() {
-            return Some(Answer::CommitsTracking(tracks));
+            return Some(commits(tracks));
         }
 
         if ui
@@ -1112,7 +1190,193 @@ fn heavy(ui: &mut Ui, files: &[Heavy]) -> Option<Answer> {
             .on_hover_text("Commit it into git itself")
             .clicked()
         {
-            return Some(Answer::CommitsTracking(Vec::new()));
+            return Some(commits(Vec::new()));
+        }
+
+        cancels(ui)
+    })
+}
+
+fn counted(count: usize, one: &str, many: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
+}
+
+fn mends(ui: &mut Ui, typed: &mut String, files: usize) -> Option<Answer> {
+    let takes = match files {
+        0 => "nothing more".to_owned(),
+        files => counted(files, "ticked file", "ticked files"),
+    };
+
+    headed(
+        ui,
+        "Mend the last commit",
+        &format!("It takes {takes} and the message below, and keeps its author and time"),
+    );
+
+    let response = ui.add(
+        TextEdit::multiline(typed)
+            .hint_text(MESSAGE_OF_THE_COMMIT)
+            .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+            .desired_rows(ROWS_OF_A_MENDED_MESSAGE)
+            .desired_width(f32::INFINITY),
+    );
+
+    look::named_as(
+        ui,
+        &response,
+        egui::Role::MultilineTextInput,
+        MESSAGE_OF_THE_COMMIT,
+    );
+
+    if ui.memory(|memory| memory.focused().is_none()) {
+        response.request_focus();
+    }
+
+    let entered = response.has_focus()
+        && ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.shift);
+    let given = || Answer::Mends(typed.trim().to_owned());
+
+    let answer = answered(ui, |ui| {
+        if confirm(ui, MENDS, true) {
+            return Some(given());
+        }
+
+        cancels(ui)
+    });
+
+    answer.or_else(|| entered.then(given))
+}
+
+fn throws_away(ui: &mut Ui, files: &[String], unsaved: &[String]) -> Option<Answer> {
+    let title = match files {
+        [one] => format!("Throw away the changes of {}?", name_of(one)),
+        _ => format!("Throw away the changes of {} files?", files.len()),
+    };
+
+    headed(
+        ui,
+        &title,
+        "Each goes back to how the last commit has it, and what is not in git yet is deleted. \
+         This cannot be undone.",
+    );
+
+    let room = ui.ctx().content_rect().height() * SHARE_OF_THE_HEIGHT_FOR_FINDINGS;
+
+    ScrollArea::vertical().max_height(room).show(ui, |ui| {
+        for file in files {
+            ui.add(egui::Label::new(RichText::new(file).color(look::TEXT)).truncate())
+                .on_hover_text(file);
+        }
+    });
+
+    if !unsaved.is_empty() {
+        ui.add_space(look::SMALL);
+
+        let line = format!(
+            "What is not saved of {} stays in the editor, and saving writes it again.",
+            unsaved.join(", ")
+        );
+
+        ui.add(egui::Label::new(RichText::new(line).color(look::WARNING)).wrap());
+    }
+
+    answered(ui, |ui| {
+        if undoes(ui, THROWS_AWAY) {
+            return Some(Answer::ThrowsAway(files.to_vec()));
+        }
+
+        cancels(ui)
+    })
+}
+
+fn forgets_aside(ui: &mut Ui, id: CommitId, message: &str) -> Option<Answer> {
+    headed(
+        ui,
+        "Throw away what was put aside?",
+        &format!("“{message}” is lost for good. This cannot be undone."),
+    );
+
+    answered(ui, |ui| {
+        if undoes(ui, THROWS_AWAY) {
+            return Some(Answer::ForgetsAside(id));
+        }
+
+        cancels(ui)
+    })
+}
+
+fn of_the_branches(ui: &mut Ui, branches: &[String], current: Option<&str>) -> Option<Answer> {
+    headed(ui, "Rename or remove a branch", "");
+
+    let mut asked = None;
+    let room = ui.ctx().content_rect().height() * SHARE_OF_THE_HEIGHT_FOR_FINDINGS;
+
+    ScrollArea::vertical().max_height(room).show(ui, |ui| {
+        for branch in branches {
+            let is_on = current == Some(branch.as_str());
+
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let removes = ui
+                        .add_enabled(!is_on, Button::new("Remove").small())
+                        .on_disabled_hover_text("The branch the project is on stays");
+
+                    look::named(ui, &removes, &format!("Remove {branch}"));
+
+                    let renames = ui.add(Button::new("Rename…").small());
+
+                    look::named(ui, &renames, &format!("Rename {branch}"));
+
+                    if removes.clicked() {
+                        asked = Some(Answer::RemovesABranch {
+                            name: branch.clone(),
+                            may_lose: 0,
+                        });
+                    }
+
+                    if renames.clicked() {
+                        asked = Some(Answer::AsksToRename(branch.clone()));
+                    }
+
+                    let said = if is_on {
+                        format!("{branch}, the one the project is on")
+                    } else {
+                        branch.clone()
+                    };
+
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(said).color(look::TEXT)).truncate());
+                    });
+                });
+            });
+        }
+    });
+
+    let cancelled = answered(ui, cancels);
+
+    asked.or(cancelled)
+}
+
+fn removes_a_branch(ui: &mut Ui, name: &str, commits: usize) -> Option<Answer> {
+    headed(
+        ui,
+        &format!("Remove the branch {name}?"),
+        &format!(
+            "{} on no other branch would be lost. This cannot be undone.",
+            counted(commits, "commit that is", "commits that are")
+        ),
+    );
+
+    answered(ui, |ui| {
+        if undoes(ui, REMOVES_THE_BRANCH) {
+            return Some(Answer::RemovesABranch {
+                name: name.to_owned(),
+                may_lose: commits,
+            });
         }
 
         cancels(ui)

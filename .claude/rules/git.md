@@ -38,6 +38,25 @@ Switch, pull and merge write one tree over another (`moving.rs`).
   Making a branch moves no file, so is allowed.
 - Files are written through a sibling, sync and rename (`written_through`), with exec bit and links.
 - **The index is read from its file each time** (`index`), never gix's shared copy, stale when two writes share a time grain.
+- gix writes an index without marking racily clean entries as git does: after a later write, an edit of the same length
+  made in the second its file was recorded is not told as a change.
+
+## Thrown away, put aside, mended
+
+- **Thrown away** (`throws_away`, `discarding.rs`): chosen files go back to the last commit and untracked ones are deleted, only
+  under the project, whose folder stays. A file or folder in the way that was not chosen refuses it all (`WouldWriteOver`).
+- **Put aside is git's own stash** (`stashing.rs`): `refs/stash` and its log, the working files with `HEAD`, the index and the
+  untracked files as parents, so each reads what the other put aside. Kept before any file is touched.
+- **Taken back** (`takes_back`) only over files that are clean, merged where `HEAD` has moved on. A conflict writes nothing
+  (`TakenBack`), and it leaves the list only once all is written.
+- **Mended** (`mends`): the chosen files, a message or both, the author and their time kept. Refused for a merge and for what
+  the remote's branch is last known to hold (`OnTheRemote`), since no push is forced. The only rewriting of history.
+
+## Branches
+
+- **Renamed** with its log and what it follows in the configuration, the one stood on too.
+- **Removed** never where one stands (`StandsOnIt`, `CheckedOutElsewhere`), and commits no other branch holds, ours or a
+  remote's, only as many as the caller said may be lost (`WouldLose`, `commits_only_on`). Local branches alone.
 
 ## Merging
 
@@ -103,7 +122,7 @@ Locks (`locks.rs`, Git LFS's):
 - **The editor refuses to save over a file wanting a lock** (`refuses_what_wants_a_lock`, `wants_a_lock`), since a rename would
   pass it.
 
-No history rewriting or other transfers.
+No other transfers.
 
 ## A scene in conflict
 
@@ -142,8 +161,12 @@ Git merges lines; `laurus-scene` merges the three versions as scenes (`Merge::of
 - **Git runs on its own thread** (`Versions`; `Deed`, `Done`), so no frame waits; `--picture` uses `answers_git_at_once`. The hub
   has its own (`Histories`, `Repository::looked`, `Repository::history`; `editor.md`, *The hub*).
 - Re-looked at on open, save, external write, focus, deed, button, and every `LOOKS_EVERY` while seen.
-- `Pane::Git`: branch, Pull and Push, changes and history (`MOST_COMMITS`) views; Merge lists branches; a merge underway replaces
-  changes, rows Ours, Theirs, As edited, Finish and Abort.
+- `Pane::Git`: branch, Pull and Push, changes, history (`MOST_COMMITS`) and put aside views; Merge lists branches; a merge
+  underway replaces changes, rows Ours, Theirs, As edited, Finish and Abort.
+- What is ticked is put aside or thrown away from *More* beside Commit and the palette, one file from its row. Mending is there
+  too and on the newest commit; renaming and removing branches is under the branch chosen.
+- **Nothing is lost unasked**: throwing away names each file and which of them are not saved, which the editor keeps and follows
+  the disk beside; what was put aside and a branch with commits of its own are asked about (`Dialog`).
 - A conflicting scene unfolds into questions by entity (`panels/conflicts.rs`). **Nothing is written and Settle is off until all
   are answered**; multi-answers touch only questions. Unreadable or deleted sides are settled whole with why (`Reconciled`,
   `NotReconciled`), read on git's thread with the open registry.
@@ -154,13 +177,16 @@ Git merges lines; `laurus-scene` merges the three versions as scenes (`Merge::of
 - Locks are asked only by user action or after pull and push of a large-file project (**nothing reaches the network unasked**);
   padlocks on rows (`panels/locks.rs`); `Dialog::TakeALock` before taking another's (`Ask::Unlock` rechecks owner).
 - Stop replaces Pull and Push while stoppable (`can_be_stopped`).
-- **Commit, switch, pull, merge, settle and abort ask about unsaved work first.**
+- **Commit, mend, put aside, take back, switch, pull, merge, settle and abort ask about unsaved work first.**
 
 ## Tests
 
 - `laurus-git`'s `suite`: repositories in `CARGO_TARGET_TMPDIR` with a made-up author and `ASKS_NO_HELPER_OF_THE_PERSON`, or the
   person's helpers would be handed and keep test credentials. Remotes are bare neighbours, a local server over `git
   http-backend` (`Served`, `Shelf`, `Conduct` for lies), and a dead port for HTTPS; nothing reaches the network.
-- `git_lfs_itself_agrees_with_what_was_written_where_it_is_installed` is silent without it. Editor lock tests use `Host`.
+- `git_lfs_itself_agrees_with_what_was_written_where_it_is_installed` is silent without it, as the tests that hand what is put
+  aside to `git` and back are without that. Editor lock tests use `Host`.
+- What the pane asks before anything is lost, by keys and as told to a reader, is held with no device
+  (`editor/versioned/tests.rs`).
 - Scene merging is held by a table of cases, sides exchanged, and any three texts under any answers. `fuzzed.rs` and
-  `large/fuzzed.rs` break diffs, push reports, pointers, batch and lock answers, config.
+  `large/fuzzed.rs` break diffs, push reports, the log of what is put aside, pointers, batch and lock answers, config.

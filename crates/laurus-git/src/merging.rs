@@ -66,7 +66,7 @@ pub struct Sides {
     pub theirs: Option<Vec<u8>>,
 }
 
-fn conflicts_in(index: &Index) -> Vec<String> {
+pub(crate) fn conflicts_in(index: &Index) -> Vec<String> {
     let mut files: Vec<String> = index
         .entries()
         .iter()

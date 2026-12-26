@@ -88,6 +88,24 @@ pub enum Error {
     Uncommitted { count: usize },
     #[error("{file} is not in git and would be written over: move it first")]
     WouldWriteOver { file: String },
+    #[error("{file} is not of this project, so it was left as it is")]
+    OutsideTheProject { file: String },
+    #[error("the last commit is a merge, which is not mended")]
+    MendsAMerge,
+    #[error("the last commit is on {branch} already: mending it would need a forced push")]
+    OnTheRemote { branch: String },
+    #[error("the last commit would be left with no change")]
+    LeftEmpty,
+    #[error("nothing put aside is named {id}")]
+    NotPutAside { id: String },
+    #[error("the branch {name} is in the way of that name")]
+    BranchInTheWay { name: String },
+    #[error("the project stands on {name}: switch to another branch first")]
+    StandsOnIt { name: String },
+    #[error("another working folder of the repository stands on {name}")]
+    CheckedOutElsewhere { name: String },
+    #[error("removing {name} would lose {commits} commits that are on no other branch")]
+    WouldLose { name: String, commits: usize },
     #[error("the repository has no remote to reach")]
     NoRemote,
     #[error("{url} is reached over {scheme}, which is not built: folders, ssh, git and http are")]

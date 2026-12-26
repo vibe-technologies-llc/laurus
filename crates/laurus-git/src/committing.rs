@@ -7,7 +7,7 @@ use std::{
 
 use gix::{
     ObjectId,
-    bstr::BStr,
+    bstr::{BStr, ByteSlice},
     fs::SharedPermissions,
     index::{
         File as Index,
@@ -15,6 +15,10 @@ use gix::{
         fs::Metadata,
     },
     objs::tree::EntryKind,
+    refs::{
+        FullName, Target,
+        transaction::{Change, LogChange, PreviousValue, RefEdit},
+    },
 };
 
 use crate::{
@@ -29,6 +33,19 @@ pub(crate) struct Written {
     pub stat: Stat,
 }
 
+pub(crate) struct Staged {
+    pub tree: ObjectId,
+    pub written: Vec<(String, Option<Written>)>,
+}
+
+impl Staged {
+    fn entries(&self) -> impl Iterator<Item = (&str, Option<&Written>)> {
+        self.written
+            .iter()
+            .map(|(file, blob)| (file.as_str(), blob.as_ref()))
+    }
+}
+
 pub(crate) fn leads_out(file: &str) -> bool {
     Path::new(file)
         .components()
@@ -36,6 +53,13 @@ pub(crate) fn leads_out(file: &str) -> bool {
         || file
             .split('/')
             .any(|part| part.eq_ignore_ascii_case(".git"))
+}
+
+pub(crate) fn refuses_what_leads_out(files: &[String]) -> Result<()> {
+    match files.iter().find(|file| leads_out(file)) {
+        Some(file) => Err(Error::LeadsOut { file: file.clone() }),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn stat_of(path: &Path) -> Result<Stat> {
@@ -124,9 +148,7 @@ impl Repository {
             return Err(Error::NoMessage);
         }
 
-        if let Some(file) = files.iter().find(|file| leads_out(file)) {
-            return Err(Error::LeadsOut { file: file.clone() });
-        }
+        refuses_what_leads_out(files)?;
 
         if self.merging_head()?.is_some() {
             return Err(Error::MergeUnderway);
@@ -135,11 +157,147 @@ impl Repository {
         self.has_an_author()?;
 
         let base = self.head_tree()?;
-        let mut editor = self.git.edit_tree(base).doing(Doing::ReadingATree)?;
-        let mut written = Vec::with_capacity(files.len());
         let mut index = self.index()?;
 
-        let mut marks = self.marks_on_disk(&index)?;
+        let staged = self.stages(base, files, &index)?;
+
+        if staged.tree == base {
+            return Err(Error::NothingChanged);
+        }
+
+        self.follows_what_is_staged(&staged, &index)?;
+
+        let parents: Vec<ObjectId> = self.head_commit()?.into_iter().collect();
+        let id = self
+            .git
+            .commit("HEAD", format!("{message}\n"), staged.tree, parents)
+            .doing(Doing::Committing)?
+            .detach();
+
+        kept_in(&mut index, staged.entries());
+        self.keeps(&mut index)?;
+        self.minds_locks(Some(files));
+
+        Ok(Id(id))
+    }
+
+    pub fn mends(&self, files: &[String], message: &str) -> Result<Id> {
+        refuses_what_leads_out(files)?;
+
+        if self.merging_head()?.is_some() {
+            return Err(Error::MergeUnderway);
+        }
+
+        let last = self.head_commit()?.ok_or(Error::NoCommits)?;
+        let commit = self.git.find_commit(last).doing(Doing::ReadingHistory)?;
+        let parents: Vec<ObjectId> = commit.parent_ids().map(gix::Id::detach).collect();
+
+        if parents.len() > 1 {
+            return Err(Error::MendsAMerge);
+        }
+
+        if let Some(branch) = self.remote_branch_holding(last)? {
+            return Err(Error::OnTheRemote { branch });
+        }
+
+        self.has_an_author()?;
+
+        let was = commit.message_raw_sloppy().to_str_lossy().into_owned();
+        let message = match message.trim() {
+            "" => was.trim_end(),
+            typed => typed,
+        };
+
+        if message.is_empty() {
+            return Err(Error::NoMessage);
+        }
+
+        let base = self.head_tree()?;
+        let mut index = self.index()?;
+
+        let staged = self.stages(base, files, &index)?;
+
+        if staged.tree == base && message.trim() == was.trim() {
+            return Err(Error::NothingChanged);
+        }
+
+        let before = match parents.first() {
+            Some(parent) => self.tree_of_commit(*parent)?,
+            None => ObjectId::empty_tree(self.git.object_hash()),
+        };
+
+        if staged.tree != base && staged.tree == before {
+            return Err(Error::LeftEmpty);
+        }
+
+        self.follows_what_is_staged(&staged, &index)?;
+
+        let author = commit.author().doing(Doing::ReadingHistory)?;
+        let committer = self
+            .git
+            .committer()
+            .ok_or(Error::NoAuthor)?
+            .doing(Doing::ReadingTheConfiguration)?;
+        let message = format!("{message}\n");
+
+        let id = self
+            .git
+            .new_commit_as(committer, author, &message, staged.tree, parents)
+            .doing(Doing::Committing)?
+            .id;
+
+        self.moves_the_head(
+            last,
+            id,
+            &format!(
+                "commit (amend): {}",
+                message.lines().next().unwrap_or_default()
+            ),
+        )?;
+
+        kept_in(&mut index, staged.entries());
+        self.keeps(&mut index)?;
+        self.minds_locks(Some(files));
+
+        Ok(Id(id))
+    }
+
+    fn moves_the_head(&self, from: ObjectId, to: ObjectId, said: &str) -> Result<()> {
+        let head = FullName::try_from("HEAD").map_err(|_| Error::OnNoBranch)?;
+
+        self.git
+            .edit_reference(RefEdit {
+                change: Change::Update {
+                    log: LogChange {
+                        message: said.into(),
+                        ..LogChange::default()
+                    },
+                    expected: PreviousValue::MustExistAndMatch(from.into()),
+                    new: Target::Object(to),
+                },
+                name: head,
+                deref: true,
+            })
+            .doing(Doing::MovingAReference)?;
+
+        Ok(())
+    }
+
+    pub(crate) fn tree_of_commit(&self, commit: ObjectId) -> Result<ObjectId> {
+        Ok(self
+            .git
+            .find_commit(commit)
+            .doing(Doing::ReadingHistory)?
+            .tree_id()
+            .doing(Doing::ReadingATree)?
+            .detach())
+    }
+
+    pub(crate) fn stages(&self, base: ObjectId, files: &[String], index: &Index) -> Result<Staged> {
+        let mut editor = self.git.edit_tree(base).doing(Doing::ReadingATree)?;
+        let mut written = Vec::with_capacity(files.len());
+
+        let mut marks = self.marks_on_disk(index)?;
 
         let mut taken = self.takes_large_files(files, &mut marks)?;
 
@@ -155,42 +313,25 @@ impl Repository {
             }
             .doing(Doing::WritingATree)?;
 
-            written.push((file, blob));
+            written.push((file.clone(), blob));
         }
 
         let tree = editor.write().doing(Doing::WritingATree)?.detach();
 
-        if tree == base {
-            return Err(Error::NothingChanged);
-        }
+        Ok(Staged { tree, written })
+    }
 
+    fn follows_what_is_staged(&self, staged: &Staged, index: &Index) -> Result<()> {
+        let mut marks = self.marks_on_disk(index)?;
         let mut gone_to_large_files = Vec::new();
 
-        for (file, blob) in &written {
+        for (file, blob) in &staged.written {
             if blob.is_some() && marks.is_large(file)? {
-                gone_to_large_files.push((*file).clone());
+                gone_to_large_files.push(file.clone());
             }
         }
 
-        self.follows_all(tree, &gone_to_large_files)?;
-
-        let parents: Vec<ObjectId> = self.head_commit()?.into_iter().collect();
-        let id = self
-            .git
-            .commit("HEAD", format!("{message}\n"), tree, parents)
-            .doing(Doing::Committing)?
-            .detach();
-
-        kept_in(
-            &mut index,
-            written
-                .iter()
-                .map(|(file, blob)| (file.as_str(), blob.as_ref())),
-        );
-        self.keeps(&mut index)?;
-        self.minds_locks(Some(files));
-
-        Ok(Id(id))
+        self.follows_all(staged.tree, &gone_to_large_files)
     }
 
     pub(crate) fn has_an_author(&self) -> Result<()> {

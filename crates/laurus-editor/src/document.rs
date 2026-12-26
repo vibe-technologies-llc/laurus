@@ -593,6 +593,23 @@ impl Document {
             || self.prefab_drafts.are_changed()
     }
 
+    pub fn unsaved_files(&self) -> Vec<PathBuf> {
+        let scene = (self.now() != self.saved).then(|| self.path.clone());
+
+        scene
+            .into_iter()
+            .chain(
+                self.pictures
+                    .changed(|_| true)
+                    .into_iter()
+                    .map(|drawn| drawn.path),
+            )
+            .chain(self.clips.changed().into_iter().map(|made| made.path))
+            .chain(self.own.changed().map(|stands| stands.path))
+            .chain(self.prefab_drafts.changed_paths())
+            .collect()
+    }
+
     pub fn clip(&self, file: &str) -> Option<&Arc<MadeClip>> {
         self.clips.now(file)
     }

@@ -867,6 +867,37 @@ pub const NEW_BRANCH: Command = asks(
     |bench, _| bench.asks.push(Ask::NewBranch),
 );
 
+pub const PUTS_CHANGES_ASIDE: Command = asks(
+    "Put the ticked changes aside",
+    "",
+    Icon::Folder,
+    Needs::ARepository,
+    |bench, _| bench.asks.push(Ask::PutAside(None)),
+)
+.hinted("Keep them for later, and leave each file as the last commit has it");
+pub const THROWS_CHANGES_AWAY: Command = asks(
+    "Throw the ticked changes away…",
+    "",
+    Icon::Delete,
+    Needs::ARepository,
+    |bench, _| bench.asks.push(Ask::ThrowAway(None)),
+)
+.hinted("Put each file back as the last commit has it, asking first");
+pub const MENDS_THE_COMMIT: Command = asks(
+    "Mend the last commit…",
+    "",
+    Icon::Branch,
+    Needs::ARepository,
+    |bench, _| bench.asks.push(Ask::Mend),
+);
+pub const MANAGES_BRANCHES: Command = asks(
+    "Rename or remove a branch…",
+    "",
+    Icon::Branch,
+    Needs::ARepository,
+    |bench, _| bench.asks.push(Ask::ManageBranches),
+);
+
 const LOCAL_AXES: Command = asks(
     "Handles follow the world or the entity",
     "X",
@@ -978,7 +1009,7 @@ pub const SMOOTHS_THE_KEY: Command = asks(
     },
 );
 
-pub const ALL: [Command; 95] = [
+pub const ALL: [Command; 99] = [
     SMOOTHS_THE_KEY,
     PLAY,
     HOLD_STILL,
@@ -1069,6 +1100,10 @@ pub const ALL: [Command; 95] = [
     PULL,
     PUSH,
     NEW_BRANCH,
+    MANAGES_BRANCHES,
+    PUTS_CHANGES_ASIDE,
+    THROWS_CHANGES_AWAY,
+    MENDS_THE_COMMIT,
     SETTINGS,
     RESET_LAYOUT,
     CLOSE_PROJECT,

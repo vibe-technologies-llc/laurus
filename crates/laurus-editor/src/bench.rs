@@ -10,7 +10,7 @@ use egui::Context;
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_color::ImageDescription;
-use laurus_git::{Lock, Side, Tracks};
+use laurus_git::{Id as CommitId, Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
     CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues, SoundGroups,
@@ -217,6 +217,16 @@ pub enum Ask {
     Pull,
     Push,
     Merge(String),
+    ThrowAway(Option<Vec<String>>),
+    PutAside(Option<Vec<String>>),
+    TakeBack(CommitId),
+    ForgetAside(CommitId),
+    Mend,
+    MendWith {
+        message: String,
+        tracks: Option<Vec<Tracks>>,
+    },
+    ManageBranches,
     Settle(String, Side),
     SettleByEntity(String),
     CutIntoRegions,
@@ -328,6 +338,7 @@ pub struct Bench {
     pub doubling: Doubling,
     pub desktop: Desktop,
     pub files_worked_in: Vec<String>,
+    pub changes_worked_in: Vec<String>,
     pub chooses_once_open: Option<(PathBuf, Id)>,
     pub came_from: Vec<Stood>,
     pub differed: Differed,
@@ -437,6 +448,7 @@ impl Bench {
             tooling: Tooling::default(),
             trash: Trash::beside(&folders.upscalers),
             files_worked_in: Vec::new(),
+            changes_worked_in: Vec::new(),
             chooses_once_open: None,
             came_from: Vec::new(),
             differed: Differed::default(),

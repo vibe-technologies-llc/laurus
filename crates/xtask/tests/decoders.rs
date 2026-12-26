@@ -233,6 +233,8 @@ const LOBBIES: &[&str] =
     &["what_a_rendezvous_is_asked_and_told_in_any_bytes_is_read_as_it_was_written_or_refused"];
 const KEYS: &[&str] = &["a_key_of_any_bytes_is_a_key_or_refused"];
 const DIFFS: &[&str] = &["a_diff_of_any_two_files_gives_back_each_as_it_was_around_what_changed"];
+const LOGS_OF_WHAT_IS_PUT_ASIDE: &[&str] =
+    &["a_line_is_taken_out_of_any_log_of_what_is_put_aside_and_no_more"];
 const REPORTS_OF_A_PUSH: &[&str] = &["what_a_remote_reports_of_any_push_is_read_whole_or_refused"];
 const POINTERS_TO_LARGE_FILES: &[&str] =
     &["a_pointer_of_any_bytes_is_written_as_the_same_or_refused"];
@@ -476,6 +478,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(LISTS_OF_POLY_HAVEN),
     ),
     ("laurus-fetch/src/staging.rs", TriedBy(ARCHIVES)),
+    ("laurus-git/src/branches.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/diff.rs", TriedBy(DIFFS)),
     ("laurus-git/src/large.rs", TriedBy(POINTERS_TO_LARGE_FILES)),
@@ -507,6 +510,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-git/src/merging.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/pushing.rs", TriedBy(REPORTS_OF_A_PUSH)),
+    (
+        "laurus-git/src/stashing.rs",
+        TriedBy(LOGS_OF_WHAT_IS_PUT_ASIDE),
+    ),
     ("laurus-git/src/web.rs", LeftOut(GivenByThePerson)),
     ("laurus-input/src/named.rs", TriedBy(PADS)),
     ("laurus-input/src/source.rs", TriedBy(BINDINGS)),

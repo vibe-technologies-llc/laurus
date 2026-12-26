@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     iter, mem,
     path::{Path, PathBuf},
     sync::Arc,
@@ -7,7 +8,7 @@ use std::{
 
 use egui::{Key as Pressed, Pos2, Shape, Ui, UiBuilder, vec2};
 use laurus_core::span;
-use laurus_git::Tracks;
+use laurus_git::{TakenBack, Tracks};
 use laurus_platform::{Cursor, Event, Key, Placed, Position, Press, Size, Steer, Trees};
 use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
@@ -1758,6 +1759,63 @@ impl Editor {
                 });
             }
 
+            Ask::ThrowAway(files) => self.asks_to_throw_away(files),
+
+            Ask::PutAside(files) => {
+                if self.unless_unsaved(Ask::PutAside(files.clone())) {
+                    let files = self.changed_files_meant(files);
+
+                    self.bench
+                        .versions
+                        .puts_aside(files, self.panels.git.message.clone());
+                }
+            }
+
+            Ask::TakeBack(id) => {
+                if self.unless_unsaved(Ask::TakeBack(id)) {
+                    self.bench.versions.takes_back(id);
+                }
+            }
+
+            Ask::ForgetAside(id) => {
+                let message = self.bench.versions.look.as_ref().and_then(|look| {
+                    look.aside
+                        .iter()
+                        .find(|aside| aside.id == id)
+                        .map(|aside| aside.message.clone())
+                });
+
+                if let Some(message) = message {
+                    self.dialog = Some(Dialog::ForgetAside { id, message });
+                }
+            }
+
+            Ask::Mend => {
+                if self.unless_unsaved(Ask::Mend) {
+                    self.asks_how_to_mend();
+                }
+            }
+
+            Ask::MendWith { message, tracks } => {
+                let again = Ask::MendWith {
+                    message: message.clone(),
+                    tracks: tracks.clone(),
+                };
+
+                if self.unless_unsaved(again) {
+                    self.mends(message, tracks);
+                }
+            }
+
+            Ask::ManageBranches => {
+                if let Some(look) = &self.bench.versions.look {
+                    self.dialog = Some(Dialog::Branches {
+                        branches: look.branches.clone(),
+                        current: look.head.branch().map(str::to_owned),
+                    });
+                }
+            }
+
             Ask::Commit => {
                 if self.unless_unsaved(Ask::Commit)
                     && let Some(look) = &self.bench.versions.look
@@ -1767,7 +1825,10 @@ impl Editor {
                     if heavy.is_empty() {
                         self.commits_tracking(Vec::new());
                     } else {
-                        self.dialog = Some(Dialog::Heavy { files: heavy });
+                        self.dialog = Some(Dialog::Heavy {
+                            files: heavy,
+                            mends: None,
+                        });
                     }
                 }
             }
@@ -1840,6 +1901,96 @@ impl Editor {
         }
     }
 
+    fn changed_files_meant(&self, meant: Option<Vec<String>>) -> Vec<String> {
+        meant.unwrap_or_else(|| {
+            self.bench
+                .versions
+                .look
+                .as_ref()
+                .map(|look| self.panels.git.files_to_commit(look))
+                .unwrap_or_default()
+        })
+    }
+
+    fn asks_to_throw_away(&mut self, meant: Option<Vec<String>>) {
+        let document = self.bench.document.as_ref();
+
+        if document.is_some_and(Document::is_saving) {
+            self.after_saving = Some(Ask::ThrowAway(meant));
+
+            return;
+        }
+
+        let files = self.changed_files_meant(meant);
+
+        if files.is_empty() {
+            self.bench.messages.say(
+                Level::INFO,
+                "No change is ticked to be thrown away".to_owned(),
+            );
+
+            return;
+        }
+
+        let unsaved = document
+            .map(Document::unsaved_files)
+            .unwrap_or_default()
+            .into_iter()
+            .chain(self.bench.scripts.unsaved())
+            .filter_map(|path| self.bench.versions.file_of(&path))
+            .filter(|file| files.contains(file))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+
+        self.dialog = Some(Dialog::ThrowAway { files, unsaved });
+    }
+
+    fn asks_how_to_mend(&mut self) {
+        let versions = &self.bench.versions;
+
+        let Some(last) = versions.history.first() else {
+            self.bench
+                .messages
+                .say(Level::INFO, "There is no commit to mend yet".to_owned());
+
+            return;
+        };
+
+        let typed = self.panels.git.message.trim();
+        let typed = if typed.is_empty() {
+            last.message.trim_end().to_owned()
+        } else {
+            typed.to_owned()
+        };
+        let files = self.changed_files_meant(None).len();
+
+        self.dialog = Some(Dialog::Mend { typed, files });
+    }
+
+    fn mends(&mut self, message: String, tracks: Option<Vec<Tracks>>) {
+        let Some(look) = &self.bench.versions.look else {
+            return;
+        };
+
+        let heavy = self.panels.git.heavy_to_commit(look);
+
+        if tracks.is_none() && !heavy.is_empty() {
+            self.dialog = Some(Dialog::Heavy {
+                files: heavy,
+                mends: Some(message),
+            });
+
+            return;
+        }
+
+        let files = self.panels.git.files_to_commit(look);
+
+        self.bench
+            .versions
+            .mends(files, message, tracks.unwrap_or_default());
+    }
+
     fn commits_tracking(&mut self, tracks: Vec<Tracks>) {
         if let Some(look) = &self.bench.versions.look {
             let files = self.panels.git.files_to_commit(look);
@@ -1902,6 +2053,25 @@ impl Editor {
                         self.panels.git.committed();
                     }
 
+                    if matches!(done, Done::Mended { .. }) {
+                        self.panels.git.mended();
+                    }
+
+                    if matches!(done, Done::PutAside(_)) {
+                        self.panels.git.message.clear();
+                    }
+
+                    if let Done::Unmerged { name, commits } = &done
+                        && self.dialog.is_none()
+                    {
+                        self.dialog = Some(Dialog::RemoveBranch {
+                            name: name.clone(),
+                            commits: *commits,
+                        });
+
+                        continue;
+                    }
+
                     if let Done::Spare(spare) = &done
                         && spare.files > 0
                         && self.dialog.is_none()
@@ -1911,7 +2081,11 @@ impl Editor {
                         continue;
                     }
 
-                    let level = if matches!(done, Done::Lacking { .. }) {
+                    let is_a_warning = matches!(
+                        done,
+                        Done::Lacking { .. } | Done::TakenBack(TakenBack::Conflicted { .. })
+                    );
+                    let level = if is_a_warning {
                         Level::WARN
                     } else {
                         Level::INFO
@@ -2697,6 +2871,38 @@ impl Editor {
                 self.bench.asks.push(Ask::CommitTracking(tracks));
             }
 
+            Answer::Mends(message) => {
+                self.bench.asks.push(Ask::MendWith {
+                    message,
+                    tracks: None,
+                });
+            }
+
+            Answer::MendsTracking { message, tracks } => {
+                self.bench.asks.push(Ask::MendWith {
+                    message,
+                    tracks: Some(tracks),
+                });
+            }
+
+            Answer::ThrowsAway(files) => self.bench.versions.throws_away(files),
+            Answer::ForgetsAside(id) => self.bench.versions.forgets_aside(id),
+
+            Answer::AsksToRename(from) => {
+                self.dialog = Some(Dialog::RenameBranch {
+                    typed: from.clone(),
+                    from,
+                });
+            }
+
+            Answer::RenamesABranch { from, to } => {
+                self.bench.versions.renames_a_branch(from, to);
+            }
+
+            Answer::RemovesABranch { name, may_lose } => {
+                self.bench.versions.removes_a_branch(name, may_lose);
+            }
+
             Answer::FreesLargeFiles => self.bench.versions.frees_large_files(),
             Answer::Deletes(goes) => self.bench.deletes(&goes),
 
@@ -3215,6 +3421,7 @@ impl Editor {
             }
 
             bench.files_worked_in.clear();
+            bench.changes_worked_in.clear();
             bench.noding.is_worked_in = false;
             bench.storying.is_worked_in = false;
             bench.noding.stops_are_worked_on = false;
@@ -3985,3 +4192,7 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
 
 #[cfg(test)]
 pub mod tests;
+#[cfg(test)]
+mod versioned {
+    mod tests;
+}

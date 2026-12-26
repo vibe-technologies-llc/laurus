@@ -17,9 +17,9 @@ use crate::{
     },
     progress::Progress,
     pulling::remote_name,
+    stashing::STASHED,
 };
 
-const STASHED: &str = "refs/stash";
 const DAYS_A_BRANCH_IS_RECENT: (&str, i64) = ("lfs.fetchrecentrefsdays", 7);
 const DAYS_BEYOND: (&str, i64) = ("lfs.pruneoffsetdays", 3);
 const SECONDS_A_DAY: u64 = 86_400;

@@ -239,7 +239,7 @@ impl Repository {
         let path = self.root.join(&changed.file);
 
         let (Some(id), Some(mode)) = (changed.id, changed.mode) else {
-            return self.takes_away(&path).map(|()| None);
+            return self.takes_away(&path, &self.root).map(|()| None);
         };
 
         if let Some(folder) = path.parent() {
@@ -272,14 +272,14 @@ impl Repository {
         written_through(&path, &blob.data, is_executable).map(|()| None)
     }
 
-    fn takes_away(&self, path: &Path) -> Result<()> {
+    pub(crate) fn takes_away(&self, path: &Path, keeping: &Path) -> Result<()> {
         match fs::remove_file(path) {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(wrote(path)(error)),
             _ => {}
         }
 
         for folder in path.ancestors().skip(1) {
-            if folder == self.root || fs::remove_dir(folder).is_err() {
+            if folder == keeping || folder == self.root || fs::remove_dir(folder).is_err() {
                 break;
             }
         }

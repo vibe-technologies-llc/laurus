@@ -144,6 +144,13 @@ impl PrefabDrafts {
         self.held.get(path).is_some_and(Held::is_changed)
     }
 
+    pub fn changed_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        self.held
+            .iter()
+            .filter(|(_, held)| held.is_changed())
+            .map(|(path, _)| path.clone())
+    }
+
     pub fn are_changed(&self) -> bool {
         self.held.values().any(Held::is_changed)
     }

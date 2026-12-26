@@ -4,12 +4,12 @@ use std::{
 };
 
 use egui::{
-    Align, Color32, ComboBox, Label, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
-    vec2,
+    Align, Button, Color32, ComboBox, Label, Layout, RichText, ScrollArea, Sense, TextEdit, Ui,
+    UiBuilder, vec2,
 };
 use laurus_git::{
-    Change, Commit, Diff, Head, Heavy, Id, Kind, Large, Line, Lock, Look, Merging, Side, Sort,
-    Tracks,
+    Aside, Change, Commit, Diff, Head, Heavy, Id, Kind, Large, Line, Lock, Look, Merging, Side,
+    Sort, Tracks,
 };
 use laurus_scene::{Merge, Whose};
 
@@ -33,6 +33,7 @@ const WIDEST_LIST: f32 = 420.0;
 const ROWS_OF_A_MESSAGE: usize = 2;
 const MESSAGE: f32 = 96.0;
 const COMMIT: f32 = 40.0;
+const ASIDES: f32 = 230.0;
 const CHANGED: f32 = 0.1;
 const SECONDS_A_DAY: i64 = 86_400;
 const SIDES: f32 = 190.0;
@@ -46,6 +47,14 @@ pub const FETCHES: &str = "Fetch them";
 pub const STOPS: &str = "Stop";
 pub const LARGE_FILES: &str = "Large files";
 pub const FREES_LARGE_FILES: &str = "Free those no longer needed…";
+pub const MORE: &str = "More";
+pub const ASIDE: &str = "Aside";
+pub const THROWS_ITS_CHANGES: &str = "Throw away its changes…";
+pub const PUTS_IT_ASIDE: &str = "Put it aside";
+pub const MENDS_THE_LAST: &str = "Mend the last commit…";
+pub const MENDS_IT: &str = "Mend…";
+pub const TAKES_BACK: &str = "Take back";
+pub const MANAGES_BRANCHES: &str = "Rename or remove…";
 const BYTES_WORTH_OFFERING: u64 = 1 << 20;
 const ALWAYS_OFFERED: [&str; 7] = ["glb", "fbx", "bin", "png", "jpg", "ktx2", "wav"];
 const READ_AS_LINES: [&str; 6] = ["toml", "rhai", "slang", "md", "txt", "gitignore"];
@@ -56,6 +65,7 @@ enum Showing {
     #[default]
     Changes,
     History,
+    Aside,
 }
 
 #[derive(Default)]
@@ -393,10 +403,14 @@ pub fn when(commit: &Commit) -> String {
 }
 
 pub fn how_long_ago(commit: &Commit) -> String {
+    how_long_since(commit.seconds)
+}
+
+fn how_long_since(seconds: i64) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |now| now.as_secs());
-    let then = u64::try_from(commit.seconds).unwrap_or(0);
+    let then = u64::try_from(seconds).unwrap_or(0);
 
     format!("{} ago", ago(Duration::from_secs(now.saturating_sub(then))))
 }
@@ -623,6 +637,148 @@ fn file_row(
     response.on_hover_text(told.into_iter().flatten().collect::<Vec<_>>().join("\n"))
 }
 
+fn counted(does: &str, count: usize) -> String {
+    match count {
+        1 => format!("{does} 1 file"),
+        count => format!("{does} {count} files"),
+    }
+}
+
+fn of_a_change(ui: &mut Ui, file: &str, asks: &mut Vec<Ask>) {
+    if ui.button(PUTS_IT_ASIDE).clicked() {
+        asks.push(Ask::PutAside(Some(vec![file.to_owned()])));
+        ui.close();
+    }
+
+    if ui.button(THROWS_ITS_CHANGES).clicked() {
+        asks.push(Ask::ThrowAway(Some(vec![file.to_owned()])));
+        ui.close();
+    }
+}
+
+fn more(ui: &mut Ui, ticked: usize, has_a_commit: bool, asks: &mut Vec<Ask>) {
+    ui.menu_button(MORE, |ui| {
+        let can_put_aside = ticked > 0 && has_a_commit;
+
+        if ui
+            .add_enabled(can_put_aside, Button::new(counted("Put aside", ticked)))
+            .on_hover_text(
+                "Keep the changes of what is ticked for later, under the message typed, and leave \
+                 each file as the last commit has it",
+            )
+            .clicked()
+        {
+            asks.push(Ask::PutAside(None));
+            ui.close();
+        }
+
+        let throws = format!("{}…", counted("Throw away", ticked));
+
+        if ui
+            .add_enabled(ticked > 0, Button::new(throws))
+            .on_hover_text("Put what is ticked back as the last commit has it, asking first")
+            .clicked()
+        {
+            asks.push(Ask::ThrowAway(None));
+            ui.close();
+        }
+
+        if ui
+            .add_enabled(has_a_commit, Button::new(MENDS_THE_LAST))
+            .on_hover_text("Give the last commit what is ticked, another message, or both")
+            .clicked()
+        {
+            asks.push(Ask::Mend);
+            ui.close();
+        }
+    })
+    .response
+    .on_hover_text("Put aside or throw away what is ticked, or mend the last commit");
+}
+
+fn aside_row(ui: &mut Ui, aside: &Aside, is_free: bool, asks: &mut Vec<Ask>) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), COMMIT), Sense::click());
+    let whence = match &aside.branch {
+        Some(branch) => format!("on {branch}, {}", how_long_since(aside.seconds)),
+        None => how_long_since(aside.seconds),
+    };
+    let told = format!("{}, {whence}", aside.message);
+
+    look::named(ui, &response, &told);
+    look::band(ui, &response, Marked::Not);
+
+    let inside = rect.shrink2(vec2(look::SPACE, look::SMALL));
+    let buttons = inside.with_min_x((inside.right() - ASIDES).max(inside.center().x));
+
+    let words = inside.with_max_x(buttons.left() - look::GAP);
+    let (message, under) = words.split_top_bottom_at_fraction(0.5);
+
+    look::named_in(ui, message, &aside.message, look::TEXT, look::medium());
+    look::said_in(
+        ui,
+        under,
+        &whence,
+        look::QUIET,
+        egui::FontId::proportional(look::SMALL_TYPE),
+    );
+    response.on_hover_text(told);
+
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(buttons)
+            .layout(Layout::right_to_left(Align::Center)),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+            let forgets = ui
+                .add_enabled(is_free, Button::new("Throw away…").small())
+                .on_hover_text("Lose what was put aside, asking first");
+
+            look::named(ui, &forgets, &format!("Throw away {}", aside.message));
+
+            let takes = ui
+                .add_enabled(is_free, Button::new(TAKES_BACK).small())
+                .on_hover_text("Write it back into the files, and drop it from this list");
+
+            look::named(ui, &takes, &format!("{TAKES_BACK} {}", aside.message));
+
+            if forgets.clicked() {
+                asks.push(Ask::ForgetAside(aside.id));
+            }
+
+            if takes.clicked() {
+                asks.push(Ask::TakeBack(aside.id));
+            }
+        },
+    );
+}
+
+fn put_aside(ui: &mut Ui, versions: &Versions, asks: &mut Vec<Ask>) {
+    let look = versions.look.as_ref();
+    let aside = look.map_or(&[][..], |look| look.aside.as_slice());
+    let is_free = versions.going.is_none() && look.is_some_and(|look| look.merging.is_none());
+
+    if aside.is_empty() {
+        look::nothing(
+            ui,
+            Icon::Folder,
+            "Nothing is put aside",
+            "What is put aside from the changes is listed here, to be taken back",
+        );
+        return;
+    }
+
+    ScrollArea::vertical()
+        .id_salt("aside")
+        .auto_shrink(false)
+        .show_rows(ui, COMMIT, aside.len(), |ui, rows| {
+            for aside in &aside[rows] {
+                aside_row(ui, aside, is_free, asks);
+            }
+        });
+}
+
 fn above_a_message(ui: &Ui) -> (egui::Rect, egui::Rect) {
     let room = ui.available_rect_before_wrap();
 
@@ -653,6 +809,12 @@ impl Git {
         self.chosen = None;
     }
 
+    pub fn mended(&mut self) {
+        self.committed();
+        self.commit = None;
+        self.in_the_commit = None;
+    }
+
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
         self.is_shown = true;
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -661,9 +823,17 @@ impl Git {
 
         look::head(ui, |ui| {
             ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+            let aside = versions.look.as_ref().map_or(0, |look| look.aside.len());
+            let said_aside = match aside {
+                0 => ASIDE.to_owned(),
+                count => format!("{ASIDE} {count}"),
+            };
+
             look::segments(ui, |ui| {
                 look::choice(ui, &mut self.showing, Showing::Changes, "Changes");
                 look::choice(ui, &mut self.showing, Showing::History, "History");
+                look::choice(ui, &mut self.showing, Showing::Aside, &said_aside);
             });
             ui.add_space(look::SMALL);
 
@@ -728,6 +898,11 @@ impl Git {
             return;
         }
 
+        if self.showing == Showing::Aside {
+            put_aside(ui, versions, &mut bench.asks);
+            return;
+        }
+
         let whole = ui.available_rect_before_wrap();
         let list_width = (whole.width() * SHARE_OF_THE_LIST)
             .clamp(NARROWEST_LIST.min(whole.width()), WIDEST_LIST);
@@ -741,14 +916,20 @@ impl Git {
             look::LINE,
         );
 
-        ui.scope_builder(UiBuilder::new().max_rect(list), |ui| match self.showing {
-            Showing::Changes => self.changes(ui, bench),
-            Showing::History => self.history(ui, &mut bench.versions),
+        ui.scope_builder(UiBuilder::new().max_rect(list), |ui| {
+            if self.showing == Showing::History {
+                self.history(ui, &mut bench.versions);
+            } else {
+                self.changes(ui, bench);
+            }
         });
 
-        ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| match self.showing {
-            Showing::Changes => self.beside_the_changes(ui, bench),
-            Showing::History => self.of_a_commit(ui, &mut bench.versions),
+        ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| {
+            if self.showing == Showing::History {
+                self.of_a_commit(ui, &mut bench.versions, &mut bench.asks);
+            } else {
+                self.beside_the_changes(ui, bench);
+            }
         });
 
         ui.allocate_rect(whole, Sense::hover());
@@ -865,13 +1046,21 @@ impl Git {
                         let lock = versions.locks.of(&change.file);
                         let response = file_row(ui, change, lock, marked, Some(&mut ticked));
 
-                        if versions.may_lock() {
-                            response.context_menu(|ui| {
+                        response.context_menu(|ui| {
+                            of_a_change(ui, &change.file, &mut bench.asks);
+
+                            if versions.may_lock() {
+                                ui.separator();
                                 locks::of_a_file(ui, versions, &change.file, &mut bench.asks);
-                            });
+                            }
+                        });
+
+                        if response.has_focus() {
+                            bench.changes_worked_in = vec![change.file.clone()];
                         }
 
                         if response.clicked() {
+                            response.request_focus();
                             self.chosen = Some(change.file.clone());
                             versions.shows(Of::Working(change.file.clone()));
                         }
@@ -899,7 +1088,14 @@ impl Git {
             None => "Commit what is ticked".to_owned(),
         };
 
+        let has_a_commit = !versions.history.is_empty();
+        let ticked = files.len();
+
         self.says(ui, below, "Message of the commit", |ui| {
+            ui.add_enabled_ui(is_free, |ui| {
+                more(ui, ticked, has_a_commit, &mut bench.asks);
+            });
+
             let button = egui::Button::new(said).min_size(ui.available_size());
 
             if look::primary(ui, can, button).on_hover_text(hint).clicked() {
@@ -1099,7 +1295,7 @@ impl Git {
         }
     }
 
-    fn of_a_commit(&mut self, ui: &mut Ui, versions: &mut Versions) {
+    fn of_a_commit(&mut self, ui: &mut Ui, versions: &mut Versions, asks: &mut Vec<Ask>) {
         let Some(id) = self.commit else {
             look::nothing(
                 ui,
@@ -1121,12 +1317,30 @@ impl Git {
             .filter(|(of, _)| *of == id)
             .map(|(_, changes)| changes.clone());
 
+        let is_newest = versions.history.first().is_some_and(|last| last.id == id);
+        let can_mend = versions.going.is_none()
+            && versions
+                .look
+                .as_ref()
+                .is_some_and(|look| look.merging.is_none());
+
         if let Some(commit) = &commit {
             look::head(ui, |ui| {
                 ui.label(RichText::new(id.short()).monospace().color(look::DIM));
                 ui.add(Label::new(RichText::new(&commit.summary).color(look::TEXT)).truncate())
                     .on_hover_text(&commit.message);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if is_newest
+                        && ui
+                            .add_enabled(can_mend, Button::new(MENDS_IT).small())
+                            .on_hover_text(
+                                "Give this commit what is ticked, another message, or both",
+                            )
+                            .clicked()
+                    {
+                        asks.push(Ask::Mend);
+                    }
+
                     ui.label(RichText::new(how_long_ago(commit)).color(look::DIM))
                         .on_hover_text(when(commit));
                     ui.add(
@@ -1204,6 +1418,12 @@ fn branches(ui: &mut Ui, look: &Look, asks: &mut Vec<Ask>) {
 
             if ui.button("New branch…").clicked() {
                 asks.push(Ask::NewBranch);
+                ui.close();
+            }
+
+            if ui.button(MANAGES_BRANCHES).clicked() {
+                asks.push(Ask::ManageBranches);
+                ui.close();
             }
         })
         .response

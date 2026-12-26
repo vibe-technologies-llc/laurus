@@ -4,6 +4,7 @@ mod branches;
 mod changes;
 mod committing;
 mod diff;
+mod discarding;
 mod error;
 #[cfg(test)]
 mod fuzzed;
@@ -14,6 +15,7 @@ mod moving;
 mod progress;
 mod pulling;
 mod pushing;
+mod stashing;
 mod surroundings;
 mod web;
 
@@ -38,6 +40,7 @@ pub use crate::{
     progress::{Progress, Step},
     pulling::Pulled,
     pushing::Pushed,
+    stashing::{Aside, TakenBack},
     surroundings::Surroundings,
 };
 use crate::{
@@ -73,6 +76,7 @@ pub struct Look {
     pub tracking: Option<Tracking>,
     pub merging: Option<Merging>,
     pub large: Large,
+    pub aside: Vec<Aside>,
 }
 
 pub struct Repository {
@@ -220,6 +224,7 @@ impl Repository {
             tracking,
             merging: self.merging()?,
             large,
+            aside: self.aside()?,
         })
     }
 

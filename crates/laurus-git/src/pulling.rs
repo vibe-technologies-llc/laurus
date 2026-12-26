@@ -5,7 +5,7 @@ use gix::{
 use rustls::crypto::CryptoProvider;
 
 use crate::{
-    Repository, Tracking,
+    Head, Repository, Tracking,
     branches::branch_named,
     error::{Doing, Done, Error, Result},
     merging::Merged,
@@ -113,6 +113,45 @@ impl Repository {
             ahead: counts.ahead,
             behind: counts.behind,
         }))
+    }
+
+    pub(crate) fn remote_branch_holding(&self, commit: ObjectId) -> Result<Option<String>> {
+        let Head::Branch(branch) = self.head()? else {
+            return Ok(None);
+        };
+        let full = branch_named(&branch)?;
+
+        for direction in [Direction::Fetch, Direction::Push] {
+            let remote = match self.remote_named_for(&full, direction) {
+                Ok(remote) => remote,
+                Err(Error::NoRemote) => continue,
+                Err(error) => return Err(error),
+            };
+            let name = remote_name(&remote);
+            let known = [
+                Some(self.tracked_by(&full, &remote)?),
+                FullName::try_from(format!("{REMOTES}/{name}/{branch}")).ok(),
+            ];
+
+            for known in known.into_iter().flatten() {
+                let Some(there) = self.tip_of(&known)? else {
+                    continue;
+                };
+
+                if there == commit
+                    || self
+                        .git
+                        .is_ancestor(commit, there)
+                        .doing(Doing::ReadingHistory)?
+                {
+                    let shown = known.shorten().to_str_lossy().into_owned();
+
+                    return Ok(Some(shown));
+                }
+            }
+        }
+
+        Ok(None)
     }
 
     fn remote_named_for(&self, branch: &FullName, direction: Direction) -> Result<Remote<'_>> {

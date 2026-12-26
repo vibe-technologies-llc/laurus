@@ -323,7 +323,7 @@ fn pressed_tool(ui: &Ui, bench: &Bench) -> Option<String> {
 
 pub type Does = (&'static str, &'static str);
 
-pub const HELD: [(&str, &[Does]); 10] = [
+pub const HELD: [(&str, &[Does]); 11] = [
     (
         "The view, once Tab stops at it",
         &[
@@ -418,6 +418,14 @@ pub const HELD: [(&str, &[Does]); 10] = [
             ("Go to the folder above", "Backspace"),
             ("Delete it, asking first", "Delete"),
             ("Duplicate it beside itself", "Ctrl+D"),
+        ],
+    ),
+    (
+        "The changes git tells, once Tab stops at one",
+        &[
+            ("Show what changed in it", "Enter"),
+            ("Put it aside or throw its changes away", "Shift+F10"),
+            ("Throw its changes away, asking first", "Delete"),
         ],
     ),
     (
@@ -784,6 +792,14 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         let files = std::mem::take(&mut bench.files_worked_in);
 
         bench.asks.push(Ask::Delete(files));
+
+        return;
+    }
+
+    if !bench.changes_worked_in.is_empty() && pressed(Modifiers::NONE, Pressed::Delete) {
+        let files = std::mem::take(&mut bench.changes_worked_in);
+
+        bench.asks.push(Ask::ThrowAway(Some(files)));
 
         return;
     }
