@@ -126,7 +126,7 @@ impl AsScene {
 
 #[cfg(test)]
 mod tests {
-    use laurus_git::{Contents, Diff};
+    use laurus_git::{Contents, Diff, MOST_BYTES_READ_AS_TEXT};
     use laurus_scene::Registry;
 
     use super::AsScene;
@@ -181,6 +181,26 @@ mod tests {
         assert_eq!(found(Some(SCENE), Some(SCENE)), Ok(0));
         assert_eq!(found(Some(project), Some(project)), Err(None));
         assert_eq!(found(None, None), Err(None));
+    }
+
+    #[test]
+    fn a_scene_over_the_bound_is_not_read_and_says_why() {
+        let lines = Diff::Binary {
+            before: 10,
+            after: MOST_BYTES_READ_AS_TEXT + 1,
+        };
+        let never = || panic!("read");
+
+        let told = AsScene::of("a.toml", &lines, never, &Registry::default());
+
+        let Ok(AsScene::OnlyText(why)) = told else {
+            panic!("not told as text");
+        };
+
+        assert_eq!(
+            with_its_causes(&why),
+            "it is over 8 MB, more than is compared as a scene"
+        );
     }
 
     #[test]
