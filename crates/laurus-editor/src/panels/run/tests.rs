@@ -1,10 +1,11 @@
-use std::{env, process, time::Duration};
+use std::time::Duration;
 
 use egui::{
     Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
     accesskit::{Action, ActionRequest, Node, NodeId, TreeId, TreeUpdate},
     pos2, vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, WhyNoRun};
 use tracing::Level;
 
@@ -26,6 +27,7 @@ const STRAYED: &str =
     "Not quite what was played, since 0:41.00: crate stands 0.30 m from where it was";
 
 struct Shown {
+    _scratch: Scratch,
     context: Context,
     strip: Strip,
     bench: Bench,
@@ -35,14 +37,15 @@ struct Shown {
 
 impl Shown {
     fn of(kept: Result<RunKept, WhyNoRun>) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-editor-run-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-run");
+        let folder = scratch.folder();
         let folders = Folders {
-            sources: folder.clone(),
-            library: folder.clone(),
-            settings: folder.clone(),
-            saves: folder.clone(),
-            upscalers: folder.clone(),
-            packs: folder,
+            sources: folder.to_path_buf(),
+            library: folder.to_path_buf(),
+            settings: folder.to_path_buf(),
+            saves: folder.to_path_buf(),
+            upscalers: folder.to_path_buf(),
+            packs: folder.to_path_buf(),
         };
         let mut bench = Bench::new(Messages::default(), folders);
 
@@ -56,6 +59,7 @@ impl Shown {
         is_read_from_now(&context, true);
 
         let mut shown = Self {
+            _scratch: scratch,
             context,
             strip: Strip::default(),
             bench,

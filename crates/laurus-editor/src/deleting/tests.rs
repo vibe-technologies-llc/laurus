@@ -1,9 +1,9 @@
 use std::{
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
 };
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Opened, PrefabFiles};
 use laurus_scene::{Id, Registry, Value};
 
@@ -24,18 +24,14 @@ const SECOND: &str = "second";
 
 struct Mill {
     folder: PathBuf,
+    _scratch: Scratch,
     bench: Bench,
-}
-
-impl Drop for Mill {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 impl Mill {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-deleting-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-deleting-{named}"));
+        let folder = scratch.folder().to_path_buf();
         let project = folder.join("game");
 
         for within in ["models/box.clips", "sounds/deep"] {
@@ -74,7 +70,11 @@ impl Mill {
         bench.document = Some(Document::of(&path, scene, prefabs, registry));
         bench.project = Some(Opened::at(&project).expect("a project"));
 
-        Self { folder, bench }
+        Self {
+            folder,
+            _scratch: scratch,
+            bench,
+        }
     }
 
     fn path(&self, file: &str) -> PathBuf {

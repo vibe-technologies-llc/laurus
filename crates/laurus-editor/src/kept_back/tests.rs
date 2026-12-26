@@ -1,5 +1,6 @@
-use std::{collections::BTreeSet, env, fs, process};
+use std::{collections::BTreeSet, fs};
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_runtime::Folders;
 use laurus_scene::Id;
 
@@ -33,20 +34,21 @@ fn ids(words: &[&str]) -> BTreeSet<Id> {
     words.iter().map(|word| id(word)).collect()
 }
 
-fn a_bench_with(document: Document, named: &str) -> Bench {
-    let folder = env::temp_dir().join(format!("laurus-editor-kept-{named}-{}", process::id()));
+fn a_bench_with(document: Document, named: &str) -> (FuzzScratch, Bench) {
+    let scratch = FuzzScratch::named(&format!("laurus-editor-kept-{named}"));
+    let folder = scratch.folder();
     let folders = Folders {
-        sources: folder.clone(),
-        library: folder.clone(),
-        settings: folder.clone(),
-        saves: folder.clone(),
-        upscalers: folder.clone(),
+        sources: folder.to_path_buf(),
+        library: folder.to_path_buf(),
+        settings: folder.to_path_buf(),
+        saves: folder.to_path_buf(),
+        upscalers: folder.to_path_buf(),
         packs: folder.join("packs"),
     };
     let mut bench = Bench::new(Messages::default(), folders);
 
     bench.document = Some(document);
-    bench
+    (scratch, bench)
 }
 
 fn document_of(bench: &mut Bench) -> &mut Document {
@@ -119,7 +121,7 @@ fn held_and_hidden_things_are_passed_over_by_what_moves_and_it_is_said_why() {
 #[test]
 fn what_is_kept_back_follows_a_rename_and_its_undo_and_goes_with_what_is_removed() {
     let scratch = Scratch::new("kept-renamed");
-    let mut bench = a_bench_with(scratch.opened(HOUSE), "renamed");
+    let (_bench_scratch, mut bench) = a_bench_with(scratch.opened(HOUSE), "renamed");
 
     bench.kept_back.turns_hidden(&ids(&["door"]));
     bench.kept_back.turns_held(&ids(&["tree"]));
@@ -142,7 +144,7 @@ fn what_is_kept_back_follows_a_rename_and_its_undo_and_goes_with_what_is_removed
 #[test]
 fn putting_a_scene_away_keeps_nothing_back_in_the_next() {
     let scratch = Scratch::new("kept-away");
-    let mut bench = a_bench_with(scratch.opened(HOUSE), "away");
+    let (_bench_scratch, mut bench) = a_bench_with(scratch.opened(HOUSE), "away");
 
     bench.kept_back.turns_hidden(&ids(&["door"]));
     bench.kept_back.turns_held(&ids(&["tree"]));
@@ -216,7 +218,7 @@ place.at = [0.0, 0.0, 0.0]
 block.size = [4.0, 2.5, 0.25]
 ",
     );
-    let mut bench = a_bench_with(document, "wall");
+    let (_bench_scratch, mut bench) = a_bench_with(document, "wall");
 
     bench.choose(&id("wall"), false);
     bench.kept_back.turns_held(&ids(&["wall"]));

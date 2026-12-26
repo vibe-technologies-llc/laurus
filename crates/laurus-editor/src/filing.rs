@@ -1058,8 +1058,9 @@ pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::Path, process};
+    use std::{fs, path::Path};
 
+    use laurus_fuzz::Scratch;
     use laurus_runtime::{Folders, Game, PrefabFiles};
     use laurus_scene::Scene;
 
@@ -1079,7 +1080,8 @@ mod tests {
 
     #[test]
     fn a_table_a_script_reads_is_not_moved_from_under_it_and_one_no_script_reads_is() {
-        let project = env::temp_dir().join(format!("laurus-filing-table-{}", process::id()));
+        let scratch = Scratch::named("laurus-filing-table");
+        let project = scratch.folder();
 
         fs::create_dir_all(project.join("other")).expect("a folder");
         fs::write(
@@ -1094,7 +1096,7 @@ mod tests {
         let document = Document::of(
             &scene,
             Scene::default(),
-            PrefabFiles::beside(&scene, &folders_of(&project)),
+            PrefabFiles::beside(&scene, &folders_of(project)),
             Game::default().registry().clone(),
         );
         let by = Naming {
@@ -1105,12 +1107,10 @@ mod tests {
             casts: Vec::new(),
             clips: Vec::new(),
         };
-        let shelves = Shelves::of(&document, &project);
+        let shelves = Shelves::of(&document, project);
 
         let read = shelves.moving("prices.toml", Some("other"), &document, &by);
         let unread = shelves.moving("unread.toml", Some("other"), &document, &by);
-
-        fs::remove_dir_all(&project).ok();
 
         assert!(matches!(read, Err(Refused::NamedBy(by)) if by == "reads.rhai"));
         assert!(unread.is_ok());
@@ -1118,7 +1118,8 @@ mod tests {
 
     #[test]
     fn a_file_the_keys_of_a_lane_name_is_moved_with_it_and_keeps_another_scene_from_moving_it() {
-        let project = env::temp_dir().join(format!("laurus-filing-lane-{}", process::id()));
+        let scratch = Scratch::named("laurus-filing-lane");
+        let project = scratch.folder();
 
         fs::create_dir_all(project.join("other")).expect("a folder");
         fs::write(project.join("a.png"), "").expect("a picture");
@@ -1138,7 +1139,7 @@ mod tests {
         let mut document = Document::of(
             &scene,
             Scene::read(said, &registry).expect("a scene"),
-            PrefabFiles::beside(&scene, &folders_of(&project)),
+            PrefabFiles::beside(&scene, &folders_of(project)),
             registry,
         );
         let by = |others| Naming {
@@ -1149,7 +1150,7 @@ mod tests {
             casts: Vec::new(),
             clips: Vec::new(),
         };
-        let shelves = Shelves::of(&document, &project);
+        let shelves = Shelves::of(&document, project);
 
         let refused = shelves.moving(
             "b.png",
@@ -1170,8 +1171,6 @@ mod tests {
             .find_map(|written| written.parts.get("lane")?.get("keys")?.as_str())
             .expect("the keys of the lane")
             .to_owned();
-
-        fs::remove_dir_all(&project).ok();
 
         assert!(matches!(refused, Err(Refused::NamedBy(by)) if by == "second.toml"));
         assert_eq!(keys, "0 \"other/a.png\" hold\n1 \"b.png\" hold\n");

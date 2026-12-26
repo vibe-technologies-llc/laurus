@@ -1,10 +1,9 @@
-use std::{env, fs, path::PathBuf, process};
-
 use egui::{
     Context, Event, Pos2, RawInput, Rect,
     accesskit::{Action, ActionRequest, TreeId, TreeUpdate},
     vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, PrefabFiles};
 
 use crate::{
@@ -34,33 +33,25 @@ struct Asked {
     bench: Bench,
     dialog: Dialog,
     told: Option<TreeUpdate>,
-    folder: PathBuf,
-}
-
-impl Drop for Asked {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
+    _scratch: Scratch,
 }
 
 impl Asked {
     fn about(named: &str, file: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-for-another-{named}-{}", process::id()));
-        let path = folder.join("yard.toml");
-
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(&path, YARD).expect("a scene");
+        let scratch = Scratch::named(&format!("laurus-for-another-{named}"));
+        let folder = scratch.folder();
+        let path = scratch.write("yard.toml", YARD.as_bytes());
 
         for model in ["chair.glb", "stool.glb", "bench.glb"] {
-            fs::write(folder.join(model), b"here").expect("a model");
+            scratch.write(model, b"here");
         }
 
         let folders = Folders {
-            sources: folder.clone(),
-            library: folder.clone(),
-            settings: folder.clone(),
-            saves: folder.clone(),
-            upscalers: folder.clone(),
+            sources: folder.to_path_buf(),
+            library: folder.to_path_buf(),
+            settings: folder.to_path_buf(),
+            saves: folder.to_path_buf(),
+            upscalers: folder.to_path_buf(),
             packs: folder.join("packs"),
         };
         let registry = Game::default().registry().clone();
@@ -71,7 +62,7 @@ impl Asked {
         let context = Context::default();
 
         bench.document = Some(Document::of(&path, scene, prefabs, registry));
-        bench.files = Files::within(&[&folder]);
+        bench.files = Files::within(&[folder]);
         look::dressed(&context);
         is_read_from_now(&context, true);
 
@@ -83,7 +74,7 @@ impl Asked {
             bench,
             dialog: Dialog::OneFileForAnother(Box::new(asked)),
             told: None,
-            folder,
+            _scratch: scratch,
         };
 
         asked.settles();

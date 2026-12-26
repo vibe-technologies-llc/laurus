@@ -1,7 +1,8 @@
-use std::{collections::BTreeSet, env, fs, path::PathBuf, process};
+use std::collections::BTreeSet;
 
 use egui::{Context, Event, Key, Modifiers, Pos2, RawInput, Rect, pos2};
 use glam::{DVec3, Vec2, Vec3};
+use laurus_fuzz::Scratch;
 use laurus_render::{Exposure, Flat, Grading, Lens, Shutter, View};
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{Id, corners_of};
@@ -21,16 +22,10 @@ const TRIANGLE: &str = "0 0, 2 0, 2 2";
 const NEAR_ENOUGH: f32 = 0.05;
 
 struct Laid {
-    folder: PathBuf,
+    _scratch: Scratch,
     bench: Bench,
     camera: Camera,
     outlining: Outlining,
-}
-
-impl Drop for Laid {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 fn id(text: &str) -> Id {
@@ -63,15 +58,14 @@ fn camera_over(flat: bool) -> Camera {
 
 impl Laid {
     fn over(named: &str, flat: bool, footing: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-outlining-{named}-{}", process::id()));
-        let path = folder.join("scene.toml");
+        let scratch = Scratch::named(&format!("laurus-outlining-{named}"));
         let folders = Folders {
-            sources: folder.join("sources"),
-            library: folder.join("library"),
-            settings: folder.join("settings"),
-            saves: folder.join("saves"),
-            upscalers: folder.join("data"),
-            packs: folder.join("packs"),
+            sources: scratch.path("sources"),
+            library: scratch.path("library"),
+            settings: scratch.path("settings"),
+            saves: scratch.path("saves"),
+            upscalers: scratch.path("data"),
+            packs: scratch.path("packs"),
         };
         let plane = if flat { "[flat]\nhigh = 8.0\n" } else { "" };
         let place = if flat {
@@ -83,8 +77,7 @@ impl Laid {
             "laurus = \"scene\"\nversion = 1\n{plane}\n[entities.bog]\n{place}\nfooting = {footing}\n"
         );
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(&path, scene).expect("a scene");
+        let path = scratch.write("scene.toml", scene.as_bytes());
 
         let registry = Game::default().registry().clone();
         let mut prefabs = PrefabFiles::beside(&path, &folders);
@@ -96,7 +89,7 @@ impl Laid {
         bench.choose(&id("bog"), false);
 
         Self {
-            folder,
+            _scratch: scratch,
             bench,
             camera: camera_over(flat),
             outlining: Outlining::default(),

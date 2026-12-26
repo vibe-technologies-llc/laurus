@@ -1,7 +1,6 @@
 use std::{
-    env, fs, mem,
+    fs, mem,
     path::{Path, PathBuf},
-    process,
     time::Duration,
 };
 
@@ -10,6 +9,7 @@ use egui::{
     accesskit::{Node, NodeId, TreeUpdate},
     vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_git::{Kind, Repository};
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::Id;
@@ -38,13 +38,8 @@ struct Told {
     editor: Box<Editor>,
     tree: Option<TreeUpdate>,
     folder: PathBuf,
+    _scratch: Scratch,
     time: f64,
-}
-
-impl Drop for Told {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 fn a_repository_in(folder: &Path) -> Repository {
@@ -64,11 +59,10 @@ fn a_repository_in(folder: &Path) -> Repository {
 
 impl Told {
     fn with(named: &str, writes: impl FnOnce(&Path, &Repository)) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-versioned-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-versioned-{named}"));
+        let folder = scratch.folder().to_path_buf();
         let scene = folder.join("scene.toml");
 
-        fs::remove_dir_all(&folder).ok();
-        fs::create_dir_all(&folder).expect("a folder");
         fs::write(&scene, SCENE).expect("a scene");
         fs::write(folder.join(".gitignore"), "settings/\n").expect("what is left out");
 
@@ -107,6 +101,7 @@ impl Told {
             editor: Box::new(editor),
             tree: None,
             folder,
+            _scratch: scratch,
             time: 0.0,
         };
 

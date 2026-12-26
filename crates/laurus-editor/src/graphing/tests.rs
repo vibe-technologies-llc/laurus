@@ -1,9 +1,6 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process,
-};
+use std::path::Path;
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_runtime::{Error as Misread, Folders, Gait, Game, PrefabFiles, State, Way};
 use laurus_scene::{Id, Scene};
 
@@ -54,38 +51,33 @@ parent = \"fox\"
 value = { name = \"speed\" }
 ";
 
-pub struct Scratch(PathBuf);
+pub struct Scratch(FuzzScratch);
 
 impl Scratch {
     pub fn new(named: &str) -> Self {
-        let folder =
-            std::env::temp_dir().join(format!("laurus-graphing-{named}-{}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(FuzzScratch::named(&format!("laurus-graphing-{named}")))
     }
 
     pub fn folder(&self) -> &Path {
-        &self.0
+        self.0.folder()
     }
 
     pub fn opened(&self, text: &str) -> Document {
-        fs::write(self.0.join("scene.toml"), text).expect("a scene");
+        self.0.write("scene.toml", text.as_bytes());
 
         self.again()
     }
 
     fn again(&self) -> Document {
-        let path = self.0.join("scene.toml");
+        let path = self.0.path("scene.toml");
         let registry = Game::default().registry().clone();
         let folders = Folders {
-            sources: self.0.clone(),
-            library: self.0.clone(),
-            settings: self.0.clone(),
-            saves: self.0.clone(),
-            upscalers: self.0.clone(),
-            packs: self.0.join("packs"),
+            sources: self.0.folder().to_path_buf(),
+            library: self.0.folder().to_path_buf(),
+            settings: self.0.folder().to_path_buf(),
+            saves: self.0.folder().to_path_buf(),
+            upscalers: self.0.folder().to_path_buf(),
+            packs: self.0.path("packs"),
         };
 
         let mut prefabs = PrefabFiles::beside(&path, &folders);
@@ -93,12 +85,6 @@ impl Scratch {
         let scene = prefabs.opened(&path, &registry).expect("a scene");
 
         Document::of(&path, scene, prefabs, registry)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

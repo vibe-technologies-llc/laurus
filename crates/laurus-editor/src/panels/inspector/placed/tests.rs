@@ -1,10 +1,11 @@
-use std::{env, fs, mem, path::PathBuf, process};
+use std::{mem, path::PathBuf};
 
 use egui::{
     Context, Event, Key, Modifiers, OutputCommand, Panel, PointerButton, Pos2, RawInput, Rect,
     accesskit::{Action, ActionRequest, Node, TreeId, TreeUpdate},
     pos2, vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{Id, Lamp};
 
@@ -60,13 +61,8 @@ struct Panes {
     told: Option<TreeUpdate>,
     copied: Option<String>,
     folder: PathBuf,
+    _scratch: Scratch,
     time: f64,
-}
-
-impl Drop for Panes {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 fn id(text: &str) -> Id {
@@ -75,12 +71,11 @@ fn id(text: &str) -> Id {
 
 impl Panes {
     fn over_the_town(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-origin-{named}-{}", process::id()));
-        let town = folder.join("town.toml");
+        let scratch = Scratch::named(&format!("laurus-origin-{named}"));
+        let folder = scratch.folder().to_path_buf();
+        let town = scratch.write("town.toml", TOWN.as_bytes());
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("gate.toml"), GATE).expect("a prefab");
-        fs::write(&town, TOWN).expect("a scene");
+        scratch.write("gate.toml", GATE.as_bytes());
 
         let folders = Folders {
             sources: folder.join("sources"),
@@ -111,6 +106,7 @@ impl Panes {
             told: None,
             copied: None,
             folder,
+            _scratch: scratch,
             time: 0.0,
         }
     }

@@ -1,12 +1,13 @@
 use std::{
-    env, fs,
+    fs,
     ops::Range,
     path::PathBuf,
-    process, thread,
+    thread,
     time::{Duration, Instant},
 };
 
 use laurus_asset::write_whole;
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Game, Roots};
 use laurus_script::{
     Hook, MOST_TAKEN, Scripting, Sort, Where, offered,
@@ -91,12 +92,8 @@ fn labels(scripting: &Scripting, source: &str, caret: usize) -> Vec<String> {
         .collect()
 }
 
-fn folder(named: &str) -> PathBuf {
-    let folder = env::temp_dir().join(format!("laurus-scripts-{named}-{}", process::id()));
-
-    fs::create_dir_all(&folder).expect("a folder");
-
-    folder
+fn folder(named: &str) -> Scratch {
+    Scratch::named(&format!("laurus-scripts-{named}"))
 }
 
 #[test]
@@ -317,6 +314,7 @@ const BETWEEN_LOOKS: Duration = Duration::from_millis(10);
 
 struct Beside {
     folder: PathBuf,
+    _scratch: Scratch,
     scripts: Scripts,
     scripting: Scripting,
     now: f64,
@@ -324,8 +322,10 @@ struct Beside {
 
 impl Beside {
     fn with(named: &str, files: &[(&str, &str)]) -> Self {
+        let scratch = folder(named);
         let beside = Self {
-            folder: folder(named),
+            folder: scratch.folder().to_path_buf(),
+            _scratch: scratch,
             scripts: Scripts::default(),
             scripting: scripting(),
             now: 0.0,
@@ -411,12 +411,6 @@ impl Beside {
         let functions = &self.scripts.reached.functions;
 
         told::goes_from(&Read::of(&self.scripting, text, &lexed, functions), offset)
-    }
-}
-
-impl Drop for Beside {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 
@@ -800,9 +794,7 @@ fn more_files_than_a_script_may_take_are_said_where_it_uses_them() {
 #[test]
 fn a_tab_undoes_a_gesture_at_a_time_and_its_faults_follow_the_text() {
     let folder = folder("undoes");
-    let path = folder.join("door.rhai");
-
-    fs::write(&path, "fn begins() {\n    let a = ;\n}\n").expect("a script");
+    let path = folder.write("door.rhai", b"fn begins() {\n    let a = ;\n}\n");
 
     let mut tab = Tab::read(&path, 1).expect("a tab");
     let mut scripts = Scripts::default();
@@ -854,17 +846,14 @@ fn a_tab_undoes_a_gesture_at_a_time_and_its_faults_follow_the_text() {
     assert!(!tab.is_unsaved() && !tab.can_undo());
     assert_eq!(tab.redo(0, 6.0), Some(3));
     assert!(tab.text.ends_with("xyz") && tab.can_redo());
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]
 fn a_large_script_is_checked_on_a_thread_of_its_own() {
     let folder = folder("large");
-    let path = folder.join("large.rhai");
     let large = format!("{}let b = ;\n", "let a = 1;\n".repeat(super::LARGE / 8));
 
-    fs::write(&path, &large).expect("a script");
+    let path = folder.write("large.rhai", large.as_bytes());
 
     let mut scripts = Scripts::default();
 
@@ -879,8 +868,6 @@ fn a_large_script_is_checked_on_a_thread_of_its_own() {
 
     assert_eq!(fault.len(), 1);
     assert_eq!(fault[0].at.line, super::LARGE / 8 + 1);
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]

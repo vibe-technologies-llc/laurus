@@ -1,17 +1,16 @@
 use std::{
-    env,
     ffi::OsStr,
     fs,
     os::unix::{ffi::OsStrExt as _, fs::symlink, net::UnixListener},
     path::{Path, PathBuf},
-    process,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
 };
 
 use laurus_asset::{Error as Failed, Plain};
+use laurus_fuzz::Scratch as FuzzScratch;
 use parking_lot::Mutex;
 
 use super::{Brought, Hands, NotTaken, Roots, brought};
@@ -19,24 +18,20 @@ use crate::files::{Found, Kind};
 
 struct Scratch {
     folder: PathBuf,
+    _inner: FuzzScratch,
 }
 
 impl Scratch {
     fn new() -> Self {
-        static MADE: AtomicU32 = AtomicU32::new(0);
-
-        let folder = env::temp_dir().join(format!(
-            "laurus-bringing-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
+        let inner = FuzzScratch::named("laurus-bringing");
 
         for within in ["game/scenes", "sources", "elsewhere"] {
-            fs::create_dir_all(folder.join(within)).expect("a folder");
+            fs::create_dir_all(inner.path(within)).expect("a folder");
         }
 
         Self {
-            folder: folder.canonicalize().expect("a folder"),
+            folder: inner.folder().canonicalize().expect("a folder"),
+            _inner: inner,
         }
     }
 
@@ -91,12 +86,6 @@ impl Scratch {
         held.sort();
 
         held
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 

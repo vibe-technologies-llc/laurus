@@ -1,5 +1,6 @@
-use std::{collections::BTreeSet, env, fs, path::PathBuf, process};
+use std::{collections::BTreeSet, path::PathBuf};
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{CopiedPart, Field, Id, Kind, Registered, Value};
 use toml::Table;
@@ -36,21 +37,12 @@ const ELSEWHERE: &str = "
 place.at = [1.0, 0.0, 0.0]
 ";
 
-struct Folder(PathBuf);
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Folder(PathBuf, Scratch);
 
 impl Folder {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-copying-{named}-{}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a folder");
-
-        let folder = Self(folder);
+        let scratch = Scratch::named(&format!("laurus-copying-{named}"));
+        let folder = Self(scratch.folder().to_path_buf(), scratch);
 
         folder.writes("lantern.toml", LANTERN);
         folder.writes("yard.toml", YARD);
@@ -61,7 +53,7 @@ impl Folder {
     fn writes(&self, file: &str, text: &str) {
         let text = format!("laurus = \"scene\"\nversion = 1\n{text}");
 
-        fs::write(self.0.join(file), text).expect("a file");
+        self.1.write(file, text.as_bytes());
     }
 
     fn opened(&self, scene: &str) -> Document {

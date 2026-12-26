@@ -485,9 +485,8 @@ fn the_last_message_is_said_as_it_comes() {
 }
 
 mod inspected {
-    use std::{env, fs, path::PathBuf, process};
-
     use egui::{Context, Pos2, RawInput, Rect, Ui, vec2};
+    use laurus_fuzz::Scratch;
     use laurus_runtime::{Folders, Game, PrefabFiles, SoundGroups};
     use laurus_scene::{Kind, Value};
 
@@ -507,14 +506,6 @@ version = 1
     const WIDE_SCREEN: egui::Vec2 = vec2(2400.0, 6000.0);
     const SETTLES_IN: usize = 3;
     const HELD_FILES: [&str; 3] = ["", "a.glb", "a.glb | b.glb"];
-
-    struct Folder(PathBuf);
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
-        }
-    }
 
     fn filled(kind: Kind, turn: usize) -> Value {
         match kind {
@@ -583,20 +574,17 @@ version = 1
         context
     }
 
-    fn over_a_thing(named: &str) -> (Folder, Bench) {
-        let folder = env::temp_dir().join(format!("laurus-inspected-{named}-{}", process::id()));
-        let path = folder.join("scene.toml");
+    fn over_a_thing(named: &str) -> (Scratch, Bench) {
+        let scratch = Scratch::named(&format!("laurus-inspected-{named}"));
+        let path = scratch.write("scene.toml", BARE.as_bytes());
         let folders = Folders {
-            sources: folder.join("sources"),
-            library: folder.join("library"),
-            settings: folder.join("settings"),
-            saves: folder.join("saves"),
-            upscalers: folder.join("data"),
-            packs: folder.join("packs"),
+            sources: scratch.path("sources"),
+            library: scratch.path("library"),
+            settings: scratch.path("settings"),
+            saves: scratch.path("saves"),
+            upscalers: scratch.path("data"),
+            packs: scratch.path("packs"),
         };
-
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(&path, BARE).expect("a scene");
 
         let registry = Game::default().registry().clone();
         let mut prefabs = PrefabFiles::beside(&path, &folders);
@@ -607,7 +595,7 @@ version = 1
         bench.document = Some(Document::of(&path, scene, prefabs, registry));
         bench.choose(&id("thing"), false);
 
-        (Folder(folder), bench)
+        (scratch, bench)
     }
 
     #[test]

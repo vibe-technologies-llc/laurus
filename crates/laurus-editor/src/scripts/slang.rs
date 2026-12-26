@@ -960,8 +960,7 @@ pub fn told_at(text: &str, tokens: &[Token], offset: usize) -> Option<(Range<usi
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
-
+    use laurus_fuzz::Scratch;
     use laurus_render::VOCABULARY;
     use laurus_runtime::{Opened, Roots, SharedValues};
     use laurus_script::Sort;
@@ -1061,25 +1060,21 @@ mod tests {
 
     #[test]
     fn within_the_quotes_of_a_shared_name_the_values_of_the_project_are_offered() {
-        let folder = env::temp_dir().join(format!("laurus-names-{}", process::id()));
+        let scratch = Scratch::named("laurus-names");
+        let folder = scratch.folder();
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(
-            folder.join("project.toml"),
-            "laurus = \"project\"\nversion = 1\nname = \"Wet\"\nvalues = \"values.toml\"\n",
-        )
-        .expect("a project");
-        fs::write(
-            folder.join("values.toml"),
-            "laurus = \"values\"\nversion = 1\n[values.rain]\nis = \"number\"\nhint = \"How hard\"\n[values.team]\nis = \"colour\"\n",
-        )
-        .expect("values");
+        scratch.write(
+            "project.toml",
+            b"laurus = \"project\"\nversion = 1\nname = \"Wet\"\nvalues = \"values.toml\"\n",
+        );
+        scratch.write(
+            "values.toml",
+            b"laurus = \"values\"\nversion = 1\n[values.rain]\nis = \"number\"\nhint = \"How hard\"\n[values.team]\nis = \"colour\"\n",
+        );
 
-        let opened = Opened::at(&folder).ok();
-        let roots = Roots::of(&folder.join("scene.toml"), opened.as_ref(), &folder);
+        let opened = Opened::at(folder).ok();
+        let roots = Roots::of(&folder.join("scene.toml"), opened.as_ref(), folder);
         let shared = SharedValues::of(&roots);
-
-        fs::remove_dir_all(&folder).ok();
 
         let at = |before: &str, after: &str| {
             let text = format!("struct Properties\n{{\n    {before}{after}");

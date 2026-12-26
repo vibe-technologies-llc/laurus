@@ -2,7 +2,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
-    process,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -13,6 +12,7 @@ use std::{
 
 use glam::DVec3;
 use laurus_asset::{Heights, write_whole};
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_runtime::{Folders, Game, Held, PrefabFiles, Scenario};
 use laurus_scene::{
     Id, Lamp, Part as _, Place, Region, Registry, Scene, Sky, Standing, Value, Written,
@@ -131,21 +131,18 @@ fn finishes_saving(document: &mut Document) -> Result<()> {
     }
 }
 
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, FuzzScratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
+        let scratch = FuzzScratch::named(&format!("laurus-editor-{named}"));
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(folder, scratch)
     }
 
     fn opened(&self, text: &str) -> Document {
-        let path = self.0.join("scene.toml");
-
-        fs::write(&path, text).expect("a scene");
+        self.1.write("scene.toml", text.as_bytes());
 
         self.again()
     }
@@ -173,12 +170,6 @@ impl Scratch {
         let scene = prefabs.opened(&path, &registry).expect("a scene");
 
         Document::of(&path, scene, prefabs, registry)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

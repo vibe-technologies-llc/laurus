@@ -1,11 +1,7 @@
 use std::{
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     thread,
     time::Duration,
 };
@@ -15,6 +11,7 @@ use egui::{
     accesskit::{Action, ActionRequest, NodeId, Role, TreeId, TreeUpdate},
     vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Vocabulary};
 use laurus_scene::{CastFile, Registry};
 use laurus_script::faults_of;
@@ -47,8 +44,6 @@ const SCENE: &str = "laurus = \"scene\"\nversion = 1\n";
 const WHOLE: &str = "scripts/whole.rhai";
 const MOST_WAITS: usize = 500;
 
-static FOLDERS: AtomicU64 = AtomicU64::new(0);
-
 struct Pane {
     context: Context,
     files: Files,
@@ -57,15 +52,14 @@ struct Pane {
     told: Option<TreeUpdate>,
     shown: Arc<Mutex<Vec<PathBuf>>>,
     folder: PathBuf,
+    _scratch: Scratch,
     time: f64,
 }
 
 impl Pane {
     fn new() -> Self {
-        let turn = FOLDERS.fetch_add(1, Ordering::Relaxed);
-        let folder = env::temp_dir().join(format!("laurus-making-{}-{turn}", process::id()));
-
-        fs::remove_dir_all(&folder).ok();
+        let scratch = Scratch::named("laurus-making");
+        let folder = scratch.folder().to_path_buf();
 
         for within in ["scripts", "models", "models/box.clips"] {
             fs::create_dir_all(folder.join(within)).expect("a folder");
@@ -111,6 +105,7 @@ impl Pane {
             told: None,
             shown,
             folder,
+            _scratch: scratch,
             time: 0.0,
         };
 

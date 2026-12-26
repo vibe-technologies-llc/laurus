@@ -1,5 +1,6 @@
-use std::{env, fs, path::PathBuf, process};
+use std::{fs, path::PathBuf};
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{Id, Model, Scene};
 
@@ -15,15 +16,15 @@ const ROOM: &str = "laurus = \"scene\"\nversion = 1\n\n[entities.hall]\nplace = 
 
 struct Scratch {
     folder: PathBuf,
+    _inner: FuzzScratch,
     folders: Folders,
     document: Document,
 }
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir()
-            .join(format!("laurus-made-{named}-{}", process::id()))
-            .join("project");
+        let inner = FuzzScratch::named(&format!("laurus-made-{named}"));
+        let folder = inner.path("project");
         let path = folder.join("scenes/room.toml");
 
         fs::create_dir_all(folder.join("scenes")).expect("a scratch folder");
@@ -53,6 +54,7 @@ impl Scratch {
         Self {
             document: Document::of(&path, scene, prefabs, registry),
             folder,
+            _inner: inner,
             folders,
         }
     }
@@ -86,12 +88,6 @@ impl Scratch {
             is_named_elsewhere(&self.document, (&self.folder, &self.folders), (file, path))
         })
         .expect("no trouble")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(self.folder.parent().expect("a folder")).ok();
     }
 }
 

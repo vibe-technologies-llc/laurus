@@ -1,10 +1,8 @@
 use std::{
     collections::BTreeSet,
-    env, fs,
+    fs,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use egui::{
@@ -12,6 +10,7 @@ use egui::{
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
     vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_platform::Size;
 use laurus_runtime::{Opened, as_png};
 use laurus_scene::{Lighting, Project, Release};
@@ -72,22 +71,15 @@ const SAID_HERE: [(&str, &str); 27] = [
 ];
 const SAID_ELSEWHERE: [&str; 2] = ["opens", "packs"];
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 struct Shown {
     context: Context,
     dialog: Dialog,
     answer: Option<Answer>,
     told: Option<TreeUpdate>,
     folder: PathBuf,
+    _scratch: Scratch,
     height: f32,
     time: f64,
-}
-
-impl Drop for Shown {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 fn a_program() -> Vec<u8> {
@@ -105,19 +97,14 @@ fn a_program() -> Vec<u8> {
     program
 }
 
-fn a_project(said: &str) -> PathBuf {
-    let folder = env::temp_dir().join(format!(
-        "laurus-project-settings-{}-{}",
-        process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
+fn a_project(said: &str) -> (Scratch, PathBuf) {
+    let scratch = Scratch::named("laurus-project-settings");
+    let folder = scratch.folder().to_path_buf();
     let pixels = vec![[0.8, 0.4, 0.2, 1.0]; 32 * 32];
     let size = Size {
         width: 32,
         height: 32,
     };
-
-    fs::remove_dir_all(&folder).ok();
 
     for within in ["art", "built", "game/src", "checks"] {
         fs::create_dir_all(folder.join(within)).expect("a folder");
@@ -148,7 +135,7 @@ fn a_project(said: &str) -> PathBuf {
     fs::set_permissions(folder.join("built/game"), fs::Permissions::from_mode(0o755))
         .expect("its permissions");
 
-    folder
+    (scratch, folder)
 }
 
 fn asked_of(folder: &Path) -> Dialog {
@@ -171,7 +158,7 @@ impl Shown {
     }
 
     fn as_high_as(said: &str, height: f32) -> Self {
-        let folder = a_project(said);
+        let (scratch, folder) = a_project(said);
         let context = Context::default();
 
         look::dressed(&context);
@@ -183,6 +170,7 @@ impl Shown {
             answer: None,
             told: None,
             folder,
+            _scratch: scratch,
             height,
             time: 0.0,
         };

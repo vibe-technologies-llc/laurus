@@ -1,7 +1,6 @@
 use std::{
-    env, fs, mem,
+    fs, mem,
     path::PathBuf,
-    process,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -11,6 +10,7 @@ use egui::{
     accesskit::{Action, ActionRequest, Node, NodeId, TreeId, TreeUpdate},
     vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
 use laurus_scene::{Id, Place, Value};
 
@@ -68,14 +68,9 @@ struct Panes {
     bench: Bench,
     told: Option<TreeUpdate>,
     folder: PathBuf,
+    _scratch: Scratch,
     time: f64,
     shows_the_log: bool,
-}
-
-impl Drop for Panes {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 fn id(text: &str) -> Id {
@@ -84,7 +79,8 @@ fn id(text: &str) -> Id {
 
 impl Panes {
     fn with(named: &str, scripts: &[(&str, &str)]) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-own-tools-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-own-tools-{named}"));
+        let folder = scratch.folder().to_path_buf();
         let yard = folder.join("yard.toml");
 
         fs::create_dir_all(folder.join("tools")).expect("a folder");
@@ -123,6 +119,7 @@ impl Panes {
             bench,
             told: None,
             folder,
+            _scratch: scratch,
             time: 0.0,
             shows_the_log: false,
         };

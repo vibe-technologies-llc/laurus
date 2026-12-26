@@ -1129,8 +1129,9 @@ pub const ALL: [Command; 101] = [
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeSet, env, fs, process};
+    use std::{collections::BTreeSet, fs};
 
+    use laurus_fuzz::Scratch;
     use laurus_runtime::{Folders, PrefabFiles};
     use laurus_scene::{Registry, Scene};
 
@@ -1139,18 +1140,17 @@ mod tests {
 
     #[test]
     fn a_flat_scene_seen_from_above_has_no_surfaces_to_move_along() {
-        let folder = env::temp_dir().join(format!("laurus-editor-surfaces-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-surfaces");
+        let folder = scratch.folder();
         let folders = Folders {
-            sources: folder.clone(),
-            library: folder.clone(),
-            settings: folder.clone(),
-            saves: folder.clone(),
-            upscalers: folder.clone(),
+            sources: folder.to_path_buf(),
+            library: folder.to_path_buf(),
+            settings: folder.to_path_buf(),
+            saves: folder.to_path_buf(),
+            upscalers: folder.to_path_buf(),
             packs: folder.join("packs"),
         };
         let path = folder.join("scene.toml");
-
-        fs::create_dir_all(&folder).expect("a folder");
 
         for (plane, is_offered) in [
             ("", true),
@@ -1173,19 +1173,18 @@ mod tests {
                 assert_eq!(command.is_possible(&bench), is_offered, "{plane}");
             }
         }
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn a_game_is_held_and_led_on_only_while_one_plays() {
-        let folder = env::temp_dir().join(format!("laurus-editor-held-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-held");
+        let folder = scratch.folder();
         let folders = Folders {
-            sources: folder.clone(),
-            library: folder.clone(),
-            settings: folder.clone(),
-            saves: folder.clone(),
-            upscalers: folder.clone(),
+            sources: folder.to_path_buf(),
+            library: folder.to_path_buf(),
+            settings: folder.to_path_buf(),
+            saves: folder.to_path_buf(),
+            upscalers: folder.to_path_buf(),
             packs: folder.join("packs"),
         };
         let mut bench = Bench::new(Messages::default(), folders);

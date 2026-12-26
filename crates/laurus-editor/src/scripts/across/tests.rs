@@ -1,27 +1,24 @@
 use std::{
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::atomic::AtomicBool,
 };
 
 use laurus_asset::{
     Pack, Packing,
     files::{self, Laying},
 };
+use laurus_fuzz::Scratch;
 
 use super::{Asked, Bounds, Replacing, Searched, Stopped, ToReplace, searched};
 use crate::scripts::{Scripts, finding::Words};
 
-static FOLDERS: AtomicU64 = AtomicU64::new(0);
+fn folder() -> Scratch {
+    let scratch = Scratch::named("laurus-across");
 
-fn folder() -> PathBuf {
-    let turn = FOLDERS.fetch_add(1, Ordering::Relaxed);
-    let folder = env::temp_dir().join(format!("laurus-across-{}-{turn}", process::id()));
+    fs::create_dir_all(scratch.path("scripts")).expect("a folder");
 
-    fs::create_dir_all(folder.join("scripts")).expect("a folder");
-
-    folder
+    scratch
 }
 
 fn writes(folder: &Path, name: &str, text: &str) -> PathBuf {
@@ -62,20 +59,21 @@ fn names(found: &Searched) -> Vec<&str> {
 
 #[test]
 fn every_script_and_slang_file_is_searched_and_what_the_files_pane_leaves_out_is_not() {
-    let folder = folder();
+    let scratch = folder();
+    let folder = scratch.folder();
 
     writes(
-        &folder,
+        folder,
         "scripts/b.rhai",
         "let lamp = 1;\n\n  lamp + Lamp;\n",
     );
-    writes(&folder, "shaders/a.slang", "float lamp;\n");
-    writes(&folder, "scripts/quiet.rhai", "let x = 1;\n");
-    writes(&folder, ".hidden/c.rhai", "lamp\n");
-    writes(&folder, "scripts/.d.rhai", "lamp\n");
-    writes(&folder, "scene.toml", "lamp = 1\n");
+    writes(folder, "shaders/a.slang", "float lamp;\n");
+    writes(folder, "scripts/quiet.rhai", "let x = 1;\n");
+    writes(folder, ".hidden/c.rhai", "lamp\n");
+    writes(folder, "scripts/.d.rhai", "lamp\n");
+    writes(folder, "scene.toml", "lamp = 1\n");
 
-    let found = found(&asked(&folder, &[], Bounds::default()));
+    let found = found(&asked(folder, &[], Bounds::default()));
 
     assert_eq!(names(&found), ["scripts/b.rhai", "shaders/a.slang"]);
     assert_eq!(found.stopped, None);
@@ -90,14 +88,13 @@ fn every_script_and_slang_file_is_searched_and_what_the_files_pane_leaves_out_is
     assert_eq!(of_b.all, 3);
     assert_eq!(lines, [(1, "lamp"), (3, "lamp"), (3, "Lamp")]);
     assert_eq!(of_b.matches[1].shown, "lamp + Lamp;");
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]
 fn unsaved_texts_of_open_tabs_are_searched_as_they_stand() {
-    let folder = folder();
-    let path = writes(&folder, "scripts/a.rhai", "nothing\n");
+    let scratch = folder();
+    let folder = scratch.folder();
+    let path = writes(folder, "scripts/a.rhai", "nothing\n");
     let gone = folder.join("scripts/gone.rhai");
 
     let found = found(&asked(
@@ -108,37 +105,35 @@ fn unsaved_texts_of_open_tabs_are_searched_as_they_stand() {
 
     assert_eq!(names(&found), ["scripts/a.rhai", "scripts/gone.rhai"]);
     assert_eq!(&*found.files[0].searched, "typed lamp\n");
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]
 fn a_long_line_is_shown_around_its_match() {
-    let folder = folder();
+    let scratch = folder();
+    let folder = scratch.folder();
     let line = format!("{}lamp{}", "ż".repeat(300), "ó".repeat(300));
 
-    writes(&folder, "scripts/a.rhai", &line);
+    writes(folder, "scripts/a.rhai", &line);
 
-    let found = found(&asked(&folder, &[], Bounds::default()));
+    let found = found(&asked(folder, &[], Bounds::default()));
     let first = &found.files[0].matches[0];
 
     assert_eq!(&first.shown[first.bright.clone()], "lamp");
     assert!(first.shown.starts_with('…'));
     assert!(first.shown.ends_with('…'));
     assert!(first.shown.chars().count() < 170);
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]
 fn the_search_says_where_it_stopped_in_files_bytes_and_matches() {
-    let folder = folder();
+    let scratch = folder();
+    let folder = scratch.folder();
 
     for name in ["a.rhai", "b.rhai", "c.rhai"] {
-        writes(&folder, name, "lamp lamp lamp\n");
+        writes(folder, name, "lamp lamp lamp\n");
     }
 
-    let stops = |bounds| found(&asked(&folder, &[], bounds));
+    let stops = |bounds| found(&asked(folder, &[], bounds));
     let by_files = stops(Bounds {
         files: 2,
         ..Bounds::default()
@@ -161,27 +156,25 @@ fn the_search_says_where_it_stopped_in_files_bytes_and_matches() {
     assert_eq!(names(&by_matches), ["a.rhai", "b.rhai"]);
     assert_eq!(by_matches.files[1].matches.len(), 1);
     assert_eq!(by_matches.files[1].all, 3);
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]
 fn a_search_given_up_tells_nothing() {
-    let folder = folder();
+    let scratch = folder();
+    let folder = scratch.folder();
 
-    writes(&folder, "a.rhai", "lamp\n");
+    writes(folder, "a.rhai", "lamp\n");
 
-    let asked = asked(&folder, &[], Bounds::default());
+    let asked = asked(folder, &[], Bounds::default());
 
     assert!(searched(&asked, &AtomicBool::new(true)).is_none());
-
-    fs::remove_dir_all(&folder).ok();
 }
 
 #[test]
 fn what_is_of_a_pack_is_shown_and_never_replaced_in() {
-    let folder = folder();
-    let from = writes(&folder, "made.rhai", "lamp\n");
+    let scratch = folder();
+    let folder = scratch.folder();
+    let from = writes(folder, "made.rhai", "lamp\n");
     let pack = folder.join("packs/forest.laurus");
 
     fs::create_dir_all(folder.join("packs")).expect("a folder");
@@ -195,14 +188,14 @@ fn what_is_of_a_pack_is_shown_and_never_replaced_in() {
     )
     .expect("a pack");
     files::lay(
-        &folder,
+        folder,
         &[Laying {
             under: "packs/forest".into(),
             pack,
         }],
     );
 
-    let found = found(&asked(&folder, &[], Bounds::default()));
+    let found = found(&asked(folder, &[], Bounds::default()));
     let of_the_pack = found
         .files
         .iter()
@@ -227,22 +220,22 @@ fn what_is_of_a_pack_is_shown_and_never_replaced_in() {
     assert_eq!(done.matches, 0);
     assert!(done.written.is_empty() && done.failed.is_empty());
 
-    files::lay(&folder, &[]);
-    fs::remove_dir_all(&folder).ok();
+    files::lay(folder, &[]);
 }
 
 #[test]
 fn a_replacement_writes_closed_files_changes_open_tabs_and_leaves_what_changed_meanwhile() {
-    let folder = folder();
-    let closed = writes(&folder, "scripts/closed.rhai", "lamp; lamp;\n");
-    let changed = writes(&folder, "scripts/changed.rhai", "lamp\n");
-    let open = writes(&folder, "scripts/open.rhai", "lamp\n");
+    let scratch = folder();
+    let folder = scratch.folder();
+    let closed = writes(folder, "scripts/closed.rhai", "lamp; lamp;\n");
+    let changed = writes(folder, "scripts/changed.rhai", "lamp\n");
+    let open = writes(folder, "scripts/open.rhai", "lamp\n");
 
     let mut scripts = Scripts::default();
 
     scripts.opens(&open).expect("a tab");
 
-    let found = found(&asked(&folder, &[], Bounds::default()));
+    let found = found(&asked(folder, &[], Bounds::default()));
     let replacing = Replacing {
         words: lamp(),
         with: "lamps".to_owned(),
@@ -283,6 +276,4 @@ fn a_replacement_writes_closed_files_changes_open_tabs_and_leaves_what_changed_m
     assert!(tab.is_unsaved());
     assert!(tab.can_undo());
     assert_eq!(scripts.times_rewritten, 1);
-
-    fs::remove_dir_all(&folder).ok();
 }

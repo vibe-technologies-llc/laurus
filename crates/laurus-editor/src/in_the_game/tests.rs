@@ -1,6 +1,5 @@
-use std::{env, process};
-
 use glam::{DVec3, Vec3};
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_runtime::Folders;
 use laurus_scene::{Decal, Id, Place, Standing};
 
@@ -121,13 +120,14 @@ fn what_is_left_where_the_game_has_it_is_not_written() {
 #[test]
 fn a_mark_laid_on_a_moved_thing_hangs_where_it_was_let_go() {
     let scratch = Scratch::new("in-the-game-mark");
-    let folder = env::temp_dir().join(format!("laurus-editor-in-the-game-{}", process::id()));
+    let bench_scratch = FuzzScratch::named("laurus-editor-in-the-game");
+    let folder = bench_scratch.folder();
     let folders = Folders {
-        sources: folder.clone(),
-        library: folder.clone(),
-        settings: folder.clone(),
-        saves: folder.clone(),
-        upscalers: folder.clone(),
+        sources: folder.to_path_buf(),
+        library: folder.to_path_buf(),
+        settings: folder.to_path_buf(),
+        saves: folder.to_path_buf(),
+        upscalers: folder.to_path_buf(),
         packs: folder.join("packs"),
     };
     let mut bench = Bench::new(Messages::default(), folders);

@@ -652,8 +652,9 @@ mod fuzzed;
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::Path, process, sync::Arc};
+    use std::{fs, path::Path, sync::Arc};
 
+    use laurus_fuzz::Scratch;
     use laurus_scene::{Id, MadeClip};
 
     use super::{KIND, LONGEST_NAME, Reclipped, Unsaved, a_clip_as_text, a_clip_left, named_after};
@@ -692,9 +693,10 @@ path = \"/somewhere/hills.png\"
 drawn = \"../../hills.png\"
 ";
 
-        let settings = env::temp_dir().join(format!("laurus-editor-unsaved-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-unsaved");
+        let settings = scratch.folder();
         let scene = Path::new("/somewhere/scene.toml");
-        let unsaved = Unsaved::within(&settings);
+        let unsaved = Unsaved::within(settings);
 
         let (_, place) = unsaved.place_of(scene).expect("a place");
 
@@ -712,8 +714,6 @@ drawn = \"../../hills.png\"
             "{BEFORE}called = [[\"lamp\", \"lantern\"], [\"one\"], [\"no id\", \"two\"]]\n"
         ));
         let elsewhere = read(format!("{BEFORE}{LEADS_ELSEWHERE}"));
-
-        fs::remove_dir_all(&settings).ok();
 
         assert_eq!(before.text, "a scene");
         assert!(before.pictures.is_empty());

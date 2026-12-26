@@ -1,9 +1,10 @@
 use std::{
-    env, fs, process,
+    fs,
     time::{Duration, Instant},
 };
 
 use laurus_core::{Doing, Span};
+use laurus_fuzz::Scratch;
 use serde_json::Value;
 
 use super::traced;
@@ -149,9 +150,8 @@ fn how_long_frames_and_the_sound_took_are_counters() {
 #[test]
 fn a_file_is_written_whole_as_json_and_a_place_that_cannot_be_written_is_told() {
     let (frames, _) = held();
-    let folder = env::temp_dir().join(format!("laurus-traced-{}", process::id()));
-
-    fs::create_dir_all(&folder).expect("a folder");
+    let scratch = Scratch::named("laurus-traced");
+    let folder = scratch.folder();
 
     let into = file_for(&folder.join("frames"));
 
@@ -196,6 +196,4 @@ fn a_file_is_written_whole_as_json_and_a_place_that_cannot_be_written_is_told() 
     };
 
     assert!(finished.outcome.is_err());
-
-    fs::remove_dir_all(&folder).ok();
 }

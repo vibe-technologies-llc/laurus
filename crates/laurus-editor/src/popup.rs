@@ -36,13 +36,14 @@ pub fn over_the_bar<Shown>(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::{env, path::PathBuf, process};
+    use std::ops::{Deref, DerefMut};
 
     use egui::{
         Context, Event, Key, Modifiers, Pos2, RawInput, Rect, Ui,
         accesskit::{Node, NodeId, TreeUpdate},
         vec2,
     };
+    use laurus_fuzz::Scratch;
     use laurus_runtime::Folders;
 
     use crate::{aloud::is_read_from_now, bench::Bench, log::Messages, look};
@@ -50,19 +51,41 @@ pub(crate) mod tests {
     pub const SCENE: &str =
         "laurus = \"scene\"\nversion = 1\n\n[entities.post]\nplace.at = [1.0, 0.0, 0.0]\n";
 
-    pub fn a_bench(named: &str) -> Bench {
-        let folder: PathBuf =
-            env::temp_dir().join(format!("laurus-editor-bench-{named}-{}", process::id()));
+    pub struct BenchIn {
+        bench: Bench,
+        _scratch: Scratch,
+    }
+
+    impl Deref for BenchIn {
+        type Target = Bench;
+
+        fn deref(&self) -> &Bench {
+            &self.bench
+        }
+    }
+
+    impl DerefMut for BenchIn {
+        fn deref_mut(&mut self) -> &mut Bench {
+            &mut self.bench
+        }
+    }
+
+    pub fn a_bench(named: &str) -> BenchIn {
+        let scratch = Scratch::named(&format!("laurus-editor-bench-{named}"));
+        let folder = scratch.folder();
         let folders = Folders {
-            sources: folder.clone(),
-            library: folder.clone(),
-            settings: folder.clone(),
-            saves: folder.clone(),
-            upscalers: folder.clone(),
+            sources: folder.to_path_buf(),
+            library: folder.to_path_buf(),
+            settings: folder.to_path_buf(),
+            saves: folder.to_path_buf(),
+            upscalers: folder.to_path_buf(),
             packs: folder.join("packs"),
         };
 
-        Bench::new(Messages::default(), folders)
+        BenchIn {
+            bench: Bench::new(Messages::default(), folders),
+            _scratch: scratch,
+        }
     }
 
     pub struct Screen {

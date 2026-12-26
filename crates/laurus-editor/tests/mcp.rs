@@ -7,11 +7,8 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::unix::fs::{PermissionsExt as _, symlink},
     path::{Path, PathBuf},
-    process::{self, Child, ChildStdin, Command, Stdio},
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        mpsc::{Receiver, channel},
-    },
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::mpsc::{Receiver, channel},
     thread,
     time::{Duration, Instant},
 };
@@ -19,6 +16,7 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use glam::DVec3;
 use laurus_asset::Plain;
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_runtime::{Folders, GameToMod, WordTables, exported, hills_into};
 use laurus_scene::{Id, Lamp, MaterialFile, Model, Place, Registry, Scene};
 use serde_json::{Value, json};
@@ -123,7 +121,7 @@ fn each_frame(seconds) {
 }
 ";
 
-pub struct Scratch(PathBuf);
+pub struct Scratch(PathBuf, FuzzScratch);
 
 pub struct Client {
     program: Child,
@@ -141,16 +139,10 @@ fn where_drivers_keep_what_they_compiled() -> Option<PathBuf> {
 
 impl Scratch {
     pub fn made() -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let inner = FuzzScratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "mcp");
+        let folder = inner.path(NAME_OF_THE_PERSON);
 
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!(
-                "mcp-{}-{}",
-                process::id(),
-                MADE.fetch_add(1, Ordering::Relaxed)
-            ))
-            .join(NAME_OF_THE_PERSON);
-        let scratch = Self(folder);
+        let scratch = Self(folder, inner);
 
         for (file, text) in [
             (
@@ -171,7 +163,7 @@ impl Scratch {
     }
 
     pub fn project(&self) -> PathBuf {
-        self.0.join("orchard")
+        self.1.path(NAME_OF_THE_PERSON).join("orchard")
     }
 
     pub fn client(&self) -> Client {
@@ -262,14 +254,6 @@ impl Scratch {
         let text = fs::read_to_string(self.project().join(STREET)).expect("the scene");
 
         Scene::read(&text, &registry).expect("a scene")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        if let Some(made) = self.0.parent() {
-            fs::remove_dir_all(made).ok();
-        }
     }
 }
 

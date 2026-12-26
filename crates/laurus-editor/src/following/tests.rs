@@ -1,5 +1,6 @@
-use std::{env, fs, path::PathBuf, process};
+use std::{fs, path::PathBuf};
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
 use laurus_scene::{Id, Piece, Registry, Scene};
 
@@ -69,6 +70,7 @@ from = \"hut.toml\"
 ";
 pub(super) struct Village {
     pub(super) folder: PathBuf,
+    _scratch: Scratch,
     folders: Folders,
     registry: Registry,
 }
@@ -79,8 +81,8 @@ pub(super) fn id(text: &str) -> Id {
 
 impl Village {
     pub(super) fn of(named: &str, files: &[(&str, &str)]) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-following-{named}-{}", process::id()));
-        let within = |name: &str| folder.join("beside").join(name);
+        let scratch = Scratch::named(&format!("laurus-following-{named}"));
+        let within = |name: &str| scratch.path("beside").join(name);
 
         let village = Self {
             folders: Folders {
@@ -91,7 +93,8 @@ impl Village {
                 upscalers: within("data"),
                 packs: within("packs"),
             },
-            folder: folder.join("huts"),
+            folder: scratch.path("huts"),
+            _scratch: scratch,
             registry: Game::default().registry().clone(),
         };
 
@@ -140,12 +143,6 @@ impl Village {
 
     pub(super) fn following(&self, document: &Document) -> Following {
         Following::of(document, Some(&self.project()), &self.folders)
-    }
-}
-
-impl Drop for Village {
-    fn drop(&mut self) {
-        fs::remove_dir_all(self.folder.parent().expect("the scratch folder")).ok();
     }
 }
 

@@ -517,8 +517,9 @@ impl Tests {
 
 #[cfg(test)]
 mod outcomes {
-    use std::{fs, path::PathBuf, process, thread, time::Duration};
+    use std::{fs, thread, time::Duration};
 
+    use laurus_fuzz::Scratch;
     use laurus_runtime::{Folders, TestsChosen};
 
     use super::{State, Testing, rows_of_a_file};
@@ -527,19 +528,10 @@ mod outcomes {
     const PATIENCE: Duration = Duration::from_millis(20);
     const MOST_LOOKS: usize = 6000;
 
-    struct Scratch(PathBuf);
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
-        }
-    }
-
     fn a_project() -> Scratch {
-        let folder =
-            std::env::temp_dir().join(format!("laurus-editor-passed-over-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-passed-over");
 
-        fs::create_dir_all(folder.join("tests")).expect("a folder");
+        fs::create_dir_all(scratch.path("tests")).expect("a folder");
 
         for (file, text) in [
             (
@@ -552,10 +544,10 @@ mod outcomes {
                 "fn holds_it() {}\nfn skips_it() { pass_over(\"no second card\"); }\n",
             ),
         ] {
-            fs::write(folder.join(file), text).expect("a file");
+            scratch.write(file, text.as_bytes());
         }
 
-        Scratch(folder)
+        scratch
     }
 
     fn settled(testing: &mut Testing, now: &Now) {
@@ -577,17 +569,17 @@ mod outcomes {
     fn a_case_passed_over_has_a_look_of_its_own_and_is_named_so_to_a_reader() {
         let scratch = a_project();
         let folders = Folders {
-            sources: scratch.0.join("sources"),
-            library: scratch.0.join("library"),
-            settings: scratch.0.join("settings"),
-            saves: scratch.0.join("saves"),
-            upscalers: scratch.0.join("upscalers"),
-            packs: scratch.0.join("packs"),
+            sources: scratch.path("sources"),
+            library: scratch.path("library"),
+            settings: scratch.path("settings"),
+            saves: scratch.path("saves"),
+            upscalers: scratch.path("upscalers"),
+            packs: scratch.path("packs"),
         };
 
         let now = Now {
             as_it_stands: AsItStands {
-                place: scratch.0.clone(),
+                place: scratch.folder().to_path_buf(),
                 folders: folders.clone(),
                 listing: 0,
                 changes: 0,

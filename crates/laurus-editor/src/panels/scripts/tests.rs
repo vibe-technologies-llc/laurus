@@ -1,11 +1,7 @@
 use std::{
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     thread,
     time::Duration,
 };
@@ -15,6 +11,7 @@ use egui::{
     accesskit::{Action, ActionRequest, Role, TreeId, TreeUpdate},
     vec2,
 };
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles};
 use laurus_scene::{Registry, ecs::entity::Entity};
 use laurus_script::{Hook, Level, Onward, Settable, Shown, Simple, Standstill};
@@ -48,8 +45,6 @@ const LAMPS: &str = "fn lights() {\n    let lamp = 1;\n    lamp + lamp\n}\n";
 const SETTLES_IN: usize = 3;
 const MOST_WAITS: usize = 500;
 
-static FOLDERS: AtomicU64 = AtomicU64::new(0);
-
 fn document_of(scene: &Path, folders: &Folders) -> Document {
     let registry = Registry::default();
     let mut prefabs = PrefabFiles::beside(scene, folders);
@@ -67,13 +62,14 @@ struct Pane {
     answered: Option<Answer>,
     told: Option<TreeUpdate>,
     folder: PathBuf,
+    _scratch: Scratch,
     time: f64,
 }
 
 impl Pane {
     fn new() -> Self {
-        let turn = FOLDERS.fetch_add(1, Ordering::Relaxed);
-        let folder = env::temp_dir().join(format!("laurus-pane-{}-{turn}", process::id()));
+        let scratch = Scratch::named("laurus-pane");
+        let folder = scratch.folder().to_path_buf();
 
         fs::create_dir_all(folder.join("scripts")).expect("a folder");
         fs::write(
@@ -115,6 +111,7 @@ impl Pane {
             answered: None,
             told: None,
             folder,
+            _scratch: scratch,
             time: 0.0,
         }
     }

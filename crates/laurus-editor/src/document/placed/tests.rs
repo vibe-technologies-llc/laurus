@@ -2,9 +2,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::PathBuf,
-    process,
 };
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{Differs, Id, Lamp, Piece, Said, Scene};
 
@@ -70,13 +70,7 @@ lamp.lumens = 8
 place.at = [5, 0, 0]
 ";
 
-struct Project(PathBuf);
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Project(PathBuf, Scratch);
 
 fn headed(text: &str) -> String {
     format!("laurus = \"scene\"\nversion = 1\n{text}")
@@ -84,11 +78,8 @@ fn headed(text: &str) -> String {
 
 impl Project {
     fn new(named: &str, files: &[(&str, &str)]) -> Self {
-        let folder = std::env::temp_dir().join(format!("laurus-placed-{named}-{}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a folder");
-
-        let project = Self(folder);
+        let scratch = Scratch::named(&format!("laurus-placed-{named}"));
+        let project = Self(scratch.folder().to_path_buf(), scratch);
 
         for (file, text) in files {
             project.writes(file, text);
@@ -109,7 +100,7 @@ impl Project {
     }
 
     fn writes(&self, file: &str, text: &str) {
-        fs::write(self.0.join(file), headed(text)).expect("a file");
+        self.1.write(file, headed(text).as_bytes());
     }
 
     fn says(&self, file: &str) -> String {

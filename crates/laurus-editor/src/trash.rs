@@ -259,39 +259,35 @@ impl Trash {
 #[cfg(test)]
 mod tests {
     use std::{
-        env, fs,
+        fs,
         path::{Path, PathBuf},
-        process,
     };
+
+    use laurus_fuzz::Scratch as FuzzScratch;
 
     use super::{Trash, percent_encoded, put_into, renamed_once_seen_to_be_free, volume_of};
     use crate::error::Error;
 
-    struct Scratch(PathBuf);
+    struct Scratch(PathBuf, FuzzScratch);
 
     impl Scratch {
         fn new(named: &str) -> Self {
-            let folder = env::temp_dir().join(format!("laurus-trash-{named}-{}", process::id()));
+            let scratch = FuzzScratch::named(&format!("laurus-trash-{named}"));
+            let folder = scratch.folder().to_path_buf();
 
-            fs::create_dir_all(folder.join("project")).expect("a folder");
-            Self(folder)
+            fs::create_dir_all(scratch.path("project")).expect("a folder");
+            Self(folder, scratch)
         }
 
         fn write(&self, file: &str, text: &str) -> PathBuf {
-            let path = self.0.join("project").join(file);
+            let path = self.1.path("project").join(file);
 
             fs::write(&path, text).expect("a file");
             path
         }
 
         fn reads(&self, file: &str) -> String {
-            fs::read_to_string(self.0.join(file)).unwrap_or_else(|_| panic!("{file}"))
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
+            fs::read_to_string(self.1.path(file)).unwrap_or_else(|_| panic!("{file}"))
         }
     }
 

@@ -13,7 +13,7 @@ use crate::{
     dock::Pane,
     graphing::tests::Scratch,
     panels::tools,
-    popup::tests::{Screen, a_bench},
+    popup::tests::{BenchIn, Screen, a_bench},
     shortcuts::shortcuts,
 };
 
@@ -28,7 +28,7 @@ fn a_tool(name: &str, key: &str, takes: &str, body: &str) -> String {
     )
 }
 
-fn with_tools(named: &str) -> (Scratch, Bench) {
+fn with_tools(named: &str) -> (Scratch, BenchIn) {
     let scratch = Scratch::new(named);
     let document = scratch.opened(SCENE);
     let folder = scratch.folder().join("tools");

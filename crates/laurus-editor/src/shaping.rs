@@ -1068,20 +1068,17 @@ impl Stroking {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use laurus_fuzz::Scratch;
 
     use super::{Cannot, Sculpt, Shaping, to_be_written};
 
     #[test]
     fn a_picture_inside_an_exported_game_is_not_written_to() {
-        let pack = env::temp_dir().join(format!("laurus-editor-pack-{}.laurus", process::id()));
-        let beside = pack.with_file_name("hills.png");
-
-        fs::write(&pack, "").expect("a file");
+        let scratch = Scratch::named("laurus-editor-pack");
+        let pack = scratch.write("pack.laurus", b"");
+        let beside = scratch.path("hills.png");
 
         let within = to_be_written("hills.png", &pack.join("hills.png"));
-
-        fs::remove_file(&pack).ok();
 
         assert!(matches!(&within, Err(Cannot::IsInAPack { file }) if file == "hills.png"));
         assert_eq!(to_be_written("hills.png", &beside), Ok(None));

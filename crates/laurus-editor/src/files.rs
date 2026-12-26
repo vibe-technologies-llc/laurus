@@ -666,7 +666,7 @@ impl Files {
 #[cfg(test)]
 mod tests {
     use std::{
-        env, fs, process, thread,
+        fs, thread,
         time::{Duration, Instant},
     };
 
@@ -674,12 +674,14 @@ mod tests {
         Pack, Packing,
         files::{self, Laying},
     };
+    use laurus_fuzz::Scratch;
 
     use super::{Files, Found, Kind, OfAVoice};
 
     #[test]
     fn files_are_found_by_what_a_scene_would_call_them() {
-        let folder = env::temp_dir().join(format!("laurus-editor-files-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-files");
+        let folder = scratch.folder();
 
         fs::create_dir_all(folder.join("a/b")).expect("a folder");
         fs::create_dir_all(folder.join("fonts")).expect("a folder");
@@ -701,7 +703,7 @@ mod tests {
             fs::write(folder.join(file), []).expect("a file");
         }
 
-        let files = Files::within(&[&folder, &folder, &folder.join("nowhere")]);
+        let files = Files::within(&[folder, folder, &folder.join("nowhere")]);
 
         assert_eq!(
             files.of(Kind::Model).collect::<Vec<_>>(),
@@ -724,13 +726,12 @@ mod tests {
         assert_eq!(files.of(Kind::Script).count(), 0);
         assert_eq!(files.of(Kind::Video).count(), 2);
         assert_eq!(files.of(Kind::Font).count(), 2);
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn a_sound_says_which_languages_lie_beside_it_and_which_of_the_games_do_not() {
-        let folder = env::temp_dir().join(format!("laurus-editor-voices-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-voices");
+        let folder = scratch.folder();
 
         fs::create_dir_all(folder.join("said")).expect("a folder");
 
@@ -746,7 +747,7 @@ mod tests {
             fs::write(folder.join(file), []).expect("a file");
         }
 
-        let files = Files::within(&[&folder]);
+        let files = Files::within(&[folder]);
 
         assert_eq!(
             files.voices_of("said/hello.ogg"),
@@ -771,8 +772,6 @@ mod tests {
         );
         assert_eq!(files.voices_of("hum.ogg"), None);
         assert_eq!(files.voices_of("hum.low.ogg"), None);
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
@@ -822,9 +821,9 @@ mod tests {
 
     #[test]
     fn a_toml_file_that_says_it_is_no_scene_is_a_table_of_data() {
-        let folder = env::temp_dir().join(format!("laurus-files-data-{}", process::id()));
+        let scratch = Scratch::named("laurus-files-data");
+        let folder = scratch.folder();
 
-        fs::create_dir_all(&folder).expect("a folder");
         fs::write(folder.join("prices.toml"), "apple = 2\n").expect("a table");
         fs::write(
             folder.join("hall.toml"),
@@ -833,8 +832,6 @@ mod tests {
         .expect("a scene");
 
         let kinds = ["prices.toml", "hall.toml"].map(|file| Kind::of(&folder.join(file)));
-
-        fs::remove_dir_all(&folder).ok();
 
         assert_eq!(kinds, [Some(Kind::Data), Some(Kind::Scene)]);
         assert!(!Kind::Data.goes_into_a_scene());
@@ -852,7 +849,8 @@ mod tests {
 
     #[test]
     fn the_files_of_a_pack_laid_in_a_folder_are_listed_where_they_are_read() {
-        let folder = env::temp_dir().join(format!("laurus-editor-laid-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-laid");
+        let folder = scratch.folder();
         let pack = folder.join("packs/forest.laurus");
 
         fs::create_dir_all(folder.join("packs")).expect("a folder");
@@ -867,17 +865,17 @@ mod tests {
         )
         .expect("a pack");
 
-        let unlaid = Files::within(&[&folder]);
+        let unlaid = Files::within(&[folder]);
 
         files::lay(
-            &folder,
+            folder,
             &[Laying {
                 under: "packs/forest".into(),
                 pack,
             }],
         );
 
-        let laid = Files::within(&[&folder]);
+        let laid = Files::within(&[folder]);
         let sounds = |files: &Files| {
             files
                 .of(Kind::Sound)
@@ -888,13 +886,12 @@ mod tests {
         assert_eq!(sounds(&unlaid), ["hum.ogg"]);
         assert_eq!(sounds(&laid), ["hum.ogg", "packs/forest/sounds/wind.ogg"]);
         assert_eq!(laid.of(Kind::Scene).count(), 0);
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn new_folders_renames_and_deletions_reach_the_list_while_the_editor_is_open() {
-        let root = env::temp_dir().join(format!("laurus-files-{}-0", process::id()));
+        let scratch = Scratch::named("laurus-files");
+        let root = scratch.path("root");
         let mut files = Files::following(&[&root, &root]);
         let until = |files: &mut Files, names: &[&str]| {
             let began = Instant::now();

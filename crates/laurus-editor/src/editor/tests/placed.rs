@@ -1,5 +1,6 @@
-use std::{env, fs, path::Path, process};
+use std::{fs, path::Path};
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::Id;
 
@@ -77,7 +78,8 @@ fn stands_at(editor: &Editor, folder: &Path, scene: &str, chosen: Option<&str>) 
 
 #[test]
 fn a_prefab_is_opened_at_what_was_chosen_and_each_way_back_leads_to_where_one_was() {
-    let folder = env::temp_dir().join(format!("laurus-editor-goes-into-{}", process::id()));
+    let scratch = Scratch::named("laurus-editor-goes-into");
+    let folder = scratch.folder();
     let folders = Folders {
         sources: folder.join("sources"),
         library: folder.join("library"),
@@ -86,8 +88,6 @@ fn a_prefab_is_opened_at_what_was_chosen_and_each_way_back_leads_to_where_one_wa
         upscalers: folder.join("data"),
         packs: folder.join("packs"),
     };
-
-    fs::create_dir_all(&folder).expect("a folder");
 
     for (file, text) in [
         ("town.toml", TOWN),
@@ -101,9 +101,9 @@ fn a_prefab_is_opened_at_what_was_chosen_and_each_way_back_leads_to_where_one_wa
 
     is_opened(&mut editor, &folder.join("town.toml"));
     goes_into_the_prefab_of(&mut editor, "south/bell");
-    stands_at(&editor, &folder, "gate.toml", Some("bell"));
+    stands_at(&editor, folder, "gate.toml", Some("bell"));
     goes_into_the_prefab_of(&mut editor, "left");
-    stands_at(&editor, &folder, "lantern.toml", None);
+    stands_at(&editor, folder, "lantern.toml", None);
 
     if let Some(document) = &mut editor.bench.document {
         document.rename(&id("flame"), "Changed", crate::document::Hand(1));
@@ -132,22 +132,20 @@ fn a_prefab_is_opened_at_what_was_chosen_and_each_way_back_leads_to_where_one_wa
 
     editor.answered(Answer::LoseThen(then));
     asks_are_done(&mut editor);
-    stands_at(&editor, &folder, "lantern.toml", Some("flame"));
+    stands_at(&editor, folder, "lantern.toml", Some("flame"));
 
     for (scene, chosen) in [("gate.toml", "left/flame"), ("town.toml", "south/bell")] {
         editor.does(Ask::GoBack, None);
         asks_are_done(&mut editor);
-        stands_at(&editor, &folder, scene, Some(chosen));
+        stands_at(&editor, folder, scene, Some(chosen));
     }
 
     assert!(editor.bench.came_from.is_empty());
 
     goes_into_the_prefab_of(&mut editor, "south");
-    stands_at(&editor, &folder, "gate.toml", None);
+    stands_at(&editor, folder, "gate.toml", None);
     editor.does(Ask::OpenThis(folder.join("lantern.toml")), None);
     asks_are_done(&mut editor);
 
     assert!(editor.bench.came_from.is_empty());
-
-    fs::remove_dir_all(&folder).ok();
 }

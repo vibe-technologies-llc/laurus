@@ -1,6 +1,7 @@
-use std::{env, fs, path::Path, process};
+use std::{fs, path::Path};
 
 use glam::{DVec3, Vec3};
+use laurus_fuzz::Scratch;
 
 use super::{
     LONGEST_A_PLACE_NAME, MOST_PLACES, MOST_SCENES_WITH_PLACES, Standpoint, Unkept, Vantage,
@@ -57,13 +58,12 @@ fn names(memory: &Memory) -> Vec<&str> {
 #[test]
 fn a_memory_of_each_older_version_opens_with_no_places_and_is_written_with_those_kept_since() {
     for (named, older) in OF_VERSION {
-        let settings =
-            env::temp_dir().join(format!("laurus-editor-places-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-editor-places-{named}"));
+        let settings = scratch.folder();
 
-        fs::create_dir_all(&settings).expect("a folder");
         fs::write(settings.join(FILE), format!("laurus = \"editor\"\n{older}")).expect("a file");
 
-        let mut memory = Memory::within(&settings).expect("a memory");
+        let mut memory = Memory::within(settings).expect("a memory");
 
         assert!(memory.vantages(Path::new(SCENE)).is_empty(), "{named}");
         assert_eq!(memory.opened().len(), 1, "{named}");
@@ -74,9 +74,7 @@ fn a_memory_of_each_older_version_opens_with_no_places_and_is_written_with_those
         memory.keep().expect("written");
 
         let written = fs::read_to_string(settings.join(FILE)).expect("a file");
-        let again = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let again = Memory::within(settings).expect("a memory");
 
         assert!(
             written.starts_with("laurus = \"editor\"\nversion = 7\n"),

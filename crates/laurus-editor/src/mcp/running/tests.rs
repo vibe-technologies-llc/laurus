@@ -1,5 +1,6 @@
-use std::{collections::BTreeMap, fs, path::PathBuf, process, time::Instant};
+use std::{collections::BTreeMap, fs, path::PathBuf, time::Instant};
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, Opened, OwnTools, PrefabFiles};
 use laurus_scene::{Id, Lamp, Place, Value, Written};
 use laurus_script::{OwnTool, VERBS_OF_TOOLS, a_tool_begun};
@@ -22,6 +23,7 @@ const YARD: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\
 
 struct Yard {
     folder: PathBuf,
+    _scratch: Scratch,
     folders: Folders,
     ground: Ground,
     document: Document,
@@ -36,12 +38,8 @@ impl Yard {
     }
 
     fn of(named: &str, lies: &str) -> Self {
-        let folder =
-            std::env::temp_dir().join(format!("laurus-editor-tool-{named}-{}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        let folder = folder.canonicalize().expect("a scratch folder");
+        let scratch = Scratch::named(&format!("laurus-editor-tool-{named}"));
+        let folder = scratch.folder().canonicalize().expect("a scratch folder");
 
         for (file, text) in [("tree.toml", TREE), (SCENE, lies)] {
             fs::write(folder.join(file), text).expect("a scene");
@@ -68,6 +66,7 @@ impl Yard {
                 messages: Messages::default(),
             },
             folder,
+            _scratch: scratch,
             folders,
             document: Document::of(&path, scene, prefabs, registry),
             chosen: BTreeSet::new(),
@@ -111,12 +110,6 @@ impl Yard {
             .into_iter()
             .map(|message| message.said)
             .collect()
-    }
-}
-
-impl Drop for Yard {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 

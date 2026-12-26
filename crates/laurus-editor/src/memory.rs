@@ -737,12 +737,12 @@ mod fuzzed;
 #[cfg(test)]
 mod tests {
     use std::{
-        env, fs,
+        fs,
         path::Path,
-        process,
         time::{Duration, SystemTime},
     };
 
+    use laurus_fuzz::Scratch;
     use laurus_runtime::settings::{INVERT, QUALITY, SPEED};
 
     use super::{Eyed, FILE, MOST_OPENED, Memory, Visit};
@@ -864,18 +864,16 @@ shares = [1.5, 0.5]
 ";
 
     fn read_twice(named: &str, stored: &str) -> [Docks; 2] {
-        let settings = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-editor-{named}"));
+        let settings = scratch.folder();
 
-        fs::create_dir_all(&settings).expect("a folder");
-        fs::write(settings.join(FILE), stored).expect("a file");
+        scratch.write(FILE, stored.as_bytes());
 
-        let older = Memory::within(&settings).expect("a memory");
+        let older = Memory::within(settings).expect("a memory");
 
         older.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let again = Memory::within(settings).expect("a memory");
 
         [&older, &again].map(|memory| {
             let arranged = memory.arranged().expect("an arrangement");
@@ -933,17 +931,16 @@ shares = [1.5, 0.5]
 
     #[test]
     fn where_the_game_of_a_mod_is_is_remembered_for_each_mod() {
-        let settings = env::temp_dir().join(format!("laurus-editor-mods-{}", process::id()));
-        let mut memory = Memory::within(&settings).expect("nothing yet");
+        let scratch = Scratch::named("laurus-editor-mods");
+        let settings = scratch.folder();
+        let mut memory = Memory::within(settings).expect("nothing yet");
 
         memory.is_over_a_game(Path::new("/made/camp"), Path::new("/games/walk"));
         memory.is_over_a_game(Path::new("/made/snow"), Path::new("/games/walk"));
         memory.is_over_a_game(Path::new("/made/camp"), Path::new("/games/moved"));
         memory.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let again = Memory::within(settings).expect("a memory");
 
         for (made, game) in [
             ("/made/camp", Some("/games/moved")),
@@ -956,8 +953,9 @@ shares = [1.5, 0.5]
 
     #[test]
     fn the_snap_steps_are_remembered_and_what_is_none_of_those_offered_is_the_usual_one() {
-        let settings = env::temp_dir().join(format!("laurus-editor-snaps-{}", process::id()));
-        let mut memory = Memory::within(&settings).expect("nothing yet");
+        let scratch = Scratch::named("laurus-editor-snaps");
+        let settings = scratch.folder();
+        let mut memory = Memory::within(settings).expect("nothing yet");
 
         memory.steps = Steps {
             metres: 0.05,
@@ -966,7 +964,7 @@ shares = [1.5, 0.5]
         };
         memory.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
+        let again = Memory::within(settings).expect("a memory");
 
         assert_eq!(again.steps, memory.steps);
 
@@ -976,7 +974,7 @@ shares = [1.5, 0.5]
         )
         .expect("a file");
 
-        let nonsense = Memory::within(&settings).expect("a memory");
+        let nonsense = Memory::within(settings).expect("a memory");
 
         fs::write(
             settings.join(FILE),
@@ -984,9 +982,7 @@ shares = [1.5, 0.5]
         )
         .expect("a file");
 
-        let no_table = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let no_table = Memory::within(settings).expect("a memory");
 
         assert_eq!(nonsense.steps, Steps::default());
         assert_eq!(no_table.steps, Steps::default());
@@ -994,8 +990,9 @@ shares = [1.5, 0.5]
 
     #[test]
     fn the_workspace_one_was_in_is_the_one_opened_in() {
-        let settings = env::temp_dir().join(format!("laurus-editor-turned-{}", process::id()));
-        let mut memory = Memory::within(&settings).expect("nothing yet");
+        let scratch = Scratch::named("laurus-editor-turned");
+        let settings = scratch.folder();
+        let mut memory = Memory::within(settings).expect("nothing yet");
         let mut docks = Docks::default();
 
         docks.turns_to(Workspace::Measure);
@@ -1003,11 +1000,9 @@ shares = [1.5, 0.5]
         memory.is_arranged(docks.written(), docks.now(), docks.views_written());
         memory.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
+        let again = Memory::within(settings).expect("a memory");
         let arranged = again.arranged().expect("an arrangement");
         let opened = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref());
-
-        fs::remove_dir_all(&settings).ok();
 
         assert_eq!(opened.now(), Workspace::Measure);
         assert_eq!(opened.written(), docks.written());
@@ -1047,22 +1042,19 @@ shares = [1.5, 0.5]
     #[test]
     fn an_effect_seen_in_place_of_its_canvas_is_so_again_and_a_memory_that_never_said_so_has_both()
     {
-        let settings =
-            env::temp_dir().join(format!("laurus-editor-effect-larger-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-effect-larger");
+        let settings = scratch.folder();
 
-        fs::create_dir_all(&settings).expect("a folder");
-        fs::write(settings.join(FILE), OPENED_BEFORE_IT_SAID_WHEN).expect("a file");
+        scratch.write(FILE, OPENED_BEFORE_IT_SAID_WHEN.as_bytes());
 
-        let mut older = Memory::within(&settings).expect("a memory");
+        let mut older = Memory::within(settings).expect("a memory");
 
         assert!(!older.effects_play_over_the_canvas);
 
         older.effects_play_over_the_canvas = true;
         older.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let again = Memory::within(settings).expect("a memory");
 
         assert!(again.effects_play_over_the_canvas);
         assert_eq!(again.opened(), older.opened());
@@ -1070,29 +1062,28 @@ shares = [1.5, 0.5]
 
     #[test]
     fn that_things_are_turned_to_what_they_lie_on_is_kept_and_is_off_where_never_said() {
-        let settings = env::temp_dir().join(format!("laurus-editor-turned-to-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-turned-to");
+        let settings = scratch.folder();
 
-        fs::create_dir_all(&settings).expect("a folder");
-        fs::write(settings.join(FILE), OPENED_BEFORE_IT_SAID_WHEN).expect("a file");
+        scratch.write(FILE, OPENED_BEFORE_IT_SAID_WHEN.as_bytes());
 
-        let mut older = Memory::within(&settings).expect("a memory");
+        let mut older = Memory::within(settings).expect("a memory");
 
         assert!(!older.turns_to_surfaces);
 
         older.turns_to_surfaces = true;
         older.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let again = Memory::within(settings).expect("a memory");
 
         assert!(again.turns_to_surfaces);
     }
 
     #[test]
     fn what_was_opened_is_remembered_the_latest_first() {
-        let settings = env::temp_dir().join(format!("laurus-editor-memory-{}", process::id()));
-        let mut memory = Memory::within(&settings).expect("nothing yet");
+        let scratch = Scratch::named("laurus-editor-memory");
+        let settings = scratch.folder();
+        let mut memory = Memory::within(settings).expect("nothing yet");
 
         let at = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
 
@@ -1112,7 +1103,7 @@ shares = [1.5, 0.5]
         );
         memory.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
+        let again = Memory::within(settings).expect("a memory");
 
         assert_eq!(again, memory);
         assert_eq!(again.preview().quality, 2.0);
@@ -1136,21 +1127,19 @@ shares = [1.5, 0.5]
         fs::write(settings.join(FILE), "laurus = \"scene\"\nversion = 1").expect("a file");
 
         assert!(matches!(
-            Memory::within(&settings),
+            Memory::within(settings),
             Err(Error::Remembered { .. })
         ));
-
-        fs::remove_dir_all(&settings).ok();
     }
 
     #[test]
     fn a_scene_kept_before_there_were_views_stands_as_it_did_and_views_are_kept_beside_it() {
-        let settings = env::temp_dir().join(format!("laurus-editor-views-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-views");
+        let settings = scratch.folder();
 
-        fs::create_dir_all(&settings).expect("a folder");
-        fs::write(settings.join(FILE), TOWARD_NOT_OF_A_LENGTH_OF_ONE).expect("a file");
+        scratch.write(FILE, TOWARD_NOT_OF_A_LENGTH_OF_ONE.as_bytes());
 
-        let mut memory = Memory::within(&settings).expect("a memory");
+        let mut memory = Memory::within(settings).expect("a memory");
 
         let before = memory.stood_in(Path::new("/")).expect("a scene").clone();
         let mut docks = Docks::default();
@@ -1175,13 +1164,11 @@ shares = [1.5, 0.5]
         memory.is_arranged(docks.written(), docks.now(), docks.views_written());
         memory.keep().expect("written");
 
-        let again = Memory::within(&settings).expect("a memory");
+        let again = Memory::within(settings).expect("a memory");
         let arranged = again.arranged().expect("an arrangement");
         let mut opened = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
             .with_the_views(&arranged.views);
         let stood = again.stood_in(Path::new("/")).expect("a scene");
-
-        fs::remove_dir_all(&settings).ok();
 
         assert_eq!((stood.at, stood.toward), (before.at, before.toward));
         assert_eq!(stood.views, views);
@@ -1190,22 +1177,20 @@ shares = [1.5, 0.5]
 
     #[test]
     fn a_direction_that_was_made_a_unit_is_the_same_when_it_is_written_and_read_again() {
-        let settings = env::temp_dir().join(format!("laurus-editor-toward-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-toward");
+        let settings = scratch.folder();
 
-        fs::create_dir_all(&settings).expect("a folder");
-        fs::write(settings.join(FILE), TOWARD_NOT_OF_A_LENGTH_OF_ONE).expect("a file");
+        scratch.write(FILE, TOWARD_NOT_OF_A_LENGTH_OF_ONE.as_bytes());
 
-        let first = Memory::within(&settings).expect("a memory");
-
-        first.keep().expect("written");
-
-        let second = Memory::within(&settings).expect("a memory");
+        let first = Memory::within(settings).expect("a memory");
 
         first.keep().expect("written");
 
-        let third = Memory::within(&settings).expect("a memory");
+        let second = Memory::within(settings).expect("a memory");
 
-        fs::remove_dir_all(&settings).ok();
+        first.keep().expect("written");
+
+        let third = Memory::within(settings).expect("a memory");
 
         assert_eq!(second.stood, first.stood);
         assert_eq!(third.stood, first.stood);
@@ -1214,14 +1199,14 @@ shares = [1.5, 0.5]
 
     #[test]
     fn what_was_opened_before_the_memory_said_when_is_kept_in_its_order() {
-        let settings = env::temp_dir().join(format!("laurus-editor-older-{}", process::id()));
+        let scratch = Scratch::named("laurus-editor-older");
+        let settings = scratch.folder();
 
-        let nothing_yet = Memory::within(&settings).expect("an empty memory");
+        let nothing_yet = Memory::within(settings).expect("an empty memory");
 
-        fs::create_dir_all(&settings).expect("a folder");
-        fs::write(settings.join(FILE), OPENED_BEFORE_IT_SAID_WHEN).expect("a file");
+        scratch.write(FILE, OPENED_BEFORE_IT_SAID_WHEN.as_bytes());
 
-        let mut older = Memory::within(&settings).expect("a memory");
+        let mut older = Memory::within(settings).expect("a memory");
 
         let paths: Vec<&Path> = older
             .opened()
@@ -1244,9 +1229,7 @@ shares = [1.5, 0.5]
         older.keep().expect("written");
 
         let written = fs::read_to_string(settings.join(FILE)).expect("a file");
-        let again = Memory::within(&settings).expect("a memory");
-
-        fs::remove_dir_all(&settings).ok();
+        let again = Memory::within(settings).expect("a memory");
 
         assert!(
             written.starts_with("laurus = \"editor\"\nversion = 7\n"),

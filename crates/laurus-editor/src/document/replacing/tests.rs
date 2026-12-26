@@ -1,5 +1,6 @@
-use std::{env, fs, path::PathBuf, process};
+use std::path::PathBuf;
 
+use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, NamedAs, PrefabFiles};
 use laurus_scene::{Id, Lamp};
 
@@ -44,19 +45,11 @@ const LANTERN: &str = "
 lamp.lumens = 900.0
 ";
 
-struct Folder(PathBuf);
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
+struct Folder(PathBuf, Scratch);
 
 impl Folder {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-replacing-{named}-{}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a folder");
+        let scratch = Scratch::named(&format!("laurus-replacing-{named}"));
 
         for file in [
             "chair.glb",
@@ -68,7 +61,7 @@ impl Folder {
             "dusk.hdr",
             "night.hdr",
         ] {
-            fs::write(folder.join(file), b"here").expect("a file");
+            scratch.write(file, b"here");
         }
 
         for (file, text) in [
@@ -79,21 +72,23 @@ impl Folder {
         ] {
             let text = format!("laurus = \"scene\"\nversion = 1\n{text}");
 
-            fs::write(folder.join(file), text).expect("a scene");
+            scratch.write(file, text.as_bytes());
         }
 
-        Self(folder)
+        let folder = scratch.folder().to_path_buf();
+
+        Self(folder, scratch)
     }
 
     fn opened(&self) -> (Document, Shelves) {
-        let path = self.0.join("yard.toml");
+        let path = self.1.path("yard.toml");
         let folders = Folders {
             sources: self.0.clone(),
             library: self.0.clone(),
             settings: self.0.clone(),
             saves: self.0.clone(),
             upscalers: self.0.clone(),
-            packs: self.0.join("packs"),
+            packs: self.1.path("packs"),
         };
         let registry = Game::default().registry().clone();
 
@@ -102,7 +97,7 @@ impl Folder {
         let scene = prefabs.opened(&path, &registry).expect("a scene");
 
         let document = Document::of(&path, scene, prefabs, registry);
-        let shelves = Shelves::of(&document, &self.0);
+        let shelves = Shelves::of(&document, self.1.folder());
 
         (document, shelves)
     }

@@ -1,8 +1,8 @@
 use std::{
     collections::BTreeSet,
-    env, fs, mem, panic,
+    fs, mem, panic,
     path::{Path, PathBuf},
-    process, slice,
+    slice,
     time::Duration,
 };
 
@@ -10,6 +10,7 @@ use egui::{Pos2, pos2, vec2};
 use glam::DVec3;
 use laurus_asset::Plain;
 use laurus_color::ImageDescription;
+use laurus_fuzz::Scratch;
 use laurus_input::Reads;
 use laurus_platform::{
     ActionRequest, Button, Caps, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId,
@@ -175,6 +176,7 @@ view = {}
 
 struct Driven {
     folder: PathBuf,
+    _scratch: Scratch,
     editor: Box<Editor>,
     gpu: Gpu,
     stage: Box<Stage>,
@@ -206,7 +208,8 @@ impl Driven {
 
     fn with(named: &str, writes: impl FnOnce(&Path)) -> Option<Self> {
         let gpu = a_device()?;
-        let folder = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-editor-{named}"));
+        let folder = scratch.folder().to_path_buf();
         let path = folder.join("scene.toml");
         let folders = Folders {
             sources: folder.join("sources"),
@@ -217,7 +220,6 @@ impl Driven {
             packs: folder.join("packs"),
         };
 
-        fs::create_dir_all(&folder).expect("a folder");
         writes(&folder);
 
         let mut stage =
@@ -230,6 +232,7 @@ impl Driven {
 
         let mut driven = Self {
             folder,
+            _scratch: scratch,
             editor: Box::new(editor),
             gpu,
             stage: Box::new(stage),
@@ -453,12 +456,6 @@ impl Driven {
         self.frame(&[moved(from.lerp(to, 0.5))]);
         self.frame(&[moved(to)]);
         self.frame(&[button(Button::Left, Press::Released)]);
-    }
-}
-
-impl Drop for Driven {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 
