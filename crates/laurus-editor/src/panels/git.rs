@@ -1411,6 +1411,7 @@ fn branches(ui: &mut Ui, look: &Look, asks: &mut Vec<Ask>) {
 
                 if look::toggle(ui, is_on, branch.as_str()).clicked() && !is_on {
                     asks.push(Ask::SwitchTo(branch.clone()));
+                    ui.close();
                 }
             }
 
@@ -1466,6 +1467,7 @@ fn merges(ui: &mut Ui, look: &Look, is_free: bool, asks: &mut Vec<Ask>) {
                     .clicked()
                 {
                     asks.push(Ask::Merge(branch.clone()));
+                    ui.close();
                 }
             }
         })

@@ -20,7 +20,7 @@ use crate::{
     editor::{Editor, tests::aloud::without_a_name},
     log::Messages,
     look,
-    panels::git::{ASIDE, MANAGES_BRANCHES, MENDS_THE_LAST, MORE, TAKES_BACK},
+    panels::git::{ASIDE, MANAGES_BRANCHES, MENDS_THE_LAST, MERGES, MORE, TAKES_BACK},
     shortcuts::shortcuts,
     versions::Versions,
 };
@@ -478,4 +478,48 @@ fn a_branch_is_renamed_and_removed_by_keys_and_asked_about_where_commits_would_b
     told.enters(REMOVES_THE_BRANCH);
 
     assert_eq!(repository.branches().expect("branches"), [first]);
+}
+
+fn with_a_branch_ahead(named: &str) -> Told {
+    Told::with(named, |folder, repository| {
+        let first = repository
+            .branches()
+            .expect("branches")
+            .pop()
+            .expect("the first");
+
+        repository.make_branch("other").expect("a branch");
+        repository.switch_to("other").expect("switched");
+        fs::write(folder.join("a.md"), "a\n").expect("written");
+        repository
+            .commit_files(&["a.md".to_owned()], "A")
+            .expect("a commit");
+        repository.switch_to(&first).expect("switched back");
+    })
+}
+
+#[test]
+fn a_branch_switched_to_by_keys_leaves_no_menu_open() {
+    let mut told = with_a_branch_ahead("switched");
+
+    told.enters("Branch the project is on");
+    told.enters("other");
+
+    assert_eq!(told.read("a.md"), "a\n");
+    assert!(
+        !told.labels().contains(&MANAGES_BRANCHES),
+        "{:?}",
+        told.labels()
+    );
+}
+
+#[test]
+fn a_branch_merged_by_keys_leaves_no_menu_open() {
+    let mut told = with_a_branch_ahead("merged");
+
+    told.enters(MERGES);
+    told.enters("other");
+
+    assert_eq!(told.read("a.md"), "a\n");
+    assert!(!told.labels().contains(&"other"), "{:?}", told.labels());
 }
