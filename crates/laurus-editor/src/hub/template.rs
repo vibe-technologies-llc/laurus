@@ -110,5 +110,9 @@ pub fn template(
 
     look::named(ui, &response, name);
 
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+
     response.on_hover_text(said)
 }

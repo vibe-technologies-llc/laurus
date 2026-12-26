@@ -1,0 +1,22 @@
+[package]
+name = "game"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+laurus-runtime = { path = "engine/crates/laurus-runtime" }
+laurus-scene = { path = "engine/crates/laurus-scene" }
+laurus-script = { path = "engine/crates/laurus-script" }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
+
+[workspace]
+exclude = ["engine"]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+strip = "symbols"
+panic = "abort"
+trim-paths = "all"

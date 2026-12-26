@@ -1,0 +1,116 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 24.0
+sun_bearing = 150.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.plate-1]
+place = { at = [-2.0, -0.55, -2.0], scale = 1.2 }
+model.file = "models/box.glb"
+
+[entities.plate-2]
+place = { at = [2.0, -0.55, -2.0], scale = 1.2 }
+model.file = "models/box.glb"
+
+[entities.crate]
+place.at = [4.5, 0.5, 0.0]
+model.file = "models/box.glb"
+solid = {}
+body.kilograms = 30.0
+
+[entities.beacon]
+place.at = [0.0, 0.5, -5.0]
+model.file = "models/box.glb"
+solid = {}
+
+[entities.light]
+parent = "beacon"
+place.at = [0.0, 1.1, 0.0]
+model.file = "models/ball.glb"
+lamp = { lumens = 0.0, kelvin = 2600.0 }
+script.file = "scripts/beacon.rhai"
+
+[entities.someone-1]
+place.at = [-2.0, 0.01, 2.0]
+walker = {}
+person.is_played = true
+
+[entities.walks-1]
+parent = "someone-1"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips" }
+
+[entities.eyes-1]
+parent = "someone-1"
+place = { at = [0.0, 2.9, 3.0], pitch = -24.0 }
+view.field = 60.0
+
+[entities.someone-2]
+place.at = [2.0, 0.01, 2.0]
+walker = {}
+person.player = 2
+
+[entities.walks-2]
+parent = "someone-2"
+place.bearing = 180.0
+model.file = "models/figure.glb"
+motion = { clip = "stand", carries = "hips" }
+
+[entities.eyes-2]
+parent = "someone-2"
+place = { at = [0.0, 2.9, 3.0], pitch = -24.0 }
+view.field = 60.0
+
+[entities.status]
+panel = { stands = "bottom", wide = 1100.0 }
+words = { size = 24.0, stands = "middle" }
+script.file = "scripts/status.rhai"
+
+[entities.menu]
+panel = {
+    shown = false,
+    stands = "middle",
+    wide = 520.0,
+    within = 32.0,
+    gap = 12.0,
+    round = 16.0,
+    opacity = 0.9
+}
+script.file = "scripts/menu.rhai"
+
+[entities.title]
+parent = "menu"
+panel.rank = 1
+words = { says = "Play together", size = 34.0, stands = "middle" }
+
+[entities.host]
+parent = "menu"
+panel = { rank = 2, high = 52.0, round = 10.0 }
+words = { says = "Host a game", stands = "middle" }
+button.tells = "host"
+
+[entities.address]
+parent = "menu"
+panel = { rank = 3, high = 52.0, round = 10.0, within = 12.0 }
+words.says = "127.0.0.1"
+field = { hint = "Address or code of the host", most = 64 }
+button.tells = "address"
+
+[entities.join]
+parent = "menu"
+panel = { rank = 4, high = 52.0, round = 10.0 }
+words = { says = "Join", stands = "middle" }
+button.tells = "join"
+
+[entities.alone]
+parent = "menu"
+panel = { rank = 5, high = 52.0, round = 10.0 }
+words = { says = "Play alone", stands = "middle" }
+button.tells = "alone"

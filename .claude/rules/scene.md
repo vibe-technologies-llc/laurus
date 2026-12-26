@@ -194,8 +194,20 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   `subtitle_font` and `keys_in_code` (`interface.md`, `video.md`), `summary`, `description`, `made_by`, `homepage` and
   `licence` (for a shop, *Exporting*), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder,
   `tests` unsaid, `game-tests.md`).
-- **`laurus new` and the editor begin one alike** (`Opened::begun`) from a `Template` (`Walk`, taken by `new`, or `Empty`), with
-  `models/` and `definitions/` (`script.md`). What is there is never written over (`AlreadyThere`).
+- **`laurus new` and the editor begin one alike** (`Opened::begun`) from a `Template`, named by `new --from` and `Walk` unless
+  said, with the plain models it names, `definitions/` (`script.md`) and its own files. What is there is never written over
+  (`AlreadyThere`).
+- **A beginning is small enough to be read whole in a quarter of an hour**: `Empty`, `Walk`, `Flat` (a level from the side),
+  `Several` (a host and who joins) and `Plugin` (a cargo package in `program/`, `program_package`). The last three lie under
+  `crates/laurus-runtime/beginnings` as they are written and are carried in the program; each passes `laurus check` with
+  nothing found and has tests of its own (`tests/beginnings.rs`).
+  - **A package finds the engine at `program/engine`**, a link each person makes to the engine's source, with its lock file
+    copied beside; no path of anyone's machine and no address is written. Its `spins.rs` is also built into the runtime's
+    tests, and a test left out of the default run builds the whole package (`--run-ignored`).
+  - A plain `laurus` passes over the plugin's tests; the package's own program plays them (`game test <project>`).
+- **The guide is `docs/guide/`**, a page a subject, each on a beginning. Every fenced block says what it is (`sh`, or `add=`,
+  `new=` or `from=` a file of the project), and tests apply it, check and test the project and parse its commands
+  (`crates/laurus/src/guide.rs`).
 - **A named file is looked for** beside the scene, in the project (nearest `project.toml` above, `Opened::around`), then among
   the sources (`Roots`). An unreadable project is logged and passed over.
 - A word asks for a project's folder, a file, or a scene of `scenes/` by name (`scene_asked_for`).

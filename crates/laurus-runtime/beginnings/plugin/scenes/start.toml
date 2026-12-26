@@ -1,0 +1,40 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 140.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.post]
+place.at = [0.0, 0.5, -3.0]
+model.file = "models/box.glb"
+solid = {}
+
+[entities.top]
+place.at = [0.0, 1.6, -3.0]
+model.file = "models/box.glb"
+spins.degrees_a_second = 45.0
+
+[entities.pad]
+place.at = [0.0, 0.5, 0.0]
+solid = { size = [1.4, 1.0, 1.4], lets_through = true }
+script.file = "scripts/faster.rhai"
+
+[entities.plate]
+place = { at = [0.0, 0.009, 0.0], scale = 0.035 }
+model.file = "models/ground.glb"
+
+[entities.person]
+place.at = [0.0, 0.05, 3.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "person"
+place.at = [0.0, 1.65, 0.0]
+view = { rank = 10, field = 60.0 }

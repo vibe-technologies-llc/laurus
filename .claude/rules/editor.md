@@ -117,6 +117,9 @@ paths:
 
 - The last project leads, large, with the one accent button; others, then `TEMPLATES` (`Template`, `scene.md`), then samples.
   New project makes a folder of the name where the last project was, else home.
+- **A beginning's card says one line, read whole on the narrowest card** (`CARD`), held by a test with no card to draw on.
+  Cards wrap into as many rows as the window asks, on the hub and in the *New project* dialogue, which scrolls them where
+  the window is low.
 - *Make a mod of a game…* stands beside the templates, and a mod's folder is a card as a project's is (`mods.md`, *In the editor*).
 - Cards (`hub/card.rs`) list projects from the memory. A gone folder is shown as gone and does not open; removing a card touches
   nothing on disk.

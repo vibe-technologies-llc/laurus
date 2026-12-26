@@ -1,0 +1,94 @@
+laurus = "scene"
+version = 1
+
+[flat]
+high = 8.0
+
+[sky]
+sun_height = 40.0
+sun_bearing = 150.0
+
+[entities.ground-west]
+place.at = [2.0, -0.5, 0.0]
+shape = { wide = 14.0, high = 1.0, colour = [0.09, 0.16, 0.08] }
+solid.shape = "mesh"
+
+[entities.ground-east]
+place.at = [15.0, -0.5, 0.0]
+shape = { wide = 8.0, high = 1.0, colour = [0.09, 0.16, 0.08] }
+solid.shape = "mesh"
+
+[entities.ledge]
+place.at = [4.0, 1.15, 0.0]
+shape = { wide = 2.4, high = 0.3, round = 0.1, colour = [0.3, 0.18, 0.08] }
+solid = { shape = "mesh", is_a_platform = true }
+
+[entities.wall-west]
+place.at = [-5.25, 2.0, 0.0]
+shape = { wide = 0.5, high = 6.0, colour = [0.12, 0.12, 0.14] }
+solid.shape = "mesh"
+
+[entities.wall-east]
+place.at = [19.25, 2.0, 0.0]
+shape = { wide = 0.5, high = 6.0, colour = [0.12, 0.12, 0.14] }
+solid.shape = "mesh"
+
+[entities.runner]
+place.at = [-3.0, 0.02, 0.0]
+walker = { height = 1.0, width = 0.4, step = 0.2, kilograms = 50.0 }
+person = { pace = 4.0, hurry = 1.4, leap = 1.7, is_played = true }
+script.file = "scripts/runner.rhai"
+
+[entities.body]
+parent = "runner"
+place.at = [0.0, 0.38, 0.05]
+shape = { wide = 0.4, high = 0.7, round = 0.14, colour = [0.75, 0.2, 0.08] }
+
+[entities.head]
+parent = "runner"
+place.at = [0.0, 0.88, 0.06]
+shape = { wide = 0.34, high = 0.34, form = "disc", colour = [0.8, 0.55, 0.35] }
+
+[entities.eyes]
+parent = "runner"
+place.at = [0.0, 1.5, 0.0]
+view.rank = 2
+pans = { room_across = 1.5, room_up = 1.0, left = -5.5, right = 19.5, bottom = -2.0 }
+
+[entities.coin-1]
+place.at = [1.0, 0.55, 0.02]
+shape = { wide = 0.45, high = 0.45, form = "disc", colour = [1.0, 0.7, 0.05], nits = 300.0 }
+solid = { size = [0.5, 0.5, 0.5], lets_through = true }
+script.file = "scripts/coin.rhai"
+
+[entities.coin-2]
+place.at = [4.0, 1.75, 0.02]
+shape = { wide = 0.45, high = 0.45, form = "disc", colour = [1.0, 0.7, 0.05], nits = 300.0 }
+solid = { size = [0.5, 0.5, 0.5], lets_through = true }
+script.file = "scripts/coin.rhai"
+
+[entities.coin-3]
+place.at = [10.0, 1.2, 0.02]
+shape = { wide = 0.45, high = 0.45, form = "disc", colour = [1.0, 0.7, 0.05], nits = 300.0 }
+solid = { size = [0.5, 0.5, 0.5], lets_through = true }
+script.file = "scripts/coin.rhai"
+
+[entities.flag]
+place.at = [17.0, 1.0, 0.0]
+shape = { wide = 0.12, high = 2.0, colour = [0.6, 0.6, 0.65] }
+solid = { size = [0.6, 2.0, 1.0], lets_through = true }
+script.file = "scripts/flag.rhai"
+
+[entities.cloth]
+parent = "flag"
+place.at = [0.45, 0.72, 0.01]
+shape = {
+    form = "polygon",
+    points = "-0.39 0.28, 0.45 0.03, -0.39 -0.22",
+    colour = [0.05, 0.4, 0.75]
+}
+
+[entities.score]
+panel = { stands = "top", wide = 760.0 }
+words = { size = 32.0, stands = "middle" }
+script.file = "scripts/score.rhai"

@@ -4,7 +4,6 @@ use std::{
 };
 
 use laurus_asset::{
-    Plain,
     files::{self, Laying},
     write_whole,
 };
@@ -23,9 +22,13 @@ use crate::{
     verbs::SCRIPTED,
 };
 
+mod beginnings;
+
+pub use beginnings::Template;
+use beginnings::{EMPTY, MODELS};
+
 pub(crate) const FILE: &str = "project.toml";
 const SCENES: &str = "scenes";
-const MODELS: &str = "models";
 const FIRST_SCENE: &str = "scenes/start.toml";
 pub const DEFINED_IN: &str = "definitions";
 pub const TESTED_IN: &str = "tests";
@@ -33,91 +36,10 @@ pub const TOOLS_IN: &str = "tools";
 const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
 const HIGHEST: usize = 16;
 
-const PLAIN: [(&str, Plain); 6] = [
-    ("ground.glb", Plain::Ground),
-    ("box.glb", Plain::Box),
-    ("ball.glb", Plain::Ball),
-    ("cylinder.glb", Plain::Cylinder),
-    ("reed.glb", Plain::Reed),
-    ("figure.glb", Plain::Figure),
-];
-
-const START: &str = r#"laurus = "scene"
-version = 1
-
-[sky]
-sun_height = 38.0
-sun_bearing = 140.0
-
-[entities.ground]
-place.at = [0.0, -0.25, 0.0]
-model.file = "models/ground.glb"
-solid.size = [40.0, 0.5, 40.0]
-
-[entities.box]
-place = { at = [-0.8, 0.5, -3.0], bearing = 20.0 }
-model.file = "models/box.glb"
-solid = {}
-body = {}
-
-[entities.ball]
-place = { at = [1.1, 0.5, -2.4] }
-model.file = "models/ball.glb"
-solid = { shape = "ball", bounce = 0.6 }
-body = {}
-
-[entities.reed]
-place.at = [2.4, 0.0, -4.0]
-model.file = "models/reed.glb"
-motion.clip = "sway"
-
-[entities.view]
-place = { at = [3.6, 2.4, 3.2], bearing = -35.0, pitch = -16.0 }
-view = { rank = 1 }
-
-[entities.person]
-place.at = [0.0, 0.05, 3.0]
-walker = {}
-person.is_played = true
-
-[entities.eyes]
-parent = "person"
-place.at = [0.0, 1.65, 0.0]
-view = { rank = 10, field = 60.0 }
-"#;
-
-const EMPTY: &str = r#"laurus = "scene"
-version = 1
-
-[sky]
-
-[entities.view]
-place.at = [0.0, 1.7, 4.0]
-view = {}
-"#;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Template {
-    Empty,
-    #[default]
-    Walk,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opened {
     pub folder: PathBuf,
     pub project: Project,
-}
-
-impl Template {
-    pub const ALL: [Self; 2] = [Self::Empty, Self::Walk];
-
-    const fn first_scene(self) -> &'static str {
-        match self {
-            Self::Empty => EMPTY,
-            Self::Walk => START,
-        }
-    }
 }
 
 pub fn making_of(project: &Project) -> Making {
@@ -225,12 +147,16 @@ impl Opened {
             });
         }
 
+        let mut project = Project::named(name, FIRST_SCENE);
+
+        project.program_package = template.program_package().map(str::to_owned);
+
         let opened = Self {
             folder: folder.to_owned(),
-            project: Project::named(name, FIRST_SCENE),
+            project,
         };
 
-        for (file, plain) in PLAIN {
+        for &(file, plain) in template.plain_models() {
             let path = folder.join(MODELS).join(file);
 
             if !path.exists() {
@@ -238,8 +164,12 @@ impl Opened {
             }
         }
 
-        if !folder.join(FIRST_SCENE).exists() {
-            written(&folder.join(FIRST_SCENE), template.first_scene().as_bytes())?;
+        for &(file, text) in template.files() {
+            let path = folder.join(file);
+
+            if !path.exists() {
+                written(&path, text.as_bytes())?;
+            }
         }
 
         definitions_written(&Game::default().scripting(), &opened.definitions())?;
@@ -405,7 +335,7 @@ mod tests {
     use laurus_scene::Project;
     use laurus_script::{DEFINITIONS, Gives, Said, Verb};
 
-    use super::{EMPTY, Opened, START, Template, begin_a_scene, scene_asked_for};
+    use super::{Opened, Template, begin_a_scene, scene_asked_for};
     use crate::{
         error::Error,
         game::{Bound, Game},
@@ -538,18 +468,27 @@ mod tests {
     }
 
     #[test]
-    fn a_project_is_begun_from_each_template_with_its_own_first_scene() {
+    fn a_project_is_begun_from_each_template_with_its_own_files_and_models() {
         let scratch = Scratch::new("templates");
 
         for template in Template::ALL {
-            let folder = scratch.0.join(format!("{template:?}"));
+            let folder = scratch.0.join(template.name());
 
             let begun = Opened::begun(&folder, "Begun", template).expect("a project");
-            let first = fs::read_to_string(begun.first_scene().expect("a scene")).expect("a file");
 
-            assert_eq!(first, template.first_scene());
-            assert!(folder.join("models/ground.glb").is_file());
+            assert_eq!(Template::named(template.name()), Some(template));
+            assert!(begun.first_scene().expect("a scene").is_file());
+
+            for &(file, text) in template.files() {
+                assert_eq!(fs::read_to_string(folder.join(file)).expect("a file"), text);
+            }
+
+            for &(file, _) in template.plain_models() {
+                assert!(folder.join("models").join(file).is_file());
+            }
         }
+
+        assert_eq!(Template::named("Walk"), None);
     }
 
     #[test]
@@ -601,8 +540,12 @@ mod tests {
     fn what_is_begun_with_is_written_as_the_engine_writes_it() {
         let game = Game::default();
 
-        for text in [START, EMPTY] {
-            laurus_scene::Scene::read(text, game.registry()).expect("a scene");
+        for template in Template::ALL {
+            for &(file, text) in template.files() {
+                if file.starts_with("scenes/") {
+                    laurus_scene::Scene::read(text, game.registry()).expect("a scene");
+                }
+            }
         }
 
         let scratch = Scratch::new("scene");

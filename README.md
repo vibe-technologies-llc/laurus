@@ -18,6 +18,11 @@ built in its editor, and a game has a menu for its graphics, sound and controls 
 - **Editor and scripting**: an editor on the same renderer, and rhai behind a scripting seam.
 - **Platforms**: Linux on Wayland and PipeWire first; Windows to follow.
 
+## Making games
+
+[The guide](docs/guide/README.md) goes from a first scene in 3D and in 2D to a first script, playing together, a plugin
+and an exported game.
+
 ## Requirements
 
 - Stable Rust, plus nightly `rustfmt` for the formatter
@@ -73,7 +78,7 @@ cargo run --release -p laurus-editor               # start the editor on its hub
 cargo run --release -p laurus-editor -- sponza     # edit a scene
 cargo run --release -p laurus -- capture sponza    # write sponza.png
 cargo run --release -p laurus -- film arrival      # make a film of its cutscene, arrival.webm
-cargo run --release -p laurus -- new my-game       # begin a project (or with --mod-of a mod)
+cargo run --release -p laurus -- new my-game       # begin a project (--from says of what; with --mod-of a mod)
 cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
 cargo run --release -p laurus -- cook my-game      # cook all it needs before it is opened
 cargo run --release -p laurus -- sweep             # what can go of the library of cooked files

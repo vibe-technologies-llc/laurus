@@ -174,6 +174,16 @@ fn with_nothing_to_open_the_editor_starts_on_the_hub() {
     assert!(driven.editor.face.cut_short.is_empty());
 }
 
+const fn only_in(template: Template) -> &'static str {
+    match template {
+        Template::Empty => "view",
+        Template::Walk => "person",
+        Template::Flat => "runner",
+        Template::Several => "someone-1",
+        Template::Plugin => "pad",
+    }
+}
+
 #[test]
 fn a_project_begun_from_each_template_on_the_hub_opens() {
     let Some(mut driven) = Driven::new("hub-begins") else {
@@ -216,15 +226,7 @@ fn a_project_begun_from_each_template_on_the_hub_opens() {
         let entities = &driven.document().scene().entities;
 
         assert!(driven.editor.hub.is_none());
-        assert!(entities.contains_key(&id("view")));
-        assert_eq!(
-            entities.contains_key(&id("person")),
-            template == Template::Walk
-        );
-        assert_eq!(
-            entities.contains_key(&id("ground")),
-            template == Template::Walk
-        );
+        assert!(entities.contains_key(&id(only_in(template))));
 
         driven.click_on("Scene");
         driven.click_on("Close project");

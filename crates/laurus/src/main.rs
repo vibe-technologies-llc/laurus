@@ -4,6 +4,9 @@ mod checking;
 mod error;
 #[cfg(target_os = "linux")]
 mod filming;
+#[cfg(test)]
+#[expect(dead_code)]
+mod guide;
 mod log;
 #[cfg(target_os = "linux")]
 mod looking;
@@ -44,8 +47,8 @@ mod here {
         Bound, Capture, Culled, CulledClusters, Deck, Drawn, FRAMES_THE_TRUTH_SETTLES_OVER,
         Folders, Game, GameToMod, Gpu, HeldFor, Lags, Language, Layout, MeetingPlace, Metering,
         Net, NetworkConditions, OnShow, Opened, Reaches, Report, Role, Room, Scenario, Score,
-        Scored, Server, Session, Shipping, Size, Spent, SpokenIn, Stage, Step, Streaming, Template,
-        Timed, Validation, VoicedIn, account_into, block_into, captured, captured_metered,
+        Scored, Server, Session, Shipping, Size, Spent, SpokenIn, Stage, Step, Streaming, Timed,
+        Validation, VoicedIn, account_into, block_into, captured, captured_metered,
         costs_of_a_stage_played, data_home_of_this_person, definitions_written, entry_installed,
         entry_removed, exported_with, hills_into, key_of_this_person, network_played_over,
         pack_made, packed_beside, plain_into, plant_into, reference_written,
@@ -382,13 +385,13 @@ mod here {
                 println!("{}", folder.display());
             }
 
-            Asked::New { folder } => {
+            Asked::New { folder, template } => {
                 let name = folder
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
 
-                let begun = Opened::begun(&folder, &name, Template::Walk)?;
+                let begun = Opened::begun(&folder, &name, template)?;
 
                 println!(
                     "{} opens {}",

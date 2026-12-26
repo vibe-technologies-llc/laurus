@@ -30,6 +30,13 @@ pub enum Error {
     FilmStopped,
     #[error("no folder was named to begin a project in")]
     NoFolder,
+    #[error("there is no beginning called {word}; there are {}", known.join(", "))]
+    NoSuchBeginning {
+        word: String,
+        known: Vec<&'static str>,
+    },
+    #[error("a mod is begun over its game and not from a beginning")]
+    ModBegunFrom,
     #[error("no folder was named to make a pack of")]
     NothingToPack,
     #[error("no mod was named to check over the game")]

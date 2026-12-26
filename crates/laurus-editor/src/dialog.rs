@@ -23,7 +23,7 @@ use crate::{
     filming::{SIZES, ToFilm},
     following::{Following, Follows},
     glyph::Icon,
-    hub::{TEMPLATES, by_its_end, from_home},
+    hub::{CARD, TEMPLATES, by_its_end, from_home},
     keys::{OfTheProject, asks_for_a_key, group, room_of_a_label},
     lettering::listed_voices,
     look,
@@ -58,6 +58,7 @@ pub const COMMITS_WITH_LFS: &str = "Commit with Git LFS";
 pub const FILMS: &str = "Film";
 pub const FILMS_INTO: &str = "Into";
 const SHARE_FOR_WHAT_IS_FORGONE: f32 = 0.4;
+const SHARE_FOR_THE_BEGINNINGS: f32 = 0.45;
 pub const MAKES_THE_EFFECT: &str = "Make the effect";
 pub const COMMITS_WHOLE: &str = "Commit whole";
 pub const FREES: &str = "Free them";
@@ -365,11 +366,12 @@ impl Dialog {
     pub fn show(&mut self, context: &Context, events: &[Event]) -> Option<Answer> {
         let listened = self.listens();
         let widest = match self {
-            Self::OfTheProject(_) => look::WIDE_DIALOG,
-            Self::NewProject { .. }
-            | Self::NewMod(_)
-            | Self::WhereTheGameIs(_)
-            | Self::Open { .. } => look::DIALOG + look::MENU * 0.4,
+            Self::OfTheProject(_) | Self::NewProject { .. } => look::WIDE_DIALOG,
+
+            Self::NewMod(_) | Self::WhereTheGameIs(_) | Self::Open { .. } => {
+                look::DIALOG + look::MENU * 0.4
+            }
+
             _ => look::DIALOG,
         };
 
@@ -889,6 +891,31 @@ fn folder_named(name: &str) -> Option<&str> {
     (is_one_folder && !name.is_empty()).then_some(name)
 }
 
+fn begins_from(ui: &mut Ui, template: &mut Template) {
+    let across = ((ui.available_width() + look::PAD) / (CARD + look::PAD))
+        .floor()
+        .max(1.0);
+    let card = ((ui.available_width() + look::PAD) / across - look::PAD).floor();
+    let room = ui.ctx().content_rect().height() * SHARE_FOR_THE_BEGINNINGS;
+
+    ScrollArea::vertical().max_height(room).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = vec2(look::PAD, look::PAD);
+
+        for row in TEMPLATES.chunks(across as usize) {
+            ui.horizontal_top(|ui| {
+                for (this, name, said, icon) in row {
+                    let chosen = template == this;
+                    let shown = crate::hub::template(ui, (card, chosen), *icon, name, said);
+
+                    if shown.clicked() {
+                        *template = *this;
+                    }
+                }
+            });
+        }
+    });
+}
+
 fn begins(
     ui: &mut Ui,
     template: &mut Template,
@@ -898,21 +925,8 @@ fn begins(
     headed(ui, "New project", "");
 
     let mut entered = false;
-    let across = TEMPLATES.len() as f32;
-    let card = ((ui.available_width() + look::PAD) / across - look::PAD).floor();
 
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = look::PAD;
-
-        for (this, name, said, icon) in TEMPLATES {
-            let chosen = *template == this;
-            let shown = crate::hub::template(ui, (card, chosen), icon, name, said);
-
-            if shown.clicked() {
-                *template = this;
-            }
-        }
-    });
+    begins_from(ui, template);
     ui.add_space(look::PAD);
     ui.spacing_mut().item_spacing.y = look::SMALL;
 

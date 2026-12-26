@@ -18,7 +18,8 @@ pub mod shelf;
 mod template;
 
 pub use album::{Album, Portrayed, picture_of_a_scene};
-use card::{CARD, Card};
+pub(crate) use card::CARD;
+use card::Card;
 #[cfg(test)]
 pub use card::{NO_PICTURE, OPENS_THE_LATEST};
 pub use card::{by_its_end, from_home};
@@ -26,18 +27,36 @@ use history::{Histories, Standing};
 use shelf::Shelf;
 pub use template::template;
 
-pub const TEMPLATES: [(Template, &str, &str, Icon); 2] = [
+pub const TEMPLATES: [(Template, &str, &str, Icon); 5] = [
     (
         Template::Empty,
         "Empty",
-        "A sky, a view and the plain shapes to build with",
+        "A sky, a view and plain shapes",
         Icon::Scene,
     ),
     (
         Template::Walk,
         "Walk",
-        "A lit ground and a person who walks it",
+        "A lit ground and a person who walks",
         Icon::Person,
+    ),
+    (
+        Template::Flat,
+        "Flat",
+        "A level from the side, with coins",
+        Icon::Tiles,
+    ),
+    (
+        Template::Several,
+        "Several",
+        "Two players: a host and who joins",
+        Icon::Talk,
+    ),
+    (
+        Template::Plugin,
+        "Plugin",
+        "A part and a verb of its own in Rust",
+        Icon::Part,
     ),
 ];
 pub const BEGINS: &str = "Begin a project";
@@ -59,6 +78,29 @@ pub struct Hub {
 
 pub fn takes_off(name: &str) -> String {
     format!("Remove {name} from the list")
+}
+
+fn begins_anew(ui: &mut Ui, (across, card): (usize, f32), asks: &mut Vec<Ask>) {
+    let projects =
+        TEMPLATES.map(|(this, name, said, icon)| (Ask::NewProject(this), icon, name, said));
+    let offered: Vec<_> = projects
+        .into_iter()
+        .chain([(Ask::NewMod, Icon::Pack, MAKES_A_MOD, OF_A_MOD)])
+        .collect();
+
+    for (row, offered) in offered.chunks(across).enumerate() {
+        if row > 0 {
+            ui.add_space(look::SPACE);
+        }
+
+        ui.horizontal_top(|ui| {
+            for (asked, icon, name, said) in offered {
+                if template(ui, (card, false), *icon, name, said).clicked() {
+                    asks.push(asked.clone());
+                }
+            }
+        });
+    }
 }
 
 fn heading(ui: &mut Ui, said: &str) {
@@ -218,18 +260,53 @@ impl Hub {
         }
 
         heading(ui, BEGINS);
-        ui.horizontal_top(|ui| {
-            for (this, name, said, icon) in TEMPLATES {
-                if template(ui, (card, false), icon, name, said).clicked() {
-                    asks.push(Ask::NewProject(this));
-                }
-            }
-
-            if template(ui, (card, false), Icon::Pack, MAKES_A_MOD, OF_A_MOD).clicked() {
-                asks.push(Ask::NewMod);
-            }
-        });
+        begins_anew(ui, (across as usize, card), asks);
 
         self.shelf.show(ui, (across as usize, card), asks);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Context, FontId, Pos2, RawInput, Rect, vec2};
+
+    use super::{CARD, TEMPLATES};
+    use crate::look;
+
+    const HIGH_AS_A_LINE: f32 = 20.0;
+    const TOO_LONG_FOR_A_CARD: &str = "A sky, a view and all of the plain shapes to build with";
+
+    fn cut_short_on_the_narrowest_card<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+        let context = Context::default();
+        let mut cut = Vec::new();
+
+        look::dressed(&context);
+
+        let mut output = context.run_ui(RawInput::default(), |ui| {
+            let across = CARD - 2.0 * look::SPACE;
+            let line = Rect::from_min_size(Pos2::ZERO, vec2(across, HIGH_AS_A_LINE));
+            let font = FontId::proportional(look::SMALL_TYPE);
+
+            cut = lines
+                .iter()
+                .copied()
+                .filter(|said| look::said_in(ui, line, said, look::QUIET, font.clone()))
+                .collect();
+        });
+
+        output.textures_delta.clear();
+
+        cut
+    }
+
+    #[test]
+    fn what_a_card_of_a_beginning_says_is_read_whole_on_the_narrowest_one() {
+        let said = TEMPLATES.map(|(_, _, said, _)| said);
+
+        let cut = cut_short_on_the_narrowest_card(&said);
+        let of_a_long_one = cut_short_on_the_narrowest_card(&[TOO_LONG_FOR_A_CARD]);
+
+        assert_eq!(cut, Vec::<&str>::new());
+        assert_eq!(of_a_long_one, [TOO_LONG_FOR_A_CARD]);
     }
 }

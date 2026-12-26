@@ -21,6 +21,10 @@ filter = "test(/^(importing|clusters|parkour|metering|holed|grained|heard|leaves
 priority = 50
 
 [[profile.default.overrides]]
+filter = "package(laurus-runtime) & test(=beginnings::the_program_of_the_plugin_beginning_is_built_and_plays_its_tests)"
+slow-timeout = { period = "5m", terminate-after = 6 }
+
+[[profile.default.overrides]]
 filter = "test(=net::tests::seeds::every_test_of_the_network_holds_over_as_many_seeds_as_one_likes)"
 threads-required = "num-test-threads"
 slow-timeout = "6h"

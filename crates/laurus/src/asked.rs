@@ -8,7 +8,7 @@ use std::{
 use laurus_runtime::{
     Block, Brand, GRAIN_TOO_FINE_TO_SEE, Language, Latency, Lighting, MOST_FRAMES_UNTIL_CLEAN,
     MadeUp, MeetingCode, NetworkConditions, OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES,
-    Sample, Shooting, Size, Subject, UpscaledBy,
+    Sample, Shooting, Size, Subject, Template, UpscaledBy,
     settings::{understood, understood_while_made},
 };
 
@@ -40,7 +40,7 @@ pub const HELP: &str =
        [--mod file.laurus]
 laurus serve <scene> [--port n] [--network ...] [--mod file.laurus]
 laurus rendezvous [--port n]
-laurus new <folder>
+laurus new <folder> [--from empty|walk|flat|several|plugin]
 laurus new <folder> --mod-of <game>
 laurus export [project] [--out folder] [--program file] [--sizes file.json] [--from-scratch] [--anyway]
               [--one-file]
@@ -88,8 +88,11 @@ it back where the device has them. --latency usual lets the queue fill, and so d
 its settings and low_latency = false in preferences.toml.
 A game shows every picture whole. With tears = true in preferences.toml, or Allow tearing in its
 settings, one that fills the screen is shown as soon as it is drawn, over half of the one before.
-New begins a project: a scene to walk about in and a few plain shapes to build with. With --mod-of it
-begins a mod over the game named instead, the folder of an export or of a project that takes mods.
+New begins a project from the beginning --from names, walk unless said: empty, a sky and a view;
+walk, a scene to walk about in with a few plain shapes to build with; flat, a level seen from the
+side with a leap, coins and a flag; several, two people who play together, with menus to host and
+join; plugin, a game with a part and a verb of its own in Rust. With --mod-of it begins a mod over
+the game named instead, the folder of an export or of a project that takes mods.
 
 Hills writes the heights of hills that rain has worn, for a terrain to be laid out by: as many
 samples to a side as are asked for, 1025 unless said, and other hills for another number.
@@ -381,6 +384,7 @@ pub enum Asked {
 
     New {
         folder: PathBuf,
+        template: Template,
     },
 
     NewMod {
@@ -576,6 +580,7 @@ struct Options {
     remove_entry: bool,
     over: Option<PathBuf>,
     mod_of: Option<PathBuf>,
+    begun_from: Option<String>,
     samples: Option<u32>,
     number: Option<u32>,
     removes: bool,
@@ -676,6 +681,13 @@ fn plant(word: &str) -> Result<Plant> {
             word: word.to_owned(),
             known: Plant::ALL.map(Plant::name).to_vec(),
         })
+}
+
+fn beginning(word: &str) -> Result<Template> {
+    Template::named(word).ok_or_else(|| Error::NoSuchBeginning {
+        word: word.to_owned(),
+        known: Template::ALL.map(Template::name).to_vec(),
+    })
 }
 
 fn plain(word: &str) -> Result<Plain> {
@@ -891,6 +903,7 @@ impl Options {
                 "--remove-entry" => options.remove_entry = true,
                 "--over" => options.over = Some(value()?.into()),
                 "--mod-of" => options.mod_of = Some(value()?.into()),
+                "--from" => options.begun_from = Some(value()?),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
@@ -1165,6 +1178,10 @@ impl Asked {
                 from: PathBuf::from(from),
             }),
 
+            ["new", _] if options.mod_of.is_some() && options.begun_from.is_some() => {
+                Err(Error::ModBegunFrom)
+            }
+
             ["new", folder] if options.mod_of.is_some() => Ok(Self::NewMod {
                 folder: PathBuf::from(folder),
                 game: options.mod_of.unwrap_or_default(),
@@ -1172,6 +1189,10 @@ impl Asked {
 
             ["new", folder] => Ok(Self::New {
                 folder: PathBuf::from(folder),
+                template: options
+                    .begun_from
+                    .as_deref()
+                    .map_or_else(|| Ok(Template::default()), beginning)?,
             }),
 
             ["export", project @ ..] if project.len() <= 1 => {
@@ -1343,11 +1364,14 @@ mod tests {
     use laurus_runtime::{
         Aspect, Block, GRAIN_TOO_FINE_TO_SEE, Latency, Lighting, MeetingCode, NetworkConditions,
         NetworkUnsaid, OnShow, PORT, Plain, Plant, Rate, Role, SAMPLES, Shooting, Size, Subject,
-        UpscaledBy,
+        Template, UpscaledBy,
     };
 
     use super::{Asked, Film, Told, Wants};
-    use crate::error::{Error, Result};
+    use crate::{
+        error::{Error, Result},
+        guide::{Does, PAGES, blocks},
+    };
 
     fn asked(line: &str) -> Result<Asked> {
         Asked::by(line.split_whitespace().map(str::to_owned))
@@ -2227,6 +2251,76 @@ mod tests {
                 Err(Error::NotAColour { word }) if word == wrong
             ));
         }
+    }
+
+    #[test]
+    fn a_project_is_begun_from_the_beginning_named_and_from_the_walk_unless_one_is() {
+        let begun_from = |line: &str| match asked(line) {
+            Ok(Asked::New { template, .. }) => Some(template),
+            _ => None,
+        };
+
+        assert_eq!(begun_from("new game"), Some(Template::Walk));
+
+        for template in Template::ALL {
+            let line = format!("new game --from {}", template.name());
+
+            assert_eq!(begun_from(&line), Some(template), "{line}");
+        }
+
+        assert!(matches!(
+            asked("new game --from moon"),
+            Err(Error::NoSuchBeginning { word, known }) if word == "moon" && known.contains(&"flat")
+        ));
+        assert!(matches!(
+            asked("new game --from"),
+            Err(Error::WithoutItsValue { option }) if option == "--from"
+        ));
+        assert!(matches!(
+            asked("new mods/camp --mod-of games/walk --from flat"),
+            Err(Error::ModBegunFrom)
+        ));
+    }
+
+    fn is_taken(command: &str) -> bool {
+        let mut words = command.split_whitespace();
+
+        let Some(program) = words.next() else {
+            return true;
+        };
+        let rest: Vec<String> = words.map(str::to_owned).collect();
+
+        match program {
+            "laurus" => Asked::by(rest).is_ok(),
+            "laurus-editor" => rest.len() <= 1 && !rest.iter().any(|word| word.starts_with('-')),
+            "cargo" => rest
+                .first()
+                .is_some_and(|word| word == "build" || word == "run"),
+            "cd" | "cp" | "ln" => true,
+            exported if exported.starts_with("./") => Asked::by(rest).is_ok(),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn every_command_of_the_guide_is_one_that_is_taken() {
+        let refused: Vec<String> = PAGES
+            .iter()
+            .flat_map(|page| blocks(page.text).expect("blocks that say what they are"))
+            .filter(|block| block.does == Does::Commands)
+            .flat_map(|block| {
+                block
+                    .text
+                    .lines()
+                    .filter(|line| !is_taken(line))
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        assert_eq!(refused, Vec::<String>::new());
+        assert!(!is_taken("laurus new first --form walk"));
+        assert!(!is_taken("lauru first"));
     }
 
     #[test]
