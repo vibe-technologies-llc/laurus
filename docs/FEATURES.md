@@ -428,7 +428,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   Left: `laurus mcp` finding the editor that has the project open and passing its conversation on to it, and working by itself as now where there is none; the open document shared, with what is unsaved, chosen and looked at told to the agent;
   its deeds in one row of undos with the person's, marked as its own, and none made in the middle of a drag; and things shown to the person by it: a choice, a view, a place in a script. To be settled as it is built: how it is let in, best by the
   person in the editor and only from the same account on the same machine, never over the network; how it is seen to be there and sent away; and whether it may save, or play the game, unasked.
-- [S] **All settings of a project in its dialogue** (`editor.md`): its release, icon, `takes_mods`, `lighting`, the panel while it waits, memory for regions, shared values, folder of tests and program are set in `project.toml` by hand.
+- [S] **The settings of a project, looked at** (`editor.md`, *The settings of a project*): every one has its row, made and tested with no card at hand. Left: the dialogue
+  seen, in a small window too, and when a change takes effect tried in a game that plays.
 - [M] **More of git in the Git pane** (`git.md`): changes thrown away, work put aside, the last commit mended, a branch named anew or taken away.
 - [M] **What changed in a scene, told as a scene** (`git.md`, `editor.md`): a change to one is shown as lines of text, where merging knows entities, parts and fields.
 - [S] **Parts copied and put back, and one file for another** (`editor.md`): an entity is copied whole and a field put back alone. Left: a part copied to other entities or put back as it was made, and one model, material or prefab taken for another all over a scene.
