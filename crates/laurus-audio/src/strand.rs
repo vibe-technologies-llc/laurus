@@ -10,7 +10,7 @@ use crate::{
     clip::Clip,
     kernel::{BEFORE, Kernel, TAPS},
     mixer::{INAUDIBLE, SHARE_OF_A_FADE},
-    place::{FlowingPiece, Place},
+    place::{Place, Reach},
 };
 
 const AFTER: u64 = (TAPS - BEFORE) as u64;
@@ -42,10 +42,7 @@ pub struct Strand {
     holds: Holds,
     rate: u32,
     channels: usize,
-    turns_at: u64,
-    loops: bool,
-    loop_from: u64,
-    loop_to: u64,
+    reach: Reach,
     gain: f32,
     wanted: f32,
     by_a_frame: f32,
@@ -141,20 +138,12 @@ fn summed(taps: &[f32; TAPS], frame: impl Fn(usize) -> [f32; 2]) -> [f32; 2] {
 }
 
 impl Strand {
-    pub const fn of(
-        holds: Holds,
-        (rate, channels): (u32, usize),
-        flowing: FlowingPiece,
-        gain: f32,
-    ) -> Self {
+    pub const fn of(holds: Holds, (rate, channels): (u32, usize), reach: Reach, gain: f32) -> Self {
         Self {
             holds,
             rate,
             channels,
-            turns_at: flowing.turns_at,
-            loops: flowing.loops,
-            loop_from: flowing.loop_from,
-            loop_to: flowing.loop_to,
+            reach,
             gain,
             wanted: gain,
             by_a_frame: LEAST_FADE_A_FRAME,
@@ -182,7 +171,11 @@ impl Strand {
             return true;
         };
         let read_until = poured.read_until();
-        let is_all = !self.loops && read_until >= self.turns_at;
+        let is_all = self.reach.back_to.is_none()
+            && self
+                .reach
+                .ends_at
+                .is_some_and(|ends_at| read_until >= ends_at);
 
         is_all || read_until >= place.whole + u64::from(self.rate / parts_of_a_second)
     }
@@ -207,15 +200,7 @@ impl Strand {
         let Ok(frame) = u64::try_from(frame) else {
             return [0.0; 2];
         };
-        let frame = if self.loops {
-            if self.loop_to > self.loop_from && frame >= self.loop_to {
-                self.loop_from + (frame - self.loop_to) % (self.loop_to - self.loop_from)
-            } else {
-                frame % self.turns_at
-            }
-        } else {
-            frame
-        };
+        let frame = self.reach.frame(frame);
 
         if frame >= clip.frames() as u64 {
             return [0.0; 2];

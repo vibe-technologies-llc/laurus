@@ -1,6 +1,6 @@
 use std::{path::Path, sync::Arc};
 
-use laurus_audio::{Clip, Piece, RATE};
+use laurus_audio::{Clip, Desk, Piece, RATE, desk_and_mixer};
 use laurus_scene::{Id, Known, Scene};
 
 use super::{A_FRAME, all_until, game_of, hosted, joins};
@@ -59,10 +59,14 @@ impl Hears {
     }
 
     fn a_frame_of(&mut self, game: &mut Game) {
+        self.a_frame_with(game, None);
+    }
+
+    fn a_frame_with(&mut self, game: &mut Game, desk: Option<&mut Desk>) {
         self.music.hears(
             &mut game.world,
             &mut self.sounds,
-            None,
+            desk,
             Heard {
                 volume: 1.0,
                 passed: A_FRAME,
@@ -226,4 +230,57 @@ fn a_piece_a_cutscene_cues_comes_in_and_goes_for_who_joined_as_for_the_host() {
     for game in games {
         assert!(!music_of(game, "fight").expect("music").plays);
     }
+}
+
+#[test]
+fn who_joins_a_piece_that_goes_round_a_range_is_left_to_go_round_with_the_host() {
+    let mut host = Game::default();
+    let mut client = game_of(Vec::new());
+    let [mut heard_here, mut heard_there] = [Hears::nothing_yet(), Hears::nothing_yet()];
+    let (mut desk, mut mixer) = desk_and_mixer();
+
+    let scene = TWO_PIECES.replace(
+        "music = { tempo = 120.0 }",
+        "music = { tempo = 120.0, loops_from = 1.0, loops_to = 2.5 }",
+    );
+    let scene = Scene::read(&scene, host.registry()).expect("a scene");
+    let at = {
+        host.begin(&scene).expect("it begins");
+        hosted(&mut host)
+    };
+
+    joins(&mut client, at);
+
+    let mut frames = 0;
+    let mut led_by = Vec::new();
+
+    let goes_round = all_until(&mut [&mut host, &mut client], |games| {
+        heard_here.a_frame_of(games[0]);
+        heard_there.a_frame_with(games[1], Some(&mut desk));
+
+        let samples_of_a_frame = 2 * (A_FRAME.as_secs_f64() * f64::from(RATE)) as usize;
+
+        mixer.fill(&mut vec![0.0; samples_of_a_frame]);
+
+        frames += u32::from(leads(games[1]).is_some());
+
+        if frames > 60 {
+            led_by.push(desk.leads().map(|(id, _)| id));
+        }
+
+        frames > 420
+    });
+
+    assert!(goes_round);
+
+    led_by.dedup();
+
+    assert_eq!(led_by.len(), 1, "{led_by:?}");
+
+    let [here, there] = [&host, &client]
+        .map(|game| music_of(game, "calm").map_or(f64::INFINITY, |music| music.seconds));
+
+    let apart = (here - there).rem_euclid(1.5);
+
+    assert!(apart.min(1.5 - apart) < HEARD_APART, "{here} {there}");
 }

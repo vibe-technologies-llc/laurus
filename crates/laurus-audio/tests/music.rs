@@ -10,8 +10,9 @@ use std::{
 use assert_no_alloc::assert_no_alloc;
 use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Bands, Clip, Desk, Ears, Enters, From, Group, Heard, MOST_REFLECTIONS, Meter, Mixer, Piece,
-    RATE, Score, Sounding, Treated, Treatment, Treatments, Way, Ways, When, desk_and_mixer,
+    Bands, Clip, Desk, Ears, Enters, From, Group, Heard, MOST_REFLECTIONS, Meter, MeterChange,
+    Mixer, Piece, RATE, Score, Sounding, Treated, Treatment, Treatments, Way, Ways, When,
+    desk_and_mixer,
 };
 
 use crate::wave::wave;
@@ -78,7 +79,21 @@ fn hertz_of(layer: usize) -> f64 {
 }
 
 fn scored(layer: impl Fn(usize) -> Piece) -> Score {
-    let mut score = Score::new(Meter::of(120.0, 4), true).of_group(Group::numbered(0));
+    scored_by(Meter::of(120.0, 4), layer)
+}
+
+fn scored_round_a_range(layer: impl Fn(usize) -> Piece) -> Score {
+    let meter = Meter::of(120.0, 4).with_changes(&[MeterChange {
+        bar: 2,
+        tempo: 190.0,
+        beats: 3,
+    }]);
+
+    scored_by(meter, layer).loops_between(1.25, 4.5)
+}
+
+fn scored_by(meter: Meter, layer: impl Fn(usize) -> Piece) -> Score {
+    let mut score = Score::new(meter, true).of_group(Group::numbered(0));
 
     for index in 0..LAYERS {
         score.takes(layer(index)).expect("a layer");
@@ -141,8 +156,9 @@ fn treated_by_turns(turn: usize, groups: [Treated; 2]) -> Treatments {
 
 #[test]
 fn nothing_is_allocated_or_freed_where_music_is_mixed_whatever_is_asked_of_it() {
-    let flowing = scored(|layer| read_as_it_is_heard("unallocated", 44_100, hertz_of(layer)));
-    let mut whole = scored(|layer| read_whole(48_000, hertz_of(layer)));
+    let flowing =
+        scored_round_a_range(|layer| read_as_it_is_heard("unallocated", 44_100, hertz_of(layer)));
+    let mut whole = scored_round_a_range(|layer| read_whole(48_000, hertz_of(layer)));
     let mut samples = vec![0.0; FRAMES_AT_ONCE * 2];
 
     whole.begins_with(read_whole(44_100, 50.0));

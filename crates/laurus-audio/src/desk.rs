@@ -11,7 +11,7 @@ use crate::{
     giving_way::{Families, Group, Way, Ways},
     heard::{Bands, Heard},
     mixer::{HeardThrough, Mixer, Source},
-    place::FlowingPiece,
+    place::Reach,
     score::{Enters, Performed, Score},
     stand::MOST_SCORES,
     strand::{Holds, Strand},
@@ -101,29 +101,15 @@ impl Piece {
         }
     }
 
-    pub(crate) fn strand(&self, from: u64, flowing: FlowingPiece, gain: f32) -> Option<Strand> {
+    pub(crate) fn strand(&self, from: u64, reach: Reach, gain: f32) -> Option<Strand> {
         let Form { rate, channels } = self.form();
 
         let holds = match self {
             Self::Clip(clip) => Holds::Clip(clip.clone()),
-
-            Self::Reel(reel) => {
-                let turns_for_reader =
-                    if flowing.loop_from == 0 && flowing.loop_to == flowing.turns_at {
-                        FlowingPiece {
-                            loop_from: 0,
-                            loop_to: 0,
-                            ..flowing
-                        }
-                    } else {
-                        flowing
-                    };
-
-                Holds::Poured(reel.pours(from, turns_for_reader)?)
-            }
+            Self::Reel(reel) => Holds::Poured(reel.pours(from, reach)?),
         };
 
-        Some(Strand::of(holds, (rate, channels), flowing, gain))
+        Some(Strand::of(holds, (rate, channels), reach, gain))
     }
 
     fn source(&self, from: f64, loops: bool) -> Option<Source> {

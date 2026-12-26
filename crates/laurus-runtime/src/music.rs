@@ -2,7 +2,7 @@ mod carried;
 mod playing;
 mod unheard;
 
-use std::{collections::BTreeMap, mem, time::Duration};
+use std::{collections::BTreeMap, iter, mem, time::Duration};
 
 use bevy_ecs::{
     entity::Entity, hierarchy::Children, query::Without, resource::Resource, world::World,
@@ -143,19 +143,16 @@ pub struct HeardOfMusic {
     unheard_for: Duration,
 }
 
-pub(crate) fn meter_changes(world: &World, of: Entity) -> Vec<(String, MeterChange)> {
-    let mut changes = world
+pub(crate) fn meter_changes(world: &World, of: Entity) -> Vec<MeterChange> {
+    let mut changes: Vec<_> = world
         .get::<Children>(of)
         .into_iter()
         .flatten()
         .filter_map(|child| {
             let change = world.get::<MeterChangePart>(*child)?;
-            let id = world
-                .get::<Id>(*child)
-                .map_or_else(|| format!("{child:?}"), |id| id.as_str().to_owned());
 
             Some((
-                id,
+                world.get::<Id>(*child),
                 MeterChange {
                     bar: u64::from(change.bar),
                     tempo: f64::from(change.tempo),
@@ -163,12 +160,14 @@ pub(crate) fn meter_changes(world: &World, of: Entity) -> Vec<(String, MeterChan
                 },
             ))
         })
-        .collect::<Vec<_>>();
+        .collect();
 
-    changes.sort_by(|(one, _), (other, _)| one.cmp(other));
-    changes.sort_by_key(|(_, change)| change.bar);
-    changes.truncate(laurus_audio::MOST_METER_CHANGES);
+    changes.sort_by_key(|(id, change)| (change.bar, id.is_none(), *id));
     changes
+        .into_iter()
+        .map(|(_, change)| change)
+        .take(laurus_audio::MOST_METER_CHANGES)
+        .collect()
 }
 
 pub(crate) fn meter_of(world: &World, of: Entity, music: &Music) -> AudioMeter {
@@ -176,13 +175,13 @@ pub(crate) fn meter_of(world: &World, of: Entity, music: &Music) -> AudioMeter {
         return *meter;
     }
 
-    let changes = meter_changes(world, of);
-    let changes = changes
-        .iter()
-        .map(|(_, change)| *change)
-        .collect::<Vec<_>>();
+    let meter = music.meter().with_changes(&meter_changes(world, of));
 
-    AudioMeter::of(f64::from(music.tempo), music.beats).with_changes(&changes)
+    if music.loops {
+        meter.with_loop(music.loops_from, music.loops_to, f64::INFINITY)
+    } else {
+        meter
+    }
 }
 
 const PIECE: (&str, Takes) = ("music", Takes::Entity);
@@ -314,65 +313,16 @@ fn go_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn beats_between(meter: AudioMeter, lasts: f64, after: f64, until: f64) -> Vec<Beat> {
-    if !meter.has_changes() && meter.loop_to() <= 0.0 {
-        return old_beats_between(meter, lasts, after, until);
-    }
+    let next_after = |after| {
+        meter
+            .beat_after(after, lasts)
+            .filter(|(at, _)| *at <= until)
+    };
 
-    let mut struck = Vec::new();
-    let mut at = after.max(0.0);
-
-    if after < 0.0 && until >= 0.0 {
-        struck.push(meter.beat_at(0.0));
-        at = 1e-6;
-    }
-
-    while struck.len() < MOST_BEATS_TOLD_AT_ONCE {
-        let next = meter.next_elapsed(When::OnTheBeat, at, lasts);
-
-        if next > until || next <= at {
-            break;
-        }
-
-        let beat = if meter.loop_to() > meter.loop_from() {
-            meter.beat_at(meter.source_at(next))
-        } else {
-            meter.beat_at(next)
-        };
-
-        struck.push(beat);
-        at = next;
-    }
-
-    struck
-}
-
-fn old_beats_between(meter: AudioMeter, lasts: f64, after: f64, until: f64) -> Vec<Beat> {
-    let mut struck = Vec::new();
-    let mut pass = (after.max(0.0) / lasts).floor();
-
-    while pass * lasts <= until && struck.len() < MOST_BEATS_TOLD_AT_ONCE {
-        let begins = pass * lasts;
-        let first = (after - begins).max(0.0);
-        let mut begun = meter.beats_begun_by(first);
-
-        while struck.len() < MOST_BEATS_TOLD_AT_ONCE {
-            let at = begun as f64 * meter.seconds_a_beat();
-
-            if at >= lasts - meter.seconds_a_beat() * 1e-6 || begins + at > until {
-                break;
-            }
-
-            if begins + at > after {
-                struck.push(meter.beat(begun));
-            }
-
-            begun += 1;
-        }
-
-        pass += 1.0;
-    }
-
-    struck
+    iter::successors(next_after(after), |(at, _)| next_after(*at))
+        .take(MOST_BEATS_TOLD_AT_ONCE)
+        .map(|(_, beat)| beat)
+        .collect()
 }
 
 impl HeardOfMusic {
@@ -519,14 +469,13 @@ pub fn music_goes_on_unheard(world: &mut World) {
         return;
     }
 
-    let until = music.seconds + passed.as_secs_f64();
-    let begins = Some(of) != led && music.seconds <= 0.0;
-    let after = if begins {
-        BEFORE_ANY_BEAT
-    } else {
-        music.seconds
-    };
     let meter = meter_of(world, of, &music);
+
+    let was = meter.source_at(music.seconds);
+    let until = was + passed.as_secs_f64();
+    let begins = Some(of) != led && music.seconds <= 0.0;
+
+    let after = if begins { BEFORE_ANY_BEAT } else { was };
 
     if !clock.is_paused {
         world
@@ -538,7 +487,7 @@ pub fn music_goes_on_unheard(world: &mut World) {
         world,
         of,
         Stands {
-            seconds: until.min(LONGEST),
+            seconds: meter.source_at(until).min(LONGEST),
             plays: true,
         },
     );

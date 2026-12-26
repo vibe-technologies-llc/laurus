@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     game::Game,
-    music::{HeardOfMusic, Layer, Music, Playing},
+    music::{HeardOfMusic, Layer, Music, Playing, meter_changes},
     prefabs::PrefabFiles,
     roots::Roots,
     sound::Sounds,
@@ -46,7 +46,7 @@ version = 1
 place.at = [1.0, 2.0, 3.0]
 "#;
 const SECONDS_IT_OPENS_FOR: f64 = 1.3;
-const A_STEP_OF_THE_CLIMB: f32 = 0.5 / (RATE as usize * SECONDS_OF_A_PIECE) as f32;
+pub const A_STEP_OF_THE_CLIMB: f32 = 0.5 / (RATE as usize * SECONDS_OF_A_PIECE) as f32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Into {
@@ -54,7 +54,7 @@ enum Into {
     TheSameStage,
 }
 
-fn climbs() -> Piece {
+pub fn climbs() -> Piece {
     let frames = RATE as usize * SECONDS_OF_A_PIECE;
     let samples = (0..frames).flat_map(|frame| [frame as f32 * A_STEP_OF_THE_CLIMB; 2]);
 
@@ -161,6 +161,30 @@ fn music_that_carries_plays_on_into_the_next_scene_and_misses_no_sample_however_
             theme.seconds
         );
     }
+}
+
+#[test]
+fn music_that_is_carried_keeps_its_changes_of_tempo() {
+    let theme = format!(
+        "{A_THEME}\n[entities.theme-waltz]\nparent = \"theme\"\n\
+         meter = {{ bar = 2, tempo = 90.0, beats = 3 }}\n"
+    );
+
+    let mut hall = Hall::with_the_climb(&theme);
+
+    hall.seconds(1.0);
+    hall.goes_to(A_SILENT_SCENE, Into::AnotherStage);
+    hall.seconds(0.5);
+
+    let changes = meter_changes(&hall.game.world, entity(&hall.game, "theme"));
+
+    assert_eq!(
+        changes
+            .iter()
+            .map(|change| (change.bar, change.tempo, change.beats))
+            .collect::<Vec<_>>(),
+        [(2, 90.0, 3)]
+    );
 }
 
 #[test]

@@ -3,11 +3,45 @@ use crate::RATE;
 const LEFT_TO_ROUNDING: f64 = 1e-2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct FlowingPiece {
-    pub turns_at: u64,
-    pub loops: bool,
-    pub loop_from: u64,
-    pub loop_to: u64,
+pub(crate) struct Reach {
+    pub ends_at: Option<u64>,
+    pub back_to: Option<u64>,
+}
+
+impl Reach {
+    pub const fn frame(self, frame: u64) -> u64 {
+        match (self.ends_at, self.back_to) {
+            (Some(ends_at), Some(back_to)) if frame >= ends_at => {
+                back_to + (frame - ends_at) % (ends_at - back_to)
+            }
+
+            _ => frame,
+        }
+    }
+
+    pub const fn or_all_round(self, frames: u64) -> Self {
+        match self.back_to {
+            Some(_) => self,
+            None => Self {
+                ends_at: Some(frames),
+                back_to: Some(0),
+            },
+        }
+    }
+
+    pub const fn lap(self) -> u64 {
+        match (self.ends_at, self.back_to) {
+            (Some(ends_at), Some(back_to)) => ends_at - back_to,
+            _ => 0,
+        }
+    }
+
+    pub const fn place(self, place: Place) -> Place {
+        Place {
+            whole: self.frame(place.whole),
+            ..place
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +89,13 @@ impl Place {
             whole: self.whole + gone / RATE as u64,
             part: (gone % RATE as u64) as u32,
             rate: self.rate,
+        }
+    }
+
+    pub const fn later_by(self, frames: u64) -> Self {
+        Self {
+            whole: self.whole + frames,
+            ..self
         }
     }
 

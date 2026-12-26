@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, time::Duration};
 use bevy_ecs::{entity::Entity, hierarchy::Children, world::World};
 use laurus_audio::{Desk, Enters, From, MeterChange, Piece, Score, ScoreId, When};
 use laurus_interface::Interface;
-use laurus_scene::{Clock, is_out_of_play};
+use laurus_scene::{Clock, Id, is_out_of_play};
 
 use super::{
     BEFORE_ANY_BEAT, HeardOfMusic, Layer, MUSIC, Music, Stands, beats_between, is_over, is_put,
@@ -45,7 +45,7 @@ struct Loud {
 pub struct MadeOf {
     music: Music,
     layers: Vec<(Entity, Piece)>,
-    changes: Vec<(String, MeterChange)>,
+    changes: Vec<MeterChange>,
     stinger: Option<Piece>,
 }
 
@@ -79,14 +79,6 @@ struct Coming {
     since: Duration,
 }
 
-fn meter_of(put: &Put) -> laurus_audio::Meter {
-    if put.score.has_custom_meter() {
-        put.score.meter_for_piece()
-    } else {
-        put.score.meter()
-    }
-}
-
 #[derive(Default)]
 pub struct Playing {
     led: Option<Led>,
@@ -94,6 +86,7 @@ pub struct Playing {
     known: BTreeSet<Entity>,
     left: Option<(Entity, Duration)>,
     from_the_scene_before: Option<ScoreId>,
+    ranges_said_to_make_no_sense: BTreeSet<(Entity, u64, u64)>,
 }
 
 pub enum Gathered {
@@ -217,53 +210,13 @@ fn loud(world: &World, music: &Music, heard: Heard) -> Loud {
     }
 }
 
-fn loop_bounds(music: &Music, lasts: f64) -> (f64, f64) {
-    let from = music.loops_from;
-
-    if from == 0.0 && music.loops_to == 0.0 {
-        return (0.0, 0.0);
-    }
-
-    let to = if music.loops_to > 0.0 {
-        music.loops_to
-    } else {
-        lasts
-    };
-
-    let makes_sense = lasts > 0.0
-        && from.is_finite()
-        && to.is_finite()
-        && from < to
-        && to <= lasts
-        && to - from >= 0.1;
-
-    if !makes_sense {
-        if music.loops && (from != 0.0 || music.loops_to != 0.0) {
-            tracing::warn!("music loop bounds make no sense, using the whole piece");
-        }
-
-        (0.0, lasts)
-    } else {
-        (from, to)
-    }
-}
-
 impl Put {
     fn of(world: &World, of: Entity, made_of: MadeOf, heard: Heard) -> Self {
-        let changes: Vec<MeterChange> = made_of.changes.iter().map(|(_, change)| *change).collect();
-
-        let lasts = made_of
-            .layers
-            .iter()
-            .map(|(_, piece)| piece.lasts().as_secs_f64())
-            .fold(0.0, f64::max);
-        let (loops_from, loops_to) = loop_bounds(&made_of.music, lasts);
-
         let mut score = Score::new(
-            made_of.music.meter().with_changes(&changes),
+            made_of.music.meter().with_changes(&made_of.changes),
             made_of.music.loops,
         )
-        .loops_between(loops_from, loops_to)
+        .loops_between(made_of.music.loops_from, made_of.music.loops_to)
         .of_group(group_of(MUSIC));
         let mut takes = Vec::new();
 
@@ -300,6 +253,39 @@ impl Put {
 
     fn lasts(&self) -> f64 {
         self.score.lasts().as_secs_f64()
+    }
+
+    fn says_a_range_that_makes_no_sense(
+        &self,
+        world: &World,
+        said: &mut BTreeSet<(Entity, u64, u64)>,
+    ) {
+        let Music {
+            loops_from,
+            loops_to,
+            ..
+        } = self.made_of.music;
+
+        if !self.score.heeds_its_range()
+            && said.insert((self.of, loops_from.to_bits(), loops_to.to_bits()))
+        {
+            let music = world.get::<Id>(self.of).map(Id::as_str);
+
+            tracing::warn!(
+                music,
+                loops_from,
+                loops_to,
+                "a loop of music makes no sense, the whole piece goes round"
+            );
+        }
+    }
+
+    fn place_of(&self, seconds: f64) -> f64 {
+        if self.made_of.music.loops {
+            self.score.meter().source_at(seconds)
+        } else {
+            seconds % self.lasts()
+        }
     }
 
     fn tells(&self, world: &World, telling: &mut Telling, waits: Option<WhyNot>) {
@@ -399,7 +385,7 @@ impl Led {
     }
 
     fn within(&self) -> f64 {
-        self.put.score.source_seconds(self.gone)
+        self.put.score.meter().source_at(self.gone)
     }
 
     fn goes_on(&mut self, told: Option<f64>, passed: Duration) {
@@ -426,10 +412,7 @@ impl Led {
             return;
         }
 
-        let lasts = self.put.lasts();
-        let off_by = told - self.gone;
-
-        let off_by = off_by - (off_by / lasts).round() * lasts;
+        let off_by = self.put.score.meter().off_by(told, self.gone);
 
         if off_by.abs() > PUT_RIGHT_AT_ONCE_FROM {
             self.gone = (self.gone + off_by).max(0.0);
@@ -450,10 +433,9 @@ impl Led {
             return asked != self.written;
         }
 
-        let lasts = self.put.lasts();
-        let apart = (asked - self.gone).rem_euclid(lasts);
+        let apart = self.put.score.meter().off_by(asked, self.gone);
 
-        apart.min(lasts - apart) > LEFT_BETWEEN_TWO_WHO_PLAY_TOGETHER
+        apart.abs() > LEFT_BETWEEN_TWO_WHO_PLAY_TOGETHER
     }
 }
 
@@ -596,7 +578,7 @@ impl Playing {
             world
                 .resource_mut::<HeardOfMusic>()
                 .meters
-                .insert(led.put.of, meter_of(&led.put));
+                .insert(led.put.of, led.put.score.meter());
         }
     }
 
@@ -764,7 +746,13 @@ impl Playing {
                 });
 
                 if !is_as_it_was {
-                    coming.put = Some(Put::of(world, coming.of, made_of, heard));
+                    let put = Put::of(world, coming.of, made_of, heard);
+
+                    put.says_a_range_that_makes_no_sense(
+                        world,
+                        &mut self.ranges_said_to_make_no_sense,
+                    );
+                    coming.put = Some(put);
                     coming.enters = None;
                 }
             }
@@ -789,7 +777,7 @@ impl Playing {
             return;
         }
 
-        let from = music.seconds % put.lasts();
+        let from = put.place_of(music.seconds);
         let when = if self.led.is_some() {
             music.when()
         } else {
@@ -830,20 +818,9 @@ impl Playing {
             Some(led) if led.put.loud.rests => Some(0.0),
 
             Some(led) => {
-                let meter = meter_of(&led.put);
-                let within = led.within();
-
-                let next = if meter.loop_to() > 0.0 {
-                    meter.next_elapsed(when, led.gone, led.put.lasts())
-                } else {
-                    meter.next(when, within, led.put.lasts())
-                };
+                let next = led.put.score.meter().next(when, led.gone, led.put.lasts());
                 let passed = heard.passed.as_secs_f64();
-                let left = if meter.loop_to() > 0.0 {
-                    next - led.gone
-                } else {
-                    next - within
-                };
+                let left = next - led.gone;
 
                 (left <= passed).then_some(passed - left)
             }
@@ -883,7 +860,7 @@ impl Playing {
                 && !led.written.is_nan()
                 && led.has_been_sent_elsewhere(music.seconds, is_told)
             {
-                led.gone = music.seconds % led.put.lasts();
+                led.gone = led.put.place_of(music.seconds);
                 led.struck_until = led.gone - JUST_BEFORE;
 
                 if let Some(desk) = &mut desk {
@@ -907,6 +884,7 @@ impl Playing {
                 );
 
                 put.id = led.put.id;
+                put.says_a_range_that_makes_no_sense(world, &mut self.ranges_said_to_make_no_sense);
 
                 if let Some(desk) = &mut desk {
                     let from = (within - READ_FROM_AS_EARLY_AS).max(0.0);
@@ -952,8 +930,12 @@ impl Playing {
         if is_paused || heard.is_held {
             led.struck_until = until;
         } else {
-            let struck =
-                beats_between(meter_of(&led.put), led.put.lasts(), led.struck_until, until);
+            let struck = beats_between(
+                led.put.score.meter(),
+                led.put.lasts(),
+                led.struck_until,
+                until,
+            );
 
             led.struck_until = until;
             world.resource_mut::<HeardOfMusic>().strikes(of, struck);

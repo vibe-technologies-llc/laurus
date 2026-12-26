@@ -5,9 +5,9 @@ use crate::{
     error::{Error, Result},
     giving_way::{Group, Slope},
     kernel::Kernel,
-    meter::{Meter, MeterChange, When},
+    meter::{Meter, When},
     mixer::{Block, INAUDIBLE},
-    place::{FlowingPiece, Place},
+    place::{Place, Reach},
     speakers::{MOST_SPEAKERS, Speakers},
     strand::{LEAST_FADE_A_FRAME, Strand, Sum, a_frame_of, toward},
     treating::{Eased, Line},
@@ -64,11 +64,8 @@ pub struct Performed {
     meter: Meter,
     turns_at: u64,
     rate: u32,
-    loops: bool,
-    loops_from: u64,
-    loops_to: u64,
+    reach: Reach,
     place: Place,
-    elapsed_frames: u64,
     gain: f32,
     wanted: f32,
     rests: bool,
@@ -96,13 +93,7 @@ impl Score {
         Self { group, ..self }
     }
 
-    pub fn with_meter_changes(self, changes: &[MeterChange]) -> Self {
-        Self {
-            meter: self.meter.with_changes(changes),
-            ..self
-        }
-    }
-
+    #[must_use]
     pub fn loops_between(mut self, from: f64, to: f64) -> Self {
         self.loops_from = from;
         self.loops_to = to;
@@ -132,34 +123,32 @@ impl Score {
         self.stinger = Some(stinger);
     }
 
-    pub const fn meter(&self) -> Meter {
-        self.meter
-    }
-
-    pub fn meter_for_piece(&self) -> Meter {
-        let lasts = self.turns_at() as f64 / f64::from(self.rate());
-
-        if self.loops {
-            self.meter_with_loop(lasts)
-        } else {
-            self.meter
+    pub fn meter(&self) -> Meter {
+        if !self.loops {
+            return self.meter;
         }
+
+        let (from, to) = self.range_on_frames();
+
+        self.meter.with_loop(from, to, self.seconds_it_lasts())
     }
 
-    pub const fn has_custom_meter(&self) -> bool {
-        self.meter.has_changes() || self.loops_from > 0.0 || self.loops_to > 0.0
+    pub fn heeds_its_range(&self) -> bool {
+        let is_unsaid = self.loops_from == 0.0 && self.loops_to == 0.0;
+        let (from, to) = self.range_on_frames();
+
+        !self.loops || is_unsaid || Meter::range_within(from, to, self.seconds_it_lasts()).is_some()
     }
 
-    pub fn source_seconds(&self, seconds: f64) -> f64 {
-        self.meter_for_piece().source_at(seconds)
-    }
-
-    fn meter_with_loop(&self, lasts: f64) -> Meter {
+    fn range_on_frames(&self) -> (f64, f64) {
         let rate = f64::from(self.rate());
-        let from = (self.loops_from * rate).round() / rate;
-        let to = (self.loops_to * rate).round() / rate;
+        let on_a_frame = |seconds: f64| (seconds * rate).round() / rate;
 
-        self.meter.with_loop(from, to, lasts)
+        (on_a_frame(self.loops_from), on_a_frame(self.loops_to))
+    }
+
+    fn seconds_it_lasts(&self) -> f64 {
+        self.turns_at() as f64 / f64::from(self.rate())
     }
 
     pub const fn is_empty(&self) -> bool {
@@ -187,19 +176,26 @@ impl Score {
 
     pub(crate) fn performed(&self, turn: u32, shares: &[f32], enters: Enters) -> Option<Performed> {
         let (rate, turns_at) = (self.rate(), self.turns_at());
+        let meter = self.meter();
 
-        let lasts = turns_at as f64 / f64::from(rate);
-        let meter = if self.loops {
-            self.meter_with_loop(lasts)
-        } else {
-            self.meter
+        let frame_of = |seconds: f64| (seconds * f64::from(rate)).round() as u64;
+        let (back_to, ends_at) = meter
+            .range()
+            .filter(|_| self.loops)
+            .map_or((None, turns_at), |(from, to)| {
+                (Some(frame_of(from)), frame_of(to))
+            });
+
+        let reach = Reach {
+            ends_at: Some(ends_at),
+            back_to,
         };
-        let loop_from = (meter.loop_from() * f64::from(rate)).round() as u64;
-        let loop_to = (meter.loop_to() * f64::from(rate)).round() as u64;
 
         let (From::Seconds(seconds) | From::WhereTheOneBeforeIs(seconds)) = enters.from;
 
-        let from = source_frame(seconds.max(0.0), turns_at, loop_from, loop_to, rate);
+        let from = reach
+            .or_all_round(turns_at)
+            .frame(frame_of(seconds.max(0.0)));
 
         let strands = self
             .layers
@@ -208,16 +204,7 @@ impl Score {
             .map(|(index, layer)| {
                 let share = shares.get(index).copied().unwrap_or(1.0);
 
-                layer.strand(
-                    from,
-                    FlowingPiece {
-                        turns_at,
-                        loops: self.loops,
-                        loop_from,
-                        loop_to,
-                    },
-                    share,
-                )
+                layer.strand(from, reach, share)
             })
             .collect::<Option<_>>()?;
 
@@ -225,11 +212,9 @@ impl Score {
             Some(stinger) => Some(Stinger {
                 strand: stinger.strand(
                     0,
-                    FlowingPiece {
-                        turns_at: stinger.frames(),
-                        loops: false,
-                        loop_from: 0,
-                        loop_to: stinger.frames(),
+                    Reach {
+                        ends_at: Some(stinger.frames()),
+                        back_to: None,
                     },
                     1.0,
                 )?,
@@ -249,11 +234,8 @@ impl Score {
             meter,
             turns_at,
             rate,
-            loops: self.loops,
-            loops_from: loop_from,
-            loops_to: loop_to,
+            reach,
             place: Place::at(from, rate),
-            elapsed_frames: (seconds.max(0.0) * f64::from(crate::RATE)).round() as u64,
             gain: enters.gain,
             wanted: enters.gain,
             rests: enters.rests,
@@ -263,16 +245,6 @@ impl Score {
             line: Line::NEW,
         })
     }
-}
-
-fn source_frame(seconds: f64, turns_at: u64, loop_from: u64, loop_to: u64, rate: u32) -> u64 {
-    let frame = (seconds * f64::from(rate)).round() as u64;
-
-    if loop_to <= loop_from || frame < loop_to {
-        return frame.min(turns_at.saturating_sub(1));
-    }
-
-    loop_from + (frame - loop_to) % (loop_to - loop_from)
 }
 
 impl Stinger {
@@ -319,28 +291,20 @@ impl Performed {
     }
 
     pub fn seconds(&self) -> f64 {
-        self.elapsed_frames as f64 / f64::from(crate::RATE)
+        self.place.seconds()
     }
 
     pub fn place_after(&self, mixed: usize) -> Place {
-        let seconds = self.seconds() + mixed as f64 / f64::from(crate::RATE);
-
-        Place::at((seconds * f64::from(self.rate)).round() as u64, self.rate)
+        self.reach.place(self.place.after(mixed))
     }
 
     pub fn mixed_until(&self, when: When) -> u64 {
-        let elapsed = self.seconds();
+        let within = self.place_after(0);
         let lasts = self.turns_at as f64 / f64::from(self.rate);
 
-        let next = if self.loops {
-            self.meter.next_elapsed(when, elapsed, lasts)
-        } else {
-            self.meter.next(when, elapsed, lasts)
-        };
+        let next = self.meter.next(when, within.seconds(), lasts);
 
-        ((next - elapsed) * f64::from(crate::RATE) - 1e-2)
-            .ceil()
-            .max(0.0) as u64
+        within.mixed_until(next * f64::from(self.rate))
     }
 
     pub fn strand(&mut self, layer: usize) -> Option<&mut Strand> {
@@ -360,16 +324,14 @@ impl Performed {
         if let (From::WhereTheOneBeforeIs(_), Some(before)) = (self.enters.from, before)
             && before.has_the_rate_of(self.place)
         {
-            let frame = source_frame(
-                before.seconds(),
-                self.turns_at,
-                self.loops_from,
-                self.loops_to,
-                self.rate,
-            );
+            let around = self.reach.or_all_round(self.turns_at);
+            let within = around.place(before);
 
-            self.place = Place::at(frame, self.rate);
-            self.elapsed_frames = (before.seconds() * f64::from(crate::RATE)).round() as u64;
+            self.place = if within.whole < self.place.whole {
+                within.later_by(around.lap())
+            } else {
+                within
+            };
         }
 
         self.course = Course::Sounds;
@@ -406,7 +368,8 @@ impl Performed {
         let mut layers = [Sum::default(); Block::FRAMES];
         let mut stung = [Sum::default(); Block::FRAMES];
 
-        let left = if self.loops {
+        let loops = self.reach.back_to.is_some();
+        let left = if loops {
             into.len()
         } else {
             let left = self.place.mixed_until(self.turns_at as f64);
@@ -457,8 +420,7 @@ impl Performed {
             }
         }
 
-        self.place = self.after(self.place, left);
-        self.elapsed_frames += left as u64;
+        self.place = self.place.after(left);
 
         let layers_are_over = left < into.len() || self.is_leaving() && self.faded <= 0.0;
         let is_stung = self
@@ -472,28 +434,7 @@ impl Performed {
     }
 
     pub fn has_come_to_its_end(&self) -> bool {
-        self.course == Course::IsOver || !self.loops && self.place.whole >= self.turns_at
-    }
-
-    fn after(&self, place: Place, mixed: usize) -> Place {
-        if !self.loops
-            || self.loops_to <= self.loops_from
-            || self.loops_from == 0 && self.loops_to == self.turns_at
-        {
-            return place.after(mixed);
-        }
-
-        let place = if place.whole >= self.loops_to {
-            Place::at(self.loops_from, self.rate)
-        } else {
-            place
-        };
-        let until = place.mixed_until(self.loops_to as f64) as usize;
-
-        if mixed < until {
-            return place.after(mixed);
-        }
-
-        Place::at(self.loops_from, self.rate).after(mixed - until)
+        self.course == Course::IsOver
+            || self.reach.back_to.is_none() && self.place.whole >= self.turns_at
     }
 }
