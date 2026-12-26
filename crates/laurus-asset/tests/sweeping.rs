@@ -46,6 +46,7 @@ fn all_in(library: &Library) -> Vec<PathBuf> {
         "portraits",
         "panoramas",
         "surfaces",
+        "notes",
     ]
     .into_iter()
     .filter_map(|shelf| fs::read_dir(library.folder().join(shelf)).ok())
@@ -497,6 +498,83 @@ fn a_sky_is_drawn_small_once_without_being_cooked_and_again_once_its_picture_cha
     bench.scratch.write("dusk.hdr", b"no sky at all");
 
     assert!(bench.library.portrait_of_a_sky(&path).is_err());
+}
+
+#[test]
+fn a_sky_note_goes_when_idle_or_once_its_sky_is_gone_and_never_keeps_its_sky() {
+    let bench = Bench::set_up();
+    let settled = SystemTime::now() - Duration::from_secs(10);
+    let path = bench.scratch.write("dusk.hdr", &an_even_sky(128));
+
+    File::options()
+        .write(true)
+        .open(&path)
+        .and_then(|file| file.set_modified(settled))
+        .expect("settled time");
+
+    let cooked = bench.library.levels_of_a_sky(&path, WHOLE).expect("dusk");
+    let panorama = bench.library.path_of_panorama(&cooked.name);
+    let notes = || -> Vec<PathBuf> {
+        fs::read_dir(bench.library.folder().join("notes"))
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.expect("a note").path())
+            .collect()
+    };
+    let note = notes().pop().expect("a note");
+
+    unused_for(&note, 40);
+
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("idle note")),
+        [(note.as_path(), Why::LongUnused)]
+    );
+    assert!(panorama.is_file());
+
+    let again = bench.library.levels_of_a_sky(&path, WHOLE).expect("dusk");
+    let note = notes().pop().expect("a note again");
+
+    assert_eq!(again.made, Made::Before);
+
+    unused_for(&panorama, 40);
+
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("sky and its note")),
+        [
+            (panorama.as_path(), Why::LongUnused),
+            (note.as_path(), Why::NamesNothing),
+        ]
+    );
+    assert!(all_in(&bench.library).is_empty());
+
+    let portrait = bench.library.portrait_of_a_sky(&path).expect("portrait");
+    let portrait_path = bench.library.path_of_portrait(&portrait.name);
+    let note = notes().pop().expect("portrait note");
+
+    assert!(told(&bench.library.swept(A_MONTH).expect("kept")).is_empty());
+
+    fs::remove_file(&portrait_path).expect("portrait gone");
+
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("dangling note")),
+        [(note.as_path(), Why::NamesNothing)]
+    );
+
+    let whole = bench
+        .library
+        .portrait_of_a_sky(&path)
+        .expect("portrait for damaged note");
+    let note = notes().pop().expect("a note to damage");
+    let mut bytes = fs::read(&note).expect("valid note");
+
+    bytes.pop();
+    fs::write(&note, bytes).expect("cut short");
+
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("broken note")),
+        [(note.as_path(), Why::Unreadable)]
+    );
+    assert!(bench.library.path_of_portrait(&whole.name).is_file());
 }
 
 #[test]

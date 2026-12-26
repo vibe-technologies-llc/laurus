@@ -307,6 +307,13 @@ A mesh with a hierarchy is read a page at a time, coarsest first (`streaming.md`
   hundredth of light from above; only its excess over the ring is removed, kept as direction, light and size for a sharp shadow.
 - A tile preview (`sky_shown_in_srgb`, `panorama/shown.rs`) averages rows to `ACROSS_A_SKY_SHOWN` without cooking, self-exposed
   by the solid-angle log mean (`ITS_MIDDLE_IS_SHOWN_AS`), bending highlights.
+- **A sky opens without reading its source once cooked** (`NOTES`, `Kind::Note`): the cooked sky keeps its digest name, while a
+  small derived note holds that 32-byte name beside it. For a loose file the note is named by its absolute path, length and
+  nanosecond modification time, never written or trusted while that time lies within `NOTE_SETTLED_AFTER` of now or ahead of it.
+  Within a pack it is named by the sky's name in the pack and its length (`packed_sky_note`), carried by exports and packs and
+  read from the layer holding the sky so a laid-over sky wins; a loose library caches an older pack's sky by its chunk digests.
+  `Library::levels_of_a_sky` and `Library::portrait_of_a_sky` share the note and fall back to the source when it is missing,
+  broken or names nothing kept.
 
 ### Grading tables
 
@@ -368,10 +375,10 @@ BC6H: fourteen modes, one line or two over 32 partitions. `of_light` (`block/lig
 - **Textures are read a level at a time** (`texture/apart.rs`, `Library::texture_since`, `Since`): a sealed index with per-level
   digests, then levels **coarsest first**; lengths follow from size and coding, never stored, and are checked against the file
   before allocating. Old one-piece ones are read whole, stepped and rewritten, except in packs.
-- **Seven shelves** (`Shelf`): `models` (also drawn-along parts, `along.md`), `textures` (named by models), `pictures` (cooked for
+- **Eight shelves** (`Shelf`): `models` (also drawn-along parts, `along.md`), `textures` (named by models), `pictures` (cooked for
   themselves, kept apart or they look orphaned; `Library::picture`, `Library::levels_of_a_picture`), `portraits`, `panoramas`
   (`Library::levels_of_a_sky`, `PANORAMAS_COOKED_AS`), `surfaces` (`Library::worked_surface`, `SURFACES_WORKED_AS`,
-  `materials.md`), `sounds` (`Library::sound`, `SOUNDS_COOKED_AS`, `sound.md`), with `desk` for compiling and `laurus-vk`'s `pipelines`. Nothing is written into a pack.
+  `materials.md`), `sounds` (`Library::sound`, `SOUNDS_COOKED_AS`, `sound.md`), `notes` (`NOTES`), with `desk` for compiling and `laurus-vk`'s `pipelines`. Nothing is written into a pack.
 - A portrait (`PORTRAITS`, `Library::portrait`, `keeps_a_portrait`, `portrait_in`, `PORTRAITS_DRAWN_AS`) is a PNG so it uses the
   fuzzed reader; named by the model's name (`name_of_a_model`, no cook). The runtime draws it (`scene.md`); skies' here
   (`Library::portrait_of_a_sky`).
@@ -388,10 +395,11 @@ file says whose.
 - A texture stays while a kept model names it, else goes (`NamedByNothing`); a changed model's old version goes by age.
 - Age is the modification time, set on read once per `MARKED_AGAIN_AFTER` (access times are unreliable).
 - Unreadable (`Unreadable`) goes at once, unfinished after a day.
-- **Nothing else goes within a day of use** (`A_DAY`): textures are written before their model. Models go first, each only if
-  unused since listed, then the rest is judged anew.
-- Portraits, panoramas, surfaces and sounds are judged as pictures.
-- Only regular files with our name and header on the seven shelves; links neither followed nor removed; a folder with no shelf or a
+- **Nothing else goes within a day of use** (`A_DAY`): textures are written before their model. Models, panoramas and portraits go
+  first, each only if unused since listed, then the rest is judged anew.
+- Portraits, panoramas, surfaces and sounds are judged as pictures; notes go when idle, unreadable or once neither their panorama
+  nor portrait stays (`NamesNothing`), and never keep a sky.
+- Only regular files with our name and header on the eight shelves; links neither followed nor removed; a folder with no shelf or a
   link is `NotALibrary`.
 
 ## What is done to a file as it is brought in

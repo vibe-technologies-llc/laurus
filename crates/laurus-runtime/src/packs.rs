@@ -264,22 +264,33 @@ pub fn pack_made(
         gathered.plain.remove(&format!("{under}/{MANIFEST}"));
     }
 
-    let packed = cooked_for_a_pack(gathered, &Library::in_folder(&folders.library))?.packed;
+    let cooked = cooked_for_a_pack(gathered, &Library::in_folder(&folders.library))?;
     let manifest = listed_as_packed(
         manifest,
         &beside,
-        packed
+        cooked
+            .packed
             .keys()
             .map(String::as_str)
             .filter(|file| !is_cooked(file)),
     )?;
-    let packed: Vec<Packing> = packed
+    let written = manifest.written();
+    let mut made: Vec<(&str, &[u8])> = cooked
+        .made
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+
+    made.push((MANIFEST, written.as_bytes()));
+
+    let packed: Vec<Packing> = cooked
+        .packed
         .into_iter()
         .map(|(name, from)| Packing { name, from })
         .collect();
 
-    let bytes = Pack::written_with(&into, &packed, &[(MANIFEST, manifest.written().as_bytes())])
-        .map_err(|source| Error::Asset { source })?;
+    let bytes =
+        Pack::written_with(&into, &packed, &made).map_err(|source| Error::Asset { source })?;
 
     Ok(MadeAPack {
         path: into,

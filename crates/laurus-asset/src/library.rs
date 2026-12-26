@@ -4,11 +4,12 @@ pub mod sweep;
 
 use std::{
     fmt::Write as _,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use laurus_core::{Further, Through, span};
@@ -22,8 +23,9 @@ use crate::{
     error::{Error, Result},
     files,
     library::shelf::{
-        CUT_AS, MODELS, MODELS_COOKED_AS, PANORAMAS, PANORAMAS_COOKED_AS, PICTURES, PORTRAITS,
-        PORTRAITS_DRAWN_AS, SURFACES, SURFACES_WORKED_AS, Shelf, TEXTURES, TEXTURES_COOKED_AS,
+        CUT_AS, MODELS, MODELS_COOKED_AS, NOTES, PANORAMAS, PANORAMAS_COOKED_AS, PICTURES,
+        PORTRAITS, PORTRAITS_DRAWN_AS, SURFACES, SURFACES_WORKED_AS, Shelf, TEXTURES,
+        TEXTURES_COOKED_AS,
     },
     loose_sheet::LooseSheet,
     model::{
@@ -32,6 +34,7 @@ use crate::{
     },
     panorama::{Panorama, SkyLevels, sky_shown_in_srgb},
     picture::{Picture, as_png, decoded, misread_of},
+    stored::Kind,
     tailored::Tailored,
     texture::{Bumps, Levels, Over, Role, Since, Texture, longest_side_of},
     tidied::Tidied,
@@ -45,7 +48,9 @@ const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 const MOST_BYTES_OF_A_SKY: u64 = 2 << 30;
 const MOST_BYTES_OF_A_PORTRAIT: u64 = 1 << 22;
 const MOST_BYTES_OF_A_WORKED_SURFACE: u64 = 1 << 25;
+pub(crate) const MOST_BYTES_OF_A_NOTE: u64 = 1024;
 const MOST_ACROSS_A_PORTRAIT: u32 = 1024;
+const NOTE_SETTLED_AFTER: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, Default)]
 pub struct Wanted {
@@ -180,6 +185,87 @@ fn name_of_a_panorama(source: &[u8]) -> [u8; BYTES_OF_A_NAME] {
     named(b"panorama", PANORAMAS_COOKED_AS, &[source])
 }
 
+fn name_of_a_sky_note(path: &Path, bytes: u64, nanos: u128) -> [u8; BYTES_OF_A_NAME] {
+    named(
+        b"sky note",
+        PANORAMAS_COOKED_AS,
+        &[
+            path.as_os_str().as_encoded_bytes(),
+            &bytes.to_le_bytes(),
+            &nanos.to_le_bytes(),
+        ],
+    )
+}
+
+fn name_of_a_packed_sky_note(name: &str, bytes: u64) -> [u8; BYTES_OF_A_NAME] {
+    named(
+        b"packed sky note",
+        PANORAMAS_COOKED_AS,
+        &[name.as_bytes(), &bytes.to_le_bytes()],
+    )
+}
+
+fn name_of_a_packed_sky_note_kept(
+    name: &str,
+    bytes: u64,
+    digests: &[[u8; BYTES_OF_A_NAME]],
+) -> [u8; BYTES_OF_A_NAME] {
+    let length = bytes.to_le_bytes();
+    let mut parts: Vec<&[u8]> = Vec::with_capacity(2 + digests.len());
+
+    parts.push(name.as_bytes());
+    parts.push(&length);
+    parts.extend(digests.iter().map(<[u8; BYTES_OF_A_NAME]>::as_slice));
+
+    named(b"packed sky note by digests", PANORAMAS_COOKED_AS, &parts)
+}
+
+fn hex_of(name: &[u8; BYTES_OF_A_NAME]) -> String {
+    let mut file = String::with_capacity(BYTES_OF_A_NAME * 2);
+
+    for byte in name {
+        write!(file, "{byte:02x}").ok();
+    }
+
+    file
+}
+
+pub(crate) fn sky_in_a_note(packed: &[u8]) -> Result<[u8; BYTES_OF_A_NAME]> {
+    packed
+        .try_into()
+        .map_err(|_| Error::Unreadable { kind: Kind::Note })
+}
+
+pub fn packed_sky_note(
+    name_within_pack: &str,
+    bytes: u64,
+    sky: &[u8; BYTES_OF_A_NAME],
+) -> (String, Vec<u8>) {
+    let note = name_of_a_packed_sky_note(name_within_pack, bytes);
+    let entry = format!("{COOKED}/{}/{}", NOTES.folder, hex_of(&note));
+
+    (entry, NOTES.packed_bytes(sky))
+}
+
+fn loose_sky_note_name(path: &Path, bytes: u64) -> Option<[u8; BYTES_OF_A_NAME]> {
+    let written = files::when_written(path)?;
+    let age = SystemTime::now().duration_since(written).ok()?;
+
+    if age < NOTE_SETTLED_AFTER {
+        return None;
+    }
+
+    let nanos = written.duration_since(UNIX_EPOCH).ok()?.as_nanos();
+    let absolute = path::absolute(path).ok()?;
+
+    Some(name_of_a_sky_note(&absolute, bytes, nanos))
+}
+
+struct SkyNote {
+    sky: Option<[u8; BYTES_OF_A_NAME]>,
+    to_keep: Option<[u8; BYTES_OF_A_NAME]>,
+}
+
 fn name_of_chips(model: &[u8], cutting: Cutting) -> [u8; BYTES_OF_A_NAME] {
     let [pieces, seed] = [cutting.pieces(), cutting.seed()].map(u32::to_le_bytes);
     let through = cutting.through().map(Through::bytes);
@@ -204,7 +290,7 @@ fn name_of_a_part_along(part: &Part) -> [u8; BYTES_OF_A_NAME] {
     named(b"drawn along a curve", MODELS_COOKED_AS, &[&part.name])
 }
 
-fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
+pub(crate) fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
     named(b"portrait", PORTRAITS_DRAWN_AS, &[model])
 }
 
@@ -332,13 +418,7 @@ impl Library {
     }
 
     fn path_on(&self, shelf: &Shelf, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
-        let mut file = String::with_capacity(BYTES_OF_A_NAME * 2);
-
-        for byte in name {
-            write!(file, "{byte:02x}").ok();
-        }
-
-        self.folder.join(shelf.folder).join(file)
+        self.folder.join(shelf.folder).join(hex_of(name))
     }
 
     pub fn path_of_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
@@ -351,6 +431,10 @@ impl Library {
 
     pub fn path_of_panorama(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
         self.path_on(&PANORAMAS, name)
+    }
+
+    pub fn path_of_note(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        self.path_on(&NOTES, name)
     }
 
     pub fn path_of_model(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
@@ -437,13 +521,124 @@ impl Library {
         PORTRAITS.keeps(&self.path_of_portrait(model), png)
     }
 
+    fn sky_note(&self, name: &[u8; BYTES_OF_A_NAME]) -> Result<[u8; BYTES_OF_A_NAME]> {
+        self.wanted.still()?;
+
+        let path = self.path_of_note(name);
+        let bytes = files::bytes_of(&path).map_err(|source| Error::Reading {
+            path: path.clone(),
+            source,
+        })?;
+
+        if bytes > MOST_BYTES_OF_A_NOTE {
+            return Err(Error::TooLarge {
+                path,
+                bytes,
+                most: MOST_BYTES_OF_A_NOTE,
+            });
+        }
+
+        NOTES.used(&path, sky_in_a_note)
+    }
+
+    fn keeps_a_sky_note(
+        &self,
+        note: Option<[u8; BYTES_OF_A_NAME]>,
+        sky: &[u8; BYTES_OF_A_NAME],
+        path: &Path,
+    ) {
+        let Some(note) = note else {
+            return;
+        };
+
+        if self.is_packed() {
+            return;
+        }
+
+        if let Err(error) = NOTES.keeps(&self.path_of_note(&note), sky) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                sky = %path.display(),
+                "the note of a sky was not kept"
+            );
+        }
+    }
+
+    fn sky_note_for(&self, path: &Path) -> Result<SkyNote> {
+        let reading = |source| Error::Reading {
+            path: path.to_owned(),
+            source,
+        };
+
+        if let Some(packed) = files::packed_source(path).map_err(reading)? {
+            if packed.bytes > MOST_BYTES_OF_A_SKY {
+                return Err(Error::TooLarge {
+                    path: path.to_owned(),
+                    bytes: packed.bytes,
+                    most: MOST_BYTES_OF_A_SKY,
+                });
+            }
+
+            let in_pack = name_of_a_packed_sky_note(&packed.name, packed.bytes);
+            let entry = format!("{COOKED}/{}/{}", NOTES.folder, hex_of(&in_pack));
+            let from_pack = packed
+                .read_beside(&entry, MOST_BYTES_OF_A_NOTE)
+                .ok()
+                .and_then(|bytes| {
+                    NOTES
+                        .looked_into_bytes(Path::new(&entry), bytes, sky_in_a_note)
+                        .ok()
+                });
+
+            if self.is_packed() || from_pack.is_some() {
+                return Ok(SkyNote {
+                    sky: from_pack,
+                    to_keep: None,
+                });
+            }
+
+            let to_keep = packed
+                .digests
+                .as_deref()
+                .map(|digests| name_of_a_packed_sky_note_kept(&packed.name, packed.bytes, digests));
+            let sky = to_keep.and_then(|note| self.sky_note(&note).ok());
+
+            return Ok(SkyNote { sky, to_keep });
+        }
+
+        let bytes = files::bytes_of(path).map_err(reading)?;
+
+        if bytes > MOST_BYTES_OF_A_SKY {
+            return Err(Error::TooLarge {
+                path: path.to_owned(),
+                bytes,
+                most: MOST_BYTES_OF_A_SKY,
+            });
+        }
+
+        let to_keep = loose_sky_note_name(path, bytes);
+        let sky = to_keep.and_then(|note| self.sky_note(&note).ok());
+
+        Ok(SkyNote { sky, to_keep })
+    }
+
     pub fn portrait_of_a_sky(&self, path: &Path) -> Result<Cooked<Picture>> {
         self.wanted.still()?;
+
+        let note = self.sky_note_for(path)?;
+
+        if let Some(name) = note.sky
+            && let Ok(it) = self.portrait(&name)
+        {
+            return Ok(Cooked::before(name, it));
+        }
 
         let source = source_of_a_sky(path)?;
         let name = name_of_a_panorama(&source);
 
         if let Ok(it) = self.portrait(&name) {
+            self.keeps_a_sky_note(note.to_keep, &name, path);
+
             return Ok(Cooked::before(name, it));
         }
 
@@ -459,6 +654,8 @@ impl Library {
                 sky = %path.display(),
                 "the portrait of a sky was not kept"
             );
+        } else {
+            self.keeps_a_sky_note(note.to_keep, &name, path);
         }
 
         Ok(Cooked {
@@ -631,10 +828,20 @@ impl Library {
     pub fn levels_of_a_sky(&self, path: &Path, since: Since) -> Result<Cooked<SkyLevels>> {
         self.wanted.still()?;
 
+        let note = self.sky_note_for(path)?;
+
+        if let Some(name) = note.sky
+            && let Ok(it) = self.sky_since(&name, since)
+        {
+            return Ok(Cooked::before(name, it));
+        }
+
         let source = source_of_a_sky(path)?;
         let name = name_of_a_panorama(&source);
 
         if let Ok(it) = self.sky_since(&name, since) {
+            self.keeps_a_sky_note(note.to_keep, &name, path);
+
             return Ok(Cooked::before(name, it));
         }
 
@@ -648,6 +855,7 @@ impl Library {
 
         if !self.is_packed() {
             PANORAMAS.keeps(&self.path_of_panorama(&name), &it.packed())?;
+            self.keeps_a_sky_note(note.to_keep, &name, path);
         }
 
         Ok(Cooked {

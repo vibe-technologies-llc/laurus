@@ -460,7 +460,16 @@ impl Pack {
     }
 
     pub fn written_after(path: &Path, packed: &[Packing], layout: Layout) -> Result<Written> {
-        let all = origins_of(packed, &[]);
+        Self::written_after_with(path, packed, &[], layout)
+    }
+
+    pub fn written_after_with(
+        path: &Path,
+        packed: &[Packing],
+        made: &[(&str, &[u8])],
+        layout: Layout,
+    ) -> Result<Written> {
+        let all = origins_of(packed, made);
         let mut entries = measured(&all)?;
 
         checked(path, &mut entries)?;

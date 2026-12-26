@@ -17,8 +17,8 @@ use crate::{
     },
     pressed::pressed_not_at_all,
     stored::{
-        BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored,
-        write_stored_parts,
+        BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, read_stored_bytes, stored_parts,
+        version_after, write_stored, write_stored_parts,
     },
     texture::{self, Levels, Since, Unread},
     worked,
@@ -111,6 +111,14 @@ pub const SOUNDS: Shelf = Shelf {
     steps: &[],
     says_how_since: 1,
     today: &[SOUNDS_COOKED_AS],
+};
+
+pub const NOTES: Shelf = Shelf {
+    folder: "notes",
+    kind: Kind::Note,
+    steps: &[],
+    says_how_since: 1,
+    today: &[PANORAMAS_COOKED_AS],
 };
 
 pub struct Shelf {
@@ -267,6 +275,30 @@ impl Shelf {
             .collect();
 
         write_stored_parts(path, self.kind, self.steps, &[&says_how, packed])
+    }
+
+    pub fn packed_bytes(&self, packed: &[u8]) -> Vec<u8> {
+        let says_how: Vec<u8> = self
+            .today
+            .iter()
+            .flat_map(|number| number.to_le_bytes())
+            .collect();
+
+        stored_parts(self.kind, self.steps, &[&says_how, packed])
+    }
+
+    pub fn looked_into_bytes<T>(
+        &self,
+        path: &Path,
+        bytes: Vec<u8>,
+        unpacked: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Result<T> {
+        let payload = read_stored_bytes(path, bytes, self.kind, self.steps)?;
+        let packed = payload
+            .get(self.bytes_that_say_how()..)
+            .ok_or(Error::Unreadable { kind: self.kind })?;
+
+        unpacked(packed)
     }
 
     pub fn looked_into<T>(

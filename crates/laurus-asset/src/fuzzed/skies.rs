@@ -5,7 +5,11 @@ use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use super::{LARGEST_PICTURE, LONG_ENOUGH_FOR_THE_LARGEST_PICTURE, sealed};
 use crate::{
-    library::shelf::PANORAMAS,
+    library::{
+        shelf::{NOTES, PANORAMAS},
+        sky_in_a_note,
+    },
+    model::BYTES_OF_A_NAME,
     panorama::{
         Panorama,
         kept::{
@@ -158,6 +162,43 @@ fn a_sky_kept_in_one_texture_is_stepped_up_or_refused_whatever_its_bytes() {
 
             if let Ok(panorama) = &read {
                 holds(panorama);
+            }
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn a_note_of_a_sky_of_any_bytes_is_a_name_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("note");
+
+    NOTES
+        .keeps(&path, &[7; BYTES_OF_A_NAME])
+        .expect("a note is kept");
+
+    let seed = fs::read(&path).expect("what was kept");
+
+    Fuzzer::of_bytes([seed])
+        .sealed_by(|bytes| sealed(bytes, Kind::Note, NOTES.steps))
+        .each(|bytes| {
+            fs::write(&path, bytes).expect("a scratch file");
+
+            NOTES.looks(&path).expect("a file that is there");
+
+            let read = NOTES.looked_into(&path, sky_in_a_note);
+            let from_bytes = NOTES.looked_into_bytes(&path, bytes.to_vec(), sky_in_a_note);
+
+            assert_eq!(read.is_ok(), from_bytes.is_ok());
+
+            if let Ok(name) = &read {
+                assert_eq!(from_bytes.expect("the same name"), *name);
+                assert_eq!(
+                    NOTES
+                        .looked_into_bytes(&path, NOTES.packed_bytes(name), sky_in_a_note)
+                        .expect("what was packed"),
+                    *name
+                );
             }
 
             Verdict::of(&read)

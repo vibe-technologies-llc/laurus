@@ -11,6 +11,7 @@ mod leveling;
 mod matching;
 mod morphing;
 mod packing;
+mod skies;
 mod storing;
 mod swatching;
 #[cfg(unix)]

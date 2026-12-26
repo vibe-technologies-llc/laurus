@@ -57,7 +57,8 @@ pub use crate::{
     error::{Coded, Error, Part, Result, Unsupported},
     figure::{Figure, Misdrawn},
     library::{
-        COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, loose_at, sky_shown,
+        COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why, film_at, loose_at,
+        packed_sky_note, sky_shown,
         sounds::{SoundCut, SoundKept, SoundOnItsShelf, Uncooked},
     },
     loose_sheet::{FrameArea, LooseSheet},

@@ -73,6 +73,7 @@ const STORED: &[&str] = &[
     "a_portrait_of_any_bytes_is_a_picture_or_refused",
     "a_panorama_of_any_bytes_is_whole_or_refused",
     "a_sky_kept_in_one_texture_is_stepped_up_or_refused_whatever_its_bytes",
+    "a_note_of_a_sky_of_any_bytes_is_a_name_or_refused",
     "a_worked_surface_of_any_bytes_is_whole_or_refused",
 ];
 const TEXTURES: &[&str] = &[

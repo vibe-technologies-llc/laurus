@@ -127,6 +127,7 @@ pub fn packed_beside(program: &Path) -> Option<PathBuf> {
 
 pub(crate) struct Cooked {
     pub(crate) packed: BTreeMap<String, PathBuf>,
+    pub(crate) made: BTreeMap<String, Vec<u8>>,
     pub(crate) sources: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -142,6 +143,7 @@ pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result
     let all = to_cook(&gathered);
     let laid = gathered.laid.laid;
     let mut packed = gathered.plain;
+    let mut made: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     packed.retain(|_, path| !path.ends_with(BROUGHT));
@@ -181,7 +183,19 @@ pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result
                 Vec::new()
             }
 
-            Is::Picture(_) | Is::Sky => vec![(shelved.packed_as, shelved.path)],
+            Is::Picture(_) => vec![(shelved.packed_as, shelved.path)],
+
+            Is::Sky => {
+                if let Some((name, bytes)) = shelved.note {
+                    sources
+                        .entry(name.clone())
+                        .or_default()
+                        .insert(one.named.clone());
+                    made.insert(name, bytes);
+                }
+
+                vec![(shelved.packed_as, shelved.path)]
+            }
 
             Is::Surface(_) => as_they_are([shelved.textures, vec![shelved.path]].concat()),
         };
@@ -229,7 +243,11 @@ pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result
         }
     }
 
-    Ok(Cooked { packed, sources })
+    Ok(Cooked {
+        packed,
+        made,
+        sources,
+    })
 }
 
 fn credited(said: &mut String, credit: &Credit) {
@@ -600,10 +618,15 @@ pub fn exported_with(
         .into_iter()
         .map(|(name, from)| Packing { name, from })
         .collect();
+    let made: Vec<(&str, &[u8])> = cooked
+        .made
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
 
     let pack = into.join(GAME);
-    let Written { bytes, earlier } =
-        Pack::written_after(&pack, &packed, layout).map_err(|source| Error::Asset { source })?;
+    let Written { bytes, earlier } = Pack::written_after_with(&pack, &packed, &made, layout)
+        .map_err(|source| Error::Asset { source })?;
     let runs = into.join(program_of(&opened.project.name));
 
     licences_written(&opened, beside, into)?;
@@ -626,7 +649,7 @@ pub fn exported_with(
 
     Ok(Exported {
         folder: into.to_owned(),
-        files: packed.len(),
+        files: packed.len() + made.len(),
         bytes,
         missing,
         voices_lacking: voicing.lacking,

@@ -29,10 +29,11 @@ pub enum Kind {
     Panorama,
     Worked,
     Sound,
+    Note,
 }
 
 impl Kind {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Texture,
         Self::Model,
         Self::Pack,
@@ -40,6 +41,7 @@ impl Kind {
         Self::Panorama,
         Self::Worked,
         Self::Sound,
+        Self::Note,
     ];
 
     const fn tag(self) -> [u8; 4] {
@@ -51,6 +53,7 @@ impl Kind {
             Self::Panorama => *b"PANO",
             Self::Worked => *b"WORK",
             Self::Sound => *b"SOND",
+            Self::Note => *b"NOTE",
         }
     }
 }
@@ -214,6 +217,12 @@ pub fn header_of(kind: Kind, steps: &[Step], payload: &[u8]) -> Vec<u8> {
     header_of_parts(kind, steps, &[payload])
 }
 
+pub fn stored_parts(kind: Kind, steps: &[Step], payload: &[&[u8]]) -> Vec<u8> {
+    let header = header_of_parts(kind, steps, payload);
+
+    [&[&header[..]], payload].concat().concat()
+}
+
 pub fn write_stored(path: &Path, kind: Kind, steps: &[Step], payload: &[u8]) -> Result<()> {
     write_stored_parts(path, kind, steps, &[payload])
 }
@@ -312,13 +321,20 @@ pub fn payload_of<'a>(
     Ok((payload, &steps[header.version as usize - 1..]))
 }
 
-pub fn read_stored(path: &Path, kind: Kind, steps: &[Step]) -> Result<Vec<u8>> {
-    let mut bytes = read_whole(path, MOST_BYTES)?;
-
+pub fn read_stored_bytes(
+    path: &Path,
+    mut bytes: Vec<u8>,
+    kind: Kind,
+    steps: &[Step],
+) -> Result<Vec<u8>> {
     let rest = bytes.split_off(bytes.len().min(BYTES_OF_A_HEADER));
     let (payload, steps) = payload_of(path, &bytes, (kind, steps), |_| Ok(rest))?;
 
     steps
         .iter()
         .try_fold(payload, |payload, step| step(payload))
+}
+
+pub fn read_stored(path: &Path, kind: Kind, steps: &[Step]) -> Result<Vec<u8>> {
+    read_stored_bytes(path, read_whole(path, MOST_BYTES)?, kind, steps)
 }

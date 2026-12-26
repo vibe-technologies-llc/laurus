@@ -97,6 +97,28 @@ struct Within {
     name: String,
 }
 
+pub(crate) struct PackedSource {
+    pub(crate) name: String,
+    pub(crate) bytes: u64,
+    pub(crate) digests: Option<Vec<[u8; 32]>>,
+    holds: Holds,
+}
+
+impl PackedSource {
+    pub(crate) fn read_beside(&self, name: &str, most: u64) -> io::Result<Vec<u8>> {
+        let bytes = self
+            .holds
+            .bytes_of(name)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+
+        if bytes > most {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+
+        whole(self.holds.file(name)?)
+    }
+}
+
 impl Holds {
     fn names(&self) -> Vec<&str> {
         match self {
@@ -120,6 +142,18 @@ impl Holds {
 
             Self::Made(made) => made.get(name).map(|bytes| bytes.len() as u64),
             Self::Program(shipment) => shipment.bytes_of(name),
+        }
+    }
+
+    fn digests_of(&self, name: &str) -> Option<Vec<[u8; 32]>> {
+        match self {
+            Self::Pack(pack) => pack.digests_of(name),
+
+            Self::PackWithout(pack, without) => {
+                pack.digests_of(name).filter(|_| !without.contains(name))
+            }
+
+            Self::Made(_) | Self::Program(_) => None,
         }
     }
 
@@ -620,6 +654,28 @@ pub fn names_in(folder: &Path) -> BTreeSet<String> {
         .chain(names_packed_in(folder, names_beside).unwrap_or_default())
         .chain(names_loose_in(folder))
         .collect()
+}
+
+pub(crate) fn packed_source(path: &Path) -> io::Result<Option<PackedSource>> {
+    let Some(Within { holds, name }) = within_a_pack(path)? else {
+        return Ok(None);
+    };
+
+    if matches!(holds, Holds::Made(_)) {
+        return Ok(None);
+    }
+
+    let bytes = holds
+        .bytes_of(&name)
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+    let digests = holds.digests_of(&name);
+
+    Ok(Some(PackedSource {
+        name,
+        bytes,
+        digests,
+        holds,
+    }))
 }
 
 pub fn bytes_of(path: &Path) -> io::Result<u64> {

@@ -1,13 +1,16 @@
 use std::{collections::BTreeMap, fs, path::PathBuf, time::SystemTime};
 
-use laurus_asset::Plain;
-use laurus_runtime::{Game, Lighting, Stage, cooked_ahead, exported};
+use laurus_asset::{
+    COOKED, Library, Made, Pack, Packing, Plain, Since,
+    files::{self, Laying},
+};
+use laurus_runtime::{Game, Lighting, Stage, cooked_ahead, exported, pack_made};
 
 use crate::{
     cooking::on_the_shelves,
     decals::{is_red_at, opened, pixel_at, seen, until, with_models},
     gpu_is_skipped,
-    staging::gpu,
+    staging::{Scratch, gpu},
 };
 
 const HIGH: usize = 128;
@@ -252,4 +255,109 @@ fn the_picture_of_a_sky_is_cooked_ahead_and_carried_in_an_export() {
     assert!(is_red_at(&seen(&mut stage, &gpu, &elsewhere), EAST));
     assert!(!elsewhere.path("library").exists());
     assert_eq!(on_the_shelves(&folders.library), shelves);
+}
+
+#[test]
+fn an_export_and_a_pack_carry_a_skys_note_and_a_mod_sky_wins_over_it() {
+    let scratch = Scratch::with_a_scene();
+    let project = scratch.path("project");
+    let program = scratch.path("program");
+    let into = scratch.path("export");
+    let folders = scratch.folders();
+    let red = radiance_of(|_, _| RED);
+    let blue = radiance_of(|_, _| [0.01, 0.01, 1.0]);
+
+    assert_eq!(red.len(), blue.len());
+
+    fs::create_dir_all(project.join("models")).expect("a folder");
+    fs::write(&program, "a program").expect("a program");
+    fs::write(project.join("project.toml"), PROJECT).expect("a project");
+    fs::write(
+        project.join("dusk.toml"),
+        format!("{YARD}{FROM_ABOVE}\n[sky]\npicture = \"dusk.hdr\"\n"),
+    )
+    .expect("a scene");
+    fs::write(project.join("dusk.hdr"), &red).expect("a sky");
+    fs::write(project.join("models/ground.glb"), Plain::Ground.as_glb()).expect("a model");
+
+    exported(&project, &into, &folders, &program).expect("an export");
+
+    let game = into.join("game.laurus");
+    let packed = Pack::opened(&game).expect("game pack");
+    let names: Vec<&str> = packed.names().collect();
+
+    assert!(
+        names
+            .iter()
+            .any(|name| name.starts_with(&format!("{COOKED}/notes/"))),
+        "{names:?}"
+    );
+    assert!(
+        names
+            .iter()
+            .any(|name| name.starts_with(&format!("{COOKED}/panoramas/"))),
+        "{names:?}"
+    );
+
+    let of_the_game = Library::in_folder(game.join(COOKED));
+    let opened_red = of_the_game
+        .levels_of_a_sky(&game.join("dusk.hdr"), Since::Level(0))
+        .expect("packed sky");
+
+    assert_eq!(opened_red.made, Made::Before);
+
+    let blue_file = scratch.path("blue.hdr");
+
+    fs::write(&blue_file, &blue).expect("mod sky");
+
+    let mod_pack = scratch.path("blue-sky.laurus");
+
+    Pack::written(
+        &mod_pack,
+        &[Packing {
+            name: "dusk.hdr".to_owned(),
+            from: blue_file,
+        }],
+    )
+    .expect("mod pack");
+
+    assert!(
+        files::lay(
+            &game,
+            &[Laying {
+                under: PathBuf::new(),
+                pack: mod_pack,
+            }],
+        )
+        .is_empty()
+    );
+
+    let opened_blue = of_the_game
+        .levels_of_a_sky(&game.join("dusk.hdr"), Since::Level(0))
+        .expect("mod sky wins");
+
+    assert_ne!(opened_blue.name, opened_red.name);
+
+    files::lay(&game, &[]);
+
+    let pack_out = scratch.path("skies.laurus");
+
+    pack_made(&project, Some("Skies"), Some(&pack_out), &folders).expect("a pack");
+
+    let made_pack = Pack::opened(&pack_out).expect("made pack");
+    let pack_names: Vec<&str> = made_pack.names().collect();
+
+    assert!(
+        pack_names
+            .iter()
+            .any(|name| name.starts_with(&format!("{COOKED}/notes/"))),
+        "{pack_names:?}"
+    );
+
+    let from_made = Library::in_folder(pack_out.join(COOKED))
+        .levels_of_a_sky(&pack_out.join("dusk.hdr"), Since::Level(0))
+        .expect("packed sky opens");
+
+    assert_eq!(from_made.made, Made::Before);
+    assert_eq!(from_made.name, opened_red.name);
 }

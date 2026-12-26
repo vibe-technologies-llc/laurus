@@ -9,10 +9,12 @@ use std::{
 use crate::{
     error::{Error, Result},
     library::{
-        Library,
+        Library, MOST_BYTES_OF_A_NOTE, name_of_a_portrait,
         shelf::{
-            Cook, Looks, MODELS, PANORAMAS, PICTURES, PORTRAITS, SOUNDS, SURFACES, Shelf, TEXTURES,
+            Cook, Looks, MODELS, NOTES, PANORAMAS, PICTURES, PORTRAITS, SOUNDS, SURFACES, Shelf,
+            TEXTURES,
         },
+        sky_in_a_note,
     },
     model::{BYTES_OF_A_NAME, Model},
     stored::UNFINISHED,
@@ -24,6 +26,7 @@ const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 pub enum Why {
     CookedOtherwise,
     NamedByNothing,
+    NamesNothing,
     LongUnused,
     Unreadable,
     NeverFinished,
@@ -69,12 +72,22 @@ struct Judge {
     now: SystemTime,
     unused_for: Duration,
     named: BTreeSet<[u8; BYTES_OF_A_NAME]>,
+    skies: BTreeSet<[u8; BYTES_OF_A_NAME]>,
+    portraits: BTreeSet<[u8; BYTES_OF_A_NAME]>,
+}
+
+enum NoteSky {
+    Named([u8; BYTES_OF_A_NAME]),
+    FromTheFuture,
+    Gone,
+    Unreadable,
 }
 
 impl Why {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::CookedOtherwise,
         Self::NamedByNothing,
+        Self::NamesNothing,
         Self::LongUnused,
         Self::Unreadable,
         Self::NeverFinished,
@@ -84,6 +97,7 @@ impl Why {
         match self {
             Self::CookedOtherwise => "cooked as an older laurus did",
             Self::NamedByNothing => "textures no model names",
+            Self::NamesNothing => "notes of skies no longer kept",
             Self::LongUnused => "not used for long",
             Self::Unreadable => "damaged, or of a shape nothing reads",
             Self::NeverFinished => "never written to their end",
@@ -188,6 +202,20 @@ fn textures_named_by(path: &Path) -> Result<Option<Vec<[u8; BYTES_OF_A_NAME]>>> 
     }
 }
 
+fn sky_in_note(path: &Path) -> Result<NoteSky> {
+    match NOTES.looked_into(path, sky_in_a_note) {
+        Ok(sky) => Ok(NoteSky::Named(sky)),
+        Err(Error::FromTheFuture { .. }) => Ok(NoteSky::FromTheFuture),
+
+        Err(Error::Reading { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            Ok(NoteSky::Gone)
+        }
+
+        Err(error @ Error::Reading { .. }) => Err(error),
+        Err(_) => Ok(NoteSky::Unreadable),
+    }
+}
+
 impl Judge {
     fn has_been_idle_for(&self, found: &Found, long: Duration) -> bool {
         self.now
@@ -241,6 +269,54 @@ impl Judge {
         self.named.extend(textures);
 
         Ok(None)
+    }
+
+    fn of_a_panorama(&mut self, found: &Found) -> Option<Why> {
+        let why = self.of_a_picture(found);
+
+        if why.is_none()
+            && let Is::Cooked { name, .. } = found.is
+        {
+            self.skies.insert(name);
+        }
+
+        why
+    }
+
+    fn of_a_portrait(&mut self, found: &Found) -> Option<Why> {
+        let why = self.of_a_picture(found);
+
+        if why.is_none()
+            && let Is::Cooked { name, .. } = found.is
+        {
+            self.portraits.insert(name);
+        }
+
+        why
+    }
+
+    fn of_a_note(&self, found: &Found) -> Result<Option<Why>> {
+        let why = self.of_a_picture(found);
+
+        if why.is_some() || matches!(found.is, Is::Unfinished) {
+            return Ok(why);
+        }
+
+        if found.bytes > MOST_BYTES_OF_A_NOTE {
+            return Ok(Some(Why::Unreadable));
+        }
+
+        match sky_in_note(&found.path)? {
+            NoteSky::Named(sky) => {
+                let kept =
+                    self.skies.contains(&sky) || self.portraits.contains(&name_of_a_portrait(&sky));
+
+                Ok((!kept).then_some(Why::NamesNothing))
+            }
+
+            NoteSky::FromTheFuture | NoteSky::Gone => Ok(None),
+            NoteSky::Unreadable => Ok(Some(Why::Unreadable)),
+        }
     }
 }
 
@@ -301,7 +377,7 @@ impl Library {
         }
 
         for shelf in [
-            &MODELS, &TEXTURES, &PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES, &SOUNDS,
+            &MODELS, &TEXTURES, &PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES, &SOUNDS, &NOTES,
         ] {
             if is_a_folder_itself(&self.folder.join(shelf.folder))? {
                 return Ok(true);
@@ -322,11 +398,25 @@ impl Library {
             now: SystemTime::now(),
             unused_for,
             named: BTreeSet::new(),
+            skies: BTreeSet::new(),
+            portraits: BTreeSet::new(),
         };
         let mut swept = Swept::default();
 
         for found in self.found_on(&MODELS)? {
             let why = judge.of_a_model(&found)?;
+
+            swept.judged(found, why);
+        }
+
+        for found in self.found_on(&PANORAMAS)? {
+            let why = judge.of_a_panorama(&found);
+
+            swept.judged(found, why);
+        }
+
+        for found in self.found_on(&PORTRAITS)? {
+            let why = judge.of_a_portrait(&found);
 
             swept.judged(found, why);
         }
@@ -337,12 +427,18 @@ impl Library {
             swept.judged(found, why);
         }
 
-        for shelf in [&PICTURES, &PANORAMAS, &PORTRAITS, &SURFACES, &SOUNDS] {
+        for shelf in [&PICTURES, &SURFACES, &SOUNDS] {
             for found in self.found_on(shelf)? {
                 let why = judge.of_a_picture(&found);
 
                 swept.judged(found, why);
             }
+        }
+
+        for found in self.found_on(&NOTES)? {
+            let why = judge.of_a_note(&found)?;
+
+            swept.judged(found, why);
         }
 
         Ok(swept)
@@ -370,21 +466,27 @@ impl Library {
 
     pub fn swept(&self, unused_for: Duration) -> Result<Swept> {
         let models = self.folder.join(MODELS.folder);
+        let panoramas = self.folder.join(PANORAMAS.folder);
+        let portraits = self.folder.join(PORTRAITS.folder);
         let mut gone = Vec::new();
 
         for stale in self.stale(unused_for)?.stale {
-            if stale.path.starts_with(&models) && Self::frees(&stale)? {
+            let first = stale.path.starts_with(&models)
+                || stale.path.starts_with(&panoramas)
+                || stale.path.starts_with(&portraits);
+
+            if first && Self::frees(&stale)? {
                 gone.push(stale);
             }
         }
 
-        let after_its_models = self.stale(unused_for)?;
+        let after_the_first = self.stale(unused_for)?;
         let mut left = Swept {
             stale: gone,
-            ..after_its_models
+            ..after_the_first
         };
 
-        for stale in after_its_models.stale {
+        for stale in after_the_first.stale {
             if Self::frees(&stale)? {
                 left.stale.push(stale);
             } else {

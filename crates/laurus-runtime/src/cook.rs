@@ -7,7 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_asset::{Library, Made, Model, Swept, Tailored, files, imported, links_of};
+use laurus_asset::{
+    Library, Made, Model, Swept, Tailored, files, imported, links_of, packed_sky_note,
+};
 use laurus_core::{PropertyKind, span};
 use laurus_physics::Cuts;
 use laurus_scene::Dress;
@@ -54,6 +56,7 @@ pub struct OnItsShelf {
     pub packed_as: PathBuf,
     pub textures: Vec<PathBuf>,
     pub pieces: Vec<PathBuf>,
+    pub note: Option<(String, Vec<u8>)>,
     pub made: Made,
     pub took: Duration,
 }
@@ -242,6 +245,7 @@ impl ToCook {
 
         let mut pieces = Vec::new();
         let mut packed_as = None;
+        let mut note = None;
 
         let (path, textures, made) = match &self.is {
             Is::Model => {
@@ -282,6 +286,10 @@ impl ToCook {
                     .levels_of_a_sky(&self.path, Tail::SINCE_OF_A_SKY)
                     .map_err(asset)?;
 
+                note = files::bytes_of(&self.path)
+                    .ok()
+                    .map(|bytes| packed_sky_note(&self.named, bytes, &cooked.name));
+
                 (
                     library.path_of_panorama(&cooked.name),
                     Vec::new(),
@@ -303,6 +311,7 @@ impl ToCook {
             path,
             textures,
             pieces,
+            note,
             made,
             took: began.elapsed(),
         })
