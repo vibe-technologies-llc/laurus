@@ -10,7 +10,7 @@ use crate::look;
 const HALVES_A_POINT: f32 = 2.0;
 const PIXELS_OFF_A_ROUND: f32 = 0.1;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 138] = [
+const PARTS: [(&str, Icon); 139] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -60,6 +60,7 @@ const PARTS: [(&str, Icon); 138] = [
     ("music", Icon::Sound),
     ("talkover", Icon::Sound),
     ("layer", Icon::Sound),
+    ("meter", Icon::Sound),
     ("engine", Icon::Sound),
     ("storm", Icon::Sound),
     ("gives_way", Icon::Sound),
