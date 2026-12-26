@@ -49,6 +49,7 @@ laurus check <mod>... --over <game> [--json [file.json]]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code] [--json [file.json]]
+laurus words [project] --gather <scene|folder>
 laurus test [project] [name] [--reached [file.json]] [--threads n] [--json [file.json]]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
@@ -166,6 +167,13 @@ is marked fuzzy. With --in what was translated is written into the tables, their
 and every line that says the same left as they are; what is still marked fuzzy is left out, and what no
 table would take is said and fails. A file is of the language it is named after, or of --language.
 With a scene in place of the project, the tables beside that scene are heeded as they are when it is played.
+It also says which keys of the project's own tables nothing asks for: no part, story, cutscene or table
+of the project names one and no text of a script spells it, a text that ends in a dot or is joined to
+something asking for all the keys that begin with it. Keys under engine. and those of packs are not
+said. And it says which letters of a language's table neither the project's fonts nor the built-in ones
+draw. Neither of the two fails it. With --gather the words written straight into the parts of a scene,
+or of the scenes in a folder, are moved into the table of the language the game is made in, with a key
+written in their place, and it says what it moved; it takes no --in, --out, --language or --json.
 
 Test plays the tests of a project with no window, no sound and no graphics device, and says which of what
 they claim does not hold, by its file and its line, with what was found, what was wanted and how many
@@ -406,6 +414,7 @@ pub enum Asked {
         language: Option<Language>,
         from: Option<PathBuf>,
         into: Option<PathBuf>,
+        gathering: Option<PathBuf>,
         json: Option<Told>,
     },
 
@@ -533,6 +542,7 @@ struct Options {
     definitions: Option<PathBuf>,
     out: Option<PathBuf>,
     from: Option<PathBuf>,
+    gathering: Option<PathBuf>,
     tape: Option<PathBuf>,
     tries: Option<PathBuf>,
     name: Option<String>,
@@ -844,6 +854,7 @@ impl Options {
 
                 "--out" => options.out = Some(value()?.into()),
                 "--in" => options.from = Some(value()?.into()),
+                "--gather" => options.gathering = Some(value()?.into()),
                 "--tape" => options.tape = Some(value()?.into()),
                 "--mod" => options.tries = Some(value()?.into()),
                 "--name" => options.name = Some(value()?),
@@ -1176,6 +1187,16 @@ impl Asked {
             }),
 
             ["words", ..]
+                if options.gathering.is_some()
+                    && (options.json.is_some()
+                        || options.from.is_some()
+                        || options.out.is_some()
+                        || options.language.is_some()) =>
+            {
+                Err(Error::GatheredBesideMore)
+            }
+
+            ["words", ..]
                 if options.json.is_some() && (options.from.is_some() || options.out.is_some()) =>
             {
                 Err(Error::TranslatedAsJson)
@@ -1188,6 +1209,7 @@ impl Asked {
                 language: options.language.map(one_there_is).transpose()?,
                 from: options.from,
                 into: options.out,
+                gathering: options.gathering,
                 json: options.json,
             }),
 
@@ -1637,9 +1659,34 @@ mod tests {
                 language: None,
                 from: None,
                 into: None,
+                gathering: None,
                 json: None,
             }
         );
+        assert_eq!(
+            asked("words game.toml --gather scenes").expect("words"),
+            Asked::Words {
+                at: PathBuf::from("game.toml"),
+                language: None,
+                from: None,
+                into: None,
+                gathering: Some(PathBuf::from("scenes")),
+                json: None,
+            }
+        );
+
+        for line in [
+            "words --gather a.toml --in told",
+            "words --gather a.toml --out told",
+            "words --gather a.toml --language pl",
+            "words --gather a.toml --json",
+        ] {
+            assert!(
+                matches!(asked(line), Err(Error::GatheredBesideMore)),
+                "{line}"
+            );
+        }
+
         assert_eq!(
             asked("words my.toml --in a/pl.po --out b --language PL").expect("words"),
             Asked::Words {
@@ -1647,6 +1694,7 @@ mod tests {
                 language: Some("pl"),
                 from: Some(PathBuf::from("a/pl.po")),
                 into: Some(PathBuf::from("b")),
+                gathering: None,
                 json: None,
             }
         );

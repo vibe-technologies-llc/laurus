@@ -18,6 +18,14 @@ use crate::{
     settings::{languages, understood},
 };
 
+mod gathering;
+mod looked;
+
+pub use self::{
+    gathering::{MovedWords, WordsGathered, WrittenByAScript, WrittenOver},
+    looked::{LookedThrough, Unasked, Unlettered},
+};
+
 const EXTENSION: &str = "po";
 const OF_PACKS: &str = "packs/";
 const NO_SCENE: &str = "no-scene.toml";
@@ -31,6 +39,7 @@ struct Table {
 }
 
 pub struct WordTables {
+    opened: Option<Opened>,
     roots: Roots,
     folder: PathBuf,
     of: String,
@@ -214,8 +223,10 @@ impl WordTables {
             made_in: said.made_in.unwrap_or(ENGLISH),
             speech: Speech::of(tongues, said.made_in, BTreeMap::new()),
             of: project
-                .map(|project| project.project.name)
+                .as_ref()
+                .map(|project| project.project.name.clone())
                 .unwrap_or_default(),
+            opened: project,
             roots,
             folder,
             tables,

@@ -83,6 +83,19 @@ impl Phrase {
         })
     }
 
+    pub fn text_alone(&self) -> String {
+        let pieces: Vec<&str> = self
+            .pieces
+            .iter()
+            .filter_map(|piece| match piece {
+                Piece::Text(text) => Some(text.as_str()),
+                Piece::Value(_) => None,
+            })
+            .collect();
+
+        pieces.join(" ")
+    }
+
     pub fn as_written(&self) -> String {
         self.pieces
             .iter()

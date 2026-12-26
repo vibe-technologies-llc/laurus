@@ -447,10 +447,12 @@ mod here {
                 language,
                 from,
                 into,
+                gathering,
                 json,
             } => worded(
                 &at,
                 &Translating {
+                    gathering,
                     language,
                     from,
                     into,

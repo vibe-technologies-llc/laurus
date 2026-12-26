@@ -5,7 +5,7 @@ use serde_json::json;
 use super::{Document, Names, named};
 use crate::{
     error::Result,
-    speech::tables::{Lacking, WordTables},
+    speech::tables::{Lacking, LookedThrough, Unasked, Unlettered, WordTables},
 };
 
 #[derive(Serialize)]
@@ -14,6 +14,32 @@ struct Worded<'a> {
     languages: Vec<String>,
     findings: Vec<Entry>,
     not_looked_at: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unasked: Option<Vec<AskedByNothing>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unlettered: Option<Vec<WithoutAFont>>,
+}
+
+#[derive(Serialize)]
+struct AskedByNothing {
+    kind: &'static str,
+    fails: bool,
+    table: String,
+    key: String,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct WithoutAFont {
+    kind: &'static str,
+    fails: bool,
+    language: String,
+    script: &'static str,
+    letters: Vec<String>,
+    more: usize,
+    table: String,
+    key: String,
+    said: String,
 }
 
 #[derive(Serialize)]
@@ -72,9 +98,33 @@ fn entry_of(lacking: &Lacking) -> Entry {
     }
 }
 
+fn entry_of_the_unasked(unasked: &Unasked) -> AskedByNothing {
+    AskedByNothing {
+        kind: "unasked",
+        fails: false,
+        table: unasked.file.clone(),
+        key: unasked.key.clone(),
+        said: unasked.to_string(),
+    }
+}
+
+fn entry_of_the_unlettered(unlettered: &Unlettered) -> WithoutAFont {
+    WithoutAFont {
+        kind: "unlettered",
+        fails: false,
+        language: unlettered.language.to_string(),
+        script: unlettered.script,
+        letters: unlettered.letters.iter().map(char::to_string).collect(),
+        more: unlettered.more,
+        table: unlettered.file.clone(),
+        key: unlettered.key.clone(),
+        said: unlettered.to_string(),
+    }
+}
+
 impl WordTables {
-    pub fn document(&self, lacking: &[Lacking], not_looked_at: &[String]) -> Result<Document> {
-        Document::of(Worded {
+    fn worded<'a>(&self, lacking: &[Lacking], not_looked_at: &'a [String]) -> Worded<'a> {
+        Worded {
             lacking: lacking.len(),
             languages: self
                 .languages()
@@ -83,6 +133,27 @@ impl WordTables {
                 .collect(),
             findings: lacking.iter().map(entry_of).collect(),
             not_looked_at,
+            unasked: None,
+            unlettered: None,
+        }
+    }
+
+    pub fn document(&self, lacking: &[Lacking], not_looked_at: &[String]) -> Result<Document> {
+        Document::of(self.worded(lacking, not_looked_at))
+    }
+
+    pub fn document_of(&self, found: &LookedThrough) -> Result<Document> {
+        let LookedThrough {
+            lacking,
+            unasked,
+            unlettered,
+            not_looked_at,
+        } = found;
+
+        Document::of(Worded {
+            unasked: Some(unasked.iter().map(entry_of_the_unasked).collect()),
+            unlettered: Some(unlettered.iter().map(entry_of_the_unlettered).collect()),
+            ..self.worded(lacking, not_looked_at)
         })
     }
 }

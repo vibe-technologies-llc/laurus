@@ -4,6 +4,9 @@ use crate::scratch::{PROGRAM, Scratch};
 
 const PROJECT: &str = "laurus = \"project\"\nversion = 2\nname = \"Stall\"\n";
 const HEAD: &str = "laurus = \"words\"\nversion = 1\n";
+const SCENE: &str = "laurus = \"scene\"\nversion = 1\n\n[entities.title]\npanel = {}\nwords.says = \"The market\" # over all\n";
+const ASKS_FOR_ALL_THREE: &str =
+    "fn begins() { words_of(\"leave\"); words_of(\"hello\"); words_of(\"coins\"); }\n";
 
 impl Scratch {
     fn words(&self, args: &[&str]) -> Output {
@@ -41,6 +44,7 @@ fn a_table_that_lacks_a_key_a_form_or_a_value_is_told_and_fails_until_it_is_tran
         "pl",
         "hello = \"Witaj!\"\ncoins = { one = \"{n} moneta\", few = \"{n} monety\", other = \"{n} monety\" }\n",
     );
+    fs::write(scratch.0.join("stall/asks.rhai"), ASKS_FOR_ALL_THREE).expect("a script");
 
     let looked = scratch.words(&["stall"]);
 
@@ -92,4 +96,46 @@ fn a_table_that_lacks_a_key_a_form_or_a_value_is_told_and_fails_until_it_is_tran
 
     assert!(!brought.status.success());
     assert!(String::from_utf8_lossy(&brought.stderr).contains("`hello` has a brace"));
+}
+
+#[test]
+fn a_key_nothing_asks_for_is_told_and_words_written_in_a_scene_are_gathered_once() {
+    let scratch = Scratch::made();
+    let read = |file: &str| fs::read_to_string(scratch.0.join(file)).expect("a file");
+
+    scratch.table("en", "leave = \"Leave\"\n");
+    fs::write(scratch.0.join("stall/first.toml"), SCENE).expect("a scene");
+
+    let looked = scratch.words(&["stall"]);
+
+    assert!(looked.status.success(), "{}", printed(&looked));
+    assert_eq!(
+        printed(&looked),
+        "words/en.toml: nothing asks for `leave`\nnothing is lacking in en\n"
+    );
+
+    let gathered = scratch.words(&["stall", "--gather", "first.toml"]);
+
+    assert!(gathered.status.success(), "{}", printed(&gathered));
+    assert_eq!(
+        printed(&gathered),
+        "first.toml: words.says of `title` is `first.title` of words/en.toml\n"
+    );
+    assert_eq!(
+        read("stall/first.toml"),
+        SCENE.replace("says = \"The market\"", "key = \"first.title\"")
+    );
+    assert!(
+        read("stall/words/en.toml").contains("title = \"The market\""),
+        "{}",
+        read("stall/words/en.toml")
+    );
+
+    let again = scratch.words(&["stall", "--gather", "first.toml"]);
+
+    assert!(again.status.success(), "{}", printed(&again));
+    assert_eq!(
+        printed(&again),
+        "there are no words to gather in first.toml\n"
+    );
 }

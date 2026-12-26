@@ -2,7 +2,7 @@ mod inked;
 mod leftward;
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ops::Range,
     sync::{Arc, LazyLock},
 };
@@ -39,6 +39,7 @@ const KEPT_UNSEEN_FOR: u64 = 16;
 const TOUCHES: f32 = 0.5;
 const FARTHEST_ALONG_A_LINE: i32 = 1 << 24;
 const NO_LETTER: u16 = 0;
+const SIZE_A_LETTER_IS_LOOKED_FOR_AT: f32 = 16.0;
 const UNDERLINED: usize = 1;
 const IN_A_CAP: usize = 1 << 1;
 const IN_A_DISC: usize = 1 << 2;
@@ -665,10 +666,7 @@ impl Faces {
         parts
     }
 
-    fn knows_what_is_unwritten(&mut self, letter: Option<char>) {
-        let Some(letter) = letter.filter(|letter| is_seen(*letter)) else {
-            return;
-        };
+    fn knows_what_is_unwritten(&mut self, letter: char) {
         let script = letter.script().full_name();
 
         if self.lacking.is_empty() && self.unwritten.insert(script) {
@@ -693,6 +691,20 @@ impl Faces {
             .retain(|_, (_, seen)| *seen + KEPT_UNSEEN_FOR >= frame);
     }
 
+    fn missed_in(&mut self, font: &str, says: &str) -> Vec<char> {
+        let wanted = Wanted {
+            says: the_first_of(says, MOST_LETTERS).to_owned(),
+            font: font.to_owned(),
+            size: SIZE_A_LETTER_IS_LOOKED_FOR_AT.to_bits(),
+            within: None,
+            across: 0,
+            emphasised: Emphasised::default(),
+        };
+        let (_, missed) = self.shape(&wanted, SIZE_A_LETTER_IS_LOOKED_FOR_AT);
+
+        missed
+    }
+
     pub fn shaped(&mut self, line: &Line<'_>) -> Arc<Shaped> {
         let size = line.size.clamp(SMALLEST, LARGEST);
         let wanted = Wanted {
@@ -714,21 +726,26 @@ impl Faces {
             self.lacking.insert(wanted.font.clone());
         }
 
-        let shaped = Arc::new(self.shape(&wanted, size));
+        let (shaped, missed) = self.shape(&wanted, size);
+        let shaped = Arc::new(shaped);
+
+        for letter in missed {
+            self.knows_what_is_unwritten(letter);
+        }
 
         self.shaped.insert(wanted, (shaped.clone(), self.frame));
 
         shaped
     }
 
-    fn shape(&mut self, wanted: &Wanted, size: f32) -> Shaped {
+    fn shape(&mut self, wanted: &Wanted, size: f32) -> (Shaped, Vec<char>) {
         let Some(face) = self
             .faces
             .get(&wanted.font)
             .or_else(|| self.faces.get(""))
             .cloned()
         else {
-            return Shaped::default();
+            return (Shaped::default(), Vec::new());
         };
         let parts = self.by_font(&wanted.says, &face);
         let pieces: Vec<(Range<usize>, &Face, Emphasis)> = parts
@@ -818,7 +835,7 @@ impl Faces {
         let mut rows: Vec<Row> = Vec::new();
         let mut clusters = Vec::new();
         let mut runs_left = false;
-        let mut unwritten = Vec::new();
+        let mut missed = Vec::new();
 
         for run in buffer.layout_runs() {
             let laid = each_after_the_one_before(run.glyphs.to_vec());
@@ -849,10 +866,11 @@ impl Faces {
                 runs_left: glyph.level.is_rtl(),
             })));
 
-            unwritten.extend(
+            missed.extend(
                 laid.iter()
                     .filter(|glyph| glyph.glyph_id == NO_LETTER)
-                    .map(|glyph| run.text.get(glyph.start..glyph.end)?.chars().next()),
+                    .filter_map(|glyph| run.text.get(glyph.start..glyph.end)?.chars().next())
+                    .filter(|letter| is_seen(*letter)),
             );
             high = high.max(run.line_top + run.line_height);
             caps.extend(capped(&laid, run.line_y, size));
@@ -886,13 +904,9 @@ impl Faces {
             }));
         }
 
-        for letter in unwritten {
-            self.knows_what_is_unwritten(letter);
-        }
-
         rows.extend(row_begun_after(&wanted.says, rows.last()));
 
-        Shaped {
+        let shaped = Shaped {
             size: [wide, high],
             glyphs,
             underlines,
@@ -900,7 +914,9 @@ impl Faces {
             runs_left,
             rows,
             clusters,
-        }
+        };
+
+        (shaped, missed)
     }
 
     pub fn image(&mut self, form: CacheKey) -> Option<Image> {
@@ -912,6 +928,53 @@ impl Faces {
             face,
             form,
         })
+    }
+}
+
+#[derive(Default)]
+pub struct Lettering {
+    faces: Faces,
+    drawn: HashSet<char>,
+}
+
+impl Lettering {
+    pub fn of(fonts_of_scripts: &BTreeMap<String, String>) -> Self {
+        let mut lettering = Self::default();
+
+        lettering.faces.follow_the_fonts_of(fonts_of_scripts);
+
+        lettering
+    }
+
+    pub fn given(&mut self, name: &str, bytes: Vec<u8>) -> bool {
+        self.drawn.clear();
+
+        self.faces.give(name, bytes)
+    }
+
+    pub fn missed_in(&mut self, says: &str) -> Vec<Unwritten> {
+        let is_new = says
+            .chars()
+            .any(|letter| is_seen(letter) && !self.drawn.contains(&letter));
+
+        if !is_new {
+            return Vec::new();
+        }
+
+        let missed: BTreeSet<char> = self.faces.missed_in("", says).into_iter().collect();
+
+        self.drawn.extend(
+            says.chars()
+                .filter(|letter| is_seen(*letter) && !missed.contains(letter)),
+        );
+
+        missed
+            .into_iter()
+            .map(|letter| Unwritten {
+                letter,
+                script: letter.script().full_name(),
+            })
+            .collect()
     }
 }
 

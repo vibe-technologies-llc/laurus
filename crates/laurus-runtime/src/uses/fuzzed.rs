@@ -3,6 +3,7 @@ use std::fs;
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use super::{Uses, tests::folders_with};
+use crate::speech::tables::WordTables;
 
 const NAMING: &str = r#"laurus = "scene"
 version = 1
@@ -93,6 +94,17 @@ most_across = 8
 loops_over = 90
 "#;
 
+const WRITTEN_WORDS: &str = r#"laurus = "scene"
+version = 1
+
+[entities.title]
+panel = {}
+words.says = "The mill"
+
+[entities.lever]
+words = { says = "Pull {choose}", size = 30.0 }
+"#;
+
 const NAMES: [&str; 10] = [
     "brought.toml",
     "text.clips/nods.toml",
@@ -163,6 +175,7 @@ fn a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time() {
         A_TABLE,
         A_MADE_CLIP,
         RULES,
+        WRITTEN_WORDS,
     ];
 
     Fuzzer::of_text(seeds, WORDS).texts(|text| {
@@ -194,6 +207,16 @@ fn a_folder_of_files_of_any_text_is_checked_and_told_the_same_each_time() {
         };
 
         assert_eq!(told(), told());
+
+        if let Ok(tables) = WordTables::of(&folder) {
+            tables.looked_through().ok();
+        }
+
+        if WordTables::gathered(&folder, &folder).is_ok() {
+            let again = WordTables::gathered(&folder, &folder).expect("what was written is read");
+
+            assert!(again.moved.is_empty(), "{:?}", again.moved);
+        }
 
         Verdict::Taken
     });

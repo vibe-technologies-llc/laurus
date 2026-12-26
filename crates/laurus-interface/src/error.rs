@@ -20,6 +20,8 @@ pub enum Error {
     },
     #[error("there is no room in it for the key `{key}`, whose name something else in it has")]
     NoRoomFor { key: String },
+    #[error("there are no words to be said by the key `{key}` where they were")]
+    NoPlaceForAKey { key: String },
 }
 
 #[cfg(test)]

@@ -42,11 +42,26 @@ const BYTES_THAT_TELL: u64 = 16;
 const FROM: &str = "from";
 const NODES: &str = "nodes";
 const PEOPLE: &str = "people";
-const KEYS_OF_WORDS: [(&str, &str); 4] = [
-    ("words", "key"),
-    ("panel", "called_key"),
-    ("field", "hint_key"),
-    ("line", "key"),
+#[derive(Clone, Copy, Debug)]
+pub struct PlaceOfWords {
+    pub part: &'static str,
+    pub said_in: &'static str,
+    pub key_in: &'static str,
+}
+
+const fn place(part: &'static str, said_in: &'static str, key_in: &'static str) -> PlaceOfWords {
+    PlaceOfWords {
+        part,
+        said_in,
+        key_in,
+    }
+}
+
+pub const PLACES_OF_WORDS: [PlaceOfWords; 4] = [
+    place("words", "says", "key"),
+    place("panel", "called", "called_key"),
+    place("field", "hint", "hint_key"),
+    place("line", "says", "key"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,7 +168,7 @@ impl Read {
     }
 }
 
-fn text_of(path: &Path) -> Result<String, Unread> {
+pub fn text_of(path: &Path) -> Result<String, Unread> {
     let bytes = files::bytes_of(path).map_err(|source| Unread::File { source })?;
 
     if bytes > MOST_BYTES_OF_A_TEXT {
@@ -232,14 +247,14 @@ fn names_of_an_entity(
 }
 
 fn keys_of(lines: &Lines<'_>, id: &Id, written: &Written) -> Vec<Key> {
-    KEYS_OF_WORDS
+    PLACES_OF_WORDS
         .into_iter()
-        .filter_map(|(part, field)| {
-            let key = written.parts.get(part)?.get(field)?.as_str()?;
+        .filter_map(|PlaceOfWords { part, key_in, .. }| {
+            let key = written.parts.get(part)?.get(key_in)?.as_str()?;
 
             (!key.is_empty()).then(|| Key {
                 key: key.to_owned(),
-                line: lines.of_an_entity(Some(id.as_str()), &[part, field]),
+                line: lines.of_an_entity(Some(id.as_str()), &[part, key_in]),
                 entity: id.clone(),
             })
         })
@@ -445,7 +460,8 @@ fn words(text: &str) -> Read {
                 laurus_interface::Error::NoCatalogue { line, .. } => Some(*line),
                 laurus_interface::Error::TooManyKeys { .. }
                 | laurus_interface::Error::NotWrittenInto { .. }
-                | laurus_interface::Error::NoRoomFor { .. } => None,
+                | laurus_interface::Error::NoRoomFor { .. }
+                | laurus_interface::Error::NoPlaceForAKey { .. } => None,
             };
 
             vec![(line, Unread::Words { source })]

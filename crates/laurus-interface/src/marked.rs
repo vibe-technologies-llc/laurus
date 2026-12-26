@@ -137,6 +137,16 @@ pub fn but_for_marks(text: &str, changed: impl Fn(&str) -> String) -> String {
         .collect()
 }
 
+pub fn said_but_for_marks(text: &str) -> String {
+    split_at_marks(text)
+        .into_iter()
+        .filter_map(|(is_a_mark, piece)| match is_a_mark {
+            false => Some(piece),
+            true => (piece == LITERALLY).then_some(&LITERALLY[..OPENS.len_utf8()]),
+        })
+        .collect()
+}
+
 pub fn letters_but_for_marks(text: &str) -> usize {
     split_at_marks(text)
         .into_iter()

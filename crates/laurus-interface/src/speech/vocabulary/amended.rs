@@ -85,7 +85,7 @@ fn read(text: &str) -> Result<DocumentMut> {
     })
 }
 
-fn quoted(text: &str) -> String {
+pub(in crate::speech) fn quoted(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
 
     quoted.push('"');

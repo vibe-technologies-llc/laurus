@@ -733,6 +733,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/speech.rs", TriedBy(TABLES_OF_WORDS)),
     ("laurus-runtime/src/speech/tables.rs", TriedBy(CATALOGUES)),
     (
+        "laurus-runtime/src/speech/tables/gathering.rs",
+        TriedBy(CHECKED),
+    ),
+    (
         "laurus-runtime/src/stories/files.rs",
         TriedBy(&[STORIES[0], CASTS[0]]),
     ),
@@ -742,6 +746,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(LIBRARIES_OF_OTHERS),
     ),
     ("laurus-runtime/src/uses.rs", TriedBy(CHECKED)),
+    ("laurus-runtime/src/uses/asking.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/brought.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/made.rs", TriedBy(CHECKED)),
     ("laurus-runtime/src/uses/placed.rs", TriedBy(CHECKED)),

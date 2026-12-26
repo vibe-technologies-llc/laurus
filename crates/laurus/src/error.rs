@@ -84,6 +84,8 @@ pub enum Error {
         "--json says what a look through the tables found, and --out and --in move words instead"
     )]
     TranslatedAsJson,
+    #[error("--gather moves words into a table, and takes no --in, --out, --language or --json")]
+    GatheredBesideMore,
     #[error("--reached and --json would both be printed; write one of them into a file")]
     ReachedBesideJson,
     #[error("{option} is not an option")]

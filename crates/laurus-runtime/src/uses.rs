@@ -1,3 +1,4 @@
+mod asking;
 mod brought;
 mod finding;
 #[cfg(test)]
@@ -25,7 +26,10 @@ use laurus_interface::{NamedColours, Saying, marks_not_understood};
 use laurus_scene::{Id, Registry, Scene, altered_by, folder_of_the_clips_of, name_of_a_made_clip};
 use rayon::prelude::*;
 
-pub(crate) use self::read::is_a_table_at;
+pub(crate) use self::{
+    asking::{Asking, scenes_and_scripts_of},
+    read::{PLACES_OF_WORDS, PlaceOfWords, is_a_table_at},
+};
 use self::{
     brought::what_rules_are_amiss,
     lines::Lines,

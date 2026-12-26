@@ -412,7 +412,10 @@ pub use crate::{
         SpokenIn,
         engine::EngineWords,
         is_a_table_of_words, language_made_in,
-        tables::{BroughtIn, Lacking, TakenOut, WordTables},
+        tables::{
+            BroughtIn, Lacking, LookedThrough, MovedWords, TakenOut, Unasked, Unlettered,
+            WordTables, WordsGathered, WrittenByAScript, WrittenOver,
+        },
     },
     stage::{
         Changed, EffectPictured, Felt, Folders, Given, InPixels, Led, Moment, PanelThere,

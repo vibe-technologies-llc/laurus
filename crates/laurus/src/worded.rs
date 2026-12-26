@@ -9,6 +9,7 @@ use crate::{
 };
 
 pub struct Translating {
+    pub gathering: Option<PathBuf>,
     pub language: Option<Language>,
     pub from: Option<PathBuf>,
     pub into: Option<PathBuf>,
@@ -69,27 +70,56 @@ fn taken_out(at: &Path, into: &Path, language: Option<Language>) -> Result<()> {
     Ok(())
 }
 
+fn gathered(at: &Path, from: &Path) -> Result<()> {
+    let gathered = WordTables::gathered(at, from)?;
+
+    for moved in &gathered.moved {
+        println!("{moved}");
+    }
+
+    for left in &gathered.left {
+        println!("{left}");
+    }
+
+    for written in &gathered.by_scripts {
+        println!("{written}");
+    }
+
+    if gathered.moved.is_empty() {
+        println!("there are no words to gather in {}", from.display());
+    }
+
+    Ok(())
+}
+
 fn looked_through(at: &Path, json: Option<&Told>) -> Result<()> {
     let tables = WordTables::of(at)?;
-    let lacking = tables.lacking();
-    let elsewhere = tables.heard_only_elsewhere();
+    let found = tables.looked_through()?;
     let is_quiet = prose_is_left_out(json);
 
     if !is_quiet {
-        for lacking in &lacking {
+        for lacking in &found.lacking {
             println!("{}: {}", lacking.file, lacking.what);
         }
 
-        for file in &elsewhere {
+        for unasked in &found.unasked {
+            println!("{}: {unasked}", unasked.file);
+        }
+
+        for unlettered in &found.unlettered {
+            println!("{}: {unlettered}", unlettered.file);
+        }
+
+        for file in &found.not_looked_at {
             println!(
                 "{file} was not looked at: only the scenes beside its folder hear it, so name one of them"
             );
         }
     }
 
-    document_told(json, || tables.document(&lacking, &elsewhere))?;
+    document_told(json, || tables.document_of(&found))?;
 
-    if lacking.is_empty() {
+    if found.lacking.is_empty() {
         if !is_quiet {
             println!("nothing is lacking in {}", tables.languages().join(", "));
         }
@@ -98,11 +128,15 @@ fn looked_through(at: &Path, json: Option<&Told>) -> Result<()> {
     }
 
     Err(Error::WordsLacking {
-        count: lacking.len(),
+        count: found.lacking.len(),
     })
 }
 
 pub fn worded(at: &Path, asked: &Translating) -> Result<()> {
+    if let Some(from) = &asked.gathering {
+        return gathered(at, from);
+    }
+
     if let Some(from) = &asked.from {
         brought_in(at, from, asked.language)?;
     }

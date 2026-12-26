@@ -218,6 +218,22 @@ A panel with `eye = { of = "above", every = 2 }` shows the world from another en
   written; they reach no script, subtitle or voice, only `--language` and the viewport, and exports only with `making_aids`.
 - `Speech::incomplete` and `laurus words [project]` (`WordTables`) report missing keys, forms and values (owed by `other`) and
   fail.
+- **It also says which keys nothing asks for and which letters no font draws**, and neither fails (`looked_through`; `--json`
+  lists them as `unasked` and `unlettered` beside what is lacking).
+  - A key is asked for by a part (`PLACES_OF_WORDS`), a lane that sets one, a variable a scene gives a script, any text of
+    another TOML file but a table of words, and any text of a script. A script's text that ends in a dot or is joined to
+    something asks for all that begins with it, since what it becomes is not known. Keys under `engine.`, those a pack says
+    too and all of a mod's are not told.
+  - Letters are those of the tables, values and marks left out, asked of the same faces the game draws with (`Lettering`:
+    the built-in ones, `fonts`, `words.font`, `subtitle_font`), told once a language and script of writing.
+- **`--gather <scene|folder>` moves words written in scenes into the table of the game's own language** (`gathered`,
+  `keyed_into`), with a key of the scene's name and the entity's, made free by a number; one text twice in a scene is one key.
+  - Only the text and the key change in a scene (spliced by where they stand), and a table is amended as ever. All is worked
+    out and each scene read back and compared before anything is written, the table first.
+  - The phrase shows what the words showed: a brace that named nothing stays a brace, and `{open}` still names its action.
+  - What has a key, no letter, a field's typed text or words that a `follows` replaces is left. So is a place another scene
+    writes over without a key being made for it too, since the key would win over what is written.
+  - A script that writes into such a place is named, as a key is looked up before what it writes.
 - **Translators get gettext `.po`** (`--out`, `--in`, `--language`): key as `msgctxt`, game language `msgid`, CLDR forms
   (`plurals.rs`); forms never counted by are left out, too few forms refused by key.
 - **The form for none has no place in gettext's forms** of a language that does not count by it: it goes as an entry of its

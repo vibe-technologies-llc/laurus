@@ -430,6 +430,10 @@ fn tables_of_words_are_said_as_json_a_finding_a_thing_that_is_lacking() {
             "stall/words/pl.toml",
             &format!("{HEAD}hello = \"Witaj!\"\n"),
         ),
+        (
+            "stall/asks.rhai",
+            "fn begins() { words_of(\"leave\"); words_of(\"hello\"); }\n",
+        ),
     ]);
 
     let plain = scratch.asks(&["words", "stall"]);
@@ -456,4 +460,42 @@ fn tables_of_words_are_said_as_json_a_finding_a_thing_that_is_lacking() {
     assert_eq!(findings[0]["name"], "who");
     assert_eq!(findings[1]["kind"], "missing");
     assert_eq!(findings[1]["instead"], "en");
+    assert!(listed(&document, "unasked").is_empty());
+    assert!(listed(&document, "unlettered").is_empty());
+}
+
+#[test]
+fn a_key_nothing_asks_for_and_a_letter_no_font_has_are_said_as_json_and_fail_nothing() {
+    let scratch = Scratch::made();
+
+    scratch.a_stall(&[
+        (
+            "stall/words/en.toml",
+            &format!("{HEAD}leave = \"Leave\"\nodd = \"字\"\n"),
+        ),
+        ("stall/asks.rhai", "fn begins() { words_of(\"odd\"); }\n"),
+    ]);
+
+    let json = scratch.asks(&["words", "stall", "--json"]);
+    let document = document(&json);
+    let unasked = listed(&document, "unasked");
+    let unlettered = listed(&document, "unlettered");
+
+    assert_eq!(json.status.code(), Some(0));
+    assert_eq!(document["lacking"], 0);
+    assert!(listed(&document, "findings").is_empty());
+    assert_eq!(unasked.len(), 1);
+    assert_eq!(unasked[0]["kind"], "unasked");
+    assert_eq!(unasked[0]["fails"], false);
+    assert_eq!(unasked[0]["table"], "words/en.toml");
+    assert_eq!(unasked[0]["key"], "leave");
+    assert_eq!(unasked[0]["said"], "nothing asks for `leave`");
+    assert_eq!(unlettered.len(), 1);
+    assert_eq!(unlettered[0]["kind"], "unlettered");
+    assert_eq!(unlettered[0]["fails"], false);
+    assert_eq!(unlettered[0]["language"], "en");
+    assert_eq!(unlettered[0]["script"], "Han");
+    assert_eq!(unlettered[0]["letters"], serde_json::json!(["字"]));
+    assert_eq!(unlettered[0]["more"], 0);
+    assert_eq!(unlettered[0]["key"], "odd");
 }

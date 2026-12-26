@@ -159,7 +159,17 @@ pub enum Error {
     },
     #[error("there is no table of words in {}, as words/en.toml", path.display())]
     NoTablesOfWords { path: PathBuf },
-    #[error("what was translated could not be written into the table of words {}", path.display())]
+    #[error("{} is no scene whose words could be gathered", path.display())]
+    NotASceneToGather { path: PathBuf },
+    #[error("keys could not be written into the scene {}", path.display())]
+    WordsNotKeyed {
+        path: PathBuf,
+        #[source]
+        source: laurus_interface::Error,
+    },
+    #[error("the scene {} would not read the same with keys in the place of its words, and nothing was written", path.display())]
+    KeyedSceneDiffers { path: PathBuf },
+    #[error("words could not be written into the table of words {}", path.display())]
     WordsNotWritten {
         path: PathBuf,
         #[source]

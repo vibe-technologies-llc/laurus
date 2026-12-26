@@ -1,5 +1,6 @@
 pub mod gettext;
 pub mod given;
+pub mod keyed;
 pub mod keys;
 pub mod language;
 pub mod made_up;
@@ -16,7 +17,9 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 
-pub use self::vocabulary::{Fault, KIND, MOST_BYTES_OF_WORDS, Said, Saying, Vocabulary, Wrong};
+pub use self::vocabulary::{
+    Fault, KIND, MOST_BYTES_OF_ONE, MOST_BYTES_OF_WORDS, Said, Saying, Vocabulary, Wrong,
+};
 use self::{
     given::{Given, Values},
     keys::{KeysOf, Named, Writing, none_of_the_keys},

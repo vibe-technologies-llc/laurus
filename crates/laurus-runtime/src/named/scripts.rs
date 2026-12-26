@@ -1,9 +1,10 @@
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use laurus_core::is_named_as_a_model;
 use laurus_script::{Quoted, Sort, Token, quoted_in, tokens_in, used_in, where_in};
 
 use super::{FieldOfAFile, names_a_file};
+use crate::uses::PLACES_OF_WORDS;
 
 const A_LINE_ENDS_IN_A_TEXT: &str = "\\n";
 const ESCAPES: char = '\\';
@@ -15,6 +16,10 @@ const END_A_VALUE: [&str; 5] = [";", ",", ")", "]", "}"];
 const OPEN: [&str; 4] = ["(", "[", "{", "#{"];
 const CLOSE: [&str; 3] = [")", "]", "}"];
 const DEFINES: &str = "fn";
+const JOINS: [&str; 3] = ["+", "+=", "${"];
+const WRITES: [&str; 2] = ["=", "+="];
+const BENEATH: char = '.';
+const QUOTES: [char; 2] = ['"', '`'];
 const REACHES_INTO: [&str; 2] = [".", "?."];
 
 const READS_A_TABLE: &str = "table_of";
@@ -271,6 +276,57 @@ pub fn tables_named_in(source: &str) -> Vec<String> {
         .filter(|at| reading.before(*at, 2) == READS_A_TABLE && reading.is_asked_of_a_verb(*at))
         .flat_map(|at| reading.certainly_named(at))
         .map(|named| named.text)
+        .collect()
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct TextsOfAScript {
+    pub whole: Vec<String>,
+    pub beginnings: Vec<String>,
+}
+
+fn within_its_quotes(said: &str) -> Option<&str> {
+    let inside = said.strip_prefix(QUOTES)?;
+
+    Some(inside.strip_suffix(QUOTES).unwrap_or(inside))
+}
+
+pub fn texts_of_a_script(source: &str) -> TextsOfAScript {
+    let reading = Reading::of(source);
+    let whole = quoted_in(source)
+        .into_iter()
+        .flat_map(|quoted| lines_of(&quoted.text))
+        .collect();
+    let beginnings = reading
+        .texts()
+        .filter_map(|at| {
+            let text = within_its_quotes(reading.said(at))?;
+            let is_joined = JOINS.contains(&reading.said(at + 1));
+            let is_begun_by = lines_of(text).pop()?;
+
+            (is_joined || is_begun_by.ends_with(BENEATH)).then_some(is_begun_by)
+        })
+        .collect();
+
+    TextsOfAScript { whole, beginnings }
+}
+
+pub fn parts_a_script_writes_the_words_of(source: &str) -> BTreeSet<(&'static str, &'static str)> {
+    let reading = Reading::of(source);
+
+    (0..reading.tokens.len())
+        .filter_map(|at| {
+            let place = PLACES_OF_WORDS
+                .iter()
+                .find(|place| place.said_in == reading.said(at))?;
+            let assigns = WRITES.contains(&reading.said(at + 1))
+                && REACHES_INTO.contains(&reading.before(at, 1))
+                && reading.before(at, 2) == place.part;
+            let is_given =
+                reading.said(at + 1) == ":" && reading.part_a_table_is_of(at) == Some(place.part);
+
+            (assigns || is_given).then_some((place.part, place.said_in))
+        })
         .collect()
 }
 

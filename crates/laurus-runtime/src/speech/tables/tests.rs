@@ -12,6 +12,8 @@ use super::{
 };
 use crate::{error::Error, settings::languages};
 
+mod further;
+
 const PROJECT: &str = "laurus = \"project\"\nversion = 2\nname = \"Stall\"\nopens = \"scenes/first.toml\"\nlanguage = \"en\"\n";
 const IN_ENGLISH: &str = "title = \"Fruit\"\nleave = \"Leave\"\ncoins = { one = \"{coins} coin\", other = \"{coins} coins\" }\n";
 

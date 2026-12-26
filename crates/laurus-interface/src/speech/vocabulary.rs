@@ -6,11 +6,15 @@ use laurus_scene::{Step, undated};
 use toml::{Table, Value};
 
 pub use self::amended::Said;
+pub(super) use self::amended::quoted;
 use super::{
     language::Form,
     phrase::{NamesNoValue, Phrase},
 };
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    marked::said_but_for_marks,
+};
 
 pub const MOST_BYTES_OF_WORDS: usize = 1 << 24;
 pub const KIND: &str = "words";
@@ -100,6 +104,13 @@ impl Saying {
             Self::Plain(phrase) => vec![phrase],
             Self::Counted { forms, .. } => forms.values().collect(),
         }
+    }
+
+    pub fn said_apart_from_values_and_marks(&self) -> Vec<String> {
+        self.phrases()
+            .into_iter()
+            .map(|phrase| said_but_for_marks(&phrase.text_alone()))
+            .collect()
     }
 
     pub fn as_written(&self) -> String {
