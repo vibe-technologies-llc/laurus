@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use laurus_core::{records_spans, takes_spans};
 use laurus_platform::Size;
 use laurus_render::{Area, Effort, Eye, Gpu, Measured, Shot, Spent, Studio};
+use laurus_script::{records_script_costs, takes_script_costs};
 
 use super::{
     census::{Census, Drawing},
@@ -32,6 +33,7 @@ pub struct Metering {
 impl Metering {
     pub fn begins() -> Self {
         records_spans(true);
+        records_script_costs(true);
 
         Self {
             reckoning: Reckoning::default(),
@@ -66,7 +68,8 @@ impl Metering {
     fn ends_a_frame(&mut self, began: Instant, card: Option<&Measured>) {
         let took = began.elapsed();
 
-        self.reckoning.hears((began, took), takes_spans(), card);
+        self.reckoning
+            .hears((began, took), takes_spans(), takes_script_costs(), card);
     }
 
     pub fn plays_a_frame_alone(&mut self, does: impl FnOnce()) {
@@ -99,6 +102,7 @@ impl Metering {
             self.ends_a_frame(began, Some(measured));
         } else {
             takes_spans();
+            takes_script_costs();
         }
     }
 
@@ -188,5 +192,6 @@ impl Draws {
 impl Drop for Metering {
     fn drop(&mut self) {
         records_spans(false);
+        records_script_costs(false);
     }
 }

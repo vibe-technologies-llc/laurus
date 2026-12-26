@@ -6,6 +6,7 @@ use std::{
 };
 
 use laurus_core::{Doing, OfAThread, Span};
+use laurus_script::{Hook, ScriptTally};
 
 pub const MOST_LATE_KEPT: usize = 32;
 const LATE_FROM_THIS_MANY_TIMES_ITS_USUAL: f64 = 1.5;
@@ -38,11 +39,17 @@ pub enum Sort {
     Wait,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Blame {
     Over {
         sort: Sort,
         name: &'static str,
+        by: Duration,
+    },
+    Script {
+        name: &'static str,
+        file: Arc<str>,
+        hook: Hook,
         by: Duration,
     },
     Nothing,
@@ -69,6 +76,7 @@ pub struct Heard<'a> {
     pub took: Duration,
     pub run: Option<u64>,
     pub threads: &'a [OfAThread],
+    pub scripts: &'a ScriptTally,
 }
 
 type Times = BTreeMap<(Sort, &'static str), Duration>;
@@ -79,6 +87,7 @@ struct Pending {
     took: Duration,
     run: Option<u64>,
     times: Times,
+    scripts: ScriptTally,
     passes: Option<Times>,
 }
 
@@ -107,6 +116,32 @@ fn milliseconds(of: Duration) -> f64 {
     of.as_secs_f64() * 1e3
 }
 
+fn hooks_of_a_system(name: &str) -> &'static [Hook] {
+    match name {
+        "scripts_each_frame" => &[Hook::EachFrame],
+        "scripts_each_step" => &[Hook::EachStep],
+        "scripts_begin" => &[Hook::Begins, Hook::ComesBack],
+        "scripts_hear" => &[Hook::Told],
+        "scripts_lead_who_plays_here" => &[Hook::Leads],
+        "scripts_feel_what_touches" => &[Hook::Touches, Hook::LetsGo],
+        "scripts_hear_what_flipbooks_finished" => &[Hook::Finishes],
+        "scripts_hear_the_language" => &[Hook::Speaks],
+        "scripts_hear_what_is_over" => &[Hook::Ends],
+        "scripts_hear_the_beat" => &[Hook::Beats],
+        "players_come_and_go" => &[Hook::Joins, Hook::Leaves],
+        "minds_are_heard" => &[Hook::TurnsTo],
+        "stories_are_heard" => &[Hook::ComesTo],
+        "the_interface_hears" => &[
+            Hook::PicksUp,
+            Hook::WouldTake,
+            Hook::SetsDown,
+            Hook::PutsBack,
+            Hook::StandsOn,
+        ],
+        _ => &[],
+    }
+}
+
 impl fmt::Display for Late {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -117,12 +152,12 @@ impl fmt::Display for Late {
             self.scene
         )?;
 
-        match self.blame {
+        match &self.blame {
             Blame::Over {
                 sort: Sort::Span,
                 name,
                 by,
-            } => write!(formatter, "{name}, {:.1} ms over", milliseconds(by)),
+            } => write!(formatter, "{name}, {:.1} ms over", milliseconds(*by)),
 
             Blame::Over {
                 sort: Sort::Pass,
@@ -131,7 +166,7 @@ impl fmt::Display for Late {
             } => write!(
                 formatter,
                 "{name} on the card, {:.1} ms over",
-                milliseconds(by)
+                milliseconds(*by)
             ),
 
             Blame::Over {
@@ -141,7 +176,19 @@ impl fmt::Display for Late {
             } => write!(
                 formatter,
                 "waiting ({name}), {:.1} ms over",
-                milliseconds(by)
+                milliseconds(*by)
+            ),
+
+            Blame::Script {
+                name,
+                file,
+                hook,
+                by,
+            } => write!(
+                formatter,
+                "{name} ({file} {}), {:.1} ms over",
+                hook.name(),
+                milliseconds(*by)
             ),
 
             Blame::Nothing => formatter.write_str("nothing was over its usual"),
@@ -296,6 +343,7 @@ impl Judge {
             took: heard.took,
             run: heard.run,
             times: times_of(heard),
+            scripts: heard.scripts.clone(),
             passes: None,
         });
 
@@ -368,10 +416,25 @@ impl Judge {
 
         furthest
             .filter(|(over, _)| *over >= extra.as_secs_f64() * A_CAUSE_EXPLAINS_THIS_MUCH)
-            .map_or(Blame::Nothing, |(over, (sort, name))| Blame::Over {
-                sort,
-                name,
-                by: Duration::from_secs_f64(over),
+            .map_or(Blame::Nothing, |(over, (sort, name))| {
+                let by = Duration::from_secs_f64(over);
+
+                if sort == Sort::Span {
+                    let hooks = hooks_of_a_system(name);
+
+                    if !hooks.is_empty()
+                        && let Some(worst) = frame.scripts.costliest_among(hooks)
+                    {
+                        return Blame::Script {
+                            name,
+                            file: Arc::clone(&worst.file),
+                            hook: worst.hook,
+                            by,
+                        };
+                    }
+                }
+
+                Blame::Over { sort, name, by }
             })
     }
 

@@ -1,10 +1,14 @@
 use std::{
+    cmp::Reverse,
     collections::BTreeMap,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use laurus_core::{Doing, OfAThread};
 use laurus_render::Measured;
+use laurus_scene::Id;
+use laurus_script::{Hook, ScriptTally, is_near_budget, ran_out_of_budget, share_of_budget};
 
 use super::laid::{SpanLane, Stretched, lays_a_span_into, rows_of, tells_something};
 
@@ -42,6 +46,36 @@ pub struct Listed {
     pub rest: Option<Rest>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfAScript {
+    pub file: String,
+    pub hook: Hook,
+    pub median: Duration,
+    pub worst: Duration,
+    pub longest_call: Duration,
+    pub calls: u64,
+    pub operations: u64,
+    pub most_operations: u64,
+    pub worst_entity: Option<Id>,
+    pub frames: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScriptsRest {
+    pub kinds: u32,
+    pub median: Duration,
+    pub worst: Duration,
+    pub calls: u64,
+    pub operations: u64,
+    pub most_operations: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScriptsListed {
+    pub named: Vec<OfAScript>,
+    pub rest: Option<ScriptsRest>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Costs {
     pub frames: u32,
@@ -50,6 +84,7 @@ pub struct Costs {
     pub work: Listed,
     pub waits: Listed,
     pub passes: Listed,
+    pub scripts: ScriptsListed,
     pub frames_the_card_measured: u32,
     pub spans_missed: u64,
 }
@@ -58,6 +93,27 @@ struct Kept {
     began: Instant,
     took: Duration,
     threads: Vec<OfAThread>,
+    scripts: ScriptTally,
+}
+
+impl OfAScript {
+    pub fn share_of_budget(&self) -> f64 {
+        share_of_budget(self.most_operations)
+    }
+
+    pub const fn is_near_budget(&self) -> bool {
+        is_near_budget(self.most_operations)
+    }
+
+    pub const fn ran_out(&self) -> bool {
+        ran_out_of_budget(self.most_operations)
+    }
+}
+
+impl ScriptsListed {
+    pub const fn is_empty(&self) -> bool {
+        self.named.is_empty() && self.rest.is_none()
+    }
 }
 
 #[derive(Default)]
@@ -145,11 +201,130 @@ fn listed(all: BTreeMap<Key, BTreeMap<usize, Duration>>, frames: usize, bound: u
     Listed { named, rest }
 }
 
+#[derive(Default)]
+struct GatheredScript {
+    by_frame: BTreeMap<usize, Duration>,
+    total_nanoseconds: u128,
+    longest_nanoseconds: u64,
+    calls: u64,
+    operations: u64,
+    most_operations: u64,
+    worst_entity: Option<Id>,
+}
+
+fn scripts_listed(kept: &[Kept], bound: usize) -> ScriptsListed {
+    let frames = kept.len();
+    let mut gathered: BTreeMap<(Arc<str>, Hook), GatheredScript> = BTreeMap::new();
+    let mut overflow_by_frame: BTreeMap<usize, Duration> = BTreeMap::new();
+    let mut overflow_kinds = 0_u32;
+    let mut overflow_calls = 0_u64;
+    let mut overflow_operations = 0_u64;
+    let mut overflow_most_operations = 0_u64;
+
+    for (frame, one) in kept.iter().enumerate() {
+        for entry in &one.scripts.hooks {
+            let slot = gathered
+                .entry((Arc::clone(&entry.file), entry.hook))
+                .or_default();
+
+            if slot.calls == 0
+                || entry.longest_nanoseconds > slot.longest_nanoseconds
+                || (entry.longest_nanoseconds == slot.longest_nanoseconds
+                    && entry.most_operations > slot.most_operations)
+            {
+                slot.worst_entity = entry.worst_entity.clone();
+            }
+
+            *slot.by_frame.entry(frame).or_default() += entry.took();
+            slot.total_nanoseconds += u128::from(entry.nanoseconds);
+            slot.longest_nanoseconds = slot.longest_nanoseconds.max(entry.longest_nanoseconds);
+            slot.calls = slot.calls.saturating_add(u64::from(entry.calls));
+            slot.operations = slot.operations.saturating_add(entry.operations);
+            slot.most_operations = slot.most_operations.max(entry.most_operations);
+        }
+
+        if let Some(others) = one.scripts.others {
+            *overflow_by_frame.entry(frame).or_default() += others.took();
+            overflow_kinds = overflow_kinds.max(others.kinds);
+            overflow_calls = overflow_calls.saturating_add(u64::from(others.calls));
+            overflow_operations = overflow_operations.saturating_add(others.operations);
+            overflow_most_operations = overflow_most_operations.max(others.most_operations);
+        }
+    }
+
+    let mut all: Vec<((Arc<str>, Hook), GatheredScript)> = gathered.into_iter().collect();
+
+    all.sort_by(|(one_key, one), (other_key, other)| {
+        Reverse(one.total_nanoseconds)
+            .cmp(&Reverse(other.total_nanoseconds))
+            .then_with(|| one_key.cmp(other_key))
+    });
+
+    let extra = all.split_off(bound.min(all.len()));
+    let over_all = |took: &BTreeMap<usize, Duration>| {
+        let mut every: Vec<Duration> = took.values().copied().collect();
+
+        every.resize(frames, Duration::ZERO);
+        spread_of(every)
+    };
+
+    let named = all
+        .into_iter()
+        .map(|((file, hook), slot)| {
+            let spread = over_all(&slot.by_frame);
+
+            OfAScript {
+                file: file.to_string(),
+                hook,
+                median: spread.median,
+                worst: spread.worst,
+                longest_call: Duration::from_nanos(slot.longest_nanoseconds),
+                calls: slot.calls,
+                operations: slot.operations,
+                most_operations: slot.most_operations,
+                worst_entity: slot.worst_entity,
+                frames: slot.by_frame.len() as u32,
+            }
+        })
+        .collect();
+
+    let rest = (!extra.is_empty() || overflow_kinds > 0).then(|| {
+        let mut together = overflow_by_frame;
+        let mut calls = overflow_calls;
+        let mut operations = overflow_operations;
+        let mut most_operations = overflow_most_operations;
+
+        for (_, slot) in &extra {
+            for (&frame, &took) in &slot.by_frame {
+                *together.entry(frame).or_default() += took;
+            }
+
+            calls = calls.saturating_add(slot.calls);
+            operations = operations.saturating_add(slot.operations);
+            most_operations = most_operations.max(slot.most_operations);
+        }
+
+        let spread = over_all(&together);
+
+        ScriptsRest {
+            kinds: (extra.len() as u32).saturating_add(overflow_kinds),
+            median: spread.median,
+            worst: spread.worst,
+            calls,
+            operations,
+            most_operations,
+        }
+    });
+
+    ScriptsListed { named, rest }
+}
+
 impl Reckoning {
     pub fn hears(
         &mut self,
         (began, took): (Instant, Duration),
         threads: Vec<OfAThread>,
+        scripts: ScriptTally,
         card: Option<&Measured>,
     ) {
         self.heard += 1;
@@ -168,6 +343,7 @@ impl Reckoning {
             began,
             took,
             threads,
+            scripts,
         });
 
         if let Some(card) = card.filter(|card| {
@@ -258,6 +434,7 @@ impl Reckoning {
             work: listed(work, frames, MOST_NAMES_TOLD),
             waits: listed(waits, frames, MOST_NAMES_TOLD),
             passes: listed(passes, self.measured.len(), MOST_NAMES_TOLD),
+            scripts: scripts_listed(&self.kept, MOST_NAMES_TOLD),
             frames_the_card_measured: self.measured.len() as u32,
             spans_missed: self.missed,
         }

@@ -22,6 +22,7 @@ mod said;
 mod script;
 mod scripting;
 mod shown;
+mod tally;
 mod token;
 mod tongue;
 mod trials;
@@ -60,8 +61,13 @@ pub use crate::{
     script::Script,
     scripting::{Scripting, Signature, hook_written, part_example},
     shown::Shown,
+    tally::{
+        MOST_TALLIED, OfAHook, OtherScripts, ScriptTally, are_script_costs_recorded,
+        is_near_budget, ran_out_of_budget, records_script_costs, share_of_budget,
+        takes_script_costs,
+    },
     token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
-    tongue::{DEEPEST_VALUE, LONGEST_TEXT, MOST_IN_A_LIST, MOST_IN_A_TABLE},
+    tongue::{DEEPEST_VALUE, LONGEST_TEXT, MOST_IN_A_LIST, MOST_IN_A_TABLE, MOST_OPERATIONS},
     trials::{
         Asks, Case, Claimed, Joiner, Missed, OnScreenAsked, Outcome, Plays, Trials, Tried,
         VERBS_OF_TESTS, line_at,

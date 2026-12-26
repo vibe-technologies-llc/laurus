@@ -16,7 +16,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_core::is_one_file;
-use laurus_scene::{Clock, EvenAtRest, Value, is_out_of_play};
+use laurus_scene::{Clock, EvenAtRest, Id, Value, is_out_of_play};
 use parking_lot::Mutex;
 use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope, ScriptFnMetadata};
 
@@ -33,8 +33,11 @@ use crate::{
     said::Said,
     script::Script,
     shown::{Showing, Shown},
+    tally::{CallGuard, are_script_costs_recorded},
     token::ME,
-    tongue::{Handle, Host, Shared, Taken, engine, given, is_halted_by, said, weight},
+    tongue::{
+        Handle, Host, Shared, Taken, counts_operations, engine, given, is_halted_by, said, weight,
+    },
     verb::Verb,
     verbs::{Dice, Later, Told, VERBS, Waiting},
 };
@@ -44,7 +47,7 @@ pub const MOST_TAKEN: usize = 32;
 const MOST_FAULTS_KEPT: usize = 64;
 
 pub struct Program {
-    file: String,
+    file: Arc<str>,
     made_of: Vec<(String, Arc<Written>)>,
     tree: AST,
     homes: Homes,
@@ -68,7 +71,10 @@ enum Lacking {
 
 pub struct Tools {
     pub engine: Engine,
+    counted: OnceLock<Engine>,
+    verbs: Vec<Verb>,
     halting: Option<Arc<Halting>>,
+    reach: Option<Reach>,
     pub host: Shared,
     taken: Taken,
 }
@@ -232,7 +238,7 @@ impl Program {
         }
 
         let mut program = Self {
-            file: file.to_owned(),
+            file: Arc::from(file),
             made_of: taken
                 .iter()
                 .copied()
@@ -352,7 +358,7 @@ impl Running {
                 }
 
                 _ => tracing::warn!(
-                    file = self.program.file,
+                    file = &*self.program.file,
                     name,
                     "a script has no such variable, or it is of another kind"
                 ),
@@ -429,7 +435,7 @@ impl Scripts {
         let mut tools = Tools::knowing(&self.verbs);
 
         if let Some(reach) = &self.reach {
-            reach.is_counted_by(&mut tools.engine);
+            tools = tools.with_reach(reach);
         }
 
         tools
@@ -678,10 +684,20 @@ impl Tools {
 
         Self {
             engine: engine(&host, &taken, verbs),
+            counted: OnceLock::new(),
+            verbs: verbs.to_vec(),
             halting: None,
+            reach: None,
             host,
             taken,
         }
+    }
+
+    fn with_reach(mut self, reach: &Reach) -> Self {
+        reach.is_counted_by(&mut self.engine);
+        self.reach = Some(reach.clone());
+
+        self
     }
 
     fn attended(mut self, attended: &Attended) -> Self {
@@ -691,6 +707,23 @@ impl Tools {
         self.halting = Some(halting);
 
         self
+    }
+
+    fn counted(&self) -> &Engine {
+        self.counted.get_or_init(|| {
+            let mut engine = engine(&self.host, &self.taken, &self.verbs);
+
+            if let Some(reach) = &self.reach {
+                reach.is_counted_by(&mut engine);
+            }
+
+            if let Some(halting) = &self.halting {
+                is_halted_by(&mut engine, halting);
+            }
+
+            counts_operations(&mut engine);
+            engine
+        })
     }
 
     fn called(
@@ -704,15 +737,31 @@ impl Tools {
         let before = keeps.len();
         let takes = program.hooks.get(&hook).copied().unwrap_or_default();
         let with: Vec<Dynamic> = wanted.with.into_iter().take(takes).map(given).collect();
+        let is_recorded = are_script_costs_recorded();
 
-        self.host.lock().is_about(wanted.of);
+        let entity = {
+            let mut host = self.host.lock();
+
+            host.is_about(wanted.of);
+            is_recorded
+                .then(|| host.world().get::<Id>(wanted.of).cloned())
+                .flatten()
+        };
+
         keeps.push(ME, Handle(wanted.of));
 
         if let Some(halting) = &self.halting {
             halting.begins(program, wanted.of, hook);
         }
 
-        let outcome = self.engine.call_fn_with_options::<Dynamic>(
+        let mut tallied =
+            is_recorded.then(|| CallGuard::begin(Arc::clone(&program.file), hook, entity));
+        let runner = if is_recorded {
+            self.counted()
+        } else {
+            &self.engine
+        };
+        let outcome = runner.call_fn_with_options::<Dynamic>(
             options,
             keeps,
             &program.tree,
@@ -727,14 +776,30 @@ impl Tools {
             .as_ref()
             .is_some_and(|halting| halting.was_given_up())
         {
+            if let Some(tallied) = &mut tallied {
+                tallied.discard();
+            }
+
             return Ok(None);
         }
+
+        if let Err(source) = &outcome
+            && matches!(
+                source.unwrap_inner(),
+                EvalAltResult::ErrorTooManyOperations(_)
+            )
+            && let Some(tallied) = &mut tallied
+        {
+            tallied.ran_out_of_budget();
+        }
+
+        drop(tallied);
 
         let gave = outcome.map_err(|source| program.went_wrong(Some(hook), source))?;
 
         if weighs_too_much(keeps) {
             return Err(Error::KeepsTooMuch {
-                file: program.file.clone(),
+                file: program.file.to_string(),
                 most: MOST_BYTES_KEPT,
             });
         }
@@ -852,7 +917,7 @@ pub fn running_file(world: &World, of: Entity) -> Option<&str> {
     let running = world.get::<Running>(of)?;
     let file = world.get::<Script>(of)?.file.as_str();
 
-    (!running.is_off && running.program.file == file).then_some(file)
+    (!running.is_off && &*running.program.file == file).then_some(file)
 }
 
 pub fn scripts_begin(world: &mut World) {
@@ -888,7 +953,7 @@ fn scripts_are_taken_up(world: &mut World) -> [Vec<(Entity, Vec<Said>)>; 2] {
     let mut left: Vec<Entity> = running
         .iter(world)
         .filter(|(_, running, script)| {
-            script.is_none_or(|script| script.file != running.program.file)
+            script.is_none_or(|script| script.file != *running.program.file)
         })
         .map(|(of, ..)| of)
         .collect();

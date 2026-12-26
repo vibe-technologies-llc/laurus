@@ -7,6 +7,7 @@ use laurus_core::{OfAThread, Running, Span};
 use laurus_render::{Measured, Timed};
 pub use laurus_runtime::{Cost, Laid, Row, SpanLane as Lane, costliest, name_of};
 use laurus_runtime::{FrameTold, Stretched, lays_a_span_into, rows_of, tells_something};
+use laurus_script::ScriptTally;
 
 pub const MOST_FRAMES: usize = 600;
 pub const MOST_BYTES: usize = 32 << 20;
@@ -21,6 +22,7 @@ pub struct Frame {
     pub meant_to_take: Duration,
     pub sound: Option<f32>,
     pub card: Option<Measured>,
+    pub scripts: ScriptTally,
     run: Option<u64>,
     threads: Vec<OfAThread>,
 }
@@ -57,6 +59,7 @@ impl Frame {
         size_of::<Self>()
             + self.threads.iter().map(weight_of).sum::<usize>()
             + self.card.as_ref().map_or(0, weight_of_the_card)
+            + self.scripts.weight()
     }
 
     pub fn rows(&self) -> Vec<Row> {
@@ -155,6 +158,7 @@ impl Frames {
             meant_to_take: told.meant_to_take,
             sound: told.sound,
             card: None,
+            scripts: told.scripts,
             run: told.run,
             threads: told.threads,
         };

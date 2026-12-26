@@ -1,4 +1,5 @@
 mod bounds;
+mod costs;
 mod halts;
 mod plays;
 mod shapes;

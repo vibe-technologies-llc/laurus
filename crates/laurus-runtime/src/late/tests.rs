@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use laurus_core::{Doing, OfAThread, Span};
+use laurus_script::ScriptTally;
 
 use super::{Conditions, Heard, Judge, LateFrames};
 use crate::{
@@ -39,6 +40,7 @@ fn judged_with_one_late_frame() -> Judge {
                 took,
                 run: None,
                 threads: &threads,
+                scripts: &ScriptTally::default(),
             },
             None,
         );

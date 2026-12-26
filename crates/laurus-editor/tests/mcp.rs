@@ -988,6 +988,21 @@ fn what_a_play_cost_is_told_when_asked_and_a_slow_script_is_named_by_its_system(
         "{costs}"
     );
 
+    let script = &costs["scripts"]["named"][0];
+
+    assert_eq!(script["hook"], "each_step", "{costs}");
+    assert_eq!(script["frames"], 30, "{costs}");
+    assert!(
+        script["most_operations"]
+            .as_u64()
+            .is_some_and(|operations| operations > 20_000),
+        "{costs}"
+    );
+    assert!(
+        script["median"].as_f64().is_some_and(|took| took > 0.0),
+        "{costs}"
+    );
+
     client.ends_well();
 }
 

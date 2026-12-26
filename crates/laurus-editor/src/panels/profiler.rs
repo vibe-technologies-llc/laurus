@@ -6,6 +6,7 @@ use std::{
 use egui::{Align, Color32, Layout, RichText, TextStyle, Ui};
 use laurus_render::Gpu;
 use laurus_runtime::{FrameTold, Late, Stage};
+use laurus_script::Hook;
 
 use crate::{
     glyph::Icon,
@@ -19,10 +20,12 @@ use crate::{
 mod costs;
 mod held;
 mod late;
+mod scripts;
 mod strip;
 mod timeline;
 
 use held::Held;
+use scripts::ScriptRow;
 #[cfg(test)]
 pub use strip::{FRAMES_KEPT, PITCH};
 use timeline::Timeline;
@@ -33,13 +36,14 @@ pub const SAVES_THE_RECORDING: &str = "Save the recording to a file";
 const FRAMES_THE_CARD_IS_WAITED_FOR: u8 = 8;
 const A_FRAME_IS_SHOWN_FOR: Duration = Duration::from_millis(250);
 const MEMORY_IS_COUNTED_EACH: Duration = Duration::from_millis(500);
-const TABS_TAKE: f32 = 400.0;
+const TABS_TAKE: f32 = 470.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum By {
     #[default]
     Timeline,
     Costs,
+    Scripts,
     Memory,
     Late,
 }
@@ -50,6 +54,7 @@ struct Looked {
     revision: u64,
     rows: Vec<Row>,
     costs: Vec<Cost>,
+    scripts: Vec<ScriptRow>,
 }
 
 #[derive(Debug, Default)]
@@ -68,6 +73,7 @@ pub struct Profiler {
     late: Vec<Late>,
     recording: Recording,
     is_asked_to_save: bool,
+    opens_script: Option<(String, Hook)>,
 }
 
 pub fn milliseconds(seconds: f64) -> String {
@@ -105,6 +111,10 @@ impl Profiler {
 
     pub const fn takes_the_wish_to_save(&mut self) -> bool {
         std::mem::replace(&mut self.is_asked_to_save, false)
+    }
+
+    pub fn takes_the_script_to_open(&mut self) -> Option<(String, Hook)> {
+        self.opens_script.take()
     }
 
     pub fn saves_into(&mut self, into: PathBuf) -> crate::error::Result<()> {
@@ -219,6 +229,7 @@ impl Profiler {
                 number: frame.number,
                 revision,
                 costs: costliest(&rows),
+                scripts: scripts::rows_of(&frame.scripts),
                 rows,
             });
         }
@@ -269,6 +280,7 @@ impl Profiler {
                 for (by, name) in [
                     (By::Timeline, "Timeline"),
                     (By::Costs, "Costliest"),
+                    (By::Scripts, "Scripts"),
                     (By::Memory, "Memory"),
                     (By::Late, "Late"),
                 ] {
@@ -354,6 +366,13 @@ impl Profiler {
         if let Some((looked, frame)) = looked {
             match self.by {
                 By::Costs => costs::show(ui, &looked.costs, frame),
+
+                By::Scripts => {
+                    if let Some(asked) = scripts::show(ui, &looked.scripts, frame) {
+                        self.opens_script = Some(asked);
+                    }
+                }
+
                 By::Timeline | By::Memory | By::Late => self.timeline.show(ui, frame, &looked.rows),
             }
         }

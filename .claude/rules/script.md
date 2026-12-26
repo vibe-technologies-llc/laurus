@@ -199,6 +199,10 @@ and tables; lists at most 2000 (rhai recurses nested ones, 10 000 overran the st
 
 **One that faults is off until its file is rewritten**; the rest go on; `Faults` gets file, line, hook (none for budget).
 
+**What each script costs** (`tally.rs`, `profiling.md`): `records_script_costs` tallies per-`(file, hook)` time and operations
+behind the seam (`ScriptTally`, `MOST_TALLIED`, `MOST_OPERATIONS`), with one relaxed load when off; nested calls count in their
+caller alone, and running out of the budget counts as all of it.
+
 ## What is kept from run to run
 
 `record(name, what)` and `recorded(name)` (`Record`, `record.rs`), apart from saves: unlike `keep`, a load or restart leaves it

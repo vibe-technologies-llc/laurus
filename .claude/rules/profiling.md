@@ -2,6 +2,7 @@
 paths:
   - "crates/laurus-core/src/spans.rs"
   - "crates/laurus-core/src/spans/**"
+  - "crates/laurus-script/src/tally.rs"
   - "crates/laurus-vk/src/timepiece.rs"
   - "crates/laurus-vk/src/graph/clock.rs"
   - "crates/laurus-vk/src/memory.rs"
@@ -51,6 +52,7 @@ Where each frame's time went by thread and pass, shown in the Profiler pane, and
 - **Blamed is what is furthest over its own usual** by the time it took alone, so what holds others is not: on the main thread,
   what the systems' threads ran meanwhile is also taken from it. Other threads are not looked at. A wait gives way to a card pass
   over by half as much (`A_PASS_IS_WHAT_A_WAIT_WAITS_FOR_FROM`). Under `A_CAUSE_EXPLAINS_THIS_MUCH` of the extra, nothing is blamed.
+  When a script-running system is blamed, the file and hook that took most of that frame are named (`Blame::Script`).
 - A frame is judged once the card said what it took, or after `MOST_FRAMES_THE_CARD_IS_BEHIND`.
 - **Nothing is told across a change** (`Conditions`, scene, restart, load, a frame not presented): pause, menu, script debugger,
   focus, size or scale forget the usual, and `FRAMES_TO_LEARN` frames are learnt again. A compositor tells no window moves.
@@ -71,6 +73,11 @@ The Profiler pane, an agent's `play` and `laurus capture` share one reckoning (`
 - `Metering` records spans from its beginning until dropped, so nothing is recorded unless costs are asked for. A frame
   is the step and, with a device, a drawing of the game's own eye at the size asked for; bringing in what is coming is not
   in it.
+- **Script costs are tallied alongside spans** (`records_script_costs`, one relaxed load when off): per `(file, hook)` calls,
+  time, longest call, operations, most operations of one call and worst entity, bounded to `MOST_TALLIED` kinds with the rest
+  summed as others. Nested calls count in their caller alone; running out of `MOST_OPERATIONS` counts as all of it, and half
+  or more is marked near. `Reckoning` keeps them after `FRAMES_LEFT_OUT`, and `Report` carries the `MOST_NAMES_TOLD` costliest
+  by time as `scripts` in its text and JSON (`capture --costs --for` and an agent's `play`).
 - `Census` is what there is, looked at once when asked: parts counted, bodies, what the renderer holds (`holdings`),
   culled counts where the tally landed (triangles only of meshes in clusters) and memory. Nothing is counted per frame
   for it.
@@ -87,6 +94,8 @@ The Profiler pane, an agent's `play` and `laurus capture` share one reckoning (`
 - The card lane is the frame's own graph; other eyes' graphs are in the Costs pane.
 - Bars are lighter and sorted by time alone, without children; waits last.
 - *Late* lists the late frames; choosing one goes to the frame begun when it did, while held.
+- *Scripts* lists the chosen frame's hooks by time with budget share, worst entity and others; clicking a row opens the script
+  at that hook (`takes_the_script_to_open`).
 - `--picture --pane profiler` records frames of the scene as played (`frames_told`).
 
 ## A recording in a file

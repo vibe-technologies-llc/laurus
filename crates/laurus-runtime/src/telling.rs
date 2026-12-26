@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use laurus_core::{OfAThread, records_spans, takes_spans};
 use laurus_render::Measured;
+use laurus_script::{ScriptTally, records_script_costs, takes_script_costs};
 
 use crate::late::{Conditions, Heard, Judge, Logged};
 
@@ -11,6 +12,7 @@ pub struct FrameTold {
     pub took: Duration,
     pub meant_to_take: Duration,
     pub threads: Vec<OfAThread>,
+    pub scripts: ScriptTally,
     pub sound: Option<f32>,
     pub run: Option<u64>,
     pub measured: Measured,
@@ -77,6 +79,7 @@ impl Teller {
 
         if was_recording != is_recording {
             records_spans(is_recording);
+            records_script_costs(is_recording);
             self.since = None;
         }
     }
@@ -88,6 +91,7 @@ impl Teller {
 
         let now = Instant::now();
         let threads = takes_spans();
+        let scripts = takes_script_costs();
 
         let Some(began) = self.since.replace(now) else {
             self.told = None;
@@ -107,6 +111,7 @@ impl Teller {
                 took,
                 run: drew.run,
                 threads: &threads,
+                scripts: &scripts,
             };
             let card = Some((drew.measured.run, passes.as_slice()));
 
@@ -120,6 +125,7 @@ impl Teller {
             took,
             meant_to_take: drew.meant_to_take,
             threads,
+            scripts,
             sound: drew.sound,
             run: drew.run,
             measured: drew.measured.clone(),
@@ -143,6 +149,7 @@ mod tests {
 
     use laurus_core::{are_spans_recorded, span};
     use laurus_render::Measured;
+    use laurus_script::are_script_costs_recorded;
 
     use super::{Conditions, Drew, Teller};
 
@@ -163,6 +170,7 @@ mod tests {
 
         assert_eq!(teller.take(), None);
         assert!(!are_spans_recorded());
+        assert!(!are_script_costs_recorded());
 
         teller.is_asked(true);
         drop(span("half of it"));
@@ -189,6 +197,7 @@ mod tests {
         drop(teller);
 
         assert!(!are_spans_recorded());
+        assert!(!are_script_costs_recorded());
     }
 
     #[test]

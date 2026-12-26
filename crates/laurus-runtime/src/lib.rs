@@ -291,9 +291,10 @@ pub use crate::{
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     costs::{
         Build, Census, Cost, Costs, Drawing, FramesOf, InTheRenderer, Laid, MOST_NAMES_TOLD,
-        MeasuredOn, Metering, OfAName, Reckoning, Report, Rest, Row, SpanLane, Spread, Stretched,
-        costliest, costs_of_a_stage_played, lays_a_span_into, name_of, name_of_card_memory,
-        name_of_processor_memory, rows_of, spoken, tells_something,
+        MeasuredOn, Metering, OfAName, OfAScript, Reckoning, Report, Rest, Row, ScriptsListed,
+        ScriptsRest, SpanLane, Spread, Stretched, costliest, costs_of_a_stage_played,
+        lays_a_span_into, name_of, name_of_card_memory, name_of_processor_memory, rows_of, spoken,
+        tells_something,
     },
     counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},

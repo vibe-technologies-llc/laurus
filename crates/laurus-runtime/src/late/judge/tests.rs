@@ -1,6 +1,10 @@
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use laurus_core::{Doing, OfAThread, Span};
+use laurus_script::{Hook, OfAHook, ScriptTally};
 
 use super::{Blame, Conditions, Heard, Judge, Late, Logged, MOST_LATE_KEPT, Sort};
 
@@ -86,11 +90,13 @@ impl Game {
 
         self.run += 1;
 
+        let scripts = ScriptTally::default();
         let heard = Heard {
             began: self.now,
             took,
             run: (!card.is_empty()).then_some(self.run),
             threads: &threads,
+            scripts: &scripts,
         };
         let card = (!passes.is_empty()).then_some((self.run, passes.as_slice()));
 
@@ -113,7 +119,7 @@ impl Game {
     }
 
     fn blamed(&self) -> Vec<Blame> {
-        self.judge.kept().map(|late| late.blame).collect()
+        self.judge.kept().map(|late| late.blame.clone()).collect()
     }
 }
 
@@ -131,12 +137,12 @@ fn over(sort: Sort, name: &'static str, by: u64) -> Blame {
     }
 }
 
-fn is_about(blame: Blame, sort: Sort, name: &str, by: u64) -> bool {
+fn is_about(blame: &Blame, sort: Sort, name: &str, by: u64) -> bool {
     matches!(
         blame,
         Blame::Over { sort: found, name: named, by: over }
-            if found == sort
-                && named == name
+            if *found == sort
+                && *named == name
                 && over.abs_diff(Duration::from_millis(by)) < Duration::from_millis(1)
     )
 }
@@ -160,7 +166,10 @@ fn one_long_span_is_blamed_for_the_frame_it_made_late() {
     assert_eq!(late.len(), 1);
     assert_eq!(late[0].scene.as_ref(), "yard");
     assert_eq!(late[0].usual, FRAME);
-    assert!(is_about(late[0].blame, Sort::Span, "steps", 30), "{late:?}");
+    assert!(
+        is_about(&late[0].blame, Sort::Span, "steps", 30),
+        "{late:?}"
+    );
     assert_eq!(
         late[0].to_string(),
         "46.0 ms where 16.0 is usual, in yard: steps, 30.0 ms over"
@@ -179,7 +188,7 @@ fn what_only_holds_another_is_not_blamed_for_what_it_holds() {
 
     game.frame(46, &slow);
 
-    assert!(is_about(game.blamed()[0], Sort::Span, "sort", 30));
+    assert!(is_about(&game.blamed()[0], Sort::Span, "sort", 30));
 }
 
 #[test]
@@ -204,7 +213,7 @@ fn what_waits_for_systems_on_other_threads_is_not_blamed_for_them() {
         &[],
     );
 
-    assert!(is_about(game.blamed()[0], Sort::Span, "heading", 30));
+    assert!(is_about(&game.blamed()[0], Sort::Span, "heading", 30));
 }
 
 #[test]
@@ -290,6 +299,7 @@ fn a_card_pass_told_frames_later_is_blamed_over_the_wait_for_it() {
                 took,
                 run: Some(run),
                 threads: &threads,
+                scripts: &ScriptTally::default(),
             },
             passed.as_ref().map(|(of, passes)| (*of, &passes[..])),
         ));
@@ -298,7 +308,7 @@ fn a_card_pass_told_frames_later_is_blamed_over_the_wait_for_it() {
 
     assert_eq!(told.len(), 1);
     assert!(
-        is_about(told[0].late.blame, Sort::Pass, "trace_light", 30),
+        is_about(&told[0].late.blame, Sort::Pass, "trace_light", 30),
         "{told:?}"
     );
 }
@@ -317,6 +327,7 @@ fn a_card_that_never_answers_does_not_hold_the_frames_back() {
                 took: Duration::from_millis(took),
                 run: Some(run),
                 threads: &threads,
+                scripts: &ScriptTally::default(),
             },
             None,
         );
@@ -439,4 +450,99 @@ fn nothing_is_judged_of_a_game_that_is_not_watched() {
     game.frame(200, &ORDINARY);
 
     assert_eq!(game.late(), []);
+}
+
+#[test]
+fn a_late_frame_blamed_on_scripts_names_the_file_and_hook_that_took_most_of_it() {
+    let mut game = Game::new();
+
+    for _ in 0..120 {
+        game.frame(
+            16,
+            &[
+                work("scripts_each_frame", 0, 2, 0),
+                work("draw", 2, 4, 0),
+                wait("wait for the display", 6, 10, 0),
+            ],
+        );
+    }
+
+    let took = Duration::from_millis(46);
+    let threads = [thread(
+        "main",
+        true,
+        game.now,
+        &[
+            work("scripts_each_frame", 0, 32, 0),
+            work("draw", 32, 4, 0),
+            wait("wait for the display", 36, 10, 0),
+        ],
+    )];
+    let scripts = ScriptTally {
+        hooks: vec![
+            OfAHook {
+                file: Arc::from("heavy.rhai"),
+                hook: Hook::EachFrame,
+                calls: 2,
+                nanoseconds: 28_000_000,
+                longest_nanoseconds: 20_000_000,
+                operations: 120_000,
+                most_operations: 90_000,
+                worst_entity: None,
+            },
+            OfAHook {
+                file: Arc::from("light.rhai"),
+                hook: Hook::EachFrame,
+                calls: 1,
+                nanoseconds: 1_000_000,
+                longest_nanoseconds: 1_000_000,
+                operations: 500,
+                most_operations: 500,
+                worst_entity: None,
+            },
+            OfAHook {
+                file: Arc::from("other.rhai"),
+                hook: Hook::Touches,
+                calls: 1,
+                nanoseconds: 40_000_000,
+                longest_nanoseconds: 40_000_000,
+                operations: 150_000,
+                most_operations: 150_000,
+                worst_entity: None,
+            },
+        ],
+        others: None,
+    };
+
+    game.judge.hears(
+        Heard {
+            began: game.now,
+            took,
+            run: None,
+            threads: &threads,
+            scripts: &scripts,
+        },
+        None,
+    );
+
+    let late = game.late();
+
+    assert_eq!(late.len(), 1);
+    assert!(matches!(
+        &late[0].blame,
+        Blame::Script {
+            name: "scripts_each_frame",
+            file,
+            hook: Hook::EachFrame,
+            by,
+        } if &**file == "heavy.rhai"
+            && by.abs_diff(Duration::from_millis(30)) < Duration::from_millis(1)
+    ));
+
+    let said = late[0].to_string();
+
+    assert!(
+        said.ends_with("in yard: scripts_each_frame (heavy.rhai each_frame), 30.0 ms over"),
+        "{said}"
+    );
 }

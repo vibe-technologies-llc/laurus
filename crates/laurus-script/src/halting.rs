@@ -19,6 +19,7 @@ use crate::{
     running::Program,
     runs::{Address, Place, address_of},
     shown::{AsItWas, Showing, Shown},
+    tally::ConditionGuard,
     token::ME,
     tongue::{Handle, Shared, Taken, engine},
 };
@@ -360,8 +361,10 @@ impl Halting {
 
         self.host.lock().is_only_asked();
 
+        let _condition = ConditionGuard::begin();
         let answer = engine.call_fn_with_options::<Dynamic>(options, &mut scope, &asks, ASKS, ());
 
+        drop(_condition);
         self.host.lock().is_asked_no_more();
 
         let answer = answer.map_err(|error| words_of(&error))?;

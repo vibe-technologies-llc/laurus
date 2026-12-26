@@ -21,7 +21,7 @@ use crate::{
     written::{Deed, WrittenByAScript, a_script_did, is_noted},
 };
 
-const MOST_OPERATIONS: u64 = 200_000;
+pub const MOST_OPERATIONS: u64 = 200_000;
 const DEEPEST_CALL: usize = 32;
 const DEEPEST_EXPRESSION: usize = 64;
 pub const LONGEST_TEXT: usize = 1 << 14;
@@ -697,6 +697,14 @@ pub fn engine<'a>(
     }
 
     engine
+}
+
+pub fn counts_operations(engine: &mut Engine) {
+    engine.on_progress(|operations| {
+        crate::tally::note_operations(operations);
+
+        None
+    });
 }
 
 #[expect(

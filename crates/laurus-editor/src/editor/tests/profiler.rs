@@ -1,10 +1,15 @@
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
 use laurus_core::{Doing, OfAThread, Span};
 use laurus_platform::{Button, Event, Key, Press, Scroll, Size};
 use laurus_render::{Measured, Timed};
 use laurus_runtime::{FrameTold, HeldBesides};
+use laurus_scene::Id;
+use laurus_script::{Hook, OfAHook, ScriptTally};
 
 use super::{Driven, SIZE, aloud::one_that_starts, button, looks::WINDOWS, moved};
 use crate::{
@@ -67,6 +72,19 @@ fn a_frame(began: Instant, number: u64) -> FrameTold {
                 missed: 7,
             },
         ],
+        scripts: ScriptTally {
+            hooks: vec![OfAHook {
+                file: Arc::from("cart.rhai"),
+                hook: Hook::EachFrame,
+                calls: 2,
+                nanoseconds: 2_500_000,
+                longest_nanoseconds: 1_500_000,
+                operations: 110_000,
+                most_operations: 110_000,
+                worst_entity: Id::new("cart"),
+            }],
+            others: None,
+        },
         sound: Some(0.12),
         run: Some(number),
         measured: number
@@ -373,7 +391,7 @@ fn nothing_the_profiler_says_is_cut_short_in_any_window_at_any_scale() {
     driven.hears_frames(MANY);
     driven.click(driven.bar_of(LATE));
 
-    for by in ["Timeline", "Costliest", "Memory"] {
+    for by in ["Timeline", "Costliest", "Scripts", "Memory"] {
         driven.click_on(by);
 
         for (size, scale) in WINDOWS.into_iter().chain([(NARROW, 1.0)]) {

@@ -11,7 +11,10 @@ pub use self::{
         spoken, tells_something,
     },
     metering::{Metering, costs_of_a_stage_played},
-    reckoning::{Costs, MOST_NAMES_TOLD, OfAName, Reckoning, Rest, Spread},
+    reckoning::{
+        Costs, MOST_NAMES_TOLD, OfAName, OfAScript, Reckoning, Rest, ScriptsListed, ScriptsRest,
+        Spread,
+    },
     report::{Build, Drawn as FramesOf, MeasuredOn, Report},
 };
 

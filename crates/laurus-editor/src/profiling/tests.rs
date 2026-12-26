@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use laurus_core::{Doing, OfAThread, Running, Span};
 use laurus_render::{Measured, Timed};
 use laurus_runtime::FrameTold;
+use laurus_script::ScriptTally;
 
 use super::{Frames, Lane, MOST_BYTES, MOST_FRAMES, costliest};
 
@@ -50,6 +51,7 @@ pub fn told(began: Instant, took: Duration, run: u64, threads: Vec<OfAThread>) -
         took,
         meant_to_take: FRAME,
         threads,
+        scripts: ScriptTally::default(),
         sound: None,
         run: Some(run),
         measured: Measured::default(),

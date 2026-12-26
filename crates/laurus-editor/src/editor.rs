@@ -1074,6 +1074,46 @@ impl Editor {
         }
     }
 
+    fn opens_the_script_from_the_profiler(&mut self) {
+        let Some((file, hook)) = self.panels.profiler.takes_the_script_to_open() else {
+            return;
+        };
+
+        let opened = self.bench.script_at(&file).and_then(|path| {
+            self.bench.scripts.opens(&path)?;
+
+            if let Some(tab) = self.bench.scripts.front_mut() {
+                let defined = laurus_script::defined_in(&tab.text);
+                let span = defined
+                    .iter()
+                    .find(|one| {
+                        one.name == hook.name()
+                            && matches!(
+                                one.what,
+                                laurus_script::Defines::Function { takes, .. }
+                                    if hook.is_written_to_take(takes)
+                            )
+                    })
+                    .map(|one| one.span.clone());
+
+                if let Some(span) = span {
+                    let line = laurus_script::where_in(&tab.text, span.start).line;
+
+                    tab.selects = Some(span);
+                    tab.shows = Some(tab.begins_at(line));
+                } else {
+                    tab.selects = Some(0..0);
+                }
+            }
+
+            self.brings_up = Some(Pane::Scripts);
+
+            Ok(())
+        });
+
+        self.bench.tried(opened);
+    }
+
     fn in_the_project(&self, asked: &Path) -> PathBuf {
         let project = self.bench.project.as_ref();
 
@@ -3396,6 +3436,7 @@ impl Overseer for Editor {
         self.finishes_saving();
         self.finishes_exporting();
         self.asks_where_to_save_the_recording();
+        self.opens_the_script_from_the_profiler();
         self.finishes_saving_the_recording();
         self.finishes_filming();
         self.follows_the_checking();

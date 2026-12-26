@@ -3,11 +3,12 @@ use std::{fmt, path::Path, time::Duration};
 use laurus_asset::write_whole;
 use laurus_platform::Size;
 use laurus_render::{Gpu, Lit, Weight};
+use laurus_script::{MOST_OPERATIONS, is_near_budget, ran_out_of_budget, share_of_budget};
 use serde_json::{Map, Value, json};
 
 use super::{
     census::Census,
-    reckoning::{Costs, FRAMES_LEFT_OUT, Listed},
+    reckoning::{Costs, FRAMES_LEFT_OUT, Listed, ScriptsListed},
 };
 use crate::{
     error::{Error, Result},
@@ -151,6 +152,63 @@ fn listed(listed: &Listed, has_of: bool) -> Value {
     told
 }
 
+fn thousandths(share: f64) -> f64 {
+    (share * 1e3).round() / 1e3
+}
+
+fn scripts_json(scripts: &ScriptsListed) -> Value {
+    let rows: Vec<Value> = scripts
+        .named
+        .iter()
+        .map(|one| {
+            let mut told = Map::new();
+
+            told.insert("file".to_owned(), json!(one.file));
+            told.insert("hook".to_owned(), json!(one.hook.name()));
+            told.insert("median".to_owned(), json!(milliseconds(one.median)));
+            told.insert("worst".to_owned(), json!(milliseconds(one.worst)));
+            told.insert(
+                "longest_call".to_owned(),
+                json!(milliseconds(one.longest_call)),
+            );
+            told.insert("calls".to_owned(), json!(one.calls));
+            told.insert("operations".to_owned(), json!(one.operations));
+            told.insert("most_operations".to_owned(), json!(one.most_operations));
+            told.insert(
+                "share_of_budget".to_owned(),
+                json!(thousandths(one.share_of_budget())),
+            );
+            told.insert("near_budget".to_owned(), json!(one.is_near_budget()));
+            told.insert("ran_out_of_budget".to_owned(), json!(one.ran_out()));
+
+            if let Some(entity) = &one.worst_entity {
+                told.insert("worst_entity".to_owned(), json!(entity.as_str()));
+            }
+
+            told.insert("frames".to_owned(), json!(one.frames));
+            Value::Object(told)
+        })
+        .collect();
+
+    let mut told = json!({
+        "budget_operations": MOST_OPERATIONS,
+        "named": rows,
+    });
+
+    if let Some(rest) = scripts.rest {
+        told["rest"] = json!({
+            "kinds": rest.kinds,
+            "median": milliseconds(rest.median),
+            "worst": milliseconds(rest.worst),
+            "calls": rest.calls,
+            "operations": rest.operations,
+            "most_operations": rest.most_operations,
+        });
+    }
+
+    told
+}
+
 fn memory(all: &[(&'static str, u64)]) -> Value {
     all.iter()
         .filter(|(_, bytes)| *bytes > 0)
@@ -232,6 +290,10 @@ impl Report {
             told["frames_the_card_measured"] = json!(costs.frames_the_card_measured);
         }
 
+        if !costs.scripts.is_empty() {
+            told["scripts"] = scripts_json(&costs.scripts);
+        }
+
         if on.card.is_none() {
             told["no_card"] = json!(NO_CARD_SAID);
         }
@@ -297,6 +359,68 @@ fn rows(formatter: &mut fmt::Formatter<'_>, title: &str, listed: &Listed) -> fmt
     Ok(())
 }
 
+fn budget_text(most_operations: u64) -> String {
+    let percent = (share_of_budget(most_operations) * 100.0).round() as u32;
+
+    if ran_out_of_budget(most_operations) {
+        format!("{percent}% over")
+    } else if is_near_budget(most_operations) {
+        format!("{percent}% near")
+    } else {
+        format!("{percent}%")
+    }
+}
+
+fn script_rows(formatter: &mut fmt::Formatter<'_>, scripts: &ScriptsListed) -> fmt::Result {
+    if scripts.is_empty() {
+        return Ok(());
+    }
+
+    writeln!(
+        formatter,
+        "{:<48} {:>10} {:>10} {:>8} {:>10} {:>10}",
+        "scripts", "median ms", "worst ms", "calls", "most ops", "budget"
+    )?;
+
+    for one in &scripts.named {
+        let named = format!("{} {}", one.file, one.hook.name());
+        let budget = budget_text(one.most_operations);
+
+        write!(
+            formatter,
+            "  {named:<46} {:>10.3} {:>10.3} {:>8} {:>10} {:>10}",
+            milliseconds(one.median),
+            milliseconds(one.worst),
+            one.calls,
+            one.most_operations,
+            budget
+        )?;
+
+        if let Some(entity) = &one.worst_entity {
+            write!(formatter, "  {entity}")?;
+        }
+
+        writeln!(formatter)?;
+    }
+
+    if let Some(rest) = scripts.rest {
+        let budget = budget_text(rest.most_operations);
+
+        writeln!(
+            formatter,
+            "  {:<46} {:>10.3} {:>10.3} {:>8} {:>10} {:>10}",
+            format!("{} others together", rest.kinds),
+            milliseconds(rest.median),
+            milliseconds(rest.worst),
+            rest.calls,
+            rest.most_operations,
+            budget
+        )?;
+    }
+
+    Ok(())
+}
+
 impl fmt::Display for Report {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self { on, costs, census } = self;
@@ -341,6 +465,7 @@ impl fmt::Display for Report {
         rows(formatter, "work", &costs.work)?;
         rows(formatter, "waits", &costs.waits)?;
         rows(formatter, "passes of the card", &costs.passes)?;
+        script_rows(formatter, &costs.scripts)?;
 
         if costs.spans_missed > 0 {
             writeln!(formatter, "{} spans were not recorded", costs.spans_missed)?;
