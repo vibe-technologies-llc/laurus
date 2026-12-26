@@ -62,9 +62,9 @@ pub use crate::{
     scripting::{Scripting, Signature, hook_written, part_example},
     shown::Shown,
     tally::{
-        MOST_TALLIED, OfAHook, OtherScripts, ScriptTally, are_script_costs_recorded,
-        is_near_budget, ran_out_of_budget, records_script_costs, share_of_budget,
-        takes_script_costs,
+        MOST_TALLIED, OfAHook, OtherScripts, ScriptTally, Tallying, are_script_costs_recorded,
+        is_near_budget, ran_out_of_budget, records_script_costs, script_costs_tallying,
+        share_of_budget, takes_script_costs,
     },
     token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
     tongue::{DEEPEST_VALUE, LONGEST_TEXT, MOST_IN_A_LIST, MOST_IN_A_TABLE, MOST_OPERATIONS},

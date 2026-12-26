@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use laurus_core::{OfAThread, records_spans, takes_spans};
 use laurus_render::Measured;
-use laurus_script::{ScriptTally, records_script_costs, takes_script_costs};
+use laurus_script::{ScriptTally, Tallying, records_script_costs, takes_script_costs};
 
 use crate::late::{Conditions, Heard, Judge, Logged};
 
@@ -73,15 +73,23 @@ impl Teller {
     fn records(&mut self, is_asked: bool, is_watching: bool) {
         let was_recording = self.is_asked || self.is_watching;
         let is_recording = is_asked || is_watching;
+        let tallying = if is_asked {
+            Tallying::Operations
+        } else if is_watching {
+            Tallying::Times
+        } else {
+            Tallying::Nothing
+        };
 
         self.is_asked = is_asked;
         self.is_watching = is_watching;
 
         if was_recording != is_recording {
             records_spans(is_recording);
-            records_script_costs(is_recording);
             self.since = None;
         }
+
+        records_script_costs(tallying);
     }
 
     pub fn ends_a_frame(&mut self, drew: Drew<'_>) {
@@ -149,7 +157,7 @@ mod tests {
 
     use laurus_core::{are_spans_recorded, span};
     use laurus_render::Measured;
-    use laurus_script::are_script_costs_recorded;
+    use laurus_script::{Tallying, are_script_costs_recorded, script_costs_tallying};
 
     use super::{Conditions, Drew, Teller};
 
@@ -209,19 +217,23 @@ mod tests {
         ends(&mut teller, 2);
 
         assert!(are_spans_recorded());
+        assert_eq!(script_costs_tallying(), Tallying::Times);
         assert_eq!(teller.take(), None);
 
         teller.is_asked(true);
         ends(&mut teller, 3);
 
+        assert_eq!(script_costs_tallying(), Tallying::Operations);
         assert!(teller.take().is_some());
 
         teller.is_asked(false);
 
         assert!(are_spans_recorded());
+        assert_eq!(script_costs_tallying(), Tallying::Times);
 
         teller.watches(None);
 
         assert!(!are_spans_recorded());
+        assert_eq!(script_costs_tallying(), Tallying::Nothing);
     }
 }

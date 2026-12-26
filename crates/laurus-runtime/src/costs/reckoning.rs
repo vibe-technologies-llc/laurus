@@ -54,8 +54,8 @@ pub struct OfAScript {
     pub worst: Duration,
     pub longest_call: Duration,
     pub calls: u64,
-    pub operations: u64,
-    pub most_operations: u64,
+    pub operations: Option<u64>,
+    pub most_operations: Option<u64>,
     pub worst_entity: Option<Id>,
     pub frames: u32,
 }
@@ -66,8 +66,8 @@ pub struct ScriptsRest {
     pub median: Duration,
     pub worst: Duration,
     pub calls: u64,
-    pub operations: u64,
-    pub most_operations: u64,
+    pub operations: Option<u64>,
+    pub most_operations: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -97,16 +97,22 @@ struct Kept {
 }
 
 impl OfAScript {
-    pub fn share_of_budget(&self) -> f64 {
-        share_of_budget(self.most_operations)
+    pub fn share_of_budget(&self) -> Option<f64> {
+        self.most_operations.map(share_of_budget)
     }
 
     pub const fn is_near_budget(&self) -> bool {
-        is_near_budget(self.most_operations)
+        match self.most_operations {
+            Some(operations) => is_near_budget(operations),
+            None => false,
+        }
     }
 
     pub const fn ran_out(&self) -> bool {
-        ran_out_of_budget(self.most_operations)
+        match self.most_operations {
+            Some(operations) => ran_out_of_budget(operations),
+            None => false,
+        }
     }
 }
 
@@ -201,14 +207,30 @@ fn listed(all: BTreeMap<Key, BTreeMap<usize, Duration>>, frames: usize, bound: u
     Listed { named, rest }
 }
 
+fn add_optional(current: Option<u64>, added: Option<u64>) -> Option<u64> {
+    match (current, added) {
+        (Some(one), Some(other)) => Some(one.saturating_add(other)),
+        (Some(one), None) | (None, Some(one)) => Some(one),
+        (None, None) => None,
+    }
+}
+
+fn max_optional(current: Option<u64>, candidate: Option<u64>) -> Option<u64> {
+    match (current, candidate) {
+        (Some(one), Some(other)) => Some(one.max(other)),
+        (Some(one), None) | (None, Some(one)) => Some(one),
+        (None, None) => None,
+    }
+}
+
 #[derive(Default)]
 struct GatheredScript {
     by_frame: BTreeMap<usize, Duration>,
     total_nanoseconds: u128,
     longest_nanoseconds: u64,
     calls: u64,
-    operations: u64,
-    most_operations: u64,
+    operations: Option<u64>,
+    most_operations: Option<u64>,
     worst_entity: Option<Id>,
 }
 
@@ -218,8 +240,8 @@ fn scripts_listed(kept: &[Kept], bound: usize) -> ScriptsListed {
     let mut overflow_by_frame: BTreeMap<usize, Duration> = BTreeMap::new();
     let mut overflow_kinds = 0_u32;
     let mut overflow_calls = 0_u64;
-    let mut overflow_operations = 0_u64;
-    let mut overflow_most_operations = 0_u64;
+    let mut overflow_operations = None;
+    let mut overflow_most_operations = None;
 
     for (frame, one) in kept.iter().enumerate() {
         for entry in &one.scripts.hooks {
@@ -227,11 +249,14 @@ fn scripts_listed(kept: &[Kept], bound: usize) -> ScriptsListed {
                 .entry((Arc::clone(&entry.file), entry.hook))
                 .or_default();
 
-            if slot.calls == 0
+            let is_worst = slot.calls == 0
                 || entry.longest_nanoseconds > slot.longest_nanoseconds
                 || (entry.longest_nanoseconds == slot.longest_nanoseconds
-                    && entry.most_operations > slot.most_operations)
-            {
+                    && entry.most_operations.is_some_and(|ops| {
+                        slot.most_operations.is_none_or(|previous| ops > previous)
+                    }));
+
+            if is_worst && entry.worst_entity.is_some() {
                 slot.worst_entity = entry.worst_entity.clone();
             }
 
@@ -239,16 +264,17 @@ fn scripts_listed(kept: &[Kept], bound: usize) -> ScriptsListed {
             slot.total_nanoseconds += u128::from(entry.nanoseconds);
             slot.longest_nanoseconds = slot.longest_nanoseconds.max(entry.longest_nanoseconds);
             slot.calls = slot.calls.saturating_add(u64::from(entry.calls));
-            slot.operations = slot.operations.saturating_add(entry.operations);
-            slot.most_operations = slot.most_operations.max(entry.most_operations);
+            slot.operations = add_optional(slot.operations, entry.operations);
+            slot.most_operations = max_optional(slot.most_operations, entry.most_operations);
         }
 
         if let Some(others) = one.scripts.others {
             *overflow_by_frame.entry(frame).or_default() += others.took();
             overflow_kinds = overflow_kinds.max(others.kinds);
             overflow_calls = overflow_calls.saturating_add(u64::from(others.calls));
-            overflow_operations = overflow_operations.saturating_add(others.operations);
-            overflow_most_operations = overflow_most_operations.max(others.most_operations);
+            overflow_operations = add_optional(overflow_operations, others.operations);
+            overflow_most_operations =
+                max_optional(overflow_most_operations, others.most_operations);
         }
     }
 
@@ -300,8 +326,8 @@ fn scripts_listed(kept: &[Kept], bound: usize) -> ScriptsListed {
             }
 
             calls = calls.saturating_add(slot.calls);
-            operations = operations.saturating_add(slot.operations);
-            most_operations = most_operations.max(slot.most_operations);
+            operations = add_optional(operations, slot.operations);
+            most_operations = max_optional(most_operations, slot.most_operations);
         }
 
         let spread = over_all(&together);

@@ -46,13 +46,17 @@ Where each frame's time went by thread and pass, shown in the Profiler pane, and
 - **Watched for while a game is made** (`is_being_made`, not `is_still`, so a game played in the editor too); a shipped one records
   nothing (`Teller::watches`).
 - **Spans are recorded all along**, not only after a late frame: a lone hitch has no frame after it to blame. Measured in
-  release: 43 us a frame at 300 spans (recording, taking and judging), 136 us at 1000.
+  release: 43 us a frame at 300 spans (recording, taking and judging), 136 us at 1000. While only watching for late frames,
+  script costs run at `Tallying::Times` on the plain engine with operations absent (measured in `quick`: 1 hook of ~100 000
+  operations 3.11 ms off, 3.14 ms timing only / +1.1%, 3.39 ms with operations / +9.2%; 1000 hooks of 20 operations 1.37 ms
+  off, 1.45 ms timing only / +5.5%, 1.52 ms with operations / +10.7%).
 - Late: `LATE_FROM_THIS_MANY_TIMES_ITS_USUAL` and `LATE_FROM_THIS_FAR_OVER_ITS_USUAL` both, over the median length of the last
   `THE_USUAL_IS_OF`. A name's usual follows within about a second; so does the length's, so a game slower for good stops being told.
 - **Blamed is what is furthest over its own usual** by the time it took alone, so what holds others is not: on the main thread,
   what the systems' threads ran meanwhile is also taken from it. Other threads are not looked at. A wait gives way to a card pass
   over by half as much (`A_PASS_IS_WHAT_A_WAIT_WAITS_FOR_FROM`). Under `A_CAUSE_EXPLAINS_THIS_MUCH` of the extra, nothing is blamed.
-  When a script-running system is blamed, the file and hook that took most of that frame are named (`Blame::Script`).
+  When a script-running system (`script_systems`, named from the systems' functions via `system_name`) is blamed, the file and
+  hook that took most of that frame are named (`Blame::Script`).
 - A frame is judged once the card said what it took, or after `MOST_FRAMES_THE_CARD_IS_BEHIND`.
 - **Nothing is told across a change** (`Conditions`, scene, restart, load, a frame not presented): pause, menu, script debugger,
   focus, size or scale forget the usual, and `FRAMES_TO_LEARN` frames are learnt again. A compositor tells no window moves.
@@ -73,11 +77,13 @@ The Profiler pane, an agent's `play` and `laurus capture` share one reckoning (`
 - `Metering` records spans from its beginning until dropped, so nothing is recorded unless costs are asked for. A frame
   is the step and, with a device, a drawing of the game's own eye at the size asked for; bringing in what is coming is not
   in it.
-- **Script costs are tallied alongside spans** (`records_script_costs`, one relaxed load when off): per `(file, hook)` calls,
-  time, longest call, operations, most operations of one call and worst entity, bounded to `MOST_TALLIED` kinds with the rest
-  summed as others. Nested calls count in their caller alone; running out of `MOST_OPERATIONS` counts as all of it, and half
-  or more is marked near. `Reckoning` keeps them after `FRAMES_LEFT_OUT`, and `Report` carries the `MOST_NAMES_TOLD` costliest
-  by time as `scripts` in its text and JSON (`capture --costs --for` and an agent's `play`).
+- **Script costs are tallied alongside spans** (`records_script_costs`, one relaxed load when off): `Tallying::Times` times
+  `(file, hook)` on the plain engine with operations absent while only late frames are watched for, and `Tallying::Operations`
+  counts operations on the counting engine when costs are asked for (the Profiler pane, `Metering`), with calls, time, longest
+  call, operations, most operations of one call and worst entity, bounded to `MOST_TALLIED` kinds with the rest summed as
+  others. Nested calls count in their caller alone; running out of `MOST_OPERATIONS` counts as all of it, and half or more is
+  marked near. `Reckoning` keeps them after `FRAMES_LEFT_OUT`, and `Report` carries the `MOST_NAMES_TOLD` costliest by time as
+  `scripts` in its text and JSON (`capture --costs --for` and an agent's `play`).
 - `Census` is what there is, looked at once when asked: parts counted, bodies, what the renderer holds (`holdings`),
   culled counts where the tally landed (triangles only of meshes in clusters) and memory. Nothing is counted per frame
   for it.

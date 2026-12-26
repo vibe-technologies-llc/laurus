@@ -34,8 +34,8 @@ pub struct ScriptRow {
     pub calls: u32,
     pub nanoseconds: u64,
     pub longest_nanoseconds: u64,
-    pub operations: u64,
-    pub most_operations: u64,
+    pub operations: Option<u64>,
+    pub most_operations: Option<u64>,
 }
 
 impl ScriptRow {
@@ -60,26 +60,38 @@ impl ScriptRow {
         }
     }
 
-    pub fn budget_label(&self) -> String {
-        let percent = (share_of_budget(self.most_operations) * 100.0).round() as u32;
+    pub fn budget_label(&self) -> Option<String> {
+        let most = self.most_operations?;
+        let percent = (share_of_budget(most) * 100.0).round() as u32;
 
-        if ran_out_of_budget(self.most_operations) {
+        Some(if ran_out_of_budget(most) {
             format!("{percent}% over")
-        } else if is_near_budget(self.most_operations) {
+        } else if is_near_budget(most) {
             format!("{percent}% near")
         } else {
             format!("{percent}% budget")
-        }
+        })
     }
 
     pub fn detail(&self, frame_seconds: f64) -> String {
-        let percent = (share_of_budget(self.most_operations) * 100.0).round() as u32;
-        let state = if ran_out_of_budget(self.most_operations) {
-            ", ran out of budget"
-        } else if is_near_budget(self.most_operations) {
-            ", near budget"
-        } else {
-            ""
+        let operations = match (self.most_operations, self.operations) {
+            (Some(most), Some(all)) => {
+                let percent = (share_of_budget(most) * 100.0).round() as u32;
+                let state = if ran_out_of_budget(most) {
+                    ", ran out of budget"
+                } else if is_near_budget(most) {
+                    ", near budget"
+                } else {
+                    ""
+                };
+
+                format!(
+                    "\n{most} of {MOST_OPERATIONS} operations ({percent}% of budget{state})\n{all} operations in all, longest call {}",
+                    milliseconds(self.longest_seconds())
+                )
+            }
+
+            _ => format!("\nlongest call {}", milliseconds(self.longest_seconds())),
         };
         let entity = match &self.kind {
             RowKind::Hook {
@@ -90,11 +102,8 @@ impl ScriptRow {
         };
 
         format!(
-            "{}\n{} of {MOST_OPERATIONS} operations ({percent}% of budget{state})\n{} operations in all, longest call {}{entity}\n{:.1}% as long as the frame",
+            "{}{operations}{entity}\n{:.1}% as long as the frame",
             self.label(),
-            self.most_operations,
-            self.operations,
-            milliseconds(self.longest_seconds()),
             100.0 * self.seconds() / frame_seconds.max(f64::EPSILON)
         )
     }
@@ -219,9 +228,12 @@ fn row(ui: &mut Ui, one: &ScriptRow, most: f64, frame: f64) -> Option<(String, H
         );
 
     let is_others = matches!(one.kind, RowKind::Others { .. });
-    let colour = if ran_out_of_budget(one.most_operations) {
+    let ran_out = one.most_operations.is_some_and(ran_out_of_budget);
+    let is_near = one.most_operations.is_some_and(is_near_budget);
+
+    let colour = if ran_out {
         look::WRONG
-    } else if is_near_budget(one.most_operations) {
+    } else if is_near {
         look::WARNING
     } else if is_others {
         look::DIM
@@ -247,15 +259,14 @@ fn row(ui: &mut Ui, one: &ScriptRow, most: f64, frame: f64) -> Option<(String, H
         look::share(ui, track, (seconds / most) as f32);
     }
 
-    if has_budget {
-        let budget_colour =
-            if ran_out_of_budget(one.most_operations) || is_near_budget(one.most_operations) {
-                colour
-            } else {
-                look::DIM
-            };
+    if has_budget && let Some(budget) = one.budget_label() {
+        let budget_colour = if ran_out || is_near {
+            colour
+        } else {
+            look::DIM
+        };
 
-        look::figure(ui, budget_rect, &one.budget_label(), budget_colour);
+        look::figure(ui, budget_rect, &budget, budget_colour);
     }
 
     look::figure(ui, number, &milliseconds(seconds), colour);

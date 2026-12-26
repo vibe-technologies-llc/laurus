@@ -33,7 +33,7 @@ use crate::{
     said::Said,
     script::Script,
     shown::{Showing, Shown},
-    tally::{CallGuard, are_script_costs_recorded},
+    tally::{CallGuard, Tallying, script_costs_tallying},
     token::ME,
     tongue::{
         Handle, Host, Shared, Taken, counts_operations, engine, given, is_halted_by, said, weight,
@@ -737,13 +737,14 @@ impl Tools {
         let before = keeps.len();
         let takes = program.hooks.get(&hook).copied().unwrap_or_default();
         let with: Vec<Dynamic> = wanted.with.into_iter().take(takes).map(given).collect();
-        let is_recorded = are_script_costs_recorded();
+        let tallying = script_costs_tallying();
+        let counts_operations = tallying == Tallying::Operations;
 
         let entity = {
             let mut host = self.host.lock();
 
             host.is_about(wanted.of);
-            is_recorded
+            counts_operations
                 .then(|| host.world().get::<Id>(wanted.of).cloned())
                 .flatten()
         };
@@ -754,9 +755,9 @@ impl Tools {
             halting.begins(program, wanted.of, hook);
         }
 
-        let mut tallied =
-            is_recorded.then(|| CallGuard::begin(Arc::clone(&program.file), hook, entity));
-        let runner = if is_recorded {
+        let mut tallied = (tallying != Tallying::Nothing)
+            .then(|| CallGuard::begin(&program.file, hook, entity, counts_operations));
+        let runner = if counts_operations {
             self.counted()
         } else {
             &self.engine

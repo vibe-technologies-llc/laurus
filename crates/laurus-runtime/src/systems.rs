@@ -31,6 +31,10 @@ fn plain(name: &'static str) -> &'static str {
         .unwrap_or(bare)
 }
 
+pub(crate) fn system_name<Marker, S: IntoSystem<(), (), Marker>>(_: S) -> &'static str {
+    plain(type_name::<S>())
+}
+
 impl<S: System> Adapt<S> for SpanOfASystem {
     type In = S::In;
     type Out = S::Out;

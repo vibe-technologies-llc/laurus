@@ -7,8 +7,8 @@ use laurus_core::{Doing, OfAThread, Span, are_spans_recorded, records_spans, spa
 use laurus_render::{Measured, Timed};
 use laurus_scene::Id;
 use laurus_script::{
-    Hook, MOST_OPERATIONS, OfAHook, ScriptTally, are_script_costs_recorded, records_script_costs,
-    takes_script_costs,
+    Hook, MOST_OPERATIONS, OfAHook, ScriptTally, Tallying, are_script_costs_recorded,
+    records_script_costs, script_costs_tallying, takes_script_costs,
 };
 
 use super::{
@@ -286,7 +286,7 @@ fn spans_are_recorded_only_while_costs_are_being_metered() {
     metering.plays_a_frame_alone(|| drop(span("heard")));
 
     assert!(are_spans_recorded());
-    assert!(are_script_costs_recorded());
+    assert_eq!(script_costs_tallying(), Tallying::Operations);
 
     drop(metering);
 
@@ -294,7 +294,7 @@ fn spans_are_recorded_only_while_costs_are_being_metered() {
     assert!(!are_script_costs_recorded());
 
     records_spans(false);
-    records_script_costs(false);
+    records_script_costs(Tallying::Nothing);
 }
 
 #[test]
@@ -366,8 +366,8 @@ fn script_costs_are_reckoned_after_left_out_frames_and_carried_in_report_text_an
                 calls: 1,
                 nanoseconds: 99_000_000,
                 longest_nanoseconds: 99_000_000,
-                operations: 199_000,
-                most_operations: 199_000,
+                operations: Some(199_000),
+                most_operations: Some(199_000),
                 worst_entity: None,
             }],
             others: None,
@@ -391,8 +391,8 @@ fn script_costs_are_reckoned_after_left_out_frames_and_carried_in_report_text_an
             calls: 2,
             nanoseconds: ai_ms * 1_000_000,
             longest_nanoseconds: ai_ms * 700_000,
-            operations: ai_ops + 10_000,
-            most_operations: ai_ops,
+            operations: Some(ai_ops + 10_000),
+            most_operations: Some(ai_ops),
             worst_entity: Some(entity),
         }];
 
@@ -403,8 +403,8 @@ fn script_costs_are_reckoned_after_left_out_frames_and_carried_in_report_text_an
                 calls: 1,
                 nanoseconds: 4_000_000,
                 longest_nanoseconds: 4_000_000,
-                operations: MOST_OPERATIONS,
-                most_operations: MOST_OPERATIONS,
+                operations: Some(MOST_OPERATIONS),
+                most_operations: Some(MOST_OPERATIONS),
                 worst_entity: Some(boss.clone()),
             });
         }
@@ -428,7 +428,7 @@ fn script_costs_are_reckoned_after_left_out_frames_and_carried_in_report_text_an
     assert_eq!(costs.scripts.named[0].median, ms(3));
     assert_eq!(costs.scripts.named[0].worst, ms(5));
     assert_eq!(costs.scripts.named[0].calls, 6);
-    assert_eq!(costs.scripts.named[0].most_operations, 120_000);
+    assert_eq!(costs.scripts.named[0].most_operations, Some(120_000));
     assert_eq!(costs.scripts.named[0].worst_entity, Some(boss.clone()));
     assert!(costs.scripts.named[0].is_near_budget());
     assert!(!costs.scripts.named[0].ran_out());
@@ -485,8 +485,8 @@ fn script_kinds_past_the_report_bound_are_summed_in_rest() {
             calls: 1,
             nanoseconds: (index as u64 + 1) * 1_000_000,
             longest_nanoseconds: (index as u64 + 1) * 1_000_000,
-            operations: 100,
-            most_operations: 100,
+            operations: Some(100),
+            most_operations: Some(100),
             worst_entity: None,
         })
         .collect();

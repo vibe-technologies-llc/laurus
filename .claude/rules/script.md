@@ -199,9 +199,10 @@ and tables; lists at most 2000 (rhai recurses nested ones, 10 000 overran the st
 
 **One that faults is off until its file is rewritten**; the rest go on; `Faults` gets file, line, hook (none for budget).
 
-**What each script costs** (`tally.rs`, `profiling.md`): `records_script_costs` tallies per-`(file, hook)` time and operations
-behind the seam (`ScriptTally`, `MOST_TALLIED`, `MOST_OPERATIONS`), with one relaxed load when off; nested calls count in their
-caller alone, and running out of the budget counts as all of it.
+**What each script costs** (`tally.rs`, `profiling.md`): `records_script_costs` tallies per-`(file, hook)` at two depths
+(`Tallying::Times` on the plain engine with operations absent, or `Tallying::Operations` with rhai's counter behind the seam;
+`ScriptTally`, `MOST_TALLIED`, `MOST_OPERATIONS`), with one relaxed load when off; nested calls count in their caller alone,
+and running out of the budget counts as all of it.
 
 ## What is kept from run to run
 

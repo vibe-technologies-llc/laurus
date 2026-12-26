@@ -159,8 +159,8 @@ fn sample_scripts() -> ScriptTally {
                 calls: 1,
                 nanoseconds: 400_000,
                 longest_nanoseconds: 400_000,
-                operations: 1_200,
-                most_operations: 1_200,
+                operations: Some(1_200),
+                most_operations: Some(1_200),
                 worst_entity: Id::new("door"),
             },
             OfAHook {
@@ -169,8 +169,8 @@ fn sample_scripts() -> ScriptTally {
                 calls: 3,
                 nanoseconds: 5_000_000,
                 longest_nanoseconds: 2_500_000,
-                operations: 180_000,
-                most_operations: 120_000,
+                operations: Some(180_000),
+                most_operations: Some(120_000),
                 worst_entity: Id::new("boss"),
             },
             OfAHook {
@@ -179,8 +179,8 @@ fn sample_scripts() -> ScriptTally {
                 calls: 1,
                 nanoseconds: 3_000_000,
                 longest_nanoseconds: 3_000_000,
-                operations: MOST_OPERATIONS,
-                most_operations: MOST_OPERATIONS,
+                operations: Some(MOST_OPERATIONS),
+                most_operations: Some(MOST_OPERATIONS),
                 worst_entity: Id::new("spinner"),
             },
         ],
@@ -189,8 +189,8 @@ fn sample_scripts() -> ScriptTally {
             calls: 4,
             nanoseconds: 200_000,
             longest_nanoseconds: 100_000,
-            operations: 800,
-            most_operations: 300,
+            operations: Some(800),
+            most_operations: Some(300),
         }),
     }
 }
@@ -201,16 +201,16 @@ fn script_rows_are_sorted_by_time_and_tell_budget_and_others() {
 
     assert_eq!(rows.len(), 4);
     assert_eq!(rows[0].label(), "heavy.rhai each_frame × 3");
-    assert_eq!(rows[0].budget_label(), "60% near");
+    assert_eq!(rows[0].budget_label().as_deref(), Some("60% near"));
     assert!(rows[0].detail(0.016).contains("worst entity: boss"));
     assert!(rows[0].detail(0.016).contains("near budget"));
 
     assert_eq!(rows[1].label(), "runaway.rhai each_step");
-    assert_eq!(rows[1].budget_label(), "100% over");
+    assert_eq!(rows[1].budget_label().as_deref(), Some("100% over"));
     assert!(rows[1].detail(0.016).contains("ran out of budget"));
 
     assert_eq!(rows[2].label(), "light.rhai told");
-    assert_eq!(rows[2].budget_label(), "1% budget");
+    assert_eq!(rows[2].budget_label().as_deref(), Some("1% budget"));
 
     assert_eq!(rows[3].label(), "2 others together × 4");
 }

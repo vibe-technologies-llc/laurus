@@ -1,9 +1,12 @@
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeSet,
+    time::{Duration, Instant},
+};
 
-use laurus_core::{Doing, OfAThread, Span};
-use laurus_script::ScriptTally;
+use laurus_core::{Doing, OfAThread, Span, records_spans, takes_spans};
+use laurus_script::{Hook, ScriptTally};
 
-use super::{Conditions, Heard, Judge, LateFrames};
+use super::{Conditions, Heard, Judge, LateFrames, judge::script_systems};
 use crate::{
     console::{Given, LineAsked, Lines},
     game::Game,
@@ -72,4 +75,48 @@ fn a_line_of_the_console_lists_the_late_frames_with_who_is_blamed() {
         "{:?}",
         answers[0].printed
     );
+}
+
+#[test]
+fn every_script_system_is_told_by_the_game_and_every_hook_belongs_to_one() {
+    let mut game = Game::default();
+    let systems = script_systems();
+
+    records_spans(true);
+    game.advance(Duration::from_millis(20));
+
+    let told: BTreeSet<&'static str> = takes_spans()
+        .into_iter()
+        .flat_map(|thread| thread.spans)
+        .map(|span| span.name)
+        .collect();
+
+    records_spans(false);
+
+    let mut names = BTreeSet::new();
+    let mut hooks = BTreeSet::new();
+
+    for (name, system_hooks) in systems {
+        assert!(
+            names.insert(name),
+            "script system {name} is listed more than once"
+        );
+        assert!(
+            told.contains(name),
+            "script system {name} was not told by a frame of the game: {told:?}"
+        );
+        assert!(!system_hooks.is_empty(), "{name} lists no hooks");
+
+        for &hook in system_hooks {
+            hooks.insert(hook);
+        }
+    }
+
+    for hook in Hook::ALL {
+        assert!(
+            hooks.contains(&hook),
+            "hook {} belongs to no system in script_systems",
+            hook.name()
+        );
+    }
 }

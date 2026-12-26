@@ -172,14 +172,23 @@ fn scripts_json(scripts: &ScriptsListed) -> Value {
                 json!(milliseconds(one.longest_call)),
             );
             told.insert("calls".to_owned(), json!(one.calls));
-            told.insert("operations".to_owned(), json!(one.operations));
-            told.insert("most_operations".to_owned(), json!(one.most_operations));
-            told.insert(
-                "share_of_budget".to_owned(),
-                json!(thousandths(one.share_of_budget())),
-            );
-            told.insert("near_budget".to_owned(), json!(one.is_near_budget()));
-            told.insert("ran_out_of_budget".to_owned(), json!(one.ran_out()));
+
+            if let Some(operations) = one.operations {
+                told.insert("operations".to_owned(), json!(operations));
+            }
+
+            if let Some(most) = one.most_operations {
+                told.insert("most_operations".to_owned(), json!(most));
+                told.insert(
+                    "share_of_budget".to_owned(),
+                    json!(thousandths(share_of_budget(most))),
+                );
+                told.insert("near_budget".to_owned(), json!(is_near_budget(most)));
+                told.insert(
+                    "ran_out_of_budget".to_owned(),
+                    json!(ran_out_of_budget(most)),
+                );
+            }
 
             if let Some(entity) = &one.worst_entity {
                 told.insert("worst_entity".to_owned(), json!(entity.as_str()));
@@ -196,14 +205,22 @@ fn scripts_json(scripts: &ScriptsListed) -> Value {
     });
 
     if let Some(rest) = scripts.rest {
-        told["rest"] = json!({
-            "kinds": rest.kinds,
-            "median": milliseconds(rest.median),
-            "worst": milliseconds(rest.worst),
-            "calls": rest.calls,
-            "operations": rest.operations,
-            "most_operations": rest.most_operations,
-        });
+        let mut other = Map::new();
+
+        other.insert("kinds".to_owned(), json!(rest.kinds));
+        other.insert("median".to_owned(), json!(milliseconds(rest.median)));
+        other.insert("worst".to_owned(), json!(milliseconds(rest.worst)));
+        other.insert("calls".to_owned(), json!(rest.calls));
+
+        if let Some(operations) = rest.operations {
+            other.insert("operations".to_owned(), json!(operations));
+        }
+
+        if let Some(most) = rest.most_operations {
+            other.insert("most_operations".to_owned(), json!(most));
+        }
+
+        told["rest"] = Value::Object(other);
     }
 
     told
@@ -384,7 +401,12 @@ fn script_rows(formatter: &mut fmt::Formatter<'_>, scripts: &ScriptsListed) -> f
 
     for one in &scripts.named {
         let named = format!("{} {}", one.file, one.hook.name());
-        let budget = budget_text(one.most_operations);
+        let most = one
+            .most_operations
+            .map_or_else(|| "-".to_owned(), |ops| ops.to_string());
+        let budget = one
+            .most_operations
+            .map_or_else(|| "-".to_owned(), budget_text);
 
         write!(
             formatter,
@@ -392,7 +414,7 @@ fn script_rows(formatter: &mut fmt::Formatter<'_>, scripts: &ScriptsListed) -> f
             milliseconds(one.median),
             milliseconds(one.worst),
             one.calls,
-            one.most_operations,
+            most,
             budget
         )?;
 
@@ -404,7 +426,12 @@ fn script_rows(formatter: &mut fmt::Formatter<'_>, scripts: &ScriptsListed) -> f
     }
 
     if let Some(rest) = scripts.rest {
-        let budget = budget_text(rest.most_operations);
+        let most = rest
+            .most_operations
+            .map_or_else(|| "-".to_owned(), |ops| ops.to_string());
+        let budget = rest
+            .most_operations
+            .map_or_else(|| "-".to_owned(), budget_text);
 
         writeln!(
             formatter,
@@ -413,7 +440,7 @@ fn script_rows(formatter: &mut fmt::Formatter<'_>, scripts: &ScriptsListed) -> f
             milliseconds(rest.median),
             milliseconds(rest.worst),
             rest.calls,
-            rest.most_operations,
+            most,
             budget
         )?;
     }

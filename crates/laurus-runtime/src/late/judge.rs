@@ -1,12 +1,22 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     fmt,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
 use laurus_core::{Doing, OfAThread, Span};
-use laurus_script::{Hook, ScriptTally};
+use laurus_script::{
+    Hook, ScriptTally, scripts_begin, scripts_each_frame, scripts_each_step, scripts_hear,
+};
+
+use crate::{
+    cutscenes::scripts_hear_what_is_over, interface::the_interface_hears, minds::minds_are_heard,
+    music::scripts_hear_the_beat, net::leading::scripts_lead_who_plays_here,
+    players::players_come_and_go, speech::scripts_hear_the_language,
+    sprites::scripts_hear_what_flipbooks_finished, stories::stories_are_heard,
+    systems::system_name, verbs::scripts_feel_what_touches,
+};
 
 pub const MOST_LATE_KEPT: usize = 32;
 const LATE_FROM_THIS_MANY_TIMES_ITS_USUAL: f64 = 1.5;
@@ -116,30 +126,51 @@ fn milliseconds(of: Duration) -> f64 {
     of.as_secs_f64() * 1e3
 }
 
+pub(crate) fn script_systems() -> [(&'static str, &'static [Hook]); 14] {
+    [
+        (system_name(scripts_each_frame), &[Hook::EachFrame]),
+        (system_name(scripts_each_step), &[Hook::EachStep]),
+        (system_name(scripts_begin), &[Hook::Begins, Hook::ComesBack]),
+        (system_name(scripts_hear), &[Hook::Told]),
+        (system_name(scripts_lead_who_plays_here), &[Hook::Leads]),
+        (
+            system_name(scripts_feel_what_touches),
+            &[Hook::Touches, Hook::LetsGo],
+        ),
+        (
+            system_name(scripts_hear_what_flipbooks_finished),
+            &[Hook::Finishes],
+        ),
+        (system_name(scripts_hear_the_language), &[Hook::Speaks]),
+        (system_name(scripts_hear_what_is_over), &[Hook::Ends]),
+        (system_name(scripts_hear_the_beat), &[Hook::Beats]),
+        (
+            system_name(players_come_and_go),
+            &[Hook::Joins, Hook::Leaves],
+        ),
+        (system_name(minds_are_heard), &[Hook::TurnsTo]),
+        (system_name(stories_are_heard), &[Hook::ComesTo]),
+        (
+            system_name(the_interface_hears),
+            &[
+                Hook::PicksUp,
+                Hook::WouldTake,
+                Hook::SetsDown,
+                Hook::PutsBack,
+                Hook::StandsOn,
+            ],
+        ),
+    ]
+}
+
 fn hooks_of_a_system(name: &str) -> &'static [Hook] {
-    match name {
-        "scripts_each_frame" => &[Hook::EachFrame],
-        "scripts_each_step" => &[Hook::EachStep],
-        "scripts_begin" => &[Hook::Begins, Hook::ComesBack],
-        "scripts_hear" => &[Hook::Told],
-        "scripts_lead_who_plays_here" => &[Hook::Leads],
-        "scripts_feel_what_touches" => &[Hook::Touches, Hook::LetsGo],
-        "scripts_hear_what_flipbooks_finished" => &[Hook::Finishes],
-        "scripts_hear_the_language" => &[Hook::Speaks],
-        "scripts_hear_what_is_over" => &[Hook::Ends],
-        "scripts_hear_the_beat" => &[Hook::Beats],
-        "players_come_and_go" => &[Hook::Joins, Hook::Leaves],
-        "minds_are_heard" => &[Hook::TurnsTo],
-        "stories_are_heard" => &[Hook::ComesTo],
-        "the_interface_hears" => &[
-            Hook::PicksUp,
-            Hook::WouldTake,
-            Hook::SetsDown,
-            Hook::PutsBack,
-            Hook::StandsOn,
-        ],
-        _ => &[],
-    }
+    static SYSTEMS: OnceLock<[(&'static str, &'static [Hook]); 14]> = OnceLock::new();
+
+    SYSTEMS
+        .get_or_init(script_systems)
+        .iter()
+        .find(|&&(system, _)| system == name)
+        .map_or(&[], |&(_, hooks)| hooks)
 }
 
 impl fmt::Display for Late {
