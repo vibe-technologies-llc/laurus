@@ -330,8 +330,9 @@ fn written(path: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::PathBuf, process};
+    use std::{fs, path::PathBuf};
 
+    use laurus_fuzz::Scratch as FuzzScratch;
     use laurus_scene::Project;
     use laurus_script::{DEFINITIONS, Gives, Said, Verb};
 
@@ -342,21 +343,15 @@ mod tests {
         talkover::{SPEAKS, TALKING},
     };
 
-    struct Scratch(PathBuf);
+    struct Scratch(FuzzScratch);
 
     impl Scratch {
         fn new(named: &str) -> Self {
-            let folder = env::temp_dir().join(format!("laurus-project-{named}-{}", process::id()));
-
-            fs::create_dir_all(&folder).expect("a scratch folder");
-
-            Self(folder)
+            Self(FuzzScratch::named(&format!("laurus-project-{named}")))
         }
-    }
 
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
+        fn path(&self, name: &str) -> std::path::PathBuf {
+            self.0.path(name)
         }
     }
 
@@ -451,7 +446,7 @@ mod tests {
     #[test]
     fn a_project_begun_is_found_from_its_scenes_and_opens_the_first() {
         let scratch = Scratch::new("begun");
-        let folder = scratch.0.join("walk");
+        let folder = scratch.path("walk");
 
         let begun = Opened::begun(&folder, "A walk", Template::Walk).expect("a project");
         let start = begun.first_scene().expect("a scene");
@@ -464,7 +459,7 @@ mod tests {
             Opened::begun(&folder, "Another", Template::Empty),
             Err(Error::AlreadyThere { .. })
         ));
-        assert_eq!(Opened::around(&scratch.0.join("scene.toml")), None);
+        assert_eq!(Opened::around(&scratch.path("scene.toml")), None);
     }
 
     #[test]
@@ -472,7 +467,7 @@ mod tests {
         let scratch = Scratch::new("templates");
 
         for template in Template::ALL {
-            let folder = scratch.0.join(template.name());
+            let folder = scratch.path(template.name());
 
             let begun = Opened::begun(&folder, "Begun", template).expect("a project");
 
@@ -504,7 +499,7 @@ mod tests {
         };
 
         let scratch = Scratch::new("defined");
-        let folder = scratch.0.join("defined");
+        let folder = scratch.path("defined");
 
         let begun = Opened::begun(&folder, "Defined", Template::Walk).expect("a project");
         let scripting = Game::default().scripting();
@@ -549,7 +544,7 @@ mod tests {
         }
 
         let scratch = Scratch::new("scene");
-        let path = scratch.0.join("scenes/other.toml");
+        let path = scratch.path("scenes/other.toml");
 
         begin_a_scene(&path).expect("a scene");
 

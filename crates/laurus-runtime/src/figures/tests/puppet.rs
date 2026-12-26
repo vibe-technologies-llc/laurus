@@ -24,22 +24,19 @@ const A_STEP: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const STEPS_BEFORE_IT_GREETS: usize = 80;
 const STEPS_OF_A_WAVE: usize = 60 * 3;
 
-struct Puppet(Scenario);
-
-fn nowhere() -> PathBuf {
-    std::env::temp_dir().join(format!("laurus-puppet-{}", std::process::id()))
+struct Puppet {
+    scenario: Scenario,
+    _scratch: laurus_fuzz::Scratch,
 }
 
-fn folders() -> Folders {
-    let beside = |name: &str| nowhere().join(name);
-
+fn folders(scratch: &laurus_fuzz::Scratch) -> Folders {
     Folders {
-        sources: beside("sources"),
-        library: beside("library"),
-        saves: beside("saves"),
-        packs: beside("packs"),
-        settings: beside("settings"),
-        upscalers: beside("upscalers"),
+        sources: scratch.path("sources"),
+        library: scratch.path("library"),
+        saves: scratch.path("saves"),
+        packs: scratch.path("packs"),
+        settings: scratch.path("settings"),
+        upscalers: scratch.path("upscalers"),
     }
 }
 
@@ -48,13 +45,15 @@ fn the_puppet() -> PathBuf {
 }
 
 pub fn rig_of_the_puppet() -> Arc<Rig> {
+    let scratch = laurus_fuzz::Scratch::named("laurus-puppet");
     let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
-    let library = Library::in_folder(nowhere().join("library"));
+    let library = Library::in_folder(scratch.path("library"));
 
     let model = imported(&scenes.join(FIGURE), &library)
         .expect("the figure")
         .it;
-    let made = FilesOfClips::beside(FIGURE, &Roots::of(&the_puppet(), None, &nowhere())).read();
+    let made =
+        FilesOfClips::beside(FIGURE, &Roots::of(&the_puppet(), None, scratch.folder())).read();
 
     let mut clips = ClipsOfAModel::of(FIGURE, model.rig, made);
 
@@ -69,15 +68,14 @@ pub fn rig_of_the_puppet() -> Arc<Rig> {
         assert!(laid.gone.is_empty() && laid.unworn.is_empty(), "{clip}");
     }
 
-    std::fs::remove_dir_all(nowhere()).ok();
-
     clips.rig()
 }
 
 impl Puppet {
     fn begun() -> Self {
-        let mut scenario =
-            Scenario::open(&the_puppet(), &folders(), Game::default()).expect("the puppet opens");
+        let scratch = laurus_fuzz::Scratch::named("laurus-puppet");
+        let mut scenario = Scenario::open(&the_puppet(), &folders(&scratch), Game::default())
+            .expect("the puppet opens");
 
         scenario
             .game
@@ -86,11 +84,14 @@ impl Puppet {
             .keep(FIGURE, &mut rig_of_the_puppet());
 
         scenario.advance(A_STEP, &[]);
-        Self(scenario)
+        Self {
+            scenario,
+            _scratch: scratch,
+        }
     }
 
     fn has<T: Component>(&self, id: &str) -> &T {
-        let world = &self.0.game.world;
+        let world = &self.scenario.game.world;
         let entity = world
             .resource::<Known>()
             .entity(&Id::new(id).expect("an id"))
@@ -120,14 +121,14 @@ impl Puppet {
         );
 
         for _ in 0..steps {
-            self.0.replay(&[Taped {
+            self.scenario.replay(&[Taped {
                 passed: A_STEP,
                 steps: vec![walks.clone()],
                 ..Taped::default()
             }]);
         }
 
-        let faults = &self.0.game.world.resource::<Faults>().0;
+        let faults = &self.scenario.game.world.resource::<Faults>().0;
 
         assert!(faults.is_empty(), "{faults:?}");
     }

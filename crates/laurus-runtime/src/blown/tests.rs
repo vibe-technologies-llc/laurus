@@ -1,13 +1,13 @@
 use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process,
+    fs,
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::{entity::Entity, query::With};
 use glam::DVec3;
+use laurus_fuzz::Scratch;
 use laurus_physics::{Blown, Moving, winds_push};
 use laurus_scene::{Clock, Id, Known, Place, Scene, Unfolded, Whole, Wind};
 
@@ -300,32 +300,31 @@ fn seen_from_above_the_wind_blows_over_the_plane_by_its_bearing_and_a_wall_shelt
 }
 
 struct Saves {
-    folder: PathBuf,
+    scratch: Scratch,
     files: PrefabFiles,
     began: Arc<Unfolded>,
 }
 
 impl Saves {
     fn of(game: &Game, scene: &Scene) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-blown-{}", process::id()));
+        let scratch = Scratch::named("laurus-blown");
+        let folder = scratch.folder();
 
-        fs::create_dir_all(&folder).expect("a folder");
-
-        let files = PrefabFiles::within(Roots::of(&folder.join("gale.toml"), None, &folder));
+        let files = PrefabFiles::within(Roots::of(&folder.join("gale.toml"), None, folder));
         let began = files
             .clone()
             .to_play(scene, game.registry())
             .expect("a scene");
 
         Self {
-            folder,
+            scratch,
             files,
             began: Arc::new(began),
         }
     }
 
     fn made_of(&self, game: &mut Game) -> String {
-        let path = self.folder.join("save.toml");
+        let path = self.scratch.path("save.toml");
 
         with_the_regions(&mut game.world, |regions, world| {
             taken(world, regions, "gale.toml", &self.began, &Kept::default())
@@ -337,22 +336,14 @@ impl Saves {
     }
 
     fn back_from(&self, text: &str) -> Game {
-        let path = self.folder.join("again.toml");
+        let path = self.scratch.write("again.toml", text.as_bytes());
         let mut game = Game::default();
-
-        fs::write(&path, text).expect("a save");
 
         let saved = Saved::read(&path, game.registry(), game.world.resource()).expect("a save");
 
         begun_or_come_back(&mut game, &self.began, self.files.clone(), Some(saved))
             .expect("it comes back");
         game
-    }
-}
-
-impl Drop for Saves {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 

@@ -1,7 +1,6 @@
-use std::{
-    env, fs, net::SocketAddr, path::PathBuf, process, sync::Arc, thread::sleep, time::Duration,
-};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, thread::sleep, time::Duration};
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_input::Player;
 use laurus_net::{Channel, Code, Key, PublicKey};
 use laurus_platform::{Event, Key as Pressed, Press};
@@ -126,12 +125,12 @@ fn who_joined_saves_what_they_say_and_how_long_they_played() {
         place_of(client, "door").is_some()
     }));
 
-    let folder = env::temp_dir().join(format!("laurus-guest-save-{}", process::id()));
-    let path = folder.join("guest.toml");
+    let scratch = FuzzScratch::named("laurus-guest-save");
+    let path = scratch.path("guest.toml");
     let says = [("chapter".to_owned(), Said::Count(4))].into();
 
     let began = Arc::new(
-        PrefabFiles::within(Roots::of(&path, None, &folder))
+        PrefabFiles::within(Roots::of(&path, None, scratch.folder()))
             .to_play(&Scene::default(), client.registry())
             .expect("an empty scene"),
     );
@@ -143,8 +142,6 @@ fn who_joined_saves_what_they_say_and_how_long_they_played() {
     taken.saying(Some(&says)).written_to(&path).expect("a save");
 
     let head = Head::read(&path);
-
-    fs::remove_dir_all(&folder).ok();
 
     assert_eq!(head.scene.as_deref(), Some("town.toml"));
     assert_eq!(head.says, Some(says));
@@ -500,32 +497,25 @@ fn who_joins_past_the_most_plays_nothing_until_one_leaves_and_they_press() {
     assert!(hopped);
 }
 
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, FuzzScratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-net-{named}-{}", process::id()));
+        let scratch = FuzzScratch::named(&format!("laurus-net-{named}"));
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&folder).expect("a folder");
-
-        Self(folder)
+        Self(folder, scratch)
     }
 
     fn folders(&self) -> Folders {
         Folders {
-            sources: self.0.join("sources"),
-            library: self.0.join("library"),
-            settings: self.0.join("settings"),
-            saves: self.0.join("saves"),
-            upscalers: self.0.join("data"),
-            packs: self.0.join("packs"),
+            sources: self.1.path("sources"),
+            library: self.1.path("library"),
+            settings: self.1.path("settings"),
+            saves: self.1.path("saves"),
+            upscalers: self.1.path("data"),
+            packs: self.1.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

@@ -1,13 +1,8 @@
 use std::{
-    env,
     f32::consts::TAU,
     fs,
     path::{Path, PathBuf},
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -15,6 +10,7 @@ use bevy_ecs::{entity::Entity, world::Mut};
 use glam::{Affine3A, DVec3, Vec3};
 use laurus_asset::{Between, Clip, Joint, Morphing, Rig, Weighing, rows_of};
 use laurus_audio::{Ears, Mouth, Piece};
+use laurus_fuzz::Scratch;
 use laurus_platform::{Event, Key, Press};
 use laurus_scene::{Clock, Id, Known, Registry, Scene};
 
@@ -105,18 +101,11 @@ video = { file = "cut.webm" }
 
 type Said = Option<[f32; 3]>;
 
-static BENCHES: AtomicU32 = AtomicU32::new(0);
-
 struct Bench {
     folder: PathBuf,
+    _scratch: Scratch,
     game: Game,
     sounds: Sounds,
-}
-
-impl Drop for Bench {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 fn id(name: &str) -> Id {
@@ -267,14 +256,10 @@ impl Bench {
     }
 
     fn of(scene: &Scene, rigs: &[(&str, Rig)]) -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-lips-{}-{}",
-            process::id(),
-            BENCHES.fetch_add(1, Ordering::Relaxed)
-        ));
+        let scratch = Scratch::named("laurus-lips");
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("voice.wav"), wave(&voiced(&SAID))).expect("a voice");
+        scratch.write("voice.wav", &wave(&voiced(&SAID)));
 
         let mut game = Game::default();
 
@@ -295,6 +280,7 @@ impl Bench {
 
         Self {
             folder,
+            _scratch: scratch,
             game,
             sounds,
         }

@@ -288,12 +288,12 @@ impl Drop for Looking {
 mod tests {
     use std::{
         collections::BTreeSet,
-        env, fs,
-        path::PathBuf,
-        process,
+        fs,
         sync::mpsc::{Receiver, TryRecvError},
         time::Duration,
     };
+
+    use laurus_fuzz::Scratch;
 
     use super::Watcher;
     use crate::roots::Roots;
@@ -301,14 +301,14 @@ mod tests {
     const LONG_ENOUGH: Duration = Duration::from_secs(10);
     const TEST_LOOKS_EVERY: Duration = Duration::from_millis(20);
 
-    fn scratch(named: &str) -> (PathBuf, Roots) {
-        let folder = env::temp_dir().join(format!("laurus-watch-{named}-{}", process::id()));
+    fn scratch(named: &str) -> (Scratch, Roots) {
+        let scratch = Scratch::named(&format!("laurus-watch-{named}"));
 
-        fs::create_dir_all(folder.join("sources")).expect("a folder");
+        fs::create_dir_all(scratch.path("sources")).expect("a folder");
 
-        let roots = Roots::of(&folder.join("scene.toml"), None, &folder.join("sources"));
+        let roots = Roots::of(&scratch.path("scene.toml"), None, &scratch.path("sources"));
 
-        (folder, roots)
+        (scratch, roots)
     }
 
     fn watcher(roots: Roots) -> Watcher {
@@ -324,9 +324,9 @@ mod tests {
     #[test]
     fn a_file_is_told_of_when_it_or_what_it_links_to_is_written_again() {
         let (folder, roots) = scratch("links");
-        let linked = folder.join("linked.bin");
+        let linked = folder.path("linked.bin");
 
-        fs::write(folder.join("model"), "one").expect("a file");
+        fs::write(folder.path("model"), "one").expect("a file");
         fs::write(&linked, "one").expect("a file");
 
         let watcher = watcher(roots);
@@ -343,11 +343,9 @@ mod tests {
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
         assert!(hears_nothing(&told));
 
-        fs::write(folder.join("model"), "another").expect("a file");
+        fs::write(folder.path("model"), "another").expect("a file");
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
@@ -358,25 +356,25 @@ mod tests {
         let (folder, roots) = scratch("asked");
 
         for file in ["wind.wav", "rain.wav", "model"] {
-            fs::write(folder.join(file), "one").expect("a file");
+            fs::write(folder.path(file), "one").expect("a file");
         }
 
-        fs::write(folder.join("linked.png"), "one").expect("a file");
+        fs::write(folder.path("linked.png"), "one").expect("a file");
 
         let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         eye.on("wind.wav");
         eye.on("rain.wav");
-        eye.on_what_it_links_to("model", vec![folder.join("linked.png")]);
+        eye.on_what_it_links_to("model", vec![folder.path("linked.png")]);
 
-        fs::write(folder.join("brought.toml"), asks("wind.wav")).expect("a file");
+        fs::write(folder.path("brought.toml"), asks("wind.wav")).expect("a file");
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("wind.wav"));
         assert!(hears_nothing(&told));
 
         fs::write(
-            folder.join("brought.toml"),
+            folder.path("brought.toml"),
             asks("wind.wav") + "[[files]]\nnamed = \"*.png\"\nmost_across = 8\n",
         )
         .expect("a file");
@@ -385,7 +383,7 @@ mod tests {
         assert!(hears_nothing(&told));
 
         fs::write(
-            folder.join("brought.toml"),
+            folder.path("brought.toml"),
             asks("wind.wav")
                 + "[[files]]\nnamed = \"*.png\"\nmost_across = 8\nturns_green = true\n",
         )
@@ -394,11 +392,11 @@ mod tests {
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
         assert!(hears_nothing(&told));
 
-        fs::write(folder.join("hero.glb"), "one").expect("a model");
+        fs::write(folder.path("hero.glb"), "one").expect("a model");
         eye.on("hero.glb");
 
         fs::write(
-            folder.join("brought.toml"),
+            folder.path("brought.toml"),
             asks("wind.wav")
                 + "[[files]]\nnamed = \"*.png\"\nmost_across = 8\nturns_green = true\n\
                    [[files]]\nnamed = \"hero.glb\"\nscale = 2.0\n",
@@ -408,7 +406,7 @@ mod tests {
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("hero.glb"));
         assert!(hears_nothing(&told));
 
-        fs::remove_file(folder.join("brought.toml")).expect("it goes");
+        fs::remove_file(folder.path("brought.toml")).expect("it goes");
 
         let gone: BTreeSet<String> = (0..3)
             .map_while(|_| told.recv_timeout(LONG_ENOUGH).ok())
@@ -418,8 +416,6 @@ mod tests {
             gone,
             ["hero.glb", "model", "wind.wav"].map(str::to_owned).into()
         );
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
@@ -430,7 +426,7 @@ mod tests {
         let names: BTreeSet<String> = (0..FILES).map(|at| format!("file-{at}")).collect();
 
         for name in &names {
-            fs::write(folder.join(name), "one").expect("a file");
+            fs::write(folder.path(name), "one").expect("a file");
         }
 
         let watcher = watcher(roots);
@@ -438,7 +434,7 @@ mod tests {
 
         for name in &names {
             eye.on(name);
-            fs::write(folder.join(name), "another").expect("a file");
+            fs::write(folder.path(name), "another").expect("a file");
         }
 
         let heard: BTreeSet<String> = (0..FILES)
@@ -446,29 +442,25 @@ mod tests {
             .collect();
 
         assert_eq!(heard, names);
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn a_file_written_before_what_it_links_to_is_known_is_told_of() {
         let (folder, roots) = scratch("before-its-links");
-        let linked = folder.join("linked.bin");
+        let linked = folder.path("linked.bin");
 
-        fs::write(folder.join("model"), "one").expect("a file");
+        fs::write(folder.path("model"), "one").expect("a file");
         fs::write(&linked, "one").expect("a file");
 
         let watcher = watcher(roots);
         let (eye, told) = watcher.eye();
 
         eye.on("model");
-        fs::write(folder.join("model"), "another").expect("a file");
+        fs::write(folder.path("model"), "another").expect("a file");
         eye.on_what_it_links_to("model", vec![linked]);
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
         assert!(hears_nothing(&told));
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
@@ -481,14 +473,12 @@ mod tests {
 
         assert!(hears_nothing(&told));
 
-        fs::write(folder.join("sources/sound"), "one").expect("a file");
+        fs::write(folder.path("sources/sound"), "one").expect("a file");
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("sound"));
 
-        fs::write(folder.join("sound"), "one").expect("a file");
+        fs::write(folder.path("sound"), "one").expect("a file");
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("sound"));
-
-        fs::remove_dir_all(&folder).ok();
     }
 }

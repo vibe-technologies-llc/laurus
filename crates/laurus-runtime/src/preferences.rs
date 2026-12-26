@@ -459,8 +459,9 @@ impl Preferences {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::PathBuf, process, time::Duration};
+    use std::{fs, time::Duration};
 
+    use laurus_fuzz::Scratch as FuzzScratch;
     use laurus_net::{Conditions, Outages, PublicKey};
 
     use super::{FILE, HowLoud, Preferences, Volumes};
@@ -469,35 +470,37 @@ mod tests {
         settings::{NETWORK, OUTAGE_EVERY, OUTAGE_LASTS},
     };
 
-    struct Scratch(PathBuf);
+    struct Scratch(FuzzScratch);
 
     impl Scratch {
         fn new(named: &str) -> Self {
-            Self(env::temp_dir().join(format!("laurus-preferences-{named}-{}", process::id())))
+            Self(FuzzScratch::named(&format!("laurus-preferences-{named}")))
         }
-    }
 
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
+        fn folder(&self) -> &std::path::Path {
+            self.0.folder()
+        }
+
+        fn path(&self, name: &str) -> std::path::PathBuf {
+            self.0.path(name)
         }
     }
 
     #[test]
     fn oversized_preferences_are_neither_loaded_nor_replaced() {
         let scratch = Scratch::new("oversized");
-        let path = scratch.0.join(FILE);
+        let path = scratch.path(FILE);
         let text = " ".repeat(crate::settings::MOST_BYTES as usize + 1);
 
-        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::create_dir_all(scratch.folder()).expect("a folder");
         fs::write(&path, &text).expect("a large file");
 
         assert!(matches!(
-            Preferences::within(&scratch.0),
+            Preferences::within(scratch.folder()),
             Err(Error::ReadingPreferences { .. })
         ));
 
-        let mut preferences = Preferences::of_this_person(&scratch.0);
+        let mut preferences = Preferences::of_this_person(scratch.folder());
 
         preferences.prefers_the_screen_filled(true);
         preferences.save();
@@ -508,16 +511,16 @@ mod tests {
     #[test]
     fn a_microphone_is_allowed_in_the_one_game_it_was_turned_on_in_and_kept_so() {
         let scratch = Scratch::new("microphone");
-        let [one, other] = ["one", "other"].map(|game| scratch.0.join(game));
+        let [one, other] = ["one", "other"].map(|game| scratch.path(game));
 
-        let mut preferences = Preferences::of_this_person(&scratch.0);
+        let mut preferences = Preferences::of_this_person(scratch.folder());
 
         assert!(!preferences.is_the_microphone_allowed_in(&one));
 
         preferences.allows_the_microphone_in(&one, true);
         preferences.save();
 
-        let mut again = Preferences::of_this_person(&scratch.0);
+        let mut again = Preferences::of_this_person(scratch.folder());
 
         assert!(again.is_the_microphone_allowed_in(&one));
         assert!(!again.is_the_microphone_allowed_in(&other));
@@ -525,7 +528,7 @@ mod tests {
         again.allows_the_microphone_in(&one, false);
         again.save();
 
-        assert!(!Preferences::of_this_person(&scratch.0).is_the_microphone_allowed_in(&one));
+        assert!(!Preferences::of_this_person(scratch.folder()).is_the_microphone_allowed_in(&one));
     }
 
     #[test]
@@ -537,12 +540,12 @@ mod tests {
             loud: 0.5,
         };
 
-        let mut preferences = Preferences::of_this_person(&scratch.0);
+        let mut preferences = Preferences::of_this_person(scratch.folder());
 
         preferences.is_heard_as(one, softly);
         preferences.save();
 
-        let again = Preferences::of_this_person(&scratch.0);
+        let again = Preferences::of_this_person(scratch.folder());
 
         assert_eq!(again.how_loud_is(one), softly);
         assert_eq!(again.how_loud_is(other), HowLoud::AS_THEY_ARE);
@@ -556,12 +559,12 @@ mod tests {
         ] {
             let scratch = Scratch::new("odd-voices");
 
-            fs::create_dir_all(&scratch.0).expect("a folder");
-            fs::write(scratch.0.join(FILE), text).expect("a file");
+            fs::create_dir_all(scratch.folder()).expect("a folder");
+            fs::write(scratch.path(FILE), text).expect("a file");
 
-            let preferences = Preferences::of_this_person(&scratch.0);
+            let preferences = Preferences::of_this_person(scratch.folder());
 
-            assert!(!preferences.is_the_microphone_allowed_in(&scratch.0));
+            assert!(!preferences.is_the_microphone_allowed_in(scratch.folder()));
             assert_eq!(preferences.microphone(), None);
             assert_eq!(
                 preferences.how_loud_is(PublicKey([1; 32])),
@@ -575,7 +578,7 @@ mod tests {
         let scratch = Scratch::new("moved");
         let a_moment = Duration::from_millis(400);
 
-        let mut preferences = Preferences::within(&scratch.0).expect("nothing yet");
+        let mut preferences = Preferences::within(scratch.folder()).expect("nothing yet");
 
         let mut volumes = preferences.volumes();
 
@@ -585,11 +588,11 @@ mod tests {
         preferences.follow(volumes, a_moment);
         preferences.follow(volumes, a_moment);
 
-        assert!(!scratch.0.join(FILE).exists());
+        assert!(!scratch.path(FILE).exists());
 
         preferences.follow(volumes, a_moment);
 
-        let again = Preferences::within(&scratch.0).expect("preferences");
+        let again = Preferences::within(scratch.folder()).expect("preferences");
 
         assert_eq!(again.volumes(), volumes);
         assert!((again.volumes().share("music") - 0.0625).abs() < 1e-6);
@@ -599,11 +602,14 @@ mod tests {
     #[test]
     fn a_rendezvous_is_none_until_one_is_written_as_an_address_and_a_port() {
         let scratch = Scratch::new("rendezvous");
-        let path = scratch.0.join(FILE);
+        let path = scratch.path(FILE);
 
-        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::create_dir_all(scratch.folder()).expect("a folder");
 
-        assert_eq!(Preferences::of_this_person(&scratch.0).rendezvous(), None);
+        assert_eq!(
+            Preferences::of_this_person(scratch.folder()).rendezvous(),
+            None
+        );
 
         for written in ["rendezvous = \"somewhere\"", "rendezvous = 7337"] {
             fs::write(
@@ -612,7 +618,10 @@ mod tests {
             )
             .expect("a file");
 
-            assert_eq!(Preferences::of_this_person(&scratch.0).rendezvous(), None);
+            assert_eq!(
+                Preferences::of_this_person(scratch.folder()).rendezvous(),
+                None
+            );
         }
 
         fs::write(
@@ -622,7 +631,7 @@ mod tests {
         .expect("a file");
 
         assert_eq!(
-            Preferences::of_this_person(&scratch.0).rendezvous(),
+            Preferences::of_this_person(scratch.folder()).rendezvous(),
             Some("192.0.2.9:7000".parse().expect("an address"))
         );
     }
@@ -630,8 +639,8 @@ mod tests {
     #[test]
     fn a_network_is_as_it_is_until_a_kind_there_is_is_chosen() {
         let scratch = Scratch::new("network");
-        let network = || Preferences::of_this_person(&scratch.0).network();
-        let mut preferences = Preferences::within(&scratch.0).expect("nothing yet");
+        let network = || Preferences::of_this_person(scratch.folder()).network();
+        let mut preferences = Preferences::within(scratch.folder()).expect("nothing yet");
 
         assert_eq!(network(), Conditions::NONE);
 
@@ -641,7 +650,7 @@ mod tests {
         assert_eq!(network(), Conditions::POOR);
 
         fs::write(
-            scratch.0.join(FILE),
+            scratch.path(FILE),
             "laurus = \"preferences\"\nversion = 1\nnetwork = \"splendid\"\n",
         )
         .expect("a file");
@@ -652,8 +661,8 @@ mod tests {
     #[test]
     fn outages_chosen_are_kept_and_go_with_whichever_kind_is_chosen() {
         let scratch = Scratch::new("outages");
-        let network = || Preferences::of_this_person(&scratch.0).network();
-        let mut preferences = Preferences::within(&scratch.0).expect("nothing yet");
+        let network = || Preferences::of_this_person(scratch.folder()).network();
+        let mut preferences = Preferences::within(scratch.folder()).expect("nothing yet");
 
         preferences.set(OUTAGE_EVERY, Some(2.0));
         preferences.save();
@@ -679,16 +688,16 @@ mod tests {
     #[test]
     fn what_makes_no_sense_is_left_alone_and_what_is_not_known_is_kept() {
         let scratch = Scratch::new("kept");
-        let path = scratch.0.join(FILE);
+        let path = scratch.path(FILE);
 
-        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::create_dir_all(scratch.folder()).expect("a folder");
         fs::write(
             &path,
             "laurus = \"preferences\"\nversion = 1\n\n[volumes]\nwhole = 4\ndrums = 0.5\nmusic = \"loud\"\n\n[seen]\nhints = true\n",
         )
         .expect("a file");
 
-        let mut preferences = Preferences::within(&scratch.0).expect("preferences");
+        let mut preferences = Preferences::within(scratch.folder()).expect("preferences");
 
         let mut volumes = preferences.volumes();
 
@@ -709,11 +718,11 @@ mod tests {
         fs::write(&path, "volumes = [").expect("a file");
 
         assert!(matches!(
-            Preferences::within(&scratch.0),
+            Preferences::within(scratch.folder()),
             Err(Error::Preferences { .. })
         ));
 
-        let mut untold = Preferences::of_this_person(&scratch.0);
+        let mut untold = Preferences::of_this_person(scratch.folder());
 
         untold.follow(volumes, Duration::ZERO);
         untold.save();

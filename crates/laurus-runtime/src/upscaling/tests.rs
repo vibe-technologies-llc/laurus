@@ -1,10 +1,6 @@
-use std::{
-    env, fmt, fs,
-    path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicU32, Ordering},
-};
+use std::{fmt, fs, path::Path};
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_render::{
     Brand, MadeWhole, Mode, Model, Runs, Vendor, parts_of, parts_that_generate_frames,
 };
@@ -15,35 +11,22 @@ use super::{
 };
 use crate::{error::Error, preferences::Preferences, stage::Folders};
 
-static SCRATCHES: AtomicU32 = AtomicU32::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let number = SCRATCHES.fetch_add(1, Ordering::Relaxed);
-        let folder = env::temp_dir().join(format!("laurus-{named}-{}-{number}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a folder");
-
-        Self(folder)
+        Self(FuzzScratch::named(&format!("laurus-{named}")))
     }
 
     fn folders(&self) -> Folders {
         Folders {
-            sources: self.0.join("sources"),
-            library: self.0.join("library"),
-            settings: self.0.join("settings"),
-            saves: self.0.join("saves"),
-            upscalers: self.0.join("data"),
-            packs: self.0.join("packs"),
+            sources: self.0.path("sources"),
+            library: self.0.path("library"),
+            settings: self.0.path("settings"),
+            saves: self.0.path("saves"),
+            upscalers: self.0.path("data"),
+            packs: self.0.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -268,7 +251,7 @@ fn files_that_only_bear_the_names_of_the_upscaler_are_not_taken_in() {
     for brand in Brand::ALL {
         let scratch = Scratch::new("upscaler-taken");
         let folders = scratch.folders();
-        let from = scratch.0.join("downloads");
+        let from = scratch.0.path("downloads");
 
         stands_in_for_the_parts(brand, &from);
 

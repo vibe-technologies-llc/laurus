@@ -1,11 +1,8 @@
 use std::{
     cell::RefCell,
     collections::HashSet,
-    env, fs,
+    fs,
     iter::repeat_n,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -13,6 +10,7 @@ use std::{
 use glam::{DVec3, Vec3};
 use laurus_audio::{Desk, Ears, Mixer, desk_and_mixer};
 use laurus_core::Reading;
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_interface::{Around, Rect, Shows, Speech};
 use laurus_scene::{Id, Known, Place, Scene, Written};
 
@@ -47,35 +45,19 @@ const SAID: Asked = Asked {
 const VOICE: &str =
     "WEBVTT\n\n00:00.000 --> 00:00.180\nHello there\n\n00:00.230 --> 00:00.430\n<i>Goodbye</i>\n";
 
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-subtitles-{named}-{}-{}",
-            process::id(),
-            SCRATCHES.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a folder");
-
-        Self(folder)
+        Self(FuzzScratch::named(&format!("laurus-subtitles-{named}")))
     }
 
     fn holds(&self, file: &str, text: impl AsRef<[u8]>) {
-        fs::write(self.0.join(file), text).expect("a file");
+        self.0.write(file, text.as_ref());
     }
 
     fn roots(&self) -> Roots {
-        Roots::of(&self.0.join("scene.toml"), None, &self.0)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        Roots::of(&self.0.path("scene.toml"), None, self.0.folder())
     }
 }
 
@@ -609,7 +591,7 @@ fn subtitles_written_again_or_beside_what_speaks_again_are_read_again() {
     assert!(follows(&speaking, &["mended"]));
 
     scratch.holds("other.vtt", says("beside another"));
-    fs::remove_file(scratch.0.join("voice.vtt")).expect("a file taken away");
+    fs::remove_file(scratch.0.path("voice.vtt")).expect("a file taken away");
 
     assert!(follows(&speaking, &[]));
 

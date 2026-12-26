@@ -894,10 +894,11 @@ fn place_of(by: UpscaledBy) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::PathBuf, process, time::Duration};
+    use std::{env, fs, path::PathBuf, time::Duration};
 
     use glam::{DVec3, Vec3};
     use laurus_audio::{HeardThrough, desk_and_mixer};
+    use laurus_fuzz::Scratch;
     use laurus_interface::Sees;
     use laurus_platform::{Event, Key, Press, Size};
     use laurus_render::{Area, Exposure, Gpu, Grading, Lens, Shutter, Validation, View};
@@ -926,33 +927,21 @@ mod tests {
         shutter: Shutter::NONE,
     };
 
-    struct Scratch(PathBuf);
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
-        }
-    }
-
     fn with_a_scene(named: &str) -> Option<(Scratch, Gpu, PathBuf, Folders)> {
         if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
             return None;
         }
 
-        let scratch = Scratch(env::temp_dir().join(format!("laurus-{named}-{}", process::id())));
-        let folder = |name: &str| scratch.0.join(name);
-        let scene = folder("scene.toml");
+        let scratch = Scratch::named(&format!("laurus-{named}"));
+        let scene = scratch.write("scene.toml", b"laurus = \"scene\"\nversion = 1\n[sky]\n");
         let folders = Folders {
-            sources: folder("sources"),
-            library: folder("library"),
-            settings: folder("settings"),
-            saves: folder("saves"),
-            upscalers: folder("data"),
-            packs: folder("packs"),
+            sources: scratch.path("sources"),
+            library: scratch.path("library"),
+            settings: scratch.path("settings"),
+            saves: scratch.path("saves"),
+            upscalers: scratch.path("data"),
+            packs: scratch.path("packs"),
         };
-
-        fs::create_dir_all(&scratch.0).expect("a folder");
-        fs::write(&scene, "laurus = \"scene\"\nversion = 1\n[sky]\n").expect("a scene");
 
         let gpu = without_a_window(Validation::Off)
             .expect("a device")
@@ -1078,7 +1067,7 @@ mod tests {
         )
         .expect("a scene");
         fs::write(
-            scratch.0.join("asks.rhai"),
+            scratch.path("asks.rhai"),
             "fn begins() { asks(\"go\", \"KeyG\"); }\nfn each_frame(seconds) { if pressed(\"go\") { set_setting(\"larger_words\", \"150%\"); } }\n",
         )
         .expect("a script");

@@ -1,6 +1,5 @@
 use std::{
-    env, fs,
-    path::Path,
+    env,
     sync::{
         Arc,
         mpsc::{TryRecvError, channel},
@@ -804,11 +803,7 @@ fn what_is_drawn_what_is_picked_and_what_breaks_lie_in_one_place() {
 
 #[test]
 fn a_loose_picture_is_told_by_what_is_found_in_it_and_is_shown_whole_where_it_cannot_be() {
-    let scratch = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/tmp")
-        .join(format!("loose-{}", std::process::id()));
-
-    fs::create_dir_all(&scratch).expect("a folder");
+    let scratch = laurus_fuzz::Scratch::named("laurus-loose");
 
     let mut bytes = Vec::new();
 
@@ -833,8 +828,8 @@ fn a_loose_picture_is_told_by_what_is_found_in_it_and_is_shown_whole_where_it_ca
     writer.write_image_data(&texels).expect("texels");
     drop(writer);
 
-    fs::write(scratch.join("loose.png"), bytes).expect("a file");
-    fs::write(scratch.join("broken.png"), b"no picture").expect("a file");
+    scratch.write("loose.png", &bytes);
+    scratch.write("broken.png", b"no picture");
 
     let written = Sheet {
         columns: 7,
@@ -846,7 +841,7 @@ fn a_loose_picture_is_told_by_what_is_found_in_it_and_is_shown_whole_where_it_ca
         InFrames::of_the_picture(
             (file, true),
             written,
-            |file| Some(scratch.join(file)),
+            |file| Some(scratch.path(file)),
             |_| refused += 1,
         )
     };

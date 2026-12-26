@@ -1,10 +1,4 @@
-use std::{
-    env, fs, iter, process,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::{iter, sync::Arc};
 
 use bevy_ecs::entity::Entity;
 use glam::{Affine3A, DVec3, Vec3};
@@ -12,31 +6,19 @@ use laurus_asset::{
     Between, Clip, Cut, Follows, Joint, Keys, Library, Material, Model, Placing, Plain, Rig, Stuff,
     Track, imported, rows_of,
 };
+use laurus_fuzz::Scratch;
 use laurus_physics::{Barrier, Barriers, Drawn, Hearing, Physics, Sounds, Stopped};
 use laurus_scene::Standing;
 
 use super::{MOST_TRIANGLES, barrier_of};
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 pub fn model_of(plain: Plain) -> Model {
-    let folder = env::temp_dir().join(format!(
-        "laurus-heard-{}-{}",
-        process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let path = folder.join("plain.glb");
+    let scratch = Scratch::named("laurus-heard");
+    let path = scratch.write("plain.glb", &plain.as_glb());
 
-    fs::create_dir_all(&folder).expect("a folder");
-    fs::write(&path, plain.as_glb()).expect("a model");
-
-    let model = imported(&path, &Library::in_folder(folder.join("library")))
+    imported(&path, &Library::in_folder(scratch.path("library")))
         .expect("a model")
-        .it;
-
-    fs::remove_dir_all(&folder).ok();
-
-    model
+        .it
 }
 
 fn boxes(placed: &[([f32; 3], [f32; 3])]) -> Model {

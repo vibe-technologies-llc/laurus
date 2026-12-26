@@ -1,9 +1,7 @@
 use std::{
     convert::Infallible,
-    fs,
-    fs::File,
+    fs::{self, File},
     path::{Path, PathBuf},
-    process,
     sync::{
         Arc,
         mpsc::{Sender, channel},
@@ -13,6 +11,7 @@ use std::{
 };
 
 use laurus_core::av1::{Frame, Sequence};
+use laurus_fuzz::Scratch;
 use laurus_render::{Gpu, Projector, Samples};
 use laurus_video::{Film, Handover, MediaSource, Rolling, Screen, Shot, Still, Stopped};
 use laurus_vk::{Device, FilmDecoder, FilmPicture, Instance, Validation};
@@ -326,32 +325,27 @@ fn a_film_the_card_does_not_decode_is_shown_whole_by_the_processor() {
     assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
 }
 
-struct Spoiled(PathBuf);
+struct Spoiled(Scratch);
 
 impl Spoiled {
     fn at(bytes: usize) -> Self {
-        let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("decoding-{}-{bytes}", process::id()));
+        let scratch = Scratch::under(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            &format!("decoding-{bytes}"),
+        );
         let mut film = fs::read(fixture("hidden.webm")).expect("a film");
 
         for byte in &mut film[bytes..bytes + BYTES_SPOILED] {
             *byte ^= u8::MAX;
         }
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("spoiled.webm"), film).expect("written");
+        scratch.write("spoiled.webm", &film);
 
-        Self(folder)
+        Self(scratch)
     }
 
     fn film(&self) -> PathBuf {
-        self.0.join("spoiled.webm")
-    }
-}
-
-impl Drop for Spoiled {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        self.0.path("spoiled.webm")
     }
 }
 

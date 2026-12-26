@@ -165,8 +165,9 @@ pub fn window_for(scene: Option<&Path>, folders: &Folders) -> Request {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::PathBuf, process, time::Duration};
+    use std::{path::PathBuf, time::Duration};
 
+    use laurus_fuzz::Scratch;
     use laurus_platform::{Icon, ScreenNamed};
 
     use super::{LEAST, SIZE, ScreensToFill, lettered, window_for};
@@ -201,30 +202,27 @@ mod tests {
 
     #[test]
     fn a_window_opens_as_the_project_says_unless_this_person_said_otherwise() {
-        let scratch = env::temp_dir().join(format!("laurus-screen-{}", process::id()));
+        let scratch = Scratch::named("laurus-screen");
         let folders = Folders {
             sources: PathBuf::new(),
             library: PathBuf::new(),
-            settings: scratch.join("settings"),
+            settings: scratch.path("settings"),
             saves: PathBuf::new(),
             upscalers: PathBuf::new(),
             packs: PathBuf::new(),
         };
-        let scene = scratch.join("start.toml");
-
-        fs::create_dir_all(&scratch).expect("a folder");
+        let scene = scratch.path("start.toml");
 
         let plain = window_for(Some(&scene), &folders);
 
-        fs::write(
-            scratch.join("project.toml"),
-            "laurus = \"project\"\nversion = 1\nname = \"Walk\"\nicon = \"walk.png\"\nwindow = { size = [1600, 200], fills_the_screen = true }\n",
-        )
-        .expect("a project");
+        scratch.write(
+            "project.toml",
+            b"laurus = \"project\"\nversion = 1\nname = \"Walk\"\nicon = \"walk.png\"\nwindow = { size = [1600, 200], fills_the_screen = true }\n",
+        );
 
         let without_its_icon = window_for(Some(&scene), &folders);
 
-        fs::write(scratch.join("walk.png"), a_png_of([8, 4])).expect("an icon");
+        scratch.write("walk.png", &a_png_of([8, 4]));
 
         let said = window_for(Some(&scene), &folders);
 
@@ -235,8 +233,6 @@ mod tests {
         preferences.follow(preferences.volumes(), Duration::from_secs(2));
 
         let preferred = window_for(Some(&scene), &folders);
-
-        fs::remove_dir_all(&scratch).ok();
 
         assert_eq!((plain.title.as_str(), plain.extent), ("Laurus", SIZE));
         assert_eq!(plain.least, Some(LEAST));

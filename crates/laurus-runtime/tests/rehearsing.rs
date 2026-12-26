@@ -1,10 +1,4 @@
-use std::{
-    collections::BTreeSet,
-    env, fs,
-    num::NonZeroUsize,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{fs, num::NonZeroUsize, path::Path, time::Duration};
 
 use glam::DVec3;
 use laurus_input::{Acts, TurnsBy};
@@ -387,18 +381,12 @@ fn is_left_and_waits() {
 "#,
         ),
     ]);
-    let left_behind = || -> BTreeSet<PathBuf> {
-        let mine = format!("laurus-test-{}-", std::process::id());
+    let rehearsal = project.rehearsal();
+    let used = rehearsal.scratch_folder().to_path_buf();
+    let all = rehearsal.plays(None, |_| {}).expect("tests");
 
-        fs::read_dir(env::temp_dir())
-            .expect("a folder")
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.to_string_lossy().contains(&mine))
-            .collect()
-    };
+    drop(rehearsal);
 
-    let all = project.plays(None).expect("tests");
     let folders = project.scratch.folders();
 
     assert_eq!(all.len(), 6, "{}", why(&all[0]));
@@ -413,7 +401,7 @@ fn is_left_and_waits() {
         why(&all[5])
     );
     assert!(!folders.saves.exists() && !folders.settings.exists());
-    assert!(left_behind().is_empty(), "{:?}", left_behind());
+    assert!(!used.exists(), "{}", used.display());
 }
 
 #[test]

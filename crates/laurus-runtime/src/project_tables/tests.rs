@@ -1,9 +1,6 @@
 use std::{
     collections::BTreeMap,
-    env, fs,
     path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -17,35 +14,22 @@ use crate::{
     watch::Watcher,
 };
 
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, laurus_fuzz::Scratch);
 
 impl Scratch {
     fn new() -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-tables-{}-{}",
-            process::id(),
-            SCRATCHES.fetch_add(1, Ordering::Relaxed)
-        ));
+        let scratch = laurus_fuzz::Scratch::named("laurus-tables");
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(folder, scratch)
     }
 
     fn roots(&self) -> Roots {
-        Roots::of(&self.0.join("scene.toml"), None, &self.0.join("sources"))
+        Roots::of(&self.1.path("scene.toml"), None, &self.1.path("sources"))
     }
 
     fn write(&self, file: &str, text: &str) {
-        fs::write(self.0.join(file), text).expect("a file");
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        self.1.write(file, text.as_bytes());
     }
 }
 

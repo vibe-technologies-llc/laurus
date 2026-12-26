@@ -1,6 +1,7 @@
-use std::{env, fs, path::PathBuf, process, time::Duration};
+use std::{env, fs, time::Duration};
 
 use laurus_core::{Asking, Asks, Is, Reading};
+use laurus_fuzz::Scratch;
 use laurus_platform::{Event, Key, Press, Size};
 use laurus_render::Area;
 use laurus_scene::{Id, Known, Name, Place};
@@ -44,14 +45,6 @@ fn each_frame(seconds) {
     me.name = \"hops \" + hops;
 }
 ";
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 struct Seen {
     gpu: laurus_render::Gpu,
@@ -174,8 +167,8 @@ fn seen(named: &str) -> Option<Seen> {
         return None;
     }
 
-    let scratch = Scratch(env::temp_dir().join(format!("laurus-{named}-{}", process::id())));
-    let folder = |name: &str| scratch.0.join(name);
+    let scratch = Scratch::named(&format!("laurus-{named}"));
+    let folder = |name: &str| scratch.path(name);
     let folders = Folders {
         sources: folder("sources"),
         library: folder("library"),
@@ -342,11 +335,11 @@ fn what_was_typed_is_gone_back_through_and_comes_back_another_day() {
 
     assert_eq!(seen.is_written(), "3 +");
 
-    let kept = fs::read_to_string(seen.scratch.0.join("settings").join("console.toml"))
+    let kept = fs::read_to_string(seen.scratch.path("settings").join("console.toml"))
         .expect("what was typed");
 
     assert!(kept.contains("1 + 1"));
-    assert!(!seen.scratch.0.join("console.toml").exists());
+    assert!(!seen.scratch.path("console.toml").exists());
 
     seen.stage.consoled.console = None;
     seen.stage.closes_its_console();
@@ -407,7 +400,7 @@ fn a_line_runs_while_the_game_is_paused_and_what_it_changed_is_not_written_into_
 
     assert_eq!(seen.place_of("door"), [5.0, 0.0, -6.0]);
     assert_eq!(
-        fs::read_to_string(seen.scratch.0.join("first.toml")).expect("the scene"),
+        fs::read_to_string(seen.scratch.path("first.toml")).expect("the scene"),
         SCENE
     );
     assert!(seen.stage.is_its_console_open());

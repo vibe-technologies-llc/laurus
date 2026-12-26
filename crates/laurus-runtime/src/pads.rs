@@ -120,8 +120,9 @@ impl Pads {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use std::fs;
 
+    use laurus_fuzz::Scratch;
     use laurus_input::NamedPad;
     use laurus_platform::{PadButton, PadModel, PadPart, Wire};
 
@@ -129,7 +130,8 @@ mod tests {
 
     #[test]
     fn a_pad_is_named_once_and_a_file_that_makes_no_sense_is_left_alone() {
-        let settings = env::temp_dir().join(format!("laurus-pads-{}", process::id()));
+        let scratch = Scratch::named("laurus-pads");
+        let settings = scratch.folder();
         let path = settings.join("pads.toml");
         let model = PadModel {
             vendor: 1,
@@ -145,7 +147,7 @@ mod tests {
             .into(),
         };
 
-        let mut pads = Pads::of_this_person(&settings);
+        let mut pads = Pads::of_this_person(settings);
 
         assert_eq!(pads.take_news(), Some([].into()));
         assert_eq!(pads.take_news(), None);
@@ -157,18 +159,16 @@ mod tests {
             Some([(model, named.wiring.clone())].into())
         );
         assert_eq!(
-            Pads::of_this_person(&settings).take_news(),
+            Pads::of_this_person(settings).take_news(),
             Some([(model, named.wiring.clone())].into())
         );
 
         fs::write(&path, "pads = [").expect("a broken file");
 
-        let mut broken = Pads::of_this_person(&settings);
+        let mut broken = Pads::of_this_person(settings);
 
         broken.name(model, Some(named));
 
         assert_eq!(fs::read_to_string(&path).ok().as_deref(), Some("pads = ["));
-
-        fs::remove_dir_all(&settings).ok();
     }
 }

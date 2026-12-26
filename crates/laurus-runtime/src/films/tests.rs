@@ -2,7 +2,6 @@ use std::{
     collections::BTreeMap,
     env, fs,
     path::PathBuf,
-    process,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -14,6 +13,7 @@ use std::{
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_audio::{Desk, Ears, Mixer, RATE, desk_and_mixer};
+use laurus_fuzz::Scratch;
 use laurus_physics::{Barrier, Forms, Sounds as Stuff, Traced};
 use laurus_render::{Gpu, Validation, World};
 use laurus_scene::{Clock, Model, Place, Standing};
@@ -51,6 +51,7 @@ const ROLLS_ON_FOR: Duration = Duration::from_millis(60);
 
 struct Bench {
     folder: PathBuf,
+    _scratch: Scratch,
     game: Game,
     world: World,
     films: Films,
@@ -65,10 +66,10 @@ impl Bench {
             return None;
         }
 
-        let folder = env::temp_dir().join(format!("laurus-films-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-films-{named}"));
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("cut.webm"), FILM).expect("a film");
+        scratch.write("cut.webm", FILM);
 
         let gpu = Gpu::without_a_window(c"films", Validation::Off)
             .expect("a device")
@@ -87,6 +88,7 @@ impl Bench {
 
         Some(Self {
             folder,
+            _scratch: scratch,
             world: World::new(&gpu).expect("a world"),
             films: Films::within(roots, &gpu),
             game,
@@ -165,12 +167,6 @@ impl Bench {
             .world
             .get_mut::<Video>(self.video)
             .expect("a video")
-    }
-}
-
-impl Drop for Bench {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 

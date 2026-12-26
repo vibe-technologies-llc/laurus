@@ -1,13 +1,13 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
     path::Path,
-    process,
     sync::Arc,
     time::Duration,
 };
 
 use laurus_audio::{Clip, Piece};
+use laurus_fuzz::Scratch;
 use laurus_scene::{Id, Known, Part, Scene, Value};
 use laurus_script::{Faults, Script, Scripts};
 
@@ -299,11 +299,10 @@ fn a_script_that_plays_several_files_hears_another_each_time_and_a_save_goes_on_
         ..Script::default()
     });
 
-    let folder = env::temp_dir().join(format!("laurus-varied-{}", process::id()));
+    let scratch = Scratch::named("laurus-varied");
+    let folder = scratch.folder();
 
-    fs::create_dir_all(&folder).expect("a folder");
-
-    let files = PrefabFiles::within(Roots::of(&folder.join("door.toml"), None, &folder));
+    let files = PrefabFiles::within(Roots::of(&folder.join("door.toml"), None, folder));
     let began = Arc::new(
         files
             .clone()
@@ -337,7 +336,7 @@ fn a_script_that_plays_several_files_hears_another_each_time_and_a_save_goes_on_
     let saved = Saved::read(&path, back.registry(), back.world.resource()).expect("a save");
 
     begun_or_come_back(&mut back, &began, files, Some(saved)).expect("it comes back");
-    fs::remove_dir_all(&folder).ok();
+    drop(scratch);
 
     let door = back
         .world

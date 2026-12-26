@@ -155,8 +155,9 @@ impl BindingFiles {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::PathBuf, process};
+    use std::{fs, path::PathBuf};
 
+    use laurus_fuzz::Scratch;
     use laurus_input::{Controls, Reads, Source};
     use laurus_platform::Key;
     use laurus_scene::Project;
@@ -167,14 +168,6 @@ mod tests {
         project::Opened,
         verbs::SCRIPTED,
     };
-
-    struct Scratch(PathBuf);
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
-        }
-    }
 
     fn opened(folder: &str, name: &str) -> Opened {
         let project = Project::read(&format!(
@@ -200,8 +193,8 @@ mod tests {
 
     #[test]
     fn two_projects_bind_one_action_apart_and_the_old_file_is_heard_beneath_both() {
-        let scratch = Scratch(env::temp_dir().join(format!("laurus-bindings-{}", process::id())));
-        let settings = &scratch.0;
+        let scratch = Scratch::named("laurus-bindings");
+        let settings = scratch.folder();
 
         let begun = |project: &Opened| {
             let mut game = Game::default();
@@ -277,11 +270,12 @@ mod tests {
 
     #[test]
     fn a_scene_of_no_project_is_bound_for_every_game() {
-        let settings = env::temp_dir().join(format!("laurus-bindings-none-{}", process::id()));
+        let scratch = Scratch::named("laurus-bindings-none");
+        let settings = scratch.folder();
         let mut game = Game::default();
 
         let kept_at =
-            bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, &settings, None);
+            bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, settings, None);
 
         assert_eq!(kept_at, Some(settings.join("bindings.toml")));
     }

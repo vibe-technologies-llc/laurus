@@ -1,14 +1,13 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
-    env, fs,
+    fs,
     path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     time::Instant,
 };
 
 use bevy_ecs::entity::Entity;
 use laurus_asset::{Pack, Packing, files};
+use laurus_fuzz::Scratch;
 use laurus_scene::Name;
 use laurus_script::{Faults, Script, Scripts};
 
@@ -27,9 +26,7 @@ pub const RATE: u32 = 48_000;
 const LINES: usize = 5_000;
 const FOLDERS_OF_LINES: usize = 50;
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
-pub struct Folder(pub PathBuf);
+pub struct Folder(pub PathBuf, Scratch);
 
 pub fn a_tone(seconds: f64, hertz: f64) -> Vec<u8> {
     let frames = (f64::from(RATE) * seconds).round() as u32;
@@ -77,13 +74,8 @@ pub fn hertz(block: &[f32]) -> f64 {
 
 impl Folder {
     pub fn holding<'a>(files: impl IntoIterator<Item = (&'a str, Vec<u8>)>) -> Self {
-        let folder = Self(env::temp_dir().join(format!(
-            "laurus-voices-{}-{}",
-            process::id(),
-            FOLDERS.fetch_add(1, Ordering::Relaxed)
-        )));
-
-        fs::create_dir_all(&folder.0).expect("a folder");
+        let scratch = Scratch::named("laurus-voices");
+        let folder = Self(scratch.folder().to_path_buf(), scratch);
 
         for (file, bytes) in files {
             folder.holds(file, bytes);
@@ -93,24 +85,18 @@ impl Folder {
     }
 
     pub fn holds(&self, file: &str, bytes: impl AsRef<[u8]>) {
-        let path = self.0.join(file);
+        let path = self.1.path(file);
 
         fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
         fs::write(path, bytes).expect("a file");
     }
 
     pub fn roots(&self) -> Roots {
-        Roots::of(&self.0.join("scene.toml"), None, &self.0.join("sources"))
+        Roots::of(&self.1.path("scene.toml"), None, &self.1.path("sources"))
     }
 
     fn voices(&self) -> Voices {
         Voices::within(self.roots(), Eye::default())
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

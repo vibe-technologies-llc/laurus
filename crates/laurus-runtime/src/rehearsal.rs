@@ -230,6 +230,10 @@ impl Rehearsal {
         self
     }
 
+    pub fn scratch_folder(&self) -> &Path {
+        self.scratch.folder()
+    }
+
     pub fn reached(&self) -> Option<ReachedByTests> {
         self.counts.then(|| self.gathered.told_of(&self.opened))
     }

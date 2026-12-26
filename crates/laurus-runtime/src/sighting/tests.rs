@@ -1,12 +1,8 @@
-use std::{
-    env, fs,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::fs;
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_interface::Words;
 use laurus_platform::{Event, Position};
 use laurus_scene::{Id, Known, View};
@@ -25,8 +21,6 @@ use crate::{
     scenario::Scenario,
     stage::{Folders, looking_at, watched},
 };
-
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
 
 const ASKER: &str = r#"
 fn begins() { each_frame(0.0); }
@@ -105,35 +99,30 @@ view = { field = 40 }
 shot = {}
 "#;
 
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn with(scene: &str) -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-sighting-{}-{}",
-            process::id(),
-            SCRATCHES.fetch_add(1, Ordering::Relaxed)
-        ));
+        let scratch = FuzzScratch::named("laurus-sighting");
 
-        fs::create_dir_all(&folder).expect("a scratch folder");
-        fs::write(folder.join("asker.rhai"), ASKER).expect("a script");
-        fs::write(folder.join("a.toml"), scene).expect("a scene");
+        scratch.write("asker.rhai", ASKER.as_bytes());
+        scratch.write("a.toml", scene.as_bytes());
 
-        Self(folder)
+        Self(scratch)
     }
 
     fn opened(&self, saved: Option<Saved>) -> Scenario {
         let folders = Folders {
-            sources: self.0.clone(),
-            library: self.0.join("library"),
-            settings: self.0.join("settings"),
-            saves: self.0.join("saves"),
-            upscalers: self.0.join("upscalers"),
-            packs: self.0.join("packs"),
+            sources: self.0.folder().to_path_buf(),
+            library: self.0.path("library"),
+            settings: self.0.path("settings"),
+            saves: self.0.path("saves"),
+            upscalers: self.0.path("upscalers"),
+            packs: self.0.path("packs"),
         };
 
         let mut scenario =
-            Scenario::open_undrawn(&self.0.join("a.toml"), &folders, saved, Game::default())
+            Scenario::open_undrawn(&self.0.path("a.toml"), &folders, saved, Game::default())
                 .expect("a scenario");
 
         let eyes = scenario
@@ -150,12 +139,6 @@ impl Scratch {
         scenario.advance(STEP, &[]);
 
         scenario
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -497,7 +480,7 @@ fn a_view_that_is_removed_gives_back() {
 fn what_is_looked_through_is_kept_in_a_save_and_a_save_without_it_loads() {
     let scratch = Scratch::with(IN_DEPTH);
     let mut first = scratch.opened(None);
-    let path = scratch.0.join("kept.toml");
+    let path = scratch.0.path("kept.toml");
     let saved = |scenario: &mut Scenario| {
         scenario
             .taken("a.toml", &Default::default())
@@ -551,7 +534,7 @@ fn each_frame(seconds) {
 "#;
     let scratch = Scratch::with(IN_DEPTH);
 
-    fs::write(scratch.0.join("asker.rhai"), script).expect("a script");
+    fs::write(scratch.0.path("asker.rhai"), script).expect("a script");
 
     let scenario = scratch.opened(None);
 

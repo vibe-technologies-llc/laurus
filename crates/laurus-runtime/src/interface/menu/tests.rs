@@ -3,12 +3,11 @@ mod read;
 
 use std::{
     collections::BTreeSet,
-    env, fs,
-    path::PathBuf,
-    process, thread,
+    env, fs, thread,
     time::{Duration, Instant},
 };
 
+use laurus_fuzz::Scratch;
 use laurus_interface::{Interface, Rect};
 use laurus_platform::{
     Event, Key, PadButton, PadId, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
@@ -39,14 +38,6 @@ const MODEL: PadModel = PadModel {
     product: 0xe501,
     version: 0x0110,
 };
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
 
 struct Seen {
     menu: Menu,
@@ -79,22 +70,18 @@ impl Seen {
     }
 }
 
-fn folder_of(named: &str) -> PathBuf {
-    env::temp_dir().join(format!("laurus-{named}-{}", process::id()))
-}
-
 fn opened_again(scratch: &Scratch, gpu: &Gpu) -> Stage {
-    let folder = |name: &str| scratch.0.join(name);
     let folders = Folders {
-        sources: folder("sources"),
-        library: folder("library"),
-        settings: folder("settings"),
-        saves: folder("saves"),
-        upscalers: folder("data"),
-        packs: folder("packs"),
+        sources: scratch.path("sources"),
+        library: scratch.path("library"),
+        settings: scratch.path("settings"),
+        saves: scratch.path("saves"),
+        upscalers: scratch.path("data"),
+        packs: scratch.path("packs"),
     };
 
-    Stage::open(gpu, &folder("scene.toml"), &folders, Game::default()).expect("a staged scene")
+    Stage::open(gpu, &scratch.path("scene.toml"), &folders, Game::default())
+        .expect("a staged scene")
 }
 
 fn opened(named: &str) -> Option<(Scratch, Gpu, Seen)> {
@@ -102,14 +89,15 @@ fn opened(named: &str) -> Option<(Scratch, Gpu, Seen)> {
 }
 
 fn opened_with(named: &str, is_known: bool) -> Option<(Scratch, Gpu, Seen)> {
+    opened_in(Scratch::named(&format!("laurus-{named}")), is_known)
+}
+
+fn opened_in(scratch: Scratch, is_known: bool) -> Option<(Scratch, Gpu, Seen)> {
     if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
         return None;
     }
 
-    let scratch = Scratch(folder_of(named));
-
-    fs::create_dir_all(&scratch.0).expect("a folder");
-    fs::write(scratch.0.join("scene.toml"), A_SCENE).expect("a scene");
+    scratch.write("scene.toml", A_SCENE.as_bytes());
 
     let gpu = without_a_window(Validation::Off)
         .expect("a device")
@@ -167,7 +155,7 @@ fn a_pad_that_is_not_known_is_named_from_the_controls_page() {
         .stage
         .take_what_pads_were_named()
         .expect("what it was named");
-    let written = fs::read_to_string(scratch.0.join("settings/pads.toml")).expect("a file");
+    let written = fs::read_to_string(scratch.path("settings/pads.toml")).expect("a file");
 
     assert_eq!(
         wirings[&MODEL],
@@ -215,7 +203,7 @@ fn a_pad_that_is_known_is_named_again_and_forgotten_from_the_controls_page() {
         .stage
         .take_what_pads_were_named()
         .expect("what it was named");
-    let written = fs::read_to_string(scratch.0.join("settings/pads.toml")).expect("a file");
+    let written = fs::read_to_string(scratch.path("settings/pads.toml")).expect("a file");
 
     assert_eq!(
         wirings[&MODEL],
@@ -234,7 +222,7 @@ fn a_pad_that_is_known_is_named_again_and_forgotten_from_the_controls_page() {
     assert_eq!(seen.stage.take_what_pads_were_named(), Some([].into()));
     assert!(!seen.stage.pads()[0].is_named);
     assert!(
-        !fs::read_to_string(scratch.0.join("settings/pads.toml"))
+        !fs::read_to_string(scratch.path("settings/pads.toml"))
             .expect("a file")
             .contains("USB Gamepad")
     );
@@ -376,10 +364,10 @@ impl Seen {
 fn the_menu_speaks_the_language_as_it_is_chosen_and_offers_only_those_the_game_has() {
     const ENGLISH: f32 = 1.0;
 
-    let written_into = Scratch(folder_of("speaks"));
+    let written_into = Scratch::named("laurus-speaks");
 
     let table = |file: &str, says: &str| {
-        let folder = written_into.0.join("words");
+        let folder = written_into.path("words");
 
         fs::create_dir_all(&folder).expect("a folder");
         fs::write(
@@ -395,7 +383,7 @@ fn the_menu_speaks_the_language_as_it_is_chosen_and_offers_only_those_the_game_h
         "play = \"العب\"\nengine.menu.settings = \"الإعدادات\"\nengine.setting.language = \"اللغة\"\n",
     );
 
-    let Some((_scratch, _gpu, mut seen)) = opened("speaks") else {
+    let Some((_scratch, _gpu, mut seen)) = opened_in(written_into, false) else {
         return;
     };
     let done_stands_at = |seen: &Seen| {
@@ -501,22 +489,21 @@ fn what_is_held_to_aim_by_moving_the_pad_is_shown_only_where_something_is_held_f
 
 #[test]
 fn the_voices_have_a_language_of_their_own_only_in_a_game_that_has_them_in_several() {
-    let named = "voiced";
-    let written_into = Scratch(folder_of(named));
+    let written_into = Scratch::named("laurus-voiced");
     let without_voices = opened("unvoiced");
 
-    fs::create_dir_all(written_into.0.join("said")).expect("a folder");
-    fs::write(
-        written_into.0.join("project.toml"),
-        "laurus = \"project\"\nversion = 2\nname = \"Voiced\"\nopens = \"scene.toml\"\nlanguage = \"en\"\n",
-    )
-    .expect("a project");
+    fs::create_dir_all(written_into.path("said")).expect("a folder");
+    written_into.write(
+        "project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Voiced\"\nopens = \"scene.toml\"\nlanguage = \"en\"\n",
+    );
 
     for (file, hertz) in [("said/hello.wav", 220.0), ("said/hello.de.wav", 440.0)] {
-        fs::write(written_into.0.join(file), a_tone(0.1, hertz)).expect("a voice");
+        written_into.write(file, &a_tone(0.1, hertz));
     }
 
-    let Some(((_, _, unvoiced), (scratch, gpu, mut seen))) = without_voices.zip(opened(named))
+    let Some(((_, _, unvoiced), (scratch, gpu, mut seen))) =
+        without_voices.zip(opened_in(written_into, false))
     else {
         return;
     };

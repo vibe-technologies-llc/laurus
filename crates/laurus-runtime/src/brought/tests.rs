@@ -1,8 +1,5 @@
 use std::{
-    env, fs,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
 
@@ -11,6 +8,7 @@ use bevy_ecs::{
     query::{Or, With},
     world::Mut,
 };
+use laurus_fuzz::Scratch;
 use laurus_interface::{Interface, Rect, Words};
 use laurus_scene::{Clock, Id, Known, Lamp, Place, Scene, Standing};
 use laurus_script::{Faults, Said, Scripts, script_keeps_the};
@@ -55,18 +53,11 @@ place.at = [0.0, 1.0, 0.0]
 script.file = "strikes.rhai"
 "#;
 
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
 struct Playing {
     game: Game,
     began: Scene,
     folder: PathBuf,
-}
-
-impl Drop for Playing {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
+    _scratch: Scratch,
 }
 
 fn id(text: &str) -> Id {
@@ -86,17 +77,12 @@ fn with_what_can_be_brought(folder: &Path) -> Game {
 }
 
 fn playing(script: &str) -> Playing {
-    let folder = env::temp_dir().join(format!(
-        "laurus-brought-{}-{}",
-        process::id(),
-        SCRATCHES.fetch_add(1, Ordering::Relaxed)
-    ));
+    let scratch = Scratch::named("laurus-brought");
 
-    fs::create_dir_all(&folder).expect("a scratch folder");
-    fs::write(folder.join("rises.toml"), RISES).expect("a prefab");
-    fs::write(folder.join("glows.toml"), GLOWS).expect("a prefab");
+    scratch.write("rises.toml", RISES.as_bytes());
+    scratch.write("glows.toml", GLOWS.as_bytes());
 
-    let mut game = with_what_can_be_brought(&folder);
+    let mut game = with_what_can_be_brought(scratch.folder());
 
     let began = Scene::read(HUD, game.registry()).expect("a scene");
 
@@ -109,7 +95,8 @@ fn playing(script: &str) -> Playing {
     Playing {
         game,
         began,
-        folder,
+        folder: scratch.folder().to_path_buf(),
+        _scratch: scratch,
     }
 }
 

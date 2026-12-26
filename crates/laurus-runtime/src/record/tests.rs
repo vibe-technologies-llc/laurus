@@ -1,7 +1,6 @@
 use std::{
-    env, fs,
+    fs,
     path::PathBuf,
-    process,
     sync::Arc,
     thread::sleep,
     time::{Duration, Instant},
@@ -43,28 +42,25 @@ fn each_step(seconds) {
 }
 "#;
 
-struct Scratch(PathBuf);
+struct Scratch(laurus_fuzz::Scratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-record-{named}-{}", process::id()));
-
-        fs::remove_dir_all(&folder).ok();
-        fs::create_dir_all(&folder).expect("a folder");
-
-        Self(folder)
+        Self(laurus_fuzz::Scratch::named(&format!(
+            "laurus-record-{named}"
+        )))
     }
 
     fn scene(&self) -> PathBuf {
-        self.0.join("steps/scene.toml")
+        self.0.path("steps/scene.toml")
     }
 
     fn record(&self) -> Record {
-        Record::of_the_game_of(&self.scene(), None, &self.0)
+        Record::of_the_game_of(&self.scene(), None, self.0.folder())
     }
 
     fn path(&self) -> PathBuf {
-        super::path_for(&self.scene(), None, &self.0)
+        super::path_for(&self.scene(), None, self.0.folder())
     }
 
     fn holds(&self, text: &str) {
@@ -72,12 +68,6 @@ impl Scratch {
 
         fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
         fs::write(path, text).expect("a file");
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

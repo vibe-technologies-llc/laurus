@@ -2,8 +2,6 @@ use std::{
     fs::{self, File},
     io::BufReader,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -91,7 +89,7 @@ fn square_across(side: f32) -> Vec<u8> {
         .collect()
 }
 
-pub struct Scratch(PathBuf);
+pub struct Scratch(laurus_fuzz::Scratch);
 
 pub fn exported_past_what_is_broken(
     project: &Path,
@@ -117,14 +115,10 @@ pub fn exported_past_what_is_broken(
 
 impl Scratch {
     pub fn with_a_scene() -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
-
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "runtime-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
+        let scratch = Self(laurus_fuzz::Scratch::under(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            "runtime",
         ));
-        let scratch = Self(folder);
 
         fs::create_dir_all(scratch.path("models")).expect("a scratch folder");
         fs::write(scratch.path("models/square.bin"), square_across(1.0)).expect("a buffer");
@@ -135,7 +129,7 @@ impl Scratch {
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path(name)
     }
 
     pub fn folders(&self) -> Folders {
@@ -147,12 +141,6 @@ impl Scratch {
             upscalers: self.path("data"),
             packs: self.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

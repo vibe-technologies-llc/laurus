@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeSet,
-    env, fs, process,
+    env,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -11,6 +11,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use laurus_asset::{Block, Library, Wanted};
+use laurus_fuzz::Scratch;
 use laurus_physics::Groundwork;
 use laurus_scene::{Id, Moulding, Place, Point, Profile, Registry, Scene, Standing};
 
@@ -73,7 +74,8 @@ fn nothing_is_still_brought_once_what_is_laid_is_let_go_of() {
 
 #[test]
 fn what_is_cooked_ahead_bears_the_names_of_what_is_laid_as_it_is_played() {
-    let folder = env::temp_dir().join(format!("laurus-laid-ahead-{}", process::id()));
+    let scratch = Scratch::named("laurus-laid-ahead");
+    let folder = scratch.folder();
     let beam = Block {
         size: [2.0, 0.2, 0.1],
         is_round: false,
@@ -82,11 +84,10 @@ fn what_is_cooked_ahead_bears_the_names_of_what_is_laid_as_it_is_played() {
         glows: 0.0,
     };
 
-    fs::create_dir_all(&folder).expect("a scratch folder");
     block_into(&folder.join("beam.glb"), &beam).expect("a beam");
 
     let scene = Scene::read(RAILED, &Registry::default()).expect("a scene");
-    let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
+    let roots = Roots::of(&folder.join("scene.toml"), None, folder);
     let library = Library::in_folder(folder.join("library"));
 
     let mut written = LaidAcross::default();
@@ -151,6 +152,4 @@ fn what_is_cooked_ahead_bears_the_names_of_what_is_laid_as_it_is_played() {
     assert!(ahead.len() > 2);
     assert_eq!(ahead, played);
     assert_eq!(plan.rows.len(), 1);
-
-    fs::remove_dir_all(folder).ok();
 }

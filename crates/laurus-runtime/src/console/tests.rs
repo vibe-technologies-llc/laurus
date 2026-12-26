@@ -1,10 +1,6 @@
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process,
-    time::Duration,
-};
+use std::{fs, path::Path, time::Duration};
 
+use laurus_fuzz::Scratch;
 use laurus_net::Key;
 use laurus_scene::{Id, Known, Name, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
@@ -28,20 +24,8 @@ fn each_step(seconds) { steps += 1; }
 fn doubled(number) { number * 2 }
 ";
 
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
-
 fn scratch(named: &str) -> Scratch {
-    let folder = env::temp_dir().join(format!("laurus-{named}-{}", process::id()));
-
-    fs::create_dir_all(&folder).expect("a folder");
-
-    Scratch(folder)
+    Scratch::named(&format!("laurus-{named}"))
 }
 
 fn id(name: &str) -> Id {
@@ -356,15 +340,15 @@ fn lines_typed_come_back_another_day_with_one_typed_again_last() {
     let scratch = scratch("typed");
 
     typed(
-        &scratch.0,
+        scratch.folder(),
         &["say(\"\\\"hé\\\"\")", "1 + 1", " ", "say(\"\\\"hé\\\"\")"],
     );
 
-    let again = typed(&scratch.0, &[]);
+    let again = typed(scratch.folder(), &[]);
 
     assert_eq!(again.lines(), ["1 + 1", "say(\"\\\"hé\\\"\")"]);
 
-    let left: Vec<_> = fs::read_dir(&scratch.0)
+    let left: Vec<_> = fs::read_dir(scratch.folder())
         .expect("a folder")
         .map(|entry| entry.expect("a file").file_name())
         .collect();
@@ -377,7 +361,7 @@ fn only_so_many_lines_of_so_many_letters_are_kept() {
     let scratch = scratch("typed-many");
     let too_long = "1".repeat(LONGEST_LINE + 1);
 
-    let mut typed = typed(&scratch.0, &[&too_long]);
+    let mut typed = typed(scratch.folder(), &[&too_long]);
 
     assert!(typed.lines().is_empty());
 
@@ -399,7 +383,7 @@ fn only_so_many_lines_of_so_many_letters_are_kept() {
 #[test]
 fn a_damaged_file_of_lines_is_passed_over_and_left_as_it_is() {
     let scratch = scratch("typed-damaged");
-    let file = scratch.0.join(FILE);
+    let file = scratch.path(FILE);
 
     for damaged in [
         "lines = [",
@@ -408,7 +392,7 @@ fn a_damaged_file_of_lines_is_passed_over_and_left_as_it_is() {
     ] {
         fs::write(&file, damaged).expect("a file");
 
-        let mut typed = typed(&scratch.0, &[]);
+        let mut typed = typed(scratch.folder(), &[]);
 
         assert!(typed.lines().is_empty());
 

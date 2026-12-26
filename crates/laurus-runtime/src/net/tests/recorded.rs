@@ -1,6 +1,5 @@
-use std::{env, fs, process};
-
 use bevy_ecs::{entity::Entity, query::With};
+use laurus_fuzz::Scratch;
 use laurus_net::Key;
 use laurus_scene::Scene;
 use laurus_script::{Said, Script, Scripts, Telling, Told};
@@ -14,19 +13,18 @@ fn begins() { record("visits", if recorded("visits") == () { 1 } else { recorded
 fn told(what, with_it) { record(what, with_it); }
 "#;
 
-fn folders(named: &str) -> Folders {
-    let folder = env::temp_dir().join(format!("laurus-recorded-over-{named}-{}", process::id()));
+fn folders(named: &str) -> (Scratch, Folders) {
+    let scratch = Scratch::named(&format!("laurus-recorded-over-{named}"));
+    let folders = Folders {
+        sources: scratch.path("sources"),
+        library: scratch.path("library"),
+        settings: scratch.path("settings"),
+        saves: scratch.path("saves"),
+        upscalers: scratch.folder().to_path_buf(),
+        packs: scratch.path("packs"),
+    };
 
-    fs::remove_dir_all(&folder).ok();
-
-    Folders {
-        sources: folder.join("sources"),
-        library: folder.join("library"),
-        settings: folder.join("settings"),
-        saves: folder.join("saves"),
-        upscalers: folder.clone(),
-        packs: folder.join("packs"),
-    }
+    (scratch, folders)
 }
 
 fn recorded(game: &Game, name: &str) -> Option<Said> {
@@ -68,7 +66,7 @@ fn is_told(game: &mut Game, what: &str, with_it: Said) {
 
 #[test]
 fn who_joined_finds_what_the_host_recorded_and_their_own_record_stays_as_it_was() {
-    let [here, there] = ["host", "joined"].map(folders);
+    let [(_keep_here, here), (_keep_there, there)] = ["host", "joined"].map(folders);
 
     drop(one_run_by(&here, None));
     drop(one_run_by(&here, None));
@@ -124,8 +122,4 @@ fn who_joined_finds_what_the_host_recorded_and_their_own_record_stays_as_it_was(
     assert_eq!(recorded(&by_themselves, "best"), None);
 
     drop(by_themselves);
-
-    for folders in [here, there] {
-        fs::remove_dir_all(folders.upscalers).expect("a folder");
-    }
 }

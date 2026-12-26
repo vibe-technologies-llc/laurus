@@ -1,10 +1,6 @@
-use std::{
-    env, fs,
-    path::Path,
-    process,
-    sync::atomic::{AtomicU32, Ordering},
-};
+use std::{fs, path::Path};
 
+use laurus_fuzz::Scratch;
 use laurus_scene::{Id, headed};
 
 use super::super::{
@@ -13,19 +9,11 @@ use super::super::{
 };
 use crate::{error::Error, game::Game};
 
-fn scratch_saves() -> Saves {
-    static MADE: AtomicU32 = AtomicU32::new(0);
+fn scratch_saves() -> (Scratch, Saves) {
+    let scratch = Scratch::named("laurus-kept-before");
+    let saves = Saves::of_the_game_of(Path::new("/game/first.toml"), None, scratch.folder());
 
-    let folder = env::temp_dir().join(format!(
-        "laurus-kept-before-{}-{}",
-        process::id(),
-        MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::remove_dir_all(&folder).ok();
-    fs::create_dir_all(&folder).expect("a folder");
-
-    Saves::of_the_game_of(Path::new("/game/first.toml"), None, &folder)
+    (scratch, saves)
 }
 
 fn saved_in(scene: &str) -> String {
@@ -55,7 +43,7 @@ fn listed(saves: &Saves) -> Vec<String> {
 
 #[test]
 fn a_save_written_over_is_kept_beside_it_one_deep_and_listed_once() {
-    let saves = scratch_saves();
+    let (_scratch, saves) = scratch_saves();
     let path = saves.path(&slot());
 
     writes(&saves, "first.toml");
@@ -80,7 +68,7 @@ fn a_save_written_over_is_kept_beside_it_one_deep_and_listed_once() {
 
 #[test]
 fn the_one_before_is_listed_and_loaded_where_the_newest_is_cut_short_or_gone() {
-    let saves = scratch_saves();
+    let (_scratch, saves) = scratch_saves();
     let path = saves.path(&slot());
 
     writes(&saves, "first.toml");
@@ -103,7 +91,7 @@ fn the_one_before_is_listed_and_loaded_where_the_newest_is_cut_short_or_gone() {
 
 #[test]
 fn a_save_that_does_not_read_never_takes_the_place_of_the_one_before() {
-    let saves = scratch_saves();
+    let (_scratch, saves) = scratch_saves();
     let path = saves.path(&slot());
 
     writes(&saves, "first.toml");
@@ -120,7 +108,7 @@ fn a_save_that_does_not_read_never_takes_the_place_of_the_one_before() {
 
 #[test]
 fn a_write_that_fails_midway_leaves_both_saves_as_they_were() {
-    let saves = scratch_saves();
+    let (_scratch, saves) = scratch_saves();
     let path = saves.path(&slot());
     let both = || [&path, &before(&path)].map(|save| fs::read_to_string(save).expect("a save"));
 
@@ -140,7 +128,7 @@ fn a_write_that_fails_midway_leaves_both_saves_as_they_were() {
 
 #[test]
 fn removing_a_save_removes_the_one_before_it() {
-    let saves = scratch_saves();
+    let (_scratch, saves) = scratch_saves();
     let path = saves.path(&slot());
 
     writes(&saves, "first.toml");

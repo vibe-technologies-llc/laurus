@@ -3,7 +3,6 @@ use std::{
     fs::{self, File},
     panic,
     path::{Path, PathBuf},
-    process,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -11,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use toml::{Table, Value};
 use tracing::subscriber::with_default;
 use tracing_subscriber::{layer::SubscriberExt as _, registry};
@@ -25,20 +25,15 @@ use crate::{error::Error, stage::Folders};
 const MOST_BYTES_OF_A_REPORT: usize = 256 << 10;
 const A_DAY_IN_DECEMBER: u64 = 1_766_312_130;
 
-pub(super) struct Scratch(PathBuf);
+pub(super) struct Scratch(FuzzScratch);
 
 impl Scratch {
     pub(super) fn new(named: &str) -> Self {
-        let scratch =
-            Self(env::temp_dir().join(format!("laurus-crashes-{named}-{}", process::id())));
-
-        fs::create_dir_all(&scratch.0).expect("a folder");
-
-        scratch
+        Self(FuzzScratch::named(&format!("laurus-crashes-{named}")))
     }
 
     pub(super) fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path(name)
     }
 
     fn folders(&self) -> Folders {
@@ -50,12 +45,6 @@ impl Scratch {
             upscalers: self.path("data"),
             packs: self.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

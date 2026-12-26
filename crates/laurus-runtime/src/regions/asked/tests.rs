@@ -1,8 +1,6 @@
 use std::{
-    env, fs,
+    fs,
     path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -106,17 +104,11 @@ walker = {}
 person = { player = 2, is_played = false }
 "#;
 
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, laurus_fuzz::Scratch);
 
 impl Scratch {
     fn new(comes: &str, away: f64) -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-summoned-{}-{}",
-            process::id(),
-            SCRATCHES.fetch_add(1, Ordering::Relaxed)
-        ));
+        let scratch = laurus_fuzz::Scratch::named("laurus-summoned");
         let scene = format!(
             r#"
 laurus = "scene"
@@ -139,7 +131,7 @@ script.file = "scripts/village.rhai"
 "#
         );
 
-        fs::create_dir_all(folder.join("scripts")).expect("a scratch folder");
+        fs::create_dir_all(scratch.path("scripts")).expect("a scratch folder");
 
         for (file, text) in [
             ("scene.toml", scene.as_str()),
@@ -149,10 +141,12 @@ script.file = "scripts/village.rhai"
             ("scripts/village.rhai", HEARS),
             ("scripts/mill.rhai", WRITES_DOWN),
         ] {
-            fs::write(folder.join(file), text).expect("a file");
+            scratch.write(file, text.as_bytes());
         }
 
-        Self(folder)
+        let folder = scratch.folder().to_path_buf();
+
+        Self(folder, scratch)
     }
 
     fn with_two_players() -> Self {
@@ -165,24 +159,18 @@ script.file = "scripts/village.rhai"
     }
 
     fn scene(&self) -> PathBuf {
-        self.0.join("scene.toml")
+        self.1.path("scene.toml")
     }
 
     fn folders(&self) -> Folders {
         Folders {
-            sources: self.0.join("sources"),
-            library: self.0.join("library"),
-            settings: self.0.join("settings"),
-            saves: self.0.join("saves"),
-            upscalers: self.0.join("upscalers"),
-            packs: self.0.join("packs"),
+            sources: self.1.path("sources"),
+            library: self.1.path("library"),
+            settings: self.1.path("settings"),
+            saves: self.1.path("saves"),
+            upscalers: self.1.path("upscalers"),
+            packs: self.1.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

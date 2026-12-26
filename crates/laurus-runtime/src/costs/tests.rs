@@ -325,14 +325,13 @@ fn a_report_is_written_whole_and_reads_back_as_the_numbers_it_holds() {
             ..Census::default()
         },
     };
-    let into = std::env::temp_dir().join(format!("laurus-costs-{}.json", std::process::id()));
+    let scratch = laurus_fuzz::Scratch::named("laurus-costs");
+    let into = scratch.path("costs.json");
 
     report.writes(&into).expect("writes");
 
     let read: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&into).expect("reads")).expect("json");
-
-    std::fs::remove_file(&into).ok();
 
     assert_eq!(read, report.as_json());
     assert_eq!(read["there_is"]["entities"], 7);

@@ -1,13 +1,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
+    fs,
     time::Duration,
 };
 
 use bevy_ecs::entity::Entity;
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_interface::{Panel, Words};
 use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
 use laurus_scene::{Id, Known, KnownAs, Lamp, Place, Registry, Scene, View, Written};
@@ -43,29 +41,24 @@ const LANTERN: &str = "laurus = \"scene\"\nversion = 1\n\n[entities.lantern]\nla
 
 const PRICES: &str = "apple = 2\npear = 3\n";
 
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn new() -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-examples-{}-{}",
-            process::id(),
-            SCRATCHES.fetch_add(1, Ordering::Relaxed)
-        ));
+        let scratch = FuzzScratch::named("laurus-examples");
 
-        fs::create_dir_all(&folder).expect("a scratch folder");
-        fs::write(folder.join("lantern.toml"), LANTERN).expect("a prefab");
-        fs::write(folder.join("prices.toml"), PRICES).expect("a table");
+        scratch.write("lantern.toml", LANTERN.as_bytes());
+        scratch.write("prices.toml", PRICES.as_bytes());
 
-        Self(folder)
+        Self(scratch)
     }
-}
 
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+    fn folder(&self) -> &std::path::Path {
+        self.0.folder()
+    }
+
+    fn path(&self, name: &str) -> std::path::PathBuf {
+        self.0.path(name)
     }
 }
 
@@ -199,12 +192,12 @@ fn played(scratch: &Scratch, text: &str, called: Option<Hook>) -> Result<Game, V
     let mut game = Game::default();
 
     game.world.insert_resource(PrefabFiles::within(Roots::of(
-        &scratch.0.join("scene.toml"),
+        &scratch.path("scene.toml"),
         None,
-        &scratch.0,
+        scratch.folder(),
     )));
     game.world.insert_resource(ProjectTables::within(
-        Roots::of(&scratch.0.join("scene.toml"), None, &scratch.0),
+        Roots::of(&scratch.path("scene.toml"), None, scratch.folder()),
         &Watcher::default(),
     ));
     game.world
@@ -735,12 +728,12 @@ fn a_table_a_script_cannot_take_ends_the_call_and_leaves_the_script_on_and_is_to
     let mut game = Game::default();
 
     game.world.insert_resource(PrefabFiles::within(Roots::of(
-        &scratch.0.join("scene.toml"),
+        &scratch.path("scene.toml"),
         None,
-        &scratch.0,
+        scratch.folder(),
     )));
     game.world.insert_resource(ProjectTables::within(
-        Roots::of(&scratch.0.join("scene.toml"), None, &scratch.0),
+        Roots::of(&scratch.path("scene.toml"), None, scratch.folder()),
         &Watcher::default(),
     ));
     game.world
@@ -781,7 +774,7 @@ fn a_table_as_full_as_one_may_be_is_taken_by_a_script() {
         .collect();
 
     fs::write(
-        scratch.0.join("full.toml"),
+        scratch.path("full.toml"),
         format!("list = [{listed}]\ntext = \"{text}\"\n{entries}"),
     )
     .expect("a table");

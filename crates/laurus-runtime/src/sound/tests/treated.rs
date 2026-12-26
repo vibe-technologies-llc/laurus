@@ -1,6 +1,7 @@
-use std::{env, f32::consts::TAU, fs, process, sync::Arc, time::Duration};
+use std::{f32::consts::TAU, sync::Arc, time::Duration};
 
 use laurus_audio::{Clip, Piece, RATE, Treatments};
+use laurus_fuzz::Scratch;
 use laurus_scene::{Clock, Scene};
 use laurus_script::{Faults, Script, Scripts};
 
@@ -217,11 +218,10 @@ fn a_lane_of_a_cutscene_leads_a_treatment_alike_at_any_frame_rate() {
 
 #[test]
 fn a_treatment_saved_midway_is_heard_from_the_first_moment_of_the_save() {
-    let folder = env::temp_dir().join(format!("laurus-treated-{}", process::id()));
+    let scratch = Scratch::named("laurus-treated");
+    let folder = scratch.folder();
 
-    fs::create_dir_all(&folder).expect("a folder");
-
-    let files = PrefabFiles::within(Roots::of(&folder.join("call.toml"), None, &folder));
+    let files = PrefabFiles::within(Roots::of(&folder.join("call.toml"), None, folder));
     let mut room = a_voice_and("");
 
     let scene = Scene::read(A_CALL_COMING_ON, room.game.registry()).expect("a scene");
@@ -250,7 +250,7 @@ fn a_treatment_saved_midway_is_heard_from_the_first_moment_of_the_save() {
 
     begun_or_come_back(&mut back.game, &began, files, Some(saved.expect("a save")))
         .expect("it comes back");
-    fs::remove_dir_all(&folder).ok();
+    drop(scratch);
     hums(&mut back);
 
     let line = back.entity("line");

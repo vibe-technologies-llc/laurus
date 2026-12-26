@@ -1,17 +1,12 @@
 use std::{
-    env, fs,
-    path::PathBuf,
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::entity::Entity;
 use laurus_asset::{Cells, Goes, Slices, Tag};
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_scene::{Clock, Flipbook, Sprite};
 use laurus_script::{Script, Scripts};
 use parking_lot::Mutex;
@@ -36,31 +31,21 @@ const FILE: &str = "hero.aseprite";
 const RED: [u8; 4] = [255, 0, 0, 255];
 const TIMES: [u16; 3] = [100, 50, 200];
 
-static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
 type TagWritten<'a> = (&'a str, [u16; 2], u8, u16);
 
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn new() -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-tags-{}-{}",
-            process::id(),
-            SCRATCHES.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(FuzzScratch::named("laurus-tags"))
     }
 
     fn roots(&self) -> Roots {
-        Roots::of(&self.0.join("scene.toml"), None, &self.0.join("sources"))
+        Roots::of(&self.0.path("scene.toml"), None, &self.0.path("sources"))
     }
 
     fn write(&self, file: &str, bytes: &[u8]) {
-        fs::write(self.0.join(file), bytes).expect("a file");
+        self.0.write(file, bytes);
     }
 
     fn game(&self) -> Game {
@@ -71,12 +56,6 @@ impl Scratch {
             &Watcher::within(self.roots()),
         ));
         game
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -531,12 +510,12 @@ fn a_project_is_cooked_ahead_and_checked_with_what_aseprite_wrote() {
     let scratch = Scratch::new();
     let sheets = "laurus = \"scene\"\nversion = 1\n\n[entities.one]\nsprite = { picture = \"hero.aseprite\", nearest = true }\n\n[entities.two]\nsprite.picture = \"hero.aseprite\"\n\n[entities.three]\nsprite.picture = \"wide.ase\"\n";
     let folders = Folders {
-        library: scratch.0.join("library"),
-        sources: scratch.0.join("sources"),
-        settings: scratch.0.join("settings"),
-        saves: scratch.0.join("saves"),
-        upscalers: scratch.0.join("upscalers"),
-        packs: scratch.0.join("packs"),
+        library: scratch.0.path("library"),
+        sources: scratch.0.path("sources"),
+        settings: scratch.0.path("settings"),
+        saves: scratch.0.path("saves"),
+        upscalers: scratch.0.path("upscalers"),
+        packs: scratch.0.path("packs"),
     };
     let mut wide = film(&TIMES, &[]);
 
@@ -553,7 +532,7 @@ fn a_project_is_cooked_ahead_and_checked_with_what_aseprite_wrote() {
 
     let told = Mutex::new(Vec::new());
     let cooks = || {
-        cooked_ahead(&scratch.0, &folders, |one| {
+        cooked_ahead(scratch.0.folder(), &folders, |one| {
             if let OneCooked::Failed { file, .. } = one {
                 told.lock().push(file.to_owned());
             }
@@ -562,7 +541,7 @@ fn a_project_is_cooked_ahead_and_checked_with_what_aseprite_wrote() {
     };
     let first = cooks();
     let again = cooks();
-    let checked = Uses::of(&scratch.0, &folders).expect("what uses what");
+    let checked = Uses::of(scratch.0.folder(), &folders).expect("what uses what");
 
     let unread: Vec<_> = checked
         .found

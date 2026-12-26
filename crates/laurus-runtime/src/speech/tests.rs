@@ -1,11 +1,11 @@
 use std::{
     collections::BTreeSet,
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
     time::{Duration, Instant},
 };
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_interface::{
     ENGLISH, Interface, KIND_OF_WORDS, MOST_BYTES_OF_WORDS, Panel, Speech, Values, Vocabulary,
     Words,
@@ -33,19 +33,18 @@ use crate::{
 const LONG_ENOUGH: Duration = Duration::from_secs(10);
 const A_FRAME: Duration = Duration::from_millis(16);
 
-pub struct Scratch(pub PathBuf);
+pub struct Scratch(pub PathBuf, FuzzScratch);
 
 impl Scratch {
     pub fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-words-{named}-{}", process::id()));
+        let scratch = FuzzScratch::named(&format!("laurus-words-{named}"));
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&folder).expect("a folder");
-
-        Self(folder)
+        Self(folder, scratch)
     }
 
     pub fn says(&self, file: &str, text: &str) {
-        let path = self.0.join(file);
+        let path = self.1.path(file);
 
         fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
         fs::write(path, text).expect("a file");
@@ -56,10 +55,10 @@ impl Scratch {
     }
 
     fn read(&self, scene: &str, watcher: impl Fn(Roots) -> Watcher) -> WordFiles {
-        let scene = self.0.join(scene);
+        let scene = self.1.path(scene);
         let project = Opened::around(&scene);
 
-        let roots = Roots::of(&scene, project.as_ref(), &self.0.join("sources"));
+        let roots = Roots::of(&scene, project.as_ref(), &self.1.path("sources"));
 
         WordFiles::within(
             roots.clone(),
@@ -67,12 +66,6 @@ impl Scratch {
             &watcher(roots),
             Tells::WhatIsWrong,
         )
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

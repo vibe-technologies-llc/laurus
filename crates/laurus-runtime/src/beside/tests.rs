@@ -1,7 +1,8 @@
-use std::{collections::BTreeMap, env, fs, path::PathBuf, process, time::Duration};
+use std::{collections::BTreeMap, env, fs, time::Duration};
 
 use glam::{DVec3, Vec3};
 use laurus_asset::{Heights, Plant};
+use laurus_fuzz::Scratch;
 use laurus_platform::Size;
 use laurus_render::{Crowd, Effort, EyeId, Gpu, Validation, View};
 
@@ -35,41 +36,34 @@ const SMALL: Size = Size {
 
 type AsSeen = BTreeMap<u64, (f32, Vec<f32>)>;
 
-struct Field(PathBuf);
+struct Field(Scratch);
 
 impl Field {
     fn new() -> Self {
-        let field = Self(env::temp_dir().join(format!("laurus-beside-{}", process::id())));
+        let field = Self(Scratch::named("laurus-beside"));
 
-        fs::create_dir_all(&field.0).expect("a folder");
-        fs::write(field.0.join("scene.toml"), FIELD).expect("a scene");
+        fs::write(field.0.path("scene.toml"), FIELD).expect("a scene");
         fs::write(
-            field.0.join("field.png"),
+            field.0.path("field.png"),
             Heights::made(65, 65, |_, _| 0.0).as_png(),
         )
         .expect("a picture");
-        plant_into(&field.0.join("grass.glb"), Plant::Grass, 1).expect("a plant");
+        plant_into(&field.0.path("grass.glb"), Plant::Grass, 1).expect("a plant");
 
         field
     }
 
     fn opened(&self, gpu: &Gpu) -> Stage {
         let folders = Folders {
-            sources: self.0.join("sources"),
-            library: self.0.join("library"),
-            settings: self.0.join("settings"),
-            saves: self.0.join("saves"),
-            upscalers: self.0.join("data"),
-            packs: self.0.join("packs"),
+            sources: self.0.path("sources"),
+            library: self.0.path("library"),
+            settings: self.0.path("settings"),
+            saves: self.0.path("saves"),
+            upscalers: self.0.path("data"),
+            packs: self.0.path("packs"),
         };
 
-        Stage::open(gpu, &self.0.join("scene.toml"), &folders, Game::default()).expect("a stage")
-    }
-}
-
-impl Drop for Field {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        Stage::open(gpu, &self.0.path("scene.toml"), &folders, Game::default()).expect("a stage")
     }
 }
 

@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, env, fs, path::PathBuf, process, time::Duration};
+use std::{collections::BTreeMap, env, fs, path::PathBuf, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -8,6 +8,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_asset::Plain;
 use laurus_core::Through;
+use laurus_fuzz::Scratch;
 use laurus_physics::{Breaks, Cloth, Shard, Soft, Solid};
 use laurus_render::{Gpu, Validation};
 use laurus_scene::{Id, Model, Place, Standing, Strewn};
@@ -64,7 +65,7 @@ type HasAPartThatAsks = Or<(With<Model>, With<Strewn>, With<Motion>)>;
 
 struct Dice(u64);
 
-struct Yard(PathBuf);
+struct Yard(Scratch);
 
 impl Dice {
     fn under(&mut self, most: usize) -> usize {
@@ -117,9 +118,8 @@ impl Dice {
 
 impl Yard {
     fn new(named: &str) -> Self {
-        let yard = Self(env::temp_dir().join(format!("laurus-askers-{named}-{}", process::id())));
+        let yard = Self(Scratch::named(&format!("laurus-askers-{named}")));
 
-        fs::create_dir_all(yard.path("")).expect("a folder");
         fs::write(yard.path("scene.toml"), SCENE).expect("a scene");
         fs::write(yard.path("yard.toml"), YARD).expect("a region");
         yard.holds("ball.glb", Plain::Ball);
@@ -129,7 +129,7 @@ impl Yard {
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path(name)
     }
 
     fn holds(&self, file: &str, plain: Plain) {
@@ -148,12 +148,6 @@ impl Yard {
 
         Stage::open_to_edit(gpu, &self.path("scene.toml"), &folders, Game::default())
             .expect("a stage")
-    }
-}
-
-impl Drop for Yard {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

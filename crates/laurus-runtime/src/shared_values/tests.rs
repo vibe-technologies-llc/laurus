@@ -1,11 +1,6 @@
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process,
-    thread::sleep,
-    time::Duration,
-};
+use std::{fs, path::Path, thread::sleep, time::Duration};
 
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_net::Key;
 use laurus_scene::{Id, Scene, Value};
 use laurus_script::{Faults, Scripts};
@@ -64,14 +59,12 @@ parent = "arrival"
 lane = { of = "rains", sets = "sets.number", keys = "1 0.5\n3 0.75" }
 "#;
 
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-shared-{named}-{}", process::id()));
-        let scratch = Self(folder);
+        let scratch = Self(FuzzScratch::named(&format!("laurus-shared-{named}")));
 
-        fs::create_dir_all(&scratch.0).expect("a folder");
         scratch.writes("project.toml", PROJECT);
         scratch.writes("values.toml", VALUES);
 
@@ -79,19 +72,13 @@ impl Scratch {
     }
 
     fn writes(&self, file: &str, text: &str) {
-        fs::write(self.0.join(file), text).expect("a file");
+        self.0.write(file, text.as_bytes());
     }
 
     fn roots(&self) -> Roots {
-        let opened = Opened::at(&self.0).ok();
+        let opened = Opened::at(self.0.folder()).ok();
 
-        Roots::of(&self.0.join("scene.toml"), opened.as_ref(), Path::new(""))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        Roots::of(&self.0.path("scene.toml"), opened.as_ref(), Path::new(""))
     }
 }
 
@@ -321,7 +308,7 @@ fn values_written_again_are_read_again_and_ones_that_make_no_sense_stay_as_they_
 #[test]
 fn what_a_pack_brings_goes_by_its_name_and_is_meant_by_what_lies_in_it() {
     let scratch = Scratch::new("packed");
-    let under = scratch.0.join("packs/forest");
+    let under = scratch.0.path("packs/forest");
 
     fs::create_dir_all(&under).expect("a folder");
     scratch.writes("project.toml", &format!("{PROJECT}packs = [\"forest\"]\n"));

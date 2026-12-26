@@ -1,17 +1,9 @@
-use std::{
-    env, fs,
-    path::Path,
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-    time::Duration,
-};
+use std::{fs, path::Path, sync::Arc, time::Duration};
 
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_asset::{Library, Plain, Rig, imported};
+use laurus_fuzz::Scratch;
 use laurus_physics::{
     Bends, Bent, Blow, Laid, Limbs, Limp, Moving, Past, Physics, Sounds, Walking,
 };
@@ -46,26 +38,14 @@ const A_WALKER_STANDS_ABOVE_THE_GROUND_BY_AT_MOST: f64 = 0.05;
 const STEPS_TAPED: u64 = 720;
 const MOST_STEPS_OF_A_FRAME: usize = 8;
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 pub fn figure() -> Arc<Rig> {
-    let folder = env::temp_dir().join(format!(
-        "laurus-ragdolls-{}-{}",
-        process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let path = folder.join(FIGURE);
+    let scratch = Scratch::named("laurus-ragdolls");
+    let path = scratch.write(FIGURE, &Plain::Figure.as_glb());
 
-    fs::create_dir_all(&folder).expect("a folder");
-    fs::write(&path, Plain::Figure.as_glb()).expect("a model");
-
-    let model = imported(&path, &Library::in_folder(folder.join("library")))
+    imported(&path, &Library::in_folder(scratch.path("library")))
         .expect("a model")
-        .it;
-
-    fs::remove_dir_all(&folder).ok();
-
-    model.rig
+        .it
+        .rig
 }
 
 fn someone(parts: &str) -> String {

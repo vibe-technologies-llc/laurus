@@ -1,11 +1,5 @@
-use std::{
-    env, fs,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
-};
-
 use bevy_ecs::{entity::Entity, world::World};
+use laurus_fuzz::Scratch as FuzzScratch;
 use laurus_interface::{Bar, Follows};
 use laurus_scene::{Id, Project};
 
@@ -41,26 +35,16 @@ parent = "opening"
 bar = { share = 0.25 }
 "#;
 
-struct Scratch(PathBuf);
+struct Scratch(FuzzScratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
-
-        let folder = env::temp_dir().join(format!(
-            "laurus-waiting-{named}-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(FuzzScratch::named(&format!("laurus-waiting-{named}")))
     }
 
     fn project_waiting_with(&self, panel: Option<&str>) -> (Opened, Roots) {
         if let Some(panel) = panel {
-            fs::write(self.0.join("waiting.toml"), panel).expect("a panel");
+            self.0.write("waiting.toml", panel.as_bytes());
         }
 
         let mut project = Project::named("Waits", "scene.toml");
@@ -68,18 +52,12 @@ impl Scratch {
         project.waiting = Some("waiting.toml".to_owned());
 
         let opened = Opened {
-            folder: self.0.clone(),
+            folder: self.0.folder().to_path_buf(),
             project,
         };
-        let roots = Roots::of(&self.0.join("scene.toml"), Some(&opened), &self.0);
+        let roots = Roots::of(&self.0.path("scene.toml"), Some(&opened), self.0.folder());
 
         (opened, roots)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -161,7 +139,7 @@ fn a_panel_that_is_missing_or_makes_no_sense_is_refused_as_a_scene_would_be() {
 
     assert!(matches!(
         read(&opened, &roots),
-        Err(Error::ReadingAScene { path, .. }) if path == missing.0.join("waiting.toml")
+        Err(Error::ReadingAScene { path, .. }) if path == missing.0.path("waiting.toml")
     ));
 
     let broken = Scratch::new("broken");
@@ -170,6 +148,6 @@ fn a_panel_that_is_missing_or_makes_no_sense_is_refused_as_a_scene_would_be() {
 
     assert!(matches!(
         read(&opened, &roots),
-        Err(Error::Scene { path, .. }) if path == broken.0.join("waiting.toml")
+        Err(Error::Scene { path, .. }) if path == broken.0.path("waiting.toml")
     ));
 }

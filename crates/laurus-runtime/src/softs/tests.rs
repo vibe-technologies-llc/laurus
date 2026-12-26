@@ -1,11 +1,7 @@
 use std::{
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::Duration,
 };
 
@@ -13,6 +9,7 @@ use bevy_ecs::entity::Entity;
 use glam::Vec3;
 use laurus_asset::{Library, Model, imported};
 use laurus_core::Hold;
+use laurus_fuzz::Scratch;
 use laurus_physics::{Body, Crumpled, Forms, Innards, Moving, Softened, touching};
 use laurus_scene::{Clock, Dress, Hidden, Id, Known, Model as Wears, Place, Resting, Scene};
 use laurus_script::{Faults, Scripts};
@@ -35,25 +32,19 @@ const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const FAST: Duration = Duration::from_nanos(1_000_000_000 / 144);
 const SOFT_ONES: [&str; 3] = ["jelly", "cushion", "tyre"];
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 fn scenes() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes")
 }
 
 fn model_of(file: &str) -> Model {
-    let library = env::temp_dir().join(format!(
-        "laurus-softs-{}-{}",
-        process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let model = imported(&scenes().join(file), &Library::in_folder(library.clone()))
-        .expect("a model")
-        .it;
+    let scratch = Scratch::named("laurus-softs");
 
-    fs::remove_dir_all(&library).ok();
-
-    model
+    imported(
+        &scenes().join(file),
+        &Library::in_folder(scratch.folder().to_path_buf()),
+    )
+    .expect("a model")
+    .it
 }
 
 fn innards_of(file: &str, fine: u32) -> Innards {

@@ -1,4 +1,4 @@
-use std::{env, fs, process, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -7,6 +7,7 @@ use bevy_ecs::{
 };
 use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Library, Plain, Rig, imported};
+use laurus_fuzz::Scratch;
 use laurus_scene::{Id, Known, Place, Scene, Standing};
 
 use super::super::{Motion, Posture, Rigs};
@@ -36,20 +37,13 @@ pub(super) fn figure() -> Arc<Rig> {
 }
 
 pub(super) fn rig_of(plain: Plain) -> Arc<Rig> {
-    let name = plain.name();
-    let folder = env::temp_dir().join(format!("laurus-treading-{name}-{}", process::id()));
-    let path = folder.join("figure.glb");
+    let scratch = Scratch::named(&format!("laurus-treading-{}", plain.name()));
+    let path = scratch.write("figure.glb", &plain.as_glb());
 
-    fs::create_dir_all(&folder).expect("a folder");
-    fs::write(&path, plain.as_glb()).expect("a model");
-
-    let model = imported(&path, &Library::in_folder(folder.join("library")))
+    imported(&path, &Library::in_folder(scratch.path("library")))
         .expect("a model")
-        .it;
-
-    fs::remove_dir_all(&folder).ok();
-
-    model.rig
+        .it
+        .rig
 }
 
 fn someone(name: &str, parts: &str) -> String {

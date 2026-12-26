@@ -1,17 +1,14 @@
 use std::{
-    env, fs,
+    fs,
     path::Path,
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::entity::Entity;
 use glam::{Affine3A, DVec3, Mat3, Vec3};
 use laurus_asset::{Joint, Library, Model, Plain, Rig, Skin, imported, rows_of};
+use laurus_fuzz::Scratch;
 use laurus_physics::{Limbs, Trailed};
 use laurus_scene::{Clock, Dress, Id, Known, Place, Scene, Standing};
 use laurus_script::{Faults, Scripts};
@@ -47,21 +44,10 @@ const METRES_APART_AT_ANOTHER_FRAME_RATE: f64 = 0.08;
 const METRES_APART_WHERE_A_CLIP_LEAPS: f64 = 0.01;
 const METRES_THAT_ARE_ROUNDING: f64 = 1e-4;
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 fn in_a_folder<T>(does: impl FnOnce(&Path) -> T) -> T {
-    let folder = env::temp_dir().join(format!(
-        "laurus-swings-{}-{}",
-        process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
+    let scratch = Scratch::named("laurus-swings");
 
-    fs::create_dir_all(&folder).expect("a folder");
-
-    let done = does(&folder);
-
-    fs::remove_dir_all(&folder).ok();
-    done
+    does(scratch.folder())
 }
 
 fn read_from(path: &Path, library: &Path) -> Model {

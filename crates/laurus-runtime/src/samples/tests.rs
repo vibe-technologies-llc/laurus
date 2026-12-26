@@ -1,8 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
 };
 
 use laurus_asset::Shipped;
@@ -29,19 +28,17 @@ const WITH_MODELS_OF_THE_PERSON: [&str; 8] = [
 ];
 const MOST_BYTES_OF_A_PICTURE: u64 = 64 << 10;
 
-struct Scratch(PathBuf);
+struct Scratch(laurus_fuzz::Scratch);
 
 impl Scratch {
     fn new(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-samples-{named}-{}", process::id()));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(laurus_fuzz::Scratch::named(&format!(
+            "laurus-samples-{named}"
+        )))
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path(name)
     }
 
     fn folders(&self) -> Folders {
@@ -53,12 +50,6 @@ impl Scratch {
             upscalers: self.path("upscalers"),
             packs: self.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

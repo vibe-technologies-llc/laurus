@@ -9,16 +9,15 @@ mod water;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
-    path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
+    fs,
+    path::Path,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With};
 use glam::{DVec3, Vec3};
 use laurus_asset::{Library, MOST_CHIPS, Model, Plain, imported};
+use laurus_fuzz::Scratch;
 use laurus_physics::{
     Blow, Body, Breaks, Contour, Cuts, Forms, Moving, Shard, Solid, bulk_of, weighs,
 };
@@ -51,33 +50,23 @@ const ALL_LIES_AT: u64 = 420;
 const WALLS_IN_A_ROW: usize = 7;
 const METRES_BETWEEN_WALLS: f64 = 12.0;
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 struct Workshop {
-    folder: PathBuf,
+    scratch: Scratch,
 }
 
 impl Workshop {
     fn opened() -> Self {
-        let folder = env::temp_dir().join(format!(
-            "laurus-breaking-{}-{}",
-            process::id(),
-            FOLDERS.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a folder");
-
-        Self { folder }
+        Self {
+            scratch: Scratch::named("laurus-breaking"),
+        }
     }
 
     fn library(&self) -> Library {
-        Library::in_folder(self.folder.join("library"))
+        Library::in_folder(self.scratch.path("library"))
     }
 
     fn model_of(&self, plain: Plain) -> Model {
-        let path = self.folder.join("plain.glb");
-
-        fs::write(&path, plain.as_glb()).expect("a model");
+        let path = self.scratch.write("plain.glb", &plain.as_glb());
 
         imported(&path, &self.library()).expect("a model").it
     }
@@ -90,12 +79,6 @@ impl Workshop {
             [0.5; 3],
         )
         .expect("it is cut")
-    }
-}
-
-impl Drop for Workshop {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 

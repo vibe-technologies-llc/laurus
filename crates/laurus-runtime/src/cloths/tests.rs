@@ -1,17 +1,14 @@
 use std::{
-    env, fs,
+    fs,
     path::Path,
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use bevy_ecs::{entity::Entity, query::With, world::World};
 use glam::{DVec3, Quat, Vec2, Vec3};
 use laurus_asset::{Library, Model, Plain, imported};
+use laurus_fuzz::Scratch;
 use laurus_physics::{
     Barrier, Forms, Grows, Hanging as How, Pin, Solid, Sounds as Stuff, Stature, Stem, Thicket,
     Traced,
@@ -40,26 +37,13 @@ const METRES_APART_AT_ANOTHER_FRAME_RATE: f64 = 0.12;
 
 type Way<'a> = (&'a str, &'a dyn Fn(&str) -> String);
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
 fn model_of(plain: Plain) -> Model {
-    let folder = env::temp_dir().join(format!(
-        "laurus-cloths-{}-{}",
-        process::id(),
-        FOLDERS.fetch_add(1, Ordering::Relaxed)
-    ));
-    let path = folder.join("plain.glb");
+    let scratch = Scratch::named("laurus-cloths");
+    let path = scratch.write("plain.glb", &plain.as_glb());
 
-    fs::create_dir_all(&folder).expect("a folder");
-    fs::write(&path, plain.as_glb()).expect("a model");
-
-    let model = imported(&path, &Library::in_folder(folder.join("library")))
+    imported(&path, &Library::in_folder(scratch.path("library")))
         .expect("a model")
-        .it;
-
-    fs::remove_dir_all(&folder).ok();
-
-    model
+        .it
 }
 
 fn begun(sample: &str) -> (Game, Scene) {

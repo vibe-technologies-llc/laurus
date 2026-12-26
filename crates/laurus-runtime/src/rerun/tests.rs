@@ -2,7 +2,6 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    process,
     sync::atomic::{AtomicU32, Ordering},
     thread::sleep,
     time::{Duration, Instant, SystemTime},
@@ -84,9 +83,7 @@ fn each_step(seconds) {
 
 const BETWEEN_FOOTINGS: Duration = Duration::from_secs(2);
 
-static SCRATCHES: AtomicU32 = AtomicU32::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(PathBuf, laurus_fuzz::Scratch);
 
 struct Playing {
     scenario: Scenario,
@@ -96,33 +93,21 @@ struct Playing {
 
 impl Scratch {
     fn new() -> Self {
-        let number = SCRATCHES.fetch_add(1, Ordering::Relaxed);
-        let at = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/tmp")
-            .join(format!("rerun-{}-{number}", process::id()));
+        let scratch = laurus_fuzz::Scratch::named("laurus-rerun");
+        let folder = scratch.folder().to_path_buf();
 
-        fs::create_dir_all(&at).expect("a folder");
-
-        Self(at)
+        Self(folder, scratch)
     }
 
     fn folders(&self) -> Folders {
-        let at = &self.0;
-
         Folders {
-            sources: at.join("sources"),
-            library: at.join("library"),
-            settings: at.join("settings"),
-            saves: at.join("saves"),
-            upscalers: at.join("data"),
-            packs: at.join("packs"),
+            sources: self.1.path("sources"),
+            library: self.1.path("library"),
+            settings: self.1.path("settings"),
+            saves: self.1.path("saves"),
+            upscalers: self.1.path("data"),
+            packs: self.1.path("packs"),
         }
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 

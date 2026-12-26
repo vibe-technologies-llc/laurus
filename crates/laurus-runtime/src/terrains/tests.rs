@@ -1,8 +1,9 @@
-use std::{env, fs, path::PathBuf, process, sync::Arc, thread::sleep, time::Duration};
+use std::{env, sync::Arc, thread::sleep, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World as Entities};
 use glam::{DVec3, Vec2};
 use laurus_asset::{Brush, Does, Ground, Heights, Stroke, Wanted};
+use laurus_fuzz::Scratch;
 use laurus_physics::{Forms, Solid};
 use laurus_render::{Gpu, Validation, World};
 use laurus_scene::{Ground as Cover, Standing, Terrain};
@@ -25,7 +26,7 @@ const BRUSH: Brush = Brush {
 };
 
 struct Land {
-    folder: PathBuf,
+    _scratch: Scratch,
     entities: Entities,
     world: World,
     terrains: Terrains,
@@ -39,16 +40,15 @@ impl Land {
             return None;
         }
 
-        let folder = env::temp_dir().join(format!("laurus-terrains-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-terrains-{named}"));
         let heights = Heights::made(513, 513, |x, z| {
             0.4 + 0.1 * (x as f32 * 0.05).sin() + 0.1 * (z as f32 * 0.07).cos()
         });
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("hills.png"), heights.as_png()).expect("a picture");
+        scratch.write("hills.png", &heights.as_png());
 
         let gpu = Gpu::without_a_window(c"land", Validation::Off).expect("a device");
-        let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
+        let roots = Roots::of(&scratch.path("scene.toml"), None, scratch.folder());
         let watcher = Watcher::within(roots.clone());
         let mut entities = Entities::new();
 
@@ -83,9 +83,14 @@ impl Land {
             .id();
 
         let mut land = Self {
-            terrains: Terrains::kept_in(folder.join("library"), roots, &watcher, Wanted::default()),
+            terrains: Terrains::kept_in(
+                scratch.path("library"),
+                roots,
+                &watcher,
+                Wanted::default(),
+            ),
             world: World::new(&gpu).expect("a world"),
-            folder,
+            _scratch: scratch,
             entities,
             hills,
             snow,
@@ -149,12 +154,6 @@ impl Land {
         }
 
         Arc::clone(stroke.heights())
-    }
-}
-
-impl Drop for Land {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
     }
 }
 

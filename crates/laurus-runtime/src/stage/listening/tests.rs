@@ -1,16 +1,10 @@
-use std::{
-    collections::BTreeSet,
-    env, fs,
-    path::{Path, PathBuf},
-    process,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
 
 use bevy_ecs::entity::Entity;
 use glam::{Affine3A, DVec3, Vec3};
 use laurus_asset::{Joint, Morphing, Rig, rows_of};
 use laurus_audio::{Desk, Ears, Mixer, desk_and_mixer};
+use laurus_fuzz::Scratch;
 use laurus_scene::{Id, Known, Scene};
 
 use super::{HeardAt, Listening, says_it_alone};
@@ -87,19 +81,13 @@ fn a_bell() -> Vec<u8> {
 }
 
 struct Bench {
-    folder: PathBuf,
+    _scratch: Scratch,
     game: Game,
     sounds: Sounds,
     desk: Desk,
     mixer: Mixer,
     listening: Listening,
     cutscene: Entity,
-}
-
-impl Drop for Bench {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
-    }
 }
 
 impl Bench {
@@ -112,15 +100,14 @@ impl Bench {
     }
 
     fn with_nothing_read(named: &str) -> Self {
-        let folder = env::temp_dir().join(format!("laurus-listening-{named}-{}", process::id()));
+        let scratch = Scratch::named(&format!("laurus-listening-{named}"));
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("bell.wav"), a_bell()).expect("a bell");
+        scratch.write("bell.wav", &a_bell());
 
         let mut game = Game::default();
 
         let scene = Scene::read(RINGS, game.registry()).expect("a scene");
-        let roots = Roots::of(&folder.join("scene.toml"), None, Path::new(""));
+        let roots = Roots::of(&scratch.path("scene.toml"), None, Path::new(""));
         let watcher = Watcher::within(roots.clone());
 
         let sounds = Sounds::within(roots, &watcher);
@@ -136,7 +123,7 @@ impl Bench {
             .expect("a cutscene");
 
         Self {
-            folder,
+            _scratch: scratch,
             game,
             sounds,
             desk,
