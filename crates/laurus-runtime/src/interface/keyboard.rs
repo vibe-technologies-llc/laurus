@@ -481,7 +481,7 @@ impl Up {
         let mut rows: Vec<Vec<Key>> = page
             .iter()
             .map(|row| {
-                let mut shown: Vec<char> = row
+                let shown: String = row
                     .chars()
                     .map(|letter| {
                         is_capital
@@ -491,11 +491,7 @@ impl Up {
                     })
                     .collect();
 
-                if self.alphabet().runs_left() {
-                    shown.reverse();
-                }
-
-                keys_of(&shown.into_iter().collect::<String>(), speech)
+                keys_of(&shown, speech)
             })
             .collect();
 

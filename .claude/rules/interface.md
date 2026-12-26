@@ -398,8 +398,9 @@ A field with `lines` over one (secrets have one):
 
 - **A layer is an `Alphabet`** (`interface/keyboard/alphabets.rs`, the one place for layouts and marked forms): Latin, Greek,
   Cyrillic, Arabic, Hebrew, Devanagari and Thai, each in the order its people type in (ЙЦУКЕН, Arabic 101, SI-1452,
-  InScript, Kedmanee), Ukrainian and Persian with their own letters where `uk` or `fa` is spoken or asked. Arabic and Hebrew
-  rows are laid from right to left; what is typed goes in the order typed. Figures and signs are the same on all.
+  InScript, Kedmanee), Ukrainian and Persian with their own letters where `uk` or `fa` is spoken or asked. Each key
+  lies where it does on a real keyboard, those of Arabic and Hebrew too (ض and ק where Q is); their marked forms alone run from
+  right to left. Figures and signs are the same on all.
 - **The layer of the language spoken is shown first** (`Alphabet::of`), one key goes round the others from Latin on, so an
   address or a code can always be typed.
 - **A layer whose letters no font at hand draws is passed over** (`has_a_font_for`). The engine's own draw Latin, Greek and
