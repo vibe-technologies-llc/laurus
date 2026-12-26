@@ -17,6 +17,7 @@ use crate::{
         Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND,
         MOST_WORDS_A_CLIP,
     },
+    copied::CopiedPart,
     cycles::{Cycles, MOST_CYCLES, MOST_FRAMES_OF_A_CYCLE},
     effect::{EffectFile, GIVEN_AT_ITS_BIRTH, Given, Gives, Others, tests::SPARKLER},
     error::Result,
@@ -55,6 +56,25 @@ use crate::{
     wire::{Seen, Telling, Wire},
 };
 
+const A_LAMP_COPIED: &str = r#"laurus = "part"
+version = 1
+
+[versions]
+lamp = 1
+
+[lamp]
+lumens = 900.0
+kelvin = 2100
+tint = [1.0, 0.5, 0.25]
+"#;
+const A_PART_OF_ANOTHER_GAME_COPIED: &str = r#"laurus = "part"
+version = 1
+
+["a door"]
+"is open" = true
+says = "one\ntwo"
+within = { at = [1, 2, 3], when = 1979-05-27T07:32:00Z }
+"#;
 const VALLEY: &str = include_str!("../../../scenes/valley.toml");
 const LANTERN: &str = include_str!("../../../scenes/lantern.toml");
 const EVERY_KEY: &str = r#"laurus = "scene"
@@ -799,6 +819,24 @@ fn a_flat_shape_of_any_corners_is_cut_into_no_more_than_it_may_have_or_refused()
                         .all(|corner| (*corner as usize) < cut.points.len())
                 );
             }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_part_copied_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let registry = Registry::default();
+
+    Fuzzer::of_text([A_LAMP_COPIED, A_PART_OF_ANOTHER_GAME_COPIED], words()).texts(|text| {
+        let read = CopiedPart::read(text, &registry);
+
+        if let Ok(copied) = &read {
+            let written = copied.written(&registry);
+            let again = CopiedPart::read(&written, &registry).expect("a part");
+
+            assert_eq!(again.written(&registry), written);
         }
 
         Verdict::of(&read)

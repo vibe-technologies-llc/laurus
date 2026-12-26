@@ -10,6 +10,7 @@ use crate::{
     hub::MAKES_A_MOD,
     in_the_plane::{Flatness, flatness_of},
     looking_back::Whither,
+    parts_copied::PASTES_A_PART,
     scripts::marks::Marks,
     setting_down::Leans,
     views::{Facing, Split},
@@ -379,6 +380,19 @@ pub const GOES_TO_A_PLACE: Command = asks(
 pub const PASTE: Command = asks("Paste", "Ctrl+V", Icon::Paste, Needs::AScene, |bench, _| {
     bench.asks.push(Ask::Paste)
 });
+pub const PASTES_A_PART_ON_THE_CHOSEN: Command =
+    asks(PASTES_A_PART, "", Icon::Paste, Needs::AScene, |bench, _| {
+        bench.asks_to_paste_a_part()
+    })
+    .hinted("Puts the part that was copied on all that is selected, or on the scene itself");
+pub const REPLACES_A_FILE: Command = asks(
+    "Replace a file in the scene…",
+    "",
+    Icon::Folder,
+    Needs::AScene,
+    |bench, _| bench.asks.push(Ask::ReplaceFile(None)),
+)
+.hinted("Takes one model, material, prefab or other file for another wherever the scene names it");
 pub const FRAME: Command = asks(
     "Frame",
     "F",
@@ -1009,7 +1023,7 @@ pub const SMOOTHS_THE_KEY: Command = asks(
     },
 );
 
-pub const ALL: [Command; 99] = [
+pub const ALL: [Command; 101] = [
     SMOOTHS_THE_KEY,
     PLAY,
     HOLD_STILL,
@@ -1049,6 +1063,8 @@ pub const ALL: [Command; 99] = [
     CUT,
     COPY,
     PASTE,
+    PASTES_A_PART_ON_THE_CHOSEN,
+    REPLACES_A_FILE,
     DUPLICATE,
     DELETE,
     FRAME,

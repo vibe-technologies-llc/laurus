@@ -979,6 +979,12 @@ impl Editor {
             .ok()
     }
 
+    fn looks_through_for_what_is_to_be_replaced(&mut self) {
+        if let Some(Dialog::OneFileForAnother(asked)) = &mut self.dialog {
+            self.bench.looks_through_for(asked);
+        }
+    }
+
     fn follows_the_checking(&mut self) {
         if let Some(Dialog::Delete(deleting)) = &self.dialog
             && deleting.named_by == NamedBy::Awaited
@@ -1371,7 +1377,12 @@ impl Editor {
                 self.bench.cuts_into_regions(of.as_ref(), grid, stage);
             }
 
-            Ask::Paste => self.face.asks_to_paste = true,
+            Ask::Paste => {
+                self.bench.awaits_a_part = false;
+                self.face.asks_to_paste = true;
+            }
+
+            Ask::PasteAPart => self.face.asks_to_paste = true,
 
             Ask::OpenFirst => {
                 if !self.is_a_mod_that_cannot() {
@@ -1423,6 +1434,12 @@ impl Editor {
 
                 if let Some(path) = front {
                     self.saves_a_script(&path);
+                }
+            }
+
+            Ask::ReplaceFile(of) => {
+                if let Some(asked) = self.bench.would_ask_to_replace(of.as_deref()) {
+                    self.dialog = Some(Dialog::OneFileForAnother(Box::new(asked)));
                 }
             }
 
@@ -2918,6 +2935,7 @@ impl Editor {
             }
 
             Answer::Cut { of, grid } => self.bench.asks.push(Ask::Cut { of, grid }),
+            Answer::ReplacesAFile { of, by } => self.bench.replaces_a_file(&of, &by),
             Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
             Answer::RenamesAClip { file, anew } => self.bench.renames_a_clip_file(&file, &anew),
 
@@ -3652,6 +3670,7 @@ impl Overseer for Editor {
         self.finishes_saving_the_recording();
         self.finishes_filming();
         self.follows_the_checking();
+        self.looks_through_for_what_is_to_be_replaced();
         self.bench.follows_the_testing();
         self.bench.follows_the_tools();
         self.bench.takes_in_what_was_fetched();

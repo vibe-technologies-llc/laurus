@@ -148,6 +148,15 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("what was pasted is no part")]
+    PastingAPart {
+        #[source]
+        source: Box<laurus_scene::Error>,
+    },
+    #[error("this editor has no part called {name}")]
+    NoSuchPart { name: String },
+    #[error("{part} is a part of an entity, and none is chosen")]
+    PartOfAnEntity { part: &'static str },
     #[error("{} is no material that makes sense", path.display())]
     NoMaterial {
         path: PathBuf,

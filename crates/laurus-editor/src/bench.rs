@@ -18,9 +18,9 @@ use laurus_runtime::{
     material_among, settings::NetworkChosen, who_names_a_clip,
 };
 use laurus_scene::{
-    Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place, Registry,
-    Resolved, Sprite, Standing, Value, Written, ecs::world::World, folder_of_the_clips_of,
-    name_of_a_made_clip,
+    CopiedPart, Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place,
+    Registry, Resolved, Sprite, Standing, Value, Written, ecs::world::World,
+    folder_of_the_clips_of, name_of_a_made_clip,
 };
 use laurus_script::{Onward, Scripting, quoted_in};
 use tracing::Level;
@@ -130,7 +130,9 @@ pub enum Ask {
         of: Begun,
         within: Option<String>,
     },
+    PasteAPart,
     Duplicate(Vec<String>),
+    ReplaceFile(Option<String>),
     ShowInFiles(String),
     RenameClip(String),
     GoTo(Where),
@@ -366,6 +368,7 @@ pub struct Bench {
     pub made: Made,
     pub display: ImageDescription,
     pub picks: Option<(String, String)>,
+    pub awaits_a_part: bool,
     pub key: Option<KeyOfALane>,
     pub corner: Option<ChosenCorner>,
     pub clipping: Clipping,
@@ -502,6 +505,7 @@ impl Bench {
             made: Made::default(),
             display: ImageDescription::UNDESCRIBED,
             picks: None,
+            awaits_a_part: false,
             key: None,
             corner: None,
             clipping: Clipping::default(),
@@ -1826,6 +1830,12 @@ impl Bench {
 
     pub fn paste(&mut self, text: &str) {
         if self.refuses_at_an_earlier_moment() {
+            return;
+        }
+
+        if CopiedPart::is_one(text) {
+            self.pastes_a_part(text);
+
             return;
         }
 

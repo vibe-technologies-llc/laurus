@@ -45,6 +45,7 @@ use crate::{
     glyph::Icon,
     look::{self, Blank, Offered},
     moving::{MARK, MOTION, Preview},
+    one_for_another::REPLACES_IT,
     palette::matched,
     panels::{
         beside::{self, InTheGame, Keeps, value_row},
@@ -55,6 +56,7 @@ use crate::{
         viewport::Sight,
         worn::{self, Pressed, Worn},
     },
+    parts_copied::{COPIES_THE_PART, PASTES_A_PART, PUTS_IT_BACK},
     pictured::Pictured,
     speaking::is_a_key,
     timing::{AtTheMoment, exact, kind_of as kind_of_a_lane},
@@ -280,6 +282,9 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
     let mut change = None;
     let mut given = None;
     let mut removed = None;
+    let mut copied = None;
+    let mut puts_back = None;
+    let mut pastes = false;
     let mut opens = None;
     let mut asked = None;
     let mut added = None;
@@ -333,8 +338,13 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
                 None
             };
 
-            match band(ui, &mut section, registered.name, beside) {
+            let differs = || document.differs_as_made(&bench.chosen, registered.name);
+
+            match band(ui, &mut section, registered.name, beside, &differs) {
                 Some(Banded::Removes) => removed = Some(registered.name),
+                Some(Banded::Copies) => copied = Some(registered.name),
+                Some(Banded::Pastes) => pastes = true,
+                Some(Banded::PutsBack) => puts_back = Some(registered.name),
                 Some(Banded::OpensTheScript) => opens = script,
                 Some(Banded::Asks(command)) => asked = Some(command),
                 None => {}
@@ -484,6 +494,12 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         return;
     }
 
+    if let Some(ReplacesAFile(file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
+        bench.asks.push(Ask::ReplaceFile(Some(file)));
+
+        return;
+    }
+
     if let Some(OpensAFile(opens, file)) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
         match opens {
             Opens::AnEffect => bench.asks.push(Ask::OpenNodes(file)),
@@ -492,6 +508,18 @@ fn shows_what_is_chosen(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>
         }
 
         return;
+    }
+
+    if let Some(part) = copied {
+        bench.copies_a_part(ui.ctx(), part);
+    }
+
+    if pastes {
+        bench.asks_to_paste_a_part();
+    }
+
+    if let Some(part) = puts_back {
+        bench.puts_back_as_made(part);
     }
 
     let is_changed = change.is_some()
@@ -646,6 +674,9 @@ fn within_apart<Shown>(
 
 enum Banded {
     Removes,
+    Copies,
+    Pastes,
+    PutsBack,
     OpensTheScript,
     Asks(Command),
 }
@@ -674,6 +705,7 @@ fn band(
     section: &mut CollapsingState,
     part: &str,
     beside: Option<BesideItsName<'_>>,
+    differs: &dyn Fn() -> bool,
 ) -> Option<Banded> {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::SECTION), Sense::click());
@@ -720,6 +752,25 @@ fn band(
         section.toggle(ui);
     }
 
+    let mut of_its_menu = None;
+
+    response.context_menu(|ui| {
+        if ui.button((Icon::Copy.atom(), COPIES_THE_PART)).clicked() {
+            of_its_menu = Some(Banded::Copies);
+            ui.close();
+        }
+
+        if ui.button((Icon::Paste.atom(), PASTES_A_PART)).clicked() {
+            of_its_menu = Some(Banded::Pastes);
+            ui.close();
+        }
+
+        if differs() && ui.button((Icon::Undo.atom(), PUTS_IT_BACK)).clicked() {
+            of_its_menu = Some(Banded::PutsBack);
+            ui.close();
+        }
+    });
+
     let removes = Rect::from_center_size(
         pos2(
             rect.right() - look::SMALL - look::CONTROL * 0.5,
@@ -762,7 +813,7 @@ fn band(
     if removes {
         Some(Banded::Removes)
     } else {
-        is_gone_into
+        of_its_menu.or(is_gone_into)
     }
 }
 
@@ -2392,7 +2443,7 @@ fn keys(ui: &mut Ui, held: &str, bench: &Bench) -> Option<Value> {
     })
 }
 
-const fn kind_taken_as(takes: NamedAs) -> FileKind {
+pub const fn kind_taken_as(takes: NamedAs) -> FileKind {
     match takes {
         NamedAs::Model => FileKind::Model,
         NamedAs::Sound => FileKind::Sound,
@@ -2461,6 +2512,9 @@ enum Opens {
 
 #[derive(Clone, Default)]
 struct OpensAFile(Opens, String);
+
+#[derive(Clone, Default)]
+struct ReplacesAFile(String);
 
 impl Opens {
     const fn of(kind: FileKind, held: &str) -> Option<Self> {
@@ -2664,9 +2718,21 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
 
     if let Some(into) = &offers.files {
         let kind = into.takes;
+        let is_of_the_scene = matches!(
+            into.of,
+            FieldOf::Part { .. } | FieldOf::Among { .. } | FieldOf::Slot(_)
+        );
 
         look::icon_menu(ui, Icon::More, "Choose a file", |ui| {
             ui.set_min_width(look::MENU);
+
+            if is_of_the_scene && !held.is_empty() && ui.button(REPLACES_IT).clicked() {
+                ui.data_mut(|data| {
+                    data.insert_temp(Salt::NULL, ReplacesAFile(held.to_owned()));
+                });
+                ui.close();
+            }
+
             ScrollArea::vertical()
                 .max_height(look::MENU)
                 .show(ui, |ui| {

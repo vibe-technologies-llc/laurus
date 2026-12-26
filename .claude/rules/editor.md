@@ -22,6 +22,16 @@ paths:
 - **Unsaved is a comparison, not a flag**: the last deed's number against the one at the save.
 - **Places are written tidied**: what a drag did not change keeps its digits, what it did is rounded to 0.1 mm and 0.001 degree.
 - **What is copied is scene text**; paste reads it as a scene and gives free ids (`takes_in`).
+- **A part is copied alone** (`CopiedPart`), told from entities by its header, so Ctrl+V takes either, in any scene. It goes onto
+  all that is chosen in one deed, replacing the part or giving it; a part of the whole scene (`PARTS_OF_THE_WHOLE`) goes on the
+  scene and on no entity, each left out being named. A field naming an entity that is not in the scene is left unsaid and told.
+- **Put back as made** (`puts_back_as_made`) is what the prefab gives where one gives the entity and the part
+  (`takes_back_what_differs`), else the part unsaid; one deed, offered only where it differs (`differs_as_made`), and it removes
+  no part.
+- **One file is taken for another** (`replaces_file`) in the open scene alone, by the renaming the Files pane moves by
+  (`named_anew_in_a_field`), and lanes' keys. It walks the folded scene, so what a prefab gives is left and only the instance's
+  changes follow; prefabs that name the file are counted, not written (`prefabs_naming`). Counted before it is done
+  (`would_replace`). Files are one where their names resolve alike.
 - **Order among siblings is said by `Among`**, taken along by the deed that hangs, places or adds. Copy, duplicate, prefab and a
   new id keep the order, writing again only a group that had one.
 - **A panel put beside another takes its `rank`** (`ranks_among`) or loses its own, since a `rank` comes before any order
@@ -526,6 +536,8 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
 
 ## The panels
 
+- A part's band has a menu (*Copy part*, *Paste part*, *Put back as made*); a file field's *Choose a file* and the Files pane's
+  menu offer *Replace in the scene…*.
 - **The inspector knows no part by name** but file-naming fields (`names_a_file`), band icons (`of_part`), worn materials and
   `Moves`; it is drawn from the `Registry`'s `Field`s and `Kind`s, so a game's parts edit alike. Script-declared values are shown
   dimmed (`Offered`), undeclared ones in warning. Multi-selection shows shared fields. Effects: `effects.md`.

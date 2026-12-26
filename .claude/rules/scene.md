@@ -119,6 +119,9 @@ spot = { inner = 20.0, outer = 45.0 }
 - **`[flat]` makes a scene 2D**: views look down -Z showing `high` metres; `sprite`, `flipbook` and `tilemap` stand in it
   (`2d.md`).
 
+**A part alone is text too**, for the clipboard and never a file of a project (`CopiedPart`): `laurus = "part"`, `[versions]`
+where it is past its first, and one table named by the part. It is read by the steps and checks a scene's parts are.
+
 ## Hidden, and at rest
 
 **`hidden` (`Hidden`, `is_hidden`) takes an entity and all that hangs from it, however deep, out of what is seen**: the

@@ -2,6 +2,7 @@ mod among;
 mod beside;
 mod calling;
 mod clips;
+mod copying;
 mod cutting;
 mod made_files;
 mod own;
@@ -9,6 +10,7 @@ mod own_files;
 mod pictures;
 mod placed;
 mod prefab_drafts;
+mod replacing;
 mod standing_in;
 mod to_a_model;
 mod to_an_effect;
@@ -41,11 +43,13 @@ pub use self::{
     beside::{Beside, Hung},
     calling::{StillSaid, Told, Unfit, Unfollowed, called_anew, that_go_at_once},
     clips::Reclipped,
+    copying::Pasted,
     cutting::{Grid, Refusal, around},
     made_files::{Made, is_named_elsewhere},
     own_files::{Drafted, OwnFile, Stands},
     pictures::Drawn,
     placed::{Outcome, Unplaced, WhatDiffers},
+    replacing::Replaced,
     standing_in::{Placing, Texts},
     to_a_model::Taken,
     to_an_effect::Forgone,

@@ -153,6 +153,8 @@ const ALTERED: &[&str] = &[
 ];
 const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
 const PROGRAMS: &[&str] = &["a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither"];
+const COPIED_PARTS: &[&str] =
+    &["a_part_copied_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const KEYS_OF_LANES: &[&str] = &["keys_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const MADE_CLIPS: &[&str] = &[
     "a_made_clip_of_any_text_is_read_and_written_as_the_same_or_refused",
@@ -380,6 +382,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-editor/src/document.rs", LeftOut(AnyLettersWillDo)),
     (
+        "laurus-editor/src/document/copying.rs",
+        TriedBy(COPIED_PARTS),
+    ),
+    (
         "laurus-editor/src/document/cutting.rs",
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
@@ -390,6 +396,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     (
         "laurus-editor/src/document/own_files.rs",
         TriedBy(OWN_FILES),
+    ),
+    (
+        "laurus-editor/src/document/replacing.rs",
+        LeftOut(CheckedByWhoeverHandsItOver),
     ),
     ("laurus-editor/src/bar.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/bench.rs", LeftOut(AnyLettersWillDo)),
@@ -761,6 +771,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-scene/src/altered.rs", TriedBy(ALTERED)),
     ("laurus-scene/src/any_of.rs", TriedBy(FILES_A_LINE_EACH)),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/copied.rs", TriedBy(COPIED_PARTS)),
     ("laurus-scene/src/clips.rs", TriedBy(CLIPS)),
     ("laurus-scene/src/cycles.rs", TriedBy(CYCLES)),
     ("laurus-scene/src/feels.rs", TriedBy(FEELS)),

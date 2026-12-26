@@ -1,9 +1,9 @@
 use std::{env, fs, mem, path::PathBuf, process};
 
 use egui::{
-    Context, Event, Key, Modifiers, Panel, Pos2, RawInput, Rect,
+    Context, Event, Key, Modifiers, OutputCommand, Panel, PointerButton, Pos2, RawInput, Rect,
     accesskit::{Action, ActionRequest, Node, TreeId, TreeUpdate},
-    vec2,
+    pos2, vec2,
 };
 use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{Id, Lamp};
@@ -50,6 +50,7 @@ parent = \"south/bell\"
 ";
 const TAKES_BACK_THE_LUMENS: &str = "Take back lumens, which differs from the prefab";
 const SETTLES_IN: usize = 3;
+const MOST_STOPS: usize = 200;
 
 struct Panes {
     context: Context,
@@ -57,6 +58,7 @@ struct Panes {
     pictured: Pictured,
     bench: Bench,
     told: Option<TreeUpdate>,
+    copied: Option<String>,
     folder: PathBuf,
     time: f64,
 }
@@ -107,6 +109,7 @@ impl Panes {
             pictured: Pictured::default(),
             bench,
             told: None,
+            copied: None,
             folder,
             time: 0.0,
         }
@@ -138,6 +141,12 @@ impl Panes {
         });
 
         output.textures_delta.clear();
+
+        for command in mem::take(&mut output.platform_output.commands) {
+            if let OutputCommand::CopyText(text) = command {
+                self.copied = Some(text);
+            }
+        }
 
         for ask in mem::take(&mut self.bench.asks) {
             match ask {
@@ -212,6 +221,48 @@ impl Panes {
                 modifiers,
             }]);
         }
+    }
+
+    fn stood_on(&self) -> Option<&Node> {
+        let told = self.told.as_ref()?;
+
+        told.nodes
+            .iter()
+            .find(|(id, _)| *id == told.focus)
+            .map(|(_, node)| node)
+    }
+
+    fn tabs_to(&mut self, said: &str) {
+        for _ in 0..MOST_STOPS {
+            self.presses(Modifiers::NONE, Key::Tab);
+            self.settles();
+
+            if self.stood_on().and_then(Node::label) == Some(said) {
+                return;
+            }
+        }
+
+        panic!("{said} is never reached");
+    }
+
+    fn asks_for_the_menu_of_what_is_stood_on(&mut self) {
+        let bounds = self
+            .stood_on()
+            .and_then(Node::bounds)
+            .expect("something is stood on");
+        let at = pos2(
+            (bounds.x0 + bounds.x1) as f32 * 0.5,
+            (bounds.y0 + bounds.y1) as f32 * 0.5,
+        );
+        let pressed = |pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+
+        self.frame(vec![Event::PointerMoved(at), pressed(true), pressed(false)]);
+        self.settles();
     }
 
     fn document(&self) -> &Document {
@@ -433,4 +484,56 @@ fn the_way_back_is_shown_beside_the_scene_and_asked_for_by_keys() {
     panes.presses(Modifiers::ALT, Key::ArrowLeft);
 
     assert_eq!(panes.bench.asks, [Ask::GoBack]);
+}
+
+#[test]
+fn a_parts_menu_is_asked_for_by_keys_and_copies_pastes_and_puts_back_by_name() {
+    let mut panes = Panes::over_the_town("menu");
+
+    panes.chooses("south/flame");
+    panes.tabs_to("Lamp");
+    panes.asks_for_the_menu_of_what_is_stood_on();
+
+    for said in ["Copy part", "Paste part", "Put back as made"] {
+        assert!(panes.is_told(said), "{said}: {:?}", panes.labels());
+    }
+
+    panes.clicks("Copy part");
+
+    let copied = panes.copied.clone().expect("the lamp is copied");
+
+    panes.tabs_to("Lamp");
+    panes.asks_for_the_menu_of_what_is_stood_on();
+    panes.clicks("Put back as made");
+
+    assert_eq!(panes.lumens("south/flame"), 900.0);
+
+    panes.tabs_to("Lamp");
+    panes.asks_for_the_menu_of_what_is_stood_on();
+
+    assert!(!panes.is_told("Put back as made"));
+
+    panes.clicks("Paste part");
+    panes.frame(vec![Event::Paste(copied)]);
+    panes.settles();
+
+    assert_eq!(panes.lumens("south/flame"), 70.0);
+}
+
+#[test]
+fn a_part_copied_is_pasted_by_the_paste_keys_onto_what_is_chosen() {
+    let mut panes = Panes::over_the_town("paste-keys");
+
+    panes.chooses("south/flame");
+
+    let copied = panes
+        .document()
+        .copied_part(Some(&id("south/flame")), "lamp")
+        .expect("it has one");
+
+    panes.chooses("sign");
+    panes.frame(vec![Event::Paste(copied)]);
+    panes.settles();
+
+    assert_eq!(panes.lumens("sign"), 70.0);
 }

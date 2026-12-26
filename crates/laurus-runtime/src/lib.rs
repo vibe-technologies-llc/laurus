@@ -344,7 +344,7 @@ pub use crate::{
         State, TRIGGER, Value, Values, Way, triangles_between,
     },
     music::{Layer, Music},
-    named::{NamedAs, NamedFile, Spelt, files_named_in, names_a_file},
+    named::{FieldOfAFile, NamedAs, NamedFile, Spelt, files_named_in, names_a_file},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     navigation::{
         Footing, Navigates, Navigation, OUTLINE, REACH_OF_AN_AGENT, corner_of_its_place,

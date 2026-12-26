@@ -100,9 +100,11 @@ mod offering;
 mod outlining;
 mod over_a_game;
 
-mod palette;
 #[cfg(target_os = "linux")]
+mod one_for_another;
+mod palette;
 mod panels;
+mod parts_copied;
 #[cfg(target_os = "linux")]
 mod passed;
 #[cfg(target_os = "linux")]

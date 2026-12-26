@@ -29,7 +29,7 @@ use crate::{
 };
 
 const KIND: &str = "scene";
-const VERSIONS_KEY: &str = "versions";
+pub(crate) const VERSIONS_KEY: &str = "versions";
 const ENTITIES_KEY: &str = "entities";
 const NAME_KEY: &str = "name";
 const PARENT_KEY: &str = "parent";
@@ -256,7 +256,7 @@ fn parts_of(entity: EntityRef<'_>, registry: &Registry) -> Parts {
         .collect()
 }
 
-fn as_a_key(name: &str) -> String {
+pub(crate) fn as_a_key(name: &str) -> String {
     let is_plain = !name.is_empty()
         && name
             .bytes()

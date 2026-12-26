@@ -5,7 +5,7 @@ use std::{
 };
 
 use laurus_asset::{files, write_whole};
-use laurus_runtime::{NamedPart, Said, is_made_over_a_game, read_a_made_clip};
+use laurus_runtime::{NamedPart, Said, Spelt, is_made_over_a_game, read_a_made_clip};
 use laurus_scene::{
     AnyOf, Began, CastFile, EffectFile, Id, MadeClip, StoryFile, Wears, altered_by,
     folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
@@ -202,6 +202,25 @@ fn named_a_line_each_in(table: &Table) -> Vec<String> {
         .collect()
 }
 
+pub fn named_anew_in_a_field(
+    field: &str,
+    spelt: Option<Spelt>,
+    text: &str,
+    anew: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let spelt = spelt.unwrap_or(match field {
+        WEARS => Spelt::BySlot,
+        FILE => Spelt::OneALine,
+        _ => Spelt::Alone,
+    });
+
+    match spelt {
+        Spelt::Alone => anew(text),
+        Spelt::OneALine => AnyOf::read(text).renamed(anew).map(|files| files.written()),
+        Spelt::BySlot => Wears::read(text).renamed(anew).map(|wears| wears.written()),
+    }
+}
+
 impl Shelves {
     pub fn of(document: &Document, project: &Path) -> Self {
         let absolute = |path: &Path| tidied(&std::path::absolute(path).unwrap_or_default());
@@ -222,6 +241,31 @@ impl Shelves {
 
     pub fn path_of(&self, name: &str) -> Option<PathBuf> {
         self.found(name, &self.beside).map(|(path, _)| path)
+    }
+
+    pub fn instead(&self, text: &str, file: &str, by: &str) -> Option<String> {
+        let may_be_it = Path::new(text).file_name() == Path::new(file).file_name();
+
+        if text.contains('\n') || !may_be_it {
+            return None;
+        }
+
+        let held = self.found(text, &self.beside);
+        let is_it = text == file
+            || held
+                .as_ref()
+                .is_some_and(|(path, _)| self.path_of(file).as_ref() == Some(path));
+
+        if !is_it {
+            return None;
+        }
+
+        let is_beside = held.is_none_or(|(_, is_beside)| is_beside);
+        let anew = self
+            .path_of(by)
+            .and_then(|path| self.name_of(&path, is_beside));
+
+        Some(anew.unwrap_or_else(|| by.to_owned()))
     }
 
     pub fn folder(&self, name: Option<&str>) -> std::result::Result<PathBuf, Refused> {
@@ -363,11 +407,7 @@ impl Shelves {
             .filter_map(|(field, value)| Some((field, value.as_str()?)));
 
         for (field, text) in texts {
-            let renamed = match field.as_str() {
-                WEARS => Wears::read(text).renamed(anew).map(|wears| wears.written()),
-                FILE => AnyOf::read(text).renamed(anew).map(|files| files.written()),
-                _ => anew(text),
-            };
+            let renamed = named_anew_in_a_field(field, None, text, anew);
 
             names.extend(renamed.map(|anew| (text.to_owned(), anew)));
         }

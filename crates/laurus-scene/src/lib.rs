@@ -6,6 +6,7 @@ mod changed;
 mod changes;
 mod clips;
 mod clock;
+mod copied;
 mod curve;
 mod cycles;
 mod day;
@@ -68,6 +69,7 @@ pub use crate::{
         MOST_WORDS_A_CLIP, SHARE_OF_A_FRAME_FORGIVEN, Word,
     },
     clock::{Clock, Tide},
+    copied::CopiedPart,
     curve::{
         Bend, CURVES, Curve, EASED_IN_AND_OUT, EASED_OUT, FARTHEST_SWING, halves_of_a_bend,
         share_of_a_bend,

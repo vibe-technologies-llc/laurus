@@ -610,6 +610,35 @@ fn works_on_the_nodes(ui: &Ui, bench: &mut Bench) {
     }
 }
 
+fn takes_what_is_awaited(ui: &Ui, bench: &mut Bench) {
+    let asks_of_its_own = ui.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(event, Heard::Key { key: Pressed::V, pressed: true, modifiers, .. } if modifiers.command)
+        })
+    });
+
+    if asks_of_its_own {
+        bench.awaits_a_part = false;
+    }
+
+    if !bench.awaits_a_part {
+        return;
+    }
+
+    let pasted = ui.input_mut(|input| {
+        let at = input
+            .events
+            .iter()
+            .position(|event| matches!(event, Heard::Paste(_)))?;
+
+        Some(input.events.remove(at))
+    });
+
+    if let Some(Heard::Paste(text)) = pasted {
+        bench.takes_the_part_awaited(&text);
+    }
+}
+
 pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     const REDOES: [(Modifiers, Pressed); 2] = [
         (Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::Z),
@@ -654,6 +683,8 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         Pressed::Num8,
         Pressed::Num9,
     ];
+
+    takes_what_is_awaited(ui, bench);
 
     if !types
         && bench.document.is_some()

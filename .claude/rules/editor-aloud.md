@@ -77,7 +77,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
   (`OF_THE_RUN`), and what strays is said once.
 - **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, shown in settings; add new ones there, and one
   heard wherever the keys are to `OTHER_EDITOR_CHORDS`, which a tool's key is held against (`tools.md`).
-- Menu or Shift+F10 asks for a menu.
+- Menu or Shift+F10 asks for a menu. On a part's band it copies, pastes and puts back the part; the palette says the same
+  (*Copy … part*, *Put … part back as made*, *Paste part*, *Replace a file in the scene…*), and Ctrl+V pastes a copied part.
 - A changed file stood on in the Git pane is thrown away by Delete, asking first (`changes_worked_in`), not the entity chosen.
 - **What is dropped has a way by keys**: materials from menus and inspector rows (`materials.md`), shared values by
   *Shared values* in the palette.

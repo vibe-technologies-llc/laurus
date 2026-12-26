@@ -6,8 +6,8 @@ use std::{
 };
 
 use egui::{
-    Align, Button, Context, DragValue, Frame, Id, Key, KeyboardShortcut, Layout, Modal, Modifiers,
-    Response, RichText, ScrollArea, Sense, TextEdit, Ui, vec2,
+    Align, Button, ComboBox, Context, DragValue, Frame, Id, Key, KeyboardShortcut, Layout, Modal,
+    Modifiers, Response, RichText, ScrollArea, Sense, TextEdit, Ui, vec2,
 };
 use laurus_git::{Heavy, Id as CommitId, Lock, Spare, Tracks};
 use laurus_platform::Event;
@@ -29,6 +29,7 @@ use crate::{
     look,
     making_files::Begun,
     memory::Standpoint,
+    one_for_another::{ToReplace, names_it_too, said_of_what_changes},
     panels::{
         findings::Row,
         free::sized,
@@ -72,6 +73,11 @@ pub const MESSAGE_OF_THE_COMMIT: &str = "Message of the commit";
 const ROWS_OF_A_MENDED_MESSAGE: usize = 4;
 
 pub const EXPORT_ANYWAY: &str = "Export anyway";
+pub const THE_FILE: &str = "Replace";
+pub const TAKES_ITS_PLACE: &str = "With";
+pub const REPLACES: &str = "Replace it";
+pub const NOTHING_IN_THE_SCENE_NAMES_IT: &str = "Nothing in the scene names it";
+const NONE_CHOSEN: &str = "Choose a file…";
 const SHARE_OF_THE_HEIGHT_FOR_FINDINGS: f32 = 0.4;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -173,6 +179,7 @@ pub enum Dialog {
         then: Ask,
     },
     ReplaceInAll(Box<Replacing>),
+    OneFileForAnother(Box<ToReplace>),
     Left(Left),
     NamedElsewhere {
         following: Following,
@@ -284,6 +291,10 @@ pub enum Answer {
         then: Ask,
     },
     ReplacesInAll(Box<Replacing>),
+    ReplacesAFile {
+        of: String,
+        by: String,
+    },
     FollowsElsewhere {
         follows: Vec<Follows>,
         then: Option<Box<Ask>>,
@@ -532,6 +543,7 @@ impl Dialog {
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::ReplaceInAll(replacing) => replaces_in_all(ui, replacing),
+                    Self::OneFileForAnother(asked) => one_for_another(ui, asked),
                     Self::Left(left) => not_saved_before(ui, left),
 
                     Self::NamedElsewhere { following, then } => {
@@ -1551,6 +1563,105 @@ fn replaces_in_all(ui: &mut Ui, replacing: &Replacing) -> Option<Answer> {
 
         cancels(ui)
     })
+}
+
+fn one_for_another(ui: &mut Ui, asked: &mut ToReplace) -> Option<Answer> {
+    headed(
+        ui,
+        "Replace a file in the scene",
+        "What names the one in the open scene names the other after, as one deed. No other file is written",
+    );
+
+    let of = asked.of.as_ref().map(|(file, _)| file.as_str());
+    let named = asked.named.iter().map(|(file, _)| file.as_str());
+
+    if let Some(picked) = picks(ui, THE_FILE, of, named)
+        && let Some((file, kind)) = asked.named.iter().find(|(file, _)| *file == picked)
+    {
+        let (file, kind) = (file.clone(), *kind);
+
+        asked.chooses(&file, kind);
+    }
+
+    let others = asked.found.as_ref().map_or(&[][..], |found| &found.others);
+
+    if let Some(by) = picks(
+        ui,
+        TAKES_ITS_PLACE,
+        asked.by.as_deref(),
+        others.iter().map(String::as_str),
+    ) {
+        asked.by = Some(by);
+    }
+
+    says_what_would_change(ui, asked);
+
+    let chosen = asked.of.as_ref().zip(asked.by.as_ref());
+    let is_named = asked
+        .found
+        .as_ref()
+        .is_some_and(|found| found.would.fields > 0);
+
+    answered(ui, |ui| {
+        if confirm(ui, REPLACES, chosen.is_some() && is_named)
+            && let Some(((of, _), by)) = chosen
+        {
+            return Some(Answer::ReplacesAFile {
+                of: of.clone(),
+                by: by.clone(),
+            });
+        }
+
+        cancels(ui)
+    })
+}
+
+fn picks<'a>(
+    ui: &mut Ui,
+    label: &str,
+    chosen: Option<&str>,
+    among: impl Iterator<Item = &'a str>,
+) -> Option<String> {
+    let mut picked = None;
+    let named = ui.label(label);
+
+    ComboBox::from_id_salt(label)
+        .selected_text(chosen.unwrap_or(NONE_CHOSEN))
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for file in among {
+                if ui.selectable_label(chosen == Some(file), file).clicked() {
+                    picked = Some(file.to_owned());
+                }
+            }
+        })
+        .response
+        .labelled_by(named.id);
+
+    picked
+}
+
+fn says_what_would_change(ui: &mut Ui, asked: &ToReplace) {
+    let Some(((of, _), found)) = asked.of.as_ref().zip(asked.found.as_ref()) else {
+        return;
+    };
+    let would = &found.would;
+
+    let (said, tone) = match would.fields {
+        0 => (NOTHING_IN_THE_SCENE_NAMES_IT.to_owned(), look::QUIET),
+        _ => (
+            format!("It would change {}", said_of_what_changes(would)),
+            look::TEXT,
+        ),
+    };
+
+    ui.add(egui::Label::new(RichText::new(said).color(tone)).wrap());
+
+    if would.prefabs > 0 {
+        let said = names_it_too(would.prefabs, of);
+
+        ui.add(egui::Label::new(RichText::new(said).color(look::WARNING)).wrap());
+    }
 }
 
 fn deletes(ui: &mut Ui, deleting: &Deleting) -> Option<Answer> {

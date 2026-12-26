@@ -28,6 +28,7 @@ use crate::{
     hub::picture_of_a_scene,
     look::{self, Blank, Marked, ROW},
     making_files::Begun,
+    one_for_another::REPLACES_IT,
     panels::{
         free::SETS_THE_SKY, git, inspector::material::OPENS_ITS_NODES, locks,
         nodes::MAKES_ONE_OF_NODES, spoken::what_voices_it_has,
@@ -1252,6 +1253,7 @@ impl Files {
 
             asks_of(ui, bench, found);
             makes_from(ui, bench, found);
+            replaces_in_the_scene(ui, bench, found);
 
             let is_of_the_game = bench.files.is_of_the_game(&found.file).is_some();
 
@@ -1547,6 +1549,19 @@ fn shows_in_the_files(ui: &mut Ui, bench: &mut Bench, file: &str) {
         .clicked()
     {
         bench.asks.push(Ask::ShowInFiles(file.to_owned()));
+    }
+}
+
+fn replaces_in_the_scene(ui: &mut Ui, bench: &mut Bench, found: &Found) {
+    let may_be_named = bench.document.is_some()
+        && !matches!(
+            found.kind,
+            Kind::Values | Kind::Data | Kind::Words | Kind::Clip
+        );
+
+    if may_be_named && ui.button((Icon::Folder.atom(), REPLACES_IT)).clicked() {
+        bench.asks.push(Ask::ReplaceFile(Some(found.file.clone())));
+        ui.close();
     }
 }
 

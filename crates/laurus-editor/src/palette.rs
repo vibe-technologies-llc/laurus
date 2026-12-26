@@ -71,6 +71,8 @@ enum Goes {
     Chooses(OfAnEntity),
     Opens(Found),
     Sets(Section),
+    CopiesThePart(&'static str),
+    PutsBack(&'static str),
 }
 
 struct Entry {
@@ -185,11 +187,41 @@ fn of_commands(bench: &Bench) -> Vec<Entry> {
         .collect();
 
     commands
+        .chain(of_the_parts(bench))
         .chain(workspaces)
         .chain(of_the_scene(panes.collect()).into_iter().flatten())
         .chain(of_the_scene(tools).into_iter().flatten())
         .chain(of_the_scene(of_its_own).into_iter().flatten())
         .chain(of_the_scene(adds).into_iter().flatten())
+        .collect()
+}
+
+fn of_the_parts(bench: &Bench) -> Vec<Entry> {
+    let Some(document) = &bench.document else {
+        return Vec::new();
+    };
+
+    document
+        .parts_of_what_is(bench.whose_part_is_copied())
+        .into_iter()
+        .flat_map(|part| {
+            let copies = entry(
+                Among::Commands,
+                Icon::Copy,
+                format!("Copy {part} part"),
+                Goes::CopiesThePart(part),
+            );
+            let puts_back = document.differs_as_made(&bench.chosen, part).then(|| {
+                entry(
+                    Among::Commands,
+                    Icon::Undo,
+                    format!("Put {part} part back as made"),
+                    Goes::PutsBack(part),
+                )
+            });
+
+            [Some(copies), puts_back].into_iter().flatten()
+        })
         .collect()
 }
 
@@ -259,6 +291,8 @@ fn goes(bench: &mut Bench, context: &Context, goes: Goes) {
         Goes::Does(at) => (commands::ALL[at].does)(bench, context),
         Goes::Asks(name) => bench.asks_for_a_tool(&name),
         Goes::Adds(at) => ADDABLE[at].is_added(bench),
+        Goes::CopiesThePart(part) => bench.copies_a_part(context, part),
+        Goes::PutsBack(part) => bench.puts_back_as_made(part),
         Goes::Takes(at) => bench.tool = TOOLS[at].1,
         Goes::Turns(workspace) => bench.asks.push(Ask::TurnTo(workspace)),
         Goes::Shows(pane) => bench.asks.push(Ask::Show(pane)),

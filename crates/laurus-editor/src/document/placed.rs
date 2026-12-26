@@ -64,9 +64,9 @@ pub(super) struct Touched {
     within: BTreeMap<String, u64>,
 }
 
-struct LaidOut {
-    scene: Scene,
-    amiss: Vec<Amiss>,
+pub(super) struct LaidOut {
+    pub(super) scene: Scene,
+    pub(super) amiss: Vec<Amiss>,
 }
 
 impl fmt::Display for Unplaced {
@@ -201,7 +201,7 @@ fn refused<T>(unplaced: Unplaced) -> Result<std::result::Result<T, Unplaced>> {
     Ok(Err(unplaced))
 }
 
-fn news(before: &[Amiss], after: Vec<Amiss>) -> Vec<Amiss> {
+pub(super) fn news(before: &[Amiss], after: Vec<Amiss>) -> Vec<Amiss> {
     after
         .into_iter()
         .filter(|amiss| !before.contains(amiss))
@@ -209,7 +209,7 @@ fn news(before: &[Amiss], after: Vec<Amiss>) -> Vec<Amiss> {
 }
 
 impl Editing<'_> {
-    fn becomes_as(&mut self, before: &Scene, after: Scene) {
+    pub(super) fn becomes_as(&mut self, before: &Scene, after: Scene) {
         let gone: Vec<Id> = before
             .entities
             .keys()
@@ -316,7 +316,7 @@ impl Document {
         Ok(self.that_differ(placed, differing))
     }
 
-    fn laid_out(&mut self, folded: &Scene) -> Result<LaidOut> {
+    pub(super) fn laid_out(&mut self, folded: &Scene) -> Result<LaidOut> {
         let laid_out = self
             .prefabs
             .laid_out_from(folded, &self.registry)
