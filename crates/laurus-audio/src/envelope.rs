@@ -119,7 +119,9 @@ impl Envelope {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process, sync::Arc};
+    use std::sync::Arc;
+
+    use laurus_fuzz::Scratch;
 
     use super::Envelope;
     use crate::{Clip, Piece, ogg::Recording};
@@ -150,9 +152,9 @@ mod tests {
     #[test]
     fn what_is_read_as_it_is_heard_has_the_envelope_of_all_of_it() {
         let seconds = 31;
-        let path = env::temp_dir().join(format!("laurus-envelope-{}.opus", process::id()));
+        let scratch = Scratch::named("laurus-envelope");
 
-        fs::write(&path, Recording::lasting(seconds).written()).expect("a recording");
+        let path = scratch.write("recording.opus", &Recording::lasting(seconds).written());
 
         let piece = Piece::read(&path).expect("a piece");
         let envelope = Envelope::of(&piece).expect("an envelope");
@@ -160,7 +162,5 @@ mod tests {
         assert!(matches!(piece, Piece::Reel(_)));
         assert!((envelope.lasts().as_secs_f64() - seconds as f64).abs() < 0.03);
         assert!(envelope.loudest_between(seconds as f64 - 1.0, seconds as f64) > 0.01);
-
-        fs::remove_file(path).expect("it is removed");
     }
 }

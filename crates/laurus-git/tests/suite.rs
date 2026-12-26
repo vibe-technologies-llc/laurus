@@ -19,8 +19,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    process::{self, Command},
-    sync::atomic::{AtomicUsize, Ordering},
+    process::Command,
 };
 
 use laurus_git::{Change, Kind, Repository};
@@ -36,32 +35,18 @@ place.at = [0.0, 1.0, 0.0]
 lamp.lumens = 500.0
 ";
 
-pub struct Scratch(PathBuf);
+pub struct Scratch(laurus_fuzz::Scratch);
 
 impl Scratch {
     pub fn made() -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
-
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "git-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::remove_dir_all(&folder).ok();
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(laurus_fuzz::Scratch::under(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            "git",
+        ))
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        self.0.path(name)
     }
 }
 

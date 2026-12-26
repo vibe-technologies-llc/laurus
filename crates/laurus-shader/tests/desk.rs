@@ -6,6 +6,7 @@ use std::{
 };
 
 use laurus_core::{PictureOf, PropertyKind, SharedKind};
+use laurus_fuzz::Scratch;
 use laurus_shader::{Desk, Error, Sources, Unheld, Vocabulary, WorkedOut, worked_out};
 
 use crate::scratch;
@@ -37,10 +38,12 @@ fn of(text: &str) -> Sources {
 
 fn worked(text: &str) -> Result<WorkedOut, Error> {
     let scratch = scratch();
-    let worked = worked_out(&Desk::new(VOCABULARY, &scratch), &of(text));
+    let worked = worked_out(&Desk::new(VOCABULARY, scratch.folder()), &of(text));
 
     assert_eq!(
-        fs::read_dir(&scratch).expect("the scratch folder").count(),
+        fs::read_dir(scratch.folder())
+            .expect("the scratch folder")
+            .count(),
         0
     );
 
@@ -207,7 +210,7 @@ fn a_compiler_that_is_not_there_is_told_apart_from_a_text_that_is_wrong() {
     let scratch = scratch();
     let desk = Desk {
         compiler: Path::new("no-such-compiler"),
-        ..Desk::new(VOCABULARY, &scratch)
+        ..Desk::new(VOCABULARY, scratch.folder())
     };
 
     assert!(matches!(
@@ -216,25 +219,25 @@ fn a_compiler_that_is_not_there_is_told_apart_from_a_text_that_is_wrong() {
     ));
 }
 
-fn compiler_that(does: &str) -> PathBuf {
-    let path = scratch().join("slangc");
+fn compiler_that(does: &str) -> (Scratch, PathBuf) {
+    let folder = scratch();
+    let path = folder.write("slangc", format!("#!/bin/sh\n{does}\n").as_bytes());
 
-    fs::write(&path, format!("#!/bin/sh\n{does}\n")).expect("a scratch file");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("one that runs");
 
-    path
+    (folder, path)
 }
 
 #[test]
 fn a_compile_that_read_what_lies_outside_the_project_is_refused() {
-    let compiler = compiler_that(
+    let (_held, compiler) = compiler_that(
         "printf 'worked.spv: worked.slang /a\\\\ secret\\nworked.spv: laurus.slang\\n' > worked.d",
     );
     let scratch = scratch();
 
     let desk = Desk {
         compiler: &compiler,
-        ..Desk::new(VOCABULARY, &scratch)
+        ..Desk::new(VOCABULARY, scratch.folder())
     };
 
     assert!(matches!(
@@ -245,13 +248,13 @@ fn a_compile_that_read_what_lies_outside_the_project_is_refused() {
 
 #[test]
 fn a_compile_that_does_not_end_is_stopped() {
-    let compiler = compiler_that("while true; do :; done");
+    let (_held, compiler) = compiler_that("while true; do :; done");
     let scratch = scratch();
 
     let desk = Desk {
         compiler: &compiler,
         longest: Duration::from_millis(200),
-        ..Desk::new(VOCABULARY, &scratch)
+        ..Desk::new(VOCABULARY, scratch.folder())
     };
     let begun = Instant::now();
 
@@ -264,13 +267,13 @@ fn a_compile_that_does_not_end_is_stopped() {
 
 #[test]
 fn a_compiler_that_never_stops_talking_is_not_listened_to_for_ever() {
-    let compiler = compiler_that("while echo wrong; do :; done");
+    let (_held, compiler) = compiler_that("while echo wrong; do :; done");
     let scratch = scratch();
 
     let desk = Desk {
         compiler: &compiler,
         longest: Duration::from_secs(3),
-        ..Desk::new(VOCABULARY, &scratch)
+        ..Desk::new(VOCABULARY, scratch.folder())
     };
 
     assert!(matches!(

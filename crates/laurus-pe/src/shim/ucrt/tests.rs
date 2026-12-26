@@ -3,7 +3,7 @@ use std::ffi::{CStr, CString};
 use super::*;
 
 fn unset_name() -> CString {
-    CString::new(format!("HANS_PE_UNSET_{}", std::process::id())).expect("a name")
+    CString::new("HANS_PE_UNSET").expect("a name")
 }
 
 #[test]

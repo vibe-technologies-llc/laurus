@@ -1,11 +1,13 @@
 use std::{
     fs,
+    ops::Deref,
     path::Path,
     process::Command,
     thread,
     time::{Duration, SystemTime},
 };
 
+use laurus_fuzz::Scratch;
 use laurus_shader::{
     Binding, Built, Count, Entry, Error, Field, Kind, Program, Request, Scalar, Shape, Stage,
     Struct, Unmirrored, build,
@@ -16,8 +18,24 @@ use crate::{fixture, scratch};
 const VOCABULARY: &str = "crate::vocabulary";
 const LONGER_THAN_A_CLOCK_OF_FILES_TICKS: Duration = Duration::from_millis(20);
 
-fn built(folder: &str) -> Result<Built, Error> {
-    build(&Request::new(&fixture(folder), &scratch(), VOCABULARY))
+struct BuiltIn {
+    built: Built,
+    _out: Scratch,
+}
+
+impl Deref for BuiltIn {
+    type Target = Built;
+
+    fn deref(&self) -> &Built {
+        &self.built
+    }
+}
+
+fn built(folder: &str) -> Result<BuiltIn, Error> {
+    let out = scratch();
+    let built = build(&Request::new(&fixture(folder), out.folder(), VOCABULARY))?;
+
+    Ok(BuiltIn { built, _out: out })
 }
 
 fn program<'a>(built: &'a Built, name: &str) -> &'a Program {
@@ -374,7 +392,7 @@ fn a_compiler_that_is_not_installed_is_said_with_its_remedy() {
 
     let request = Request {
         compiler: Path::new("slangc-that-is-not-installed"),
-        ..Request::new(&sources, &out, VOCABULARY)
+        ..Request::new(&sources, out.folder(), VOCABULARY)
     };
     let refused = build(&request).err();
 
@@ -414,10 +432,10 @@ fn a_module_is_found_in_a_folder_named_beside_the_sources() {
     let elsewhere = fixture("elsewhere");
     let out = scratch();
 
-    let alone = build(&Request::new(&sources, &out, VOCABULARY)).err();
+    let alone = build(&Request::new(&sources, out.folder(), VOCABULARY)).err();
     let together = build(&Request {
         also_imported_from: &[&elsewhere],
-        ..Request::new(&sources, &out, VOCABULARY)
+        ..Request::new(&sources, out.folder(), VOCABULARY)
     })
     .expect("a program that finds its module");
 
@@ -534,7 +552,7 @@ fn when_each_was_written(out: &Path) -> Vec<SystemTime> {
 #[test]
 fn only_a_program_whose_sources_changed_is_compiled_again() {
     let folder = scratch();
-    let [sources, elsewhere, out] = ["sources", "elsewhere", "out"].map(|name| folder.join(name));
+    let [sources, elsewhere, out] = ["sources", "elsewhere", "out"].map(|name| folder.path(name));
     let shade = elsewhere.join("shade.slang");
     let writes = |shade_of_grey: &str| {
         fs::write(
@@ -598,11 +616,11 @@ fn a_program_compiled_into_what_was_spoiled_since_is_compiled_again() {
     let out = scratch();
     let sources = fixture("shaders");
 
-    let request = Request::new(&sources, &out, VOCABULARY);
+    let request = Request::new(&sources, out.folder(), VOCABULARY);
 
     let first = build(&request).expect("shaders that build");
 
-    fs::write(out.join("gather.spv"), b"cut short").expect("a spoiled file");
+    fs::write(out.path("gather.spv"), b"cut short").expect("a spoiled file");
 
     let again = build(&request).expect("shaders that build again");
 

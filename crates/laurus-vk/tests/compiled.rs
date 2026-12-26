@@ -1,8 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicU32, AtomicUsize, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
     thread,
 };
 
@@ -34,22 +33,24 @@ const COMPUTED: [(&Program, &Entry); 8] = [
     (&shaders::struck::PROGRAM, &shaders::struck::TRACE_MAIN),
 ];
 
-struct Scratch(PathBuf);
+struct Scratch {
+    path: PathBuf,
+    _inner: laurus_fuzz::Scratch,
+}
 
 impl Scratch {
     fn new() -> Self {
-        static MADE: AtomicU32 = AtomicU32::new(0);
+        let inner = laurus_fuzz::Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "compiled");
+        let path = inner.path("beside");
 
-        let made = MADE.fetch_add(1, Ordering::Relaxed);
-
-        Self(
-            Path::new(env!("CARGO_TARGET_TMPDIR"))
-                .join(format!("compiled-{}-{made}", process::id())),
-        )
+        Self {
+            path,
+            _inner: inner,
+        }
     }
 
     fn kept(&self) -> Vec<PathBuf> {
-        fs::read_dir(self.0.join("pipelines"))
+        fs::read_dir(self.path.join("pipelines"))
             .into_iter()
             .flatten()
             .map(|entry| entry.expect("a file kept").path())
@@ -66,12 +67,6 @@ impl Scratch {
 
     fn bytes_kept(&self) -> u64 {
         fs::metadata(self.only_kept()).expect("pipelines").len()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -126,7 +121,7 @@ fn started_making(scratch: &Scratch, made_of: &[u8; 32], makes: impl FnOnce(&Dev
     let device = Device::open(&instance).expect("a device that can trace rays");
 
     device
-        .compile_beside(&scratch.0, made_of)
+        .compile_beside(&scratch.path, made_of)
         .expect("a place for pipelines");
 
     makes(&device);
@@ -203,12 +198,12 @@ fn a_folder_that_cannot_be_written_stops_nothing() {
 
     let scratch = Scratch::new();
 
-    fs::write(&scratch.0, "a file where a folder was to be").expect("a file");
+    fs::write(&scratch.path, "a file where a folder was to be").expect("a file");
     started_in(&scratch, &shaders::DIGEST);
 
-    let is_still_a_file = scratch.0.is_file();
+    let is_still_a_file = scratch.path.is_file();
 
-    fs::remove_file(&scratch.0).expect("the file");
+    fs::remove_file(&scratch.path).expect("the file");
 
     assert!(is_still_a_file);
 }

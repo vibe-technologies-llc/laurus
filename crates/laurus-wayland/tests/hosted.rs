@@ -2,12 +2,12 @@ use std::{
     env, fs,
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
-    process::{self, Stdio},
-    sync::atomic::{AtomicUsize, Ordering},
+    process::Stdio,
     thread,
     time::{Duration, Instant},
 };
 
+use laurus_fuzz::Scratch;
 use watched::{SERVER_ID, Watched};
 
 #[path = "watched.rs"]
@@ -32,10 +32,9 @@ const INPUT_SOCKET: &str = "kwin-xwayland-eis-socket";
 const STARTS_WITHIN: Duration = Duration::from_secs(20);
 const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(20);
 
-static HOSTED: AtomicUsize = AtomicUsize::new(0);
-
 pub struct Compositor {
     _running: Watched,
+    _scratch: Scratch,
     server: u32,
     socket: PathBuf,
 }
@@ -74,18 +73,14 @@ impl Compositor {
 
     fn started(scales: &[&str], window_rules: &str) -> Option<Self> {
         let runtime = PathBuf::from(env::var_os(RUNTIME_DIR)?);
-        let name = format!(
-            "laurus-test-{}-{}",
-            process::id(),
-            HOSTED.fetch_add(1, Ordering::Relaxed)
-        );
-        let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&name);
+        let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "laurus-test");
+        let name = scratch.folder().file_name()?.to_string_lossy().into_owned();
 
         let socket = runtime.join(&name);
 
         let mut swept = left_by(&socket, SERVER_ID).to_vec();
 
-        swept.push(scratch.clone());
+        swept.push(scratch.folder().to_path_buf());
 
         let mut compositor = watched::command(COMPOSITOR, &swept);
 
@@ -98,7 +93,7 @@ impl Compositor {
             .stdout(Stdio::null());
 
         for (variable, folder) in SCRATCH_HOMES {
-            let home = scratch.join(folder);
+            let home = scratch.path(folder);
 
             fs::create_dir_all(&home).ok()?;
             compositor.env(variable, home);
@@ -109,11 +104,11 @@ impl Compositor {
         compositor.env(variable, said);
         compositor.env(
             SESSION_BUS,
-            format!("unix:path={}", scratch.join("no-bus").display()),
+            format!("unix:path={}", scratch.path("no-bus").display()),
         );
 
-        fs::write(scratch.join(OUTPUT_LAYOUT), output_layout(scales)).ok()?;
-        fs::write(scratch.join(WINDOW_RULES), window_rules).ok()?;
+        fs::write(scratch.path(OUTPUT_LAYOUT), output_layout(scales)).ok()?;
+        fs::write(scratch.path(WINDOW_RULES), window_rules).ok()?;
 
         let (mut running, server) = watched::spawned(&mut compositor).ok()?;
         let began = Instant::now();
@@ -130,6 +125,7 @@ impl Compositor {
 
         Some(Self {
             _running: running,
+            _scratch: scratch,
             server,
             socket,
         })

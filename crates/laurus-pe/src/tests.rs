@@ -1,25 +1,12 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU32, Ordering},
     thread,
 };
 
+use laurus_fuzz::Scratch;
+
 use super::*;
-
-static SCRATCH: AtomicU32 = AtomicU32::new(0);
-
-fn scratch() -> PathBuf {
-    let folder = std::env::temp_dir().join(format!(
-        "laurus-pe-{}-{}",
-        std::process::id(),
-        SCRATCH.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::create_dir_all(&folder).expect("a fresh folder");
-
-    folder
-}
 
 fn mapped(path: &Path) -> bool {
     let path = fs::canonicalize(path).expect("the image is there");
@@ -109,6 +96,7 @@ fn crafted_bytes(dll_main_answers: u32) -> Vec<u8> {
 }
 
 struct Crafted {
+    _scratch: Scratch,
     path: PathBuf,
     pin: Pin,
 }
@@ -116,11 +104,12 @@ struct Crafted {
 impl Crafted {
     fn answering(dll_main_answers: u32) -> Self {
         let bytes = crafted_bytes(dll_main_answers);
-        let path = scratch().join(CRAFTED_NAME);
+        let scratch = Scratch::named("laurus-pe");
 
-        fs::write(&path, &bytes).expect("the crafted image is written");
+        let path = scratch.write(CRAFTED_NAME, &bytes);
 
         Self {
+            _scratch: scratch,
             path,
             pin: Pin {
                 name: CRAFTED_NAME,

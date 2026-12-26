@@ -1,32 +1,24 @@
 use std::{
-    env, fs,
     fs::File,
     io::{Cursor, Seek as _, SeekFrom},
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
 };
+
+use laurus_fuzz::Scratch;
 
 use super::{Cut, Tailoring, tailored};
 use crate::{Clip, Error, Piece, RATE, wave::wave};
 
 const LOUD: i16 = 16_384;
 
-static WRITTEN: AtomicUsize = AtomicUsize::new(0);
-
-struct Source(PathBuf);
+struct Source(PathBuf, Scratch);
 
 impl Source {
     fn of(channels: u16, samples: &[i16]) -> Self {
-        let path = env::temp_dir().join(format!(
-            "laurus-tailoring-{}-{}.wav",
-            process::id(),
-            WRITTEN.fetch_add(1, Ordering::Relaxed)
-        ));
+        let scratch = Scratch::named("laurus-tailoring");
+        let path = scratch.write("sound.wav", &wave(channels, RATE, samples));
 
-        fs::write(&path, wave(channels, RATE, samples)).expect("a file");
-
-        Self(path)
+        Self(path, scratch)
     }
 
     fn cut(&self, tailoring: Tailoring) -> (Cut, Vec<u8>) {
@@ -50,12 +42,6 @@ impl Source {
         assert_eq!((clip.rate(), clip.channels()), (cut.rate, cut.channels));
 
         (cut, clip.samples().to_vec())
-    }
-}
-
-impl Drop for Source {
-    fn drop(&mut self) {
-        fs::remove_file(&self.0).ok();
     }
 }
 
@@ -221,11 +207,10 @@ fn a_long_one_is_streamed_as_it_would_be_read_whole_and_says_how_long_it_is() {
         ..Tailoring::default()
     });
     let whole = Clip::read(bytes.clone(), None).expect("a clip");
-    let kept = Source(source.0.with_extension("kept"));
 
-    fs::write(&kept.0, bytes).expect("a file");
+    let kept = source.1.write("sound.kept", &bytes);
 
-    let Piece::Reel(reel) = Piece::read(&kept.0).expect("a piece") else {
+    let Piece::Reel(reel) = Piece::read(&kept).expect("a piece") else {
         panic!("a long sound is streamed");
     };
     let mut decoding = reel.decoded().expect("a reel");

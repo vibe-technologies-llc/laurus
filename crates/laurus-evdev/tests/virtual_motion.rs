@@ -2,8 +2,7 @@ use std::{
     f32::consts::PI,
     fs::{self, File},
     os::unix::fs::symlink,
-    path::{Path, PathBuf},
-    process,
+    path::Path,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -13,6 +12,7 @@ use evdev::{
     MiscCode, MiscEvent, PropType, UinputAbsSetup, uinput::VirtualDevice,
 };
 use laurus_evdev::Pads;
+use laurus_fuzz::Scratch;
 use laurus_platform::{Event, Gamepads as _, Motion, PadId};
 
 use crate::virtual_pad::{A_LONG_WAIT, alone_with_the_pads, emits, pressed_on};
@@ -72,17 +72,16 @@ fn motion() -> VirtualDevice {
         .expect("a virtual sensor")
 }
 
-struct Described(PathBuf);
+struct Described(Scratch);
 
 impl Described {
     fn nowhere() -> Self {
-        let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("laurus-described-{}", process::id()));
+        let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "laurus-described");
 
-        fs::create_dir_all(folder.join("devices")).expect("a folder");
-        fs::create_dir_all(folder.join("described")).expect("a folder");
+        fs::create_dir_all(scratch.path("devices")).expect("a folder");
+        fs::create_dir_all(scratch.path("described")).expect("a folder");
 
-        Self(folder)
+        Self(scratch)
     }
 
     fn finds(&self, device: &mut VirtualDevice, unique: &str) {
@@ -107,7 +106,7 @@ impl Described {
             sleep(Duration::from_millis(20));
         };
         let name = node.file_name().expect("its name");
-        let described = self.0.join("described").join(name).join("device");
+        let described = self.0.path("described").join(name).join("device");
 
         fs::create_dir_all(described.join("capabilities")).expect("a folder");
 
@@ -118,11 +117,11 @@ impl Described {
         }
 
         fs::write(described.join("uniq"), format!("{unique}\n")).expect("a file");
-        symlink(&node, self.0.join("devices").join(name)).expect("a node");
+        symlink(&node, self.0.path("devices").join(name)).expect("a node");
     }
 
     fn loses_what_is_gone(&self) {
-        for entry in fs::read_dir(self.0.join("devices"))
+        for entry in fs::read_dir(self.0.path("devices"))
             .expect("nodes")
             .flatten()
         {
@@ -130,12 +129,6 @@ impl Described {
                 fs::remove_file(entry.path()).expect("a node that is gone");
             }
         }
-    }
-}
-
-impl Drop for Described {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -182,7 +175,7 @@ fn two_pads_of_one_make_are_each_felt_by_their_own_motion_and_only_while_it_is_w
         described.finds(device, unique);
     }
 
-    let mut pads = Pads::looked_for_in(described.0.join("devices"), described.0.join("described"));
+    let mut pads = Pads::looked_for_in(described.0.path("devices"), described.0.path("described"));
 
     let [of_the_first, of_the_second] = [&mut first, &mut second]
         .map(|device| pressed_on(&mut pads, || emits(device, KeyCode::BTN_SOUTH)));

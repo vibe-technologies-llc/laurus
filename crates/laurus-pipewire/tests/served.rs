@@ -2,13 +2,13 @@ use std::{
     cell::{Cell, RefCell},
     env, fs,
     path::{Path, PathBuf},
-    process::{self, Command, Stdio},
-    sync::atomic::{AtomicUsize, Ordering},
+    process::{Command, Stdio},
     thread::sleep,
     time::{Duration, Instant},
 };
 
 use laurus_audio::{Clip, RATE};
+use laurus_fuzz::Scratch;
 use serde_json::Value;
 use watched::Watched;
 
@@ -53,11 +53,9 @@ const MICROPHONE: &str = "{ factory = adapter args = { factory.name = support.nu
      node.name = \"microphone\" node.description = \"A microphone\" \
      media.class = \"Audio/Source/Virtual\" audio.position = [ MONO ] object.linger = true } }";
 
-static HOSTED: AtomicUsize = AtomicUsize::new(0);
-
 pub struct Server {
     running: Vec<Watched>,
-    scratch: PathBuf,
+    scratch: Scratch,
     recordings: Cell<usize>,
     pub name: String,
 }
@@ -103,16 +101,17 @@ impl Server {
             return None;
         }
 
-        let name = format!(
-            "laurus-test-{}-{}",
-            process::id(),
-            HOSTED.fetch_add(1, Ordering::Relaxed)
-        );
-        let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&name);
-        let manners = scratch.join("config/wireplumber/wireplumber.conf.d");
+        let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "laurus-test");
+        let name = scratch
+            .folder()
+            .file_name()
+            .expect("a scratch name")
+            .to_string_lossy()
+            .into_owned();
+        let manners = scratch.path("config/wireplumber/wireplumber.conf.d");
 
         fs::create_dir_all(&manners).expect("a scratch folder");
-        fs::write(scratch.join("server.conf"), configuration(&name)).expect("a configuration");
+        fs::write(scratch.path("server.conf"), configuration(&name)).expect("a configuration");
         fs::write(manners.join("no-devices.conf"), NO_DEVICES).expect("a configuration");
 
         let mut server = Self {
@@ -122,7 +121,7 @@ impl Server {
             name,
         };
 
-        let configuration = server.scratch.join("server.conf");
+        let configuration = server.scratch.path("server.conf");
 
         server.runs("pipewire", &["-c", &configuration.to_string_lossy()]);
 
@@ -148,8 +147,8 @@ impl Server {
     fn at_home(&self, mut command: Command) -> Command {
         command
             .env(REMOTE, &self.name)
-            .env("XDG_CONFIG_HOME", self.scratch.join("config"))
-            .env("XDG_STATE_HOME", self.scratch.join("state"))
+            .env("XDG_CONFIG_HOME", self.scratch.path("config"))
+            .env("XDG_STATE_HOME", self.scratch.path("state"))
             .env("DBUS_SESSION_BUS_ADDRESS", NO_BUS)
             .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
             .stdin(Stdio::null())
@@ -160,7 +159,7 @@ impl Server {
     fn runs(&mut self, program: &str, args: &[&str]) {
         let mut swept = runtime_paths_of(&self.name);
 
-        swept.push(self.scratch.clone());
+        swept.push(self.scratch.folder().to_path_buf());
 
         let mut command = self.at_home(watched::command(program, &swept));
 
@@ -305,7 +304,7 @@ impl Server {
 
     pub fn heard_on(&self, sink: &str, channels: &str, seconds: f32) -> Clip {
         let recorded = self.recordings.get();
-        let into = self.scratch.join(format!("heard-{recorded}.wav"));
+        let into = self.scratch.path(&format!("heard-{recorded}.wav"));
         let rate = RATE.to_string();
         let bytes_wanted = (f64::from(seconds) * f64::from(RATE)) as u64 * BYTES_OF_A_SAMPLE;
 

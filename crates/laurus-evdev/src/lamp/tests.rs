@@ -1,12 +1,11 @@
 use std::{
     fs, io,
-    path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicU32, Ordering},
+    path::Path,
     thread::sleep,
     time::{Duration, Instant},
 };
 
+use laurus_fuzz::Scratch;
 use laurus_platform::PadLight;
 
 use super::{Lamp, order_of};
@@ -14,19 +13,19 @@ use super::{Lamp, order_of};
 const A_LONG_WAIT: Duration = Duration::from_secs(5);
 const A_WHILE: Duration = Duration::from_millis(150);
 
-struct Made(PathBuf);
+struct Made(Scratch);
 
 impl Made {
     fn pad() -> Self {
-        static MADE: AtomicU32 = AtomicU32::new(0);
+        Self(Scratch::named("laurus-lamp"))
+    }
 
-        let made = MADE.fetch_add(1, Ordering::Relaxed);
-
-        Self(std::env::temp_dir().join(format!("laurus-lamp-{}-{made}", process::id())))
+    fn folder(&self) -> &Path {
+        self.0.folder()
     }
 
     fn with(self, lamp: &str, says: &[(&str, &str)]) -> Self {
-        let lamp = self.0.join("leds").join(lamp);
+        let lamp = self.0.path("leds").join(lamp);
 
         fs::create_dir_all(&lamp).expect("a folder");
 
@@ -38,7 +37,7 @@ impl Made {
     }
 
     fn says(&self, file: &str) -> String {
-        fs::read_to_string(self.0.join("leds").join(file)).expect("a file")
+        fs::read_to_string(self.0.path("leds").join(file)).expect("a file")
     }
 
     fn comes_to_say(&self, file: &str, wanted: &str) {
@@ -49,12 +48,6 @@ impl Made {
 
             sleep(Duration::from_millis(2));
         }
-    }
-}
-
-impl Drop for Made {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
 
@@ -79,7 +72,7 @@ fn written_at(file: &Path) -> io::Result<std::time::SystemTime> {
 #[test]
 fn a_lamp_of_three_colours_is_lit_in_the_order_it_names_them_and_given_back_as_it_was() {
     let made = in_one();
-    let lamp = Lamp::of(&made.0).expect("a thread");
+    let lamp = Lamp::of(made.folder()).expect("a thread");
 
     lamp.shines(Some(PadLight::of([1.0, 0.5, 0.0])));
     made.comes_to_say("input7:rgb:indicator/multi_intensity", "128 255 0");
@@ -100,8 +93,8 @@ fn a_lamp_of_three_colours_is_lit_in_the_order_it_names_them_and_given_back_as_i
 #[test]
 fn a_lamp_is_written_only_when_its_colour_changes() {
     let made = in_one();
-    let file = made.0.join("leds/input7:rgb:indicator/multi_intensity");
-    let lamp = Lamp::of(&made.0).expect("a thread");
+    let file = made.0.path("leds/input7:rgb:indicator/multi_intensity");
+    let lamp = Lamp::of(made.folder()).expect("a thread");
     let red = Some(PadLight::of([1.0, 0.0, 0.0]));
 
     lamp.shines(red);
@@ -127,7 +120,7 @@ fn a_lamp_of_three_lamps_is_lit_by_each_of_them() {
         .with("input7:green", &of("255\n"))
         .with("input7:blue", &of("15\n"))
         .with("input7:global", &of("1\n"));
-    let lamp = Lamp::of(&made.0).expect("a thread");
+    let lamp = Lamp::of(made.folder()).expect("a thread");
 
     lamp.shines(Some(PadLight::of([1.0, 0.0, 1.0])));
 
@@ -144,7 +137,7 @@ fn a_lamp_of_three_lamps_is_lit_by_each_of_them() {
 #[test]
 fn a_pad_with_no_lamp_is_lit_in_vain_and_says_why() {
     let made = Made::pad().with("input7:white:player-1", &[("brightness", "1")]);
-    let lamp = Lamp::of(&made.0).expect("a thread");
+    let lamp = Lamp::of(made.folder()).expect("a thread");
     let began = Instant::now();
 
     let why = loop {

@@ -1,15 +1,16 @@
 use std::{
-    env, fs,
+    fs,
     io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    process,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     thread::sleep,
     time::{Duration, Instant},
 };
+
+use laurus_fuzz::Scratch;
 
 use super::MOST_SCORES;
 use crate::{
@@ -29,7 +30,10 @@ struct Heard {
     mixer: Mixer,
 }
 
-struct Kept(PathBuf);
+struct Kept {
+    path: PathBuf,
+    _scratch: Scratch,
+}
 
 struct Gated {
     file: fs::File,
@@ -38,12 +42,6 @@ struct Gated {
 
 static IS_OPEN: AtomicBool = AtomicBool::new(true);
 const BYTES_BEFORE_THE_GATE: u64 = 1_200_000;
-
-impl Drop for Kept {
-    fn drop(&mut self) {
-        fs::remove_file(&self.0).ok();
-    }
-}
 
 impl Read for Gated {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
@@ -83,17 +81,13 @@ fn gated(path: &Path) -> io::Result<Box<dyn crate::MediaSource>> {
 }
 
 fn kept(name: &str, rate: u32, samples: &[i16]) -> Kept {
-    static MADE: AtomicU32 = AtomicU32::new(0);
+    let scratch = Scratch::named(&format!("laurus-{name}"));
+    let path = scratch.write("sound.wav", &wave(1, rate, samples));
 
-    let path = env::temp_dir().join(format!(
-        "laurus-{name}-{}-{}.wav",
-        process::id(),
-        MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::write(&path, wave(1, rate, samples)).expect("a file");
-
-    Kept(path)
+    Kept {
+        path,
+        _scratch: scratch,
+    }
 }
 
 fn never_twice_alike(frames: usize) -> Vec<i16> {
@@ -215,7 +209,7 @@ fn layers_are_in_step_to_the_sample_after_minutes_and_over_the_loop_whichever_wa
         let mirrored = the_other_way(&samples);
 
         let file = kept("mirrored", rate, &mirrored);
-        let read_as_heard = Piece::read(&file.0).expect("a reel");
+        let read_as_heard = Piece::read(&file.path).expect("a reel");
 
         assert!(matches!(read_as_heard, Piece::Reel(_)));
 
@@ -250,7 +244,7 @@ fn a_layer_silent_for_a_minute_comes_in_in_step_with_the_rest() {
         true,
         [
             read_whole(48_000, &samples),
-            Piece::read(&file.0).expect("a reel"),
+            Piece::read(&file.path).expect("a reel"),
         ],
     );
     let mut heard = Heard::new();
@@ -467,7 +461,7 @@ fn a_layer_whose_file_is_late_is_silent_without_a_click_and_comes_back_in_step()
         .collect();
 
     let file = kept("late", rate, &the_other_way(&samples));
-    let late = Piece::read_through(&file.0, gated).expect("a reel");
+    let late = Piece::read_through(&file.path, gated).expect("a reel");
 
     IS_OPEN.store(false, Ordering::Release);
 

@@ -1,7 +1,6 @@
 use std::{
-    env, fs,
+    fs,
     path::Path,
-    process,
     sync::Arc,
     thread::sleep,
     time::{Duration, Instant},
@@ -14,6 +13,7 @@ use laurus_audio::{
     Mixer, Piece, RATE, Score, Sounding, Treated, Treatment, Treatments, Way, Ways, When,
     desk_and_mixer,
 };
+use laurus_fuzz::Scratch;
 
 use crate::wave::wave;
 
@@ -47,31 +47,18 @@ fn read_whole(rate: u32, hertz: f64) -> Piece {
     ))
 }
 
-fn read_as_it_is_heard(name: &str, rate: u32, hertz: f64) -> Piece {
-    let path = env::temp_dir().join(format!("laurus-{name}-{hertz}-{}.wav", process::id()));
+fn read_as_it_is_heard(scratch: &Scratch, name: &str, rate: u32, hertz: f64) -> Piece {
     let samples: Vec<i16> = tone(rate, 40, hertz)
         .into_iter()
         .map(|sample| (sample * 32_000.0) as i16)
         .collect();
-
-    fs::write(&path, wave(2, rate, &samples)).expect("a file");
+    let path = scratch.write(&format!("{name}-{hertz}.wav"), &wave(2, rate, &samples));
 
     let piece = Piece::read(&path).expect("a reel");
 
     assert!(matches!(piece, Piece::Reel(_)));
 
     piece
-}
-
-fn forgets(name: &str) {
-    for layer in 0..LAYERS {
-        let hertz = hertz_of(layer);
-
-        fs::remove_file(
-            env::temp_dir().join(format!("laurus-{name}-{hertz}-{}.wav", process::id())),
-        )
-        .ok();
-    }
 }
 
 fn hertz_of(layer: usize) -> f64 {
@@ -156,8 +143,10 @@ fn treated_by_turns(turn: usize, groups: [Treated; 2]) -> Treatments {
 
 #[test]
 fn nothing_is_allocated_or_freed_where_music_is_mixed_whatever_is_asked_of_it() {
-    let flowing =
-        scored_round_a_range(|layer| read_as_it_is_heard("unallocated", 44_100, hertz_of(layer)));
+    let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "music");
+    let flowing = scored_round_a_range(|layer| {
+        read_as_it_is_heard(&scratch, "unallocated", 44_100, hertz_of(layer))
+    });
     let mut whole = scored_round_a_range(|layer| read_whole(48_000, hertz_of(layer)));
     let mut samples = vec![0.0; FRAMES_AT_ONCE * 2];
 
@@ -230,8 +219,6 @@ fn nothing_is_allocated_or_freed_where_music_is_mixed_whatever_is_asked_of_it() 
 
         sleep(Duration::from_millis(2));
     }
-
-    forgets("unallocated");
 }
 
 fn spent(desk: &mut Desk, mixer: &mut Mixer, score: &Score, share: f32) -> f64 {
@@ -262,8 +249,10 @@ fn spent(desk: &mut Desk, mixer: &mut Mixer, score: &Score, share: f32) -> f64 {
 #[test]
 #[ignore = "it measures and proves nothing"]
 fn what_a_piece_of_eight_layers_costs() {
+    let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "music-costs");
+
     for rate in [44_100, 48_000] {
-        let flowing = scored(|layer| read_as_it_is_heard("costs", rate, hertz_of(layer)));
+        let flowing = scored(|layer| read_as_it_is_heard(&scratch, "costs", rate, hertz_of(layer)));
         let whole = scored(|layer| read_whole(rate, hertz_of(layer)));
 
         for (said, score, share) in [
@@ -299,5 +288,4 @@ fn what_a_piece_of_eight_layers_costs() {
         "a layer of Ogg Vorbis read as it is heard: {:.3} %",
         began.elapsed().as_secs_f64() / clip.lasts().as_secs_f64() * 100.0
     );
-    forgets("costs");
 }

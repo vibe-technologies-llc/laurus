@@ -71,7 +71,7 @@ fn every_sample_across_the_turns_of_a_range_is_the_one_its_files_have_there() {
             ),
             (
                 "read as it is heard",
-                [&files[0], &files[1]].map(|file| Piece::read(&file.0).expect("a reel")),
+                [&files[0], &files[1]].map(|file| Piece::read(&file.path).expect("a reel")),
             ),
         ] {
             let mut score = scored(four_at(97.0), true, layers)
@@ -167,7 +167,7 @@ fn a_short_layer_begun_past_its_end_is_heard_again_once_the_range_turns_back_to_
     let score = scored(
         four_at(120.0),
         true,
-        [&files[0], &files[1]].map(|file| Piece::read(&file.0).expect("a reel")),
+        [&files[0], &files[1]].map(|file| Piece::read(&file.path).expect("a reel")),
     )
     .loops_between(20.0, 35.0);
     let plain = scored(

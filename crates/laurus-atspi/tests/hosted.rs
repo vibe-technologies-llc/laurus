@@ -3,12 +3,13 @@ use std::{
     io::{BufRead, BufReader},
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
-    process::{self, ChildStdout, Command, Stdio},
+    process::{ChildStdout, Command, Stdio},
     sync::mpsc::{Receiver, channel},
     thread::{self, sleep},
     time::{Duration, Instant},
 };
 
+use laurus_fuzz::Scratch;
 use serde_json::Value;
 use watched::Watched;
 
@@ -37,7 +38,7 @@ const POLICY: &str = "<policy context=\"default\">
 
 pub struct Person {
     running: Vec<Watched>,
-    scratch: PathBuf,
+    pub scratch: Scratch,
     of_readers: Option<String>,
 }
 
@@ -101,26 +102,26 @@ impl Person {
             return None;
         }
 
-        let scratch = env::temp_dir().join(format!("laurus-reader-{}", process::id()));
+        let scratch = Scratch::named("laurus-reader");
         let folder = |name: &str| {
             fs::DirBuilder::new()
                 .recursive(true)
                 .mode(0o700)
-                .create(scratch.join(name))
+                .create(scratch.path(name))
                 .expect("a scratch folder");
         };
 
         folder("run");
         folder("config");
 
-        let configuration = scratch.join("bus.conf");
+        let configuration = scratch.path("bus.conf");
 
         fs::write(
             &configuration,
             format!(
                 "<busconfig><type>session</type><listen>unix:path={}</listen>\
                  <auth>EXTERNAL</auth>{POLICY}</busconfig>",
-                scratch.join("run/bus").display()
+                scratch.path("run/bus").display()
             ),
         )
         .expect("a configuration");
@@ -140,7 +141,7 @@ impl Person {
         );
 
         assert!(
-            comes_to(|| person.scratch.join("run/bus").exists().then_some(())).is_some(),
+            comes_to(|| person.scratch.path("run/bus").exists().then_some(())).is_some(),
             "no bus could be hosted; {HOSTING}={SKIPPED} passes over the tests that need one"
         );
 
@@ -160,8 +161,8 @@ impl Person {
     fn at_their_machine(&self, mut command: Command) -> Command {
         command
             .env("DBUS_SESSION_BUS_ADDRESS", self.of_the_session())
-            .env("XDG_RUNTIME_DIR", self.scratch.join("run"))
-            .env("XDG_CONFIG_HOME", self.scratch.join("config"))
+            .env("XDG_RUNTIME_DIR", self.scratch.path("run"))
+            .env("XDG_CONFIG_HOME", self.scratch.path("config"))
             .env("GSETTINGS_BACKEND", "memory")
             .env_remove("AT_SPI_BUS_ADDRESS")
             .env_remove("DISPLAY")
@@ -172,7 +173,7 @@ impl Person {
     }
 
     fn runs(&mut self, program: &Path, args: &[&str]) {
-        let swept = [self.scratch.clone()];
+        let swept = [self.scratch.folder().to_path_buf()];
         let mut command = self.at_their_machine(watched::command(program, &swept));
 
         command.args(args).stdout(Stdio::null());
@@ -184,7 +185,7 @@ impl Person {
     }
 
     fn of_the_session(&self) -> String {
-        format!("unix:path={}", self.scratch.join("run/bus").display())
+        format!("unix:path={}", self.scratch.path("run/bus").display())
     }
 
     fn busctl(&self, bus: &str, args: &[&str]) -> Option<Value> {

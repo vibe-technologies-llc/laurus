@@ -1,5 +1,6 @@
-use std::{fs, os::fd::AsFd as _, path::Path, process};
+use std::{fs, os::fd::AsFd as _, path::Path};
 
+use laurus_fuzz::Scratch;
 use laurus_platform::{Event, Key, Modifiers, Position, Surrounding, Window as _, Writing};
 use laurus_wayland::Window;
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::ChangeCause;
@@ -174,15 +175,15 @@ fn a_secret_is_told_to_no_input_method_and_none_takes_letters_of_it_back() {
 #[test]
 fn caps_say_what_the_layout_the_compositor_tells_of_writes_and_change_as_the_person_switches() {
     let (stands_in, mut window) = with_seats(1);
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("keymap-{}", process::id()));
+    let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "keymap");
 
     assert!(window.caps().are_unknown());
 
-    fs::write(&path, FRENCH_AND_RUSSIAN).expect("a keymap");
+    let path = scratch.write("keymap", FRENCH_AND_RUSSIAN.as_bytes());
 
     let keymap = fs::File::open(&path).expect("a keymap");
 
-    fs::remove_file(&path).ok();
+    drop(scratch);
     stands_in.does(move |desk| {
         let keyboard = desk.gives_the_keyboard(1);
 

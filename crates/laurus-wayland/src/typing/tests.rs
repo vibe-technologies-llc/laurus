@@ -6,6 +6,7 @@ use std::{
 };
 
 use kbvm::xkb::Context;
+use laurus_fuzz::Scratch;
 use laurus_platform::{Event, Key, Modifiers, Press};
 
 use super::{Composer, MOST_REPEATS_AT_ONCE, Typing, layout_in};
@@ -209,7 +210,8 @@ fn a_held_key_repeats_at_its_pace_until_it_is_let_go() {
 #[test]
 fn a_keymap_is_read_as_it_is_sent_and_one_that_makes_no_sense_is_left() {
     let mut typing = Typing::default();
-    let path = std::env::temp_dir().join(format!("laurus-keymap-{}", std::process::id()));
+    let scratch = Scratch::named("laurus-keymap");
+    let path = scratch.path("keymap");
     let sent = |text: &[u8]| -> OwnedFd {
         File::create(&path)
             .and_then(|mut file| file.write_all(text))
@@ -228,6 +230,4 @@ fn a_keymap_is_read_as_it_is_sent_and_one_that_makes_no_sense_is_left() {
     }
 
     assert_eq!(typing.typed_by(Q), Some('a'));
-
-    std::fs::remove_file(&path).ok();
 }

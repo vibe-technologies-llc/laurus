@@ -19,6 +19,7 @@ tracing.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 glam.workspace = true
+laurus-fuzz.workspace = true
 
 [[test]]
 name = "suite"

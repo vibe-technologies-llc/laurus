@@ -1,14 +1,13 @@
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, Cursor},
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicU32, Ordering},
     thread::sleep,
     time::{Duration, Instant},
 };
 
 use laurus_color::{Curve, Primaries, Range, Volume};
+use laurus_fuzz::Scratch;
 use laurus_video::{
     BITS_WRITTEN, Coder, Colours, Error, Film, MediaSource, Planes, Rate, Still, Subsampled,
     Writing,
@@ -26,12 +25,9 @@ const HDR: Colours = Colours::Hdr10 {
     },
 };
 
-struct Written(PathBuf);
-
-impl Drop for Written {
-    fn drop(&mut self) {
-        fs::remove_file(&self.0).ok();
-    }
+struct Written {
+    path: PathBuf,
+    _scratch: Scratch,
 }
 
 fn opens(path: &Path) -> io::Result<Box<dyn MediaSource>> {
@@ -39,17 +35,13 @@ fn opens(path: &Path) -> io::Result<Box<dyn MediaSource>> {
 }
 
 fn kept(bytes: &[u8]) -> Written {
-    static MADE: AtomicU32 = AtomicU32::new(0);
+    let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "written");
+    let path = scratch.write("film.webm", bytes);
 
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "written-{}-{}.webm",
-        process::id(),
-        MADE.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::write(&path, bytes).expect("a file for the film");
-
-    Written(path)
+    Written {
+        path,
+        _scratch: scratch,
+    }
 }
 
 fn picture(coder: &Coder, number: u32) -> Planes {
@@ -117,7 +109,7 @@ fn a_film_written_is_read_back_with_every_picture_in_its_place_and_nearly_as_it_
     for (rate, colours) in [(Rate::TwentyFour, Colours::Bt709), (Rate::Sixty, HDR)] {
         let pictures = 60;
         let file = kept(&written(rate, colours, pictures));
-        let film = Film::open(&file.0, opens).expect("a film read back");
+        let film = Film::open(&file.path, opens).expect("a film read back");
         let coder = Coder::of(colours).expect("a coder");
         let converter = film.converter();
 

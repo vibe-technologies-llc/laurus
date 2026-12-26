@@ -13,6 +13,7 @@ use laurus_core::{
     av1::{Frame, Sequence},
     records_spans, takes_spans,
 };
+use laurus_fuzz::Scratch;
 use laurus_video::{
     Error, Film, Handover, MediaSource, Planes, Rolling, Screen, Shot, Still, Subsampled, Unfit,
 };
@@ -311,18 +312,11 @@ fn of_a_half(bits: u16) -> f32 {
 
 #[test]
 fn a_file_that_is_no_film_is_refused_and_one_broken_inside_ends_without_a_panic() {
-    let scratch =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("films-{}", std::process::id()));
-
-    std::fs::create_dir_all(&scratch).expect("a folder");
+    let scratch = Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "films");
 
     let whole = std::fs::read(fixture("opus.webm")).expect("a film");
-    let nonsense = scratch.join("nonsense.webm");
-    let cut = scratch.join("cut.webm");
-    let spoiled = scratch.join("spoiled.webm");
-
-    std::fs::write(&nonsense, b"this is no film at all").expect("written");
-    std::fs::write(&cut, &whole[..whole.len() / 2]).expect("written");
+    let nonsense = scratch.write("nonsense.webm", b"this is no film at all");
+    let cut = scratch.write("cut.webm", &whole[..whole.len() / 2]);
 
     let mut broken = whole.clone();
 
@@ -330,10 +324,10 @@ fn a_file_that_is_no_film_is_refused_and_one_broken_inside_ends_without_a_panic(
         *byte ^= 0x5a;
     }
 
-    std::fs::write(&spoiled, &broken).expect("written");
+    let spoiled = scratch.write("spoiled.webm", &broken);
 
     let refused = Film::open(&nonsense, opens);
-    let missing = Film::open(&scratch.join("missing.webm"), opens);
+    let missing = Film::open(&scratch.path("missing.webm"), opens);
 
     for path in [&cut, &spoiled] {
         if let Ok(film) = Film::open(path, opens) {
@@ -344,8 +338,6 @@ fn a_file_that_is_no_film_is_refused_and_one_broken_inside_ends_without_a_panic(
             rolling.take_failure();
         }
     }
-
-    std::fs::remove_dir_all(&scratch).ok();
 
     assert!(matches!(refused, Err(Error::OfNoKnownForm { .. })));
     assert!(matches!(missing, Err(Error::Opening { .. })));

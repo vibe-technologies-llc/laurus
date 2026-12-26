@@ -1,8 +1,9 @@
 use std::{
-    env, fs, process,
     sync::Arc,
     time::{Duration, Instant},
 };
+
+use laurus_fuzz::Scratch;
 
 use super::{
     MOMENTS_A_SECOND, MOMENTS_OF_A_SECTION, Mouth, Mouthing,
@@ -258,9 +259,9 @@ fn a_long_talk_read_as_it_is_heard_moves_the_mouth_as_one_read_whole_does() {
         .iter()
         .map(|sample| (sample * f32::from(i16::MAX)) as i16)
         .collect();
-    let path = env::temp_dir().join(format!("laurus-mouthing-{}.wav", process::id()));
+    let scratch = Scratch::named("laurus-mouthing");
 
-    fs::write(&path, wave(1, RATE, &written)).expect("a recording");
+    let path = scratch.write("talk.wav", &wave(1, RATE, &written));
 
     let reel = Piece::read(&path).expect("a piece");
     let read_whole = worked_out(&clip(RATE, talk));
@@ -283,8 +284,6 @@ fn a_long_talk_read_as_it_is_heard_moves_the_mouth_as_one_read_whole_does() {
     assert!(one.len() > 2 * MOMENTS_OF_A_SECTION);
     assert!(one.len().abs_diff(other.len()) <= 1);
     assert!(apart < 0.03, "{apart}");
-
-    fs::remove_file(path).expect("it is removed");
 }
 
 #[test]

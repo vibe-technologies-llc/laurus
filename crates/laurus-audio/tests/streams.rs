@@ -1,11 +1,7 @@
 use std::{
     fs::{self, File},
-    path::PathBuf,
-    process,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
+    path::{Path, PathBuf},
+    sync::Arc,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -30,37 +26,18 @@ struct Music {
     bytes: Vec<u8>,
 }
 
-struct Scratch {
-    folder: PathBuf,
-}
+struct Scratch(laurus_fuzz::Scratch);
 
 impl Scratch {
     fn new() -> Self {
-        static MADE: AtomicU32 = AtomicU32::new(0);
-
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "streams-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self { folder }
+        Self(laurus_fuzz::Scratch::under(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            "streams",
+        ))
     }
 
     fn holding(&self, music: &Music) -> PathBuf {
-        let path = self.folder.join("music").with_extension(music.form);
-
-        fs::write(&path, &music.bytes).expect("a file");
-
-        path
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.folder).ok();
+        self.0.write(&format!("music.{}", music.form), &music.bytes)
     }
 }
 

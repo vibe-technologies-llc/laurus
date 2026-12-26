@@ -1,45 +1,30 @@
 use std::{
-    env, fs,
     path::{Path, PathBuf},
-    process::{self, Command},
-    sync::atomic::{AtomicUsize, Ordering},
+    process::Command,
 };
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_laurus");
 
-pub struct Scratch(pub PathBuf);
+pub struct Scratch(pub PathBuf, laurus_fuzz::Scratch);
 
 impl Scratch {
     pub fn made() -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let scratch = laurus_fuzz::Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "game");
+        let folder = scratch.folder().to_path_buf();
 
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "game-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(folder, scratch)
     }
 
     pub fn program(&self, path: impl AsRef<Path>) -> Command {
         let mut command = Command::new(path.as_ref());
 
         command
-            .current_dir(&self.0)
-            .env("XDG_DATA_HOME", self.0.join("data"))
-            .env("XDG_CONFIG_HOME", self.0.join("config"))
-            .env("PIPEWIRE_REMOTE", self.0.join("no-sound"))
+            .current_dir(self.1.folder())
+            .env("XDG_DATA_HOME", self.1.path("data"))
+            .env("XDG_CONFIG_HOME", self.1.path("config"))
+            .env("PIPEWIRE_REMOTE", self.1.path("no-sound"))
             .env_remove("WAYLAND_SOCKET");
 
         command
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
     }
 }
