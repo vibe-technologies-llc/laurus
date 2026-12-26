@@ -1,8 +1,10 @@
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 use laurus_git::{Aside, Error, Id, Kind, Repository, TakenBack, Tracks};
 
-use crate::{SCENE, Scratch, change, committed, made_in, opened, read, written};
+use crate::{
+    SCENE, Scratch, change, committed, git, git_is_installed, made_in, opened, read, written,
+};
 
 fn files(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
@@ -37,31 +39,6 @@ fn begun(folder: &Path) -> (Repository, String) {
         .to_owned();
 
     (repository, branch)
-}
-
-fn git_is_installed() -> bool {
-    Command::new("git")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success())
-}
-
-fn git(folder: &Path, arguments: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(arguments)
-        .current_dir(folder)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("git runs");
-
-    assert!(
-        output.status.success(),
-        "{arguments:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    String::from_utf8(output.stdout).expect("text")
 }
 
 #[test]

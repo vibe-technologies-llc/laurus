@@ -38,8 +38,10 @@ Switch, pull and merge write one tree over another (`moving.rs`).
   Making a branch moves no file, so is allowed.
 - Files are written through a sibling, sync and rename (`written_through`), with exec bit and links.
 - **The index is read from its file each time** (`index`), never gix's shared copy, stale when two writes share a time grain.
-- gix writes an index without marking racily clean entries as git does: after a later write, an edit of the same length
-  made in the second its file was recorded is not told as a change.
+- **Every write of an index goes through `keeps`** (`indexed.rs`), as gix's own marks nothing: an entry racily clean
+  against the time the index was read, whose file is not what was recorded, loses its stat, as git does, so it is compared
+  by content from then on. The whole stat, since gix takes an emptied file under a size of 0 for unchanged. An index made
+  anew from a tree takes the time of the one it replaces.
 
 ## Thrown away, put aside, mended
 

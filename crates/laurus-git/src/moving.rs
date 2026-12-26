@@ -176,6 +176,8 @@ impl Repository {
         let before = self.index()?;
         let mut index = self.git.index_from_tree(&to).doing(Doing::ReadingATree)?;
 
+        index.set_timestamp(before.timestamp());
+
         let mut marks = self.marks_within(&index)?;
 
         let mut large = Vec::new();

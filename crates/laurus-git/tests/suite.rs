@@ -8,6 +8,7 @@ mod large;
 mod locks;
 mod mending;
 mod merging;
+mod racy;
 mod remotes;
 mod served;
 mod sweeping;
@@ -18,7 +19,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    process,
+    process::{self, Command},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -89,6 +90,31 @@ pub fn weighty(folder: &Path, file: &str, bytes: &[u8]) {
 
 pub fn read(folder: &Path, file: &str) -> String {
     fs::read_to_string(folder.join(file)).expect("a file")
+}
+
+pub fn git_is_installed() -> bool {
+    Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+pub fn git(folder: &Path, arguments: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(arguments)
+        .current_dir(folder)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git runs");
+
+    assert!(
+        output.status.success(),
+        "{arguments:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    String::from_utf8(output.stdout).expect("text")
 }
 
 pub fn made_in(folder: &Path) -> Repository {

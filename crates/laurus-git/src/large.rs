@@ -252,6 +252,16 @@ impl Repository {
         Ok(pointer)
     }
 
+    pub(crate) fn holds(&self, path: &Path, metadata: &Metadata, id: ObjectId) -> Result<bool> {
+        if let Some(pointer) = self.pointer_of(id)? {
+            return Ok(self.pointer_to(path, metadata)? == pointer);
+        }
+
+        let size = self.git.find_header(id).doing(Doing::ReadingABlob)?.size();
+
+        Ok(size == metadata.len() && self.raw_id_of(path, size)? == id)
+    }
+
     fn pointer_to(&self, path: &Path, metadata: &Metadata) -> Result<Pointer> {
         if let Some(bytes) = small_file_at(path, metadata)?
             && let Ok(pointer) = Pointer::read(&bytes)
@@ -300,26 +310,12 @@ impl Repository {
         let is_executable = gix::fs::is_executable(metadata);
         let is_moded = cfg!(unix) && is_executable != (followed.mode == Mode::FILE_EXECUTABLE);
 
-        if let Some(pointer) = self.pointer_of(followed.id)? {
-            return Ok(Standing {
-                differs: is_moded || !is_as_written && self.pointer_to(&path, metadata)? != pointer,
-                is_whole_in_git: false,
-            });
-        }
-
-        let is_the_same = is_as_written || {
-            let size = self
-                .git
-                .find_header(followed.id)
-                .doing(Doing::ReadingABlob)?
-                .size();
-
-            size == metadata.len() && self.raw_id_of(&path, size)? == followed.id
-        };
+        let is_a_pointer = self.pointer_of(followed.id)?.is_some();
+        let is_the_same = is_as_written || self.holds(&path, metadata, followed.id)?;
 
         Ok(Standing {
             differs: is_moded || !is_the_same,
-            is_whole_in_git: is_the_same && metadata.len() > 0,
+            is_whole_in_git: !is_a_pointer && is_the_same && metadata.len() > 0,
         })
     }
 

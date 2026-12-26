@@ -9,6 +9,7 @@ mod error;
 #[cfg(test)]
 mod fuzzed;
 mod history;
+mod indexed;
 mod large;
 mod merging;
 mod moving;

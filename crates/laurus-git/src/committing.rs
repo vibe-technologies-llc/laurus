@@ -8,7 +8,6 @@ use std::{
 use gix::{
     ObjectId,
     bstr::{BStr, ByteSlice},
-    fs::SharedPermissions,
     index::{
         File as Index,
         entry::{Flags, Mode, Stat},
@@ -344,22 +343,6 @@ impl Repository {
             None => Err(Error::NoAuthor),
             Some(committer) => committer.doing(Doing::ReadingTheConfiguration).map(drop),
         }
-    }
-
-    pub(crate) fn index(&self) -> Result<Index> {
-        if self.git.index_path().is_file() {
-            return self.git.open_index().doing(Doing::ReadingTheIndex);
-        }
-
-        let index = self.git.index_or_empty().doing(Doing::ReadingTheIndex)?;
-
-        Ok(Index::clone(&index))
-    }
-
-    pub(crate) fn keeps(&self, index: &mut Index) -> Result<()> {
-        index
-            .write(Default::default(), SharedPermissions::Umask)
-            .doing(Doing::WritingTheIndex)
     }
 
     pub(crate) fn blob_of(&self, file: &str, marks: &mut Marks<'_>) -> Result<Option<Written>> {
