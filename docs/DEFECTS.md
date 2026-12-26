@@ -39,3 +39,8 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S] **What of motion still goes by the frame** (`motion.md`, *Still by the frame*): `seconds`, `pace` or `plays` written without a clip, `plays` of a `state` and `clip` of a `gait` rewritten under a figure, acts of cutscenes, and the walk of a walker that no landing leads or whose clips fade or blend, so when each begins or how far it goes differs
   a little between frame rates.
+
+## Input
+
+- [S] **A script does not hear E or the pad's West button while someone walks** (`script.md`, `platform.md`): the walk binds both to getting into a vehicle, whether or not one is near, and its context is entered after `scripted`, so it takes them. The
+  example of `asks` in the reference and in `script.md` and `scenes/market` bind those very two. Found by the guide's first script, which uses R instead and says why; the page is to be put right with it.
