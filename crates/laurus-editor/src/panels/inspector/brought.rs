@@ -38,6 +38,9 @@ pub const fn said_of(field: Field) -> &'static str {
         Field::SilenceUnder => "Quiet cut under",
         Field::LoopsOver => "Loops over",
         Field::MostAcross => "Largest side",
+        Field::TurnsGreen => "Green turned over",
+        Field::AsNumbers => "Read as numbers",
+        Field::Packs => "Packed in blocks",
     }
 }
 
@@ -51,6 +54,16 @@ const fn hint_of(field: Field) -> &'static str {
         }
 
         Field::MostAcross => "The finest levels are left out until its longer side is no more",
+
+        Field::TurnsGreen => {
+            "Flips the green of a normal map for ones written green-down; read as anything else it does nothing"
+        }
+
+        Field::AsNumbers => {
+            "Reads a colour picture as plain numbers with no curve or primaries, or off to read numbers as colour; never touches normals, roughness or occlusion"
+        }
+
+        Field::Packs => "Turn off to keep texels as they are instead of packing them into blocks",
     }
 }
 
@@ -60,7 +73,7 @@ pub fn asks_here(field: Field) -> String {
 
 const fn kind_of(field: Field) -> Kind {
     match field {
-        Field::Mono => Kind::Flag,
+        Field::Mono | Field::TurnsGreen | Field::AsNumbers | Field::Packs => Kind::Flag,
         Field::SilenceUnder => Kind::number(QUIETEST_SILENCE, LOUDEST_SILENCE, "dB"),
         Field::LoopsOver => Kind::number(SHORTEST_LOOP, LONGEST_LOOP, "s"),
         Field::MostAcross => Kind::number(1.0, MOST_ACROSS as f64, "texels"),
@@ -73,6 +86,9 @@ fn value_of(says: &Tailored, field: Field) -> Option<Value> {
         Field::SilenceUnder => says.silence_under.map(Value::Number),
         Field::LoopsOver => says.loops_over.map(Value::Number),
         Field::MostAcross => says.most_across.map(|across| Value::Number(across.into())),
+        Field::TurnsGreen => says.turns_green.map(Value::Flag),
+        Field::AsNumbers => says.as_numbers.map(Value::Flag),
+        Field::Packs => says.packs.map(Value::Flag),
     }
 }
 
@@ -81,22 +97,38 @@ fn with(says: Tailored, field: Field, value: Option<&Value>) -> Tailored {
         Value::Number(number) => Some(*number),
         _ => None,
     });
+    let flag = value.map(|value| *value == Value::Flag(true));
 
     match field {
-        Field::Mono => Tailored {
-            mono: value.map(|value| *value == Value::Flag(true)),
-            ..says
-        },
+        Field::Mono => Tailored { mono: flag, ..says },
+
         Field::SilenceUnder => Tailored {
             silence_under: number.map(|under| under.clamp(QUIETEST_SILENCE, LOUDEST_SILENCE)),
             ..says
         },
+
         Field::LoopsOver => Tailored {
             loops_over: number.map(|over| over.clamp(SHORTEST_LOOP, LONGEST_LOOP)),
             ..says
         },
+
         Field::MostAcross => Tailored {
             most_across: number.map(|most| (most.round() as u32).clamp(1, MOST_ACROSS)),
+            ..says
+        },
+
+        Field::TurnsGreen => Tailored {
+            turns_green: flag,
+            ..says
+        },
+
+        Field::AsNumbers => Tailored {
+            as_numbers: flag,
+            ..says
+        },
+
+        Field::Packs => Tailored {
+            packs: flag,
             ..says
         },
     }
@@ -104,7 +136,8 @@ fn with(says: Tailored, field: Field, value: Option<&Value>) -> Tailored {
 
 fn begins_as(field: Field) -> Value {
     match field {
-        Field::Mono => Value::Flag(true),
+        Field::Mono | Field::TurnsGreen | Field::AsNumbers => Value::Flag(true),
+        Field::Packs => Value::Flag(false),
         Field::SilenceUnder => Value::Number(USUAL_SILENCE),
         Field::LoopsOver => Value::Number(USUAL_LOOP),
         Field::MostAcross => Value::Number(USUAL_ACROSS.into()),

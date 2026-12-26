@@ -245,6 +245,9 @@ pub mod tests {
         silence_under: None,
         loops_over: None,
         most_across: None,
+        turns_green: None,
+        as_numbers: None,
+        packs: None,
     };
 
     pub fn kept_in(folder: &std::path::Path) -> PathBuf {

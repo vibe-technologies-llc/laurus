@@ -226,6 +226,14 @@ fn of_the_finding(finding: &Finding) -> (&'static str, Names) {
             "not_held_to",
             named([("across", json!(across)), ("most", json!(most))]),
         ),
+        Finding::GreenNotTurnedOver => ("green_not_turned_over", Names::new()),
+
+        Finding::RoleNotChanged { as_numbers } => (
+            "role_not_changed",
+            named([("as_numbers", json!(as_numbers))]),
+        ),
+
+        Finding::NotPackedInBlocks => ("not_packed_in_blocks", Names::new()),
         Finding::KeptInStepWithItsFilm => ("kept_in_step_with_its_film", Names::new()),
 
         Finding::QuietAllThrough { under } => {

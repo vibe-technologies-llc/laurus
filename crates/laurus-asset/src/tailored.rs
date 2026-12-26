@@ -45,6 +45,9 @@ pub enum Field {
     SilenceUnder,
     LoopsOver,
     MostAcross,
+    TurnsGreen,
+    AsNumbers,
+    Packs,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -53,6 +56,9 @@ pub struct Tailored {
     pub silence_under: Option<f64>,
     pub loops_over: Option<f64>,
     pub most_across: Option<u32>,
+    pub turns_green: Option<bool>,
+    pub as_numbers: Option<bool>,
+    pub packs: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -149,11 +155,14 @@ fn undated(text: &str) -> Result<Table> {
 }
 
 impl Field {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 7] = [
         Self::Mono,
         Self::SilenceUnder,
         Self::LoopsOver,
         Self::MostAcross,
+        Self::TurnsGreen,
+        Self::AsNumbers,
+        Self::Packs,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -162,6 +171,9 @@ impl Field {
             Self::SilenceUnder => "silence_under",
             Self::LoopsOver => "loops_over",
             Self::MostAcross => "most_across",
+            Self::TurnsGreen => "turns_green",
+            Self::AsNumbers => "as_numbers",
+            Self::Packs => "packs",
         }
     }
 
@@ -173,7 +185,9 @@ impl Field {
                 SOUNDS.contains(&extension.as_str())
             }
 
-            Self::MostAcross => PICTURES.contains(&extension.as_str()),
+            Self::MostAcross | Self::TurnsGreen | Self::AsNumbers | Self::Packs => {
+                PICTURES.contains(&extension.as_str())
+            }
         }
     }
 
@@ -189,6 +203,9 @@ impl Tailored {
             Field::SilenceUnder => self.silence_under.is_some(),
             Field::LoopsOver => self.loops_over.is_some(),
             Field::MostAcross => self.most_across.is_some(),
+            Field::TurnsGreen => self.turns_green.is_some(),
+            Field::AsNumbers => self.as_numbers.is_some(),
+            Field::Packs => self.packs.is_some(),
         }
     }
 
@@ -207,6 +224,9 @@ impl Tailored {
             silence_under: self.silence_under.or(farther.silence_under),
             loops_over: self.loops_over.or(farther.loops_over),
             most_across: self.most_across.or(farther.most_across),
+            turns_green: self.turns_green.or(farther.turns_green),
+            as_numbers: self.as_numbers.or(farther.as_numbers),
+            packs: self.packs.or(farther.packs),
         }
     }
 
@@ -220,6 +240,9 @@ impl Tailored {
             silence_under: self.silence_under.filter(|_| is_heard),
             loops_over: self.loops_over.filter(|_| is_heard),
             most_across: self.most_across.filter(|_| is_seen),
+            turns_green: self.turns_green.filter(|_| is_seen),
+            as_numbers: self.as_numbers.filter(|_| is_seen),
+            packs: self.packs.filter(|_| is_seen),
         }
     }
 
@@ -238,6 +261,9 @@ impl Tailored {
             ),
             loops_over: changed(self.loops_over, &before.loops_over, theirs.loops_over),
             most_across: changed(self.most_across, &before.most_across, theirs.most_across),
+            turns_green: changed(self.turns_green, &before.turns_green, theirs.turns_green),
+            as_numbers: changed(self.as_numbers, &before.as_numbers, theirs.as_numbers),
+            packs: changed(self.packs, &before.packs, theirs.packs),
         }
     }
 
@@ -269,6 +295,21 @@ impl Tailored {
                     .filter(|across| (1..=MOST_ACROSS).contains(across));
                 self.most_across.is_some()
             }
+
+            Field::TurnsGreen => {
+                self.turns_green = said.as_bool();
+                self.turns_green.is_some()
+            }
+
+            Field::AsNumbers => {
+                self.as_numbers = said.as_bool();
+                self.as_numbers.is_some()
+            }
+
+            Field::Packs => {
+                self.packs = said.as_bool();
+                self.packs.is_some()
+            }
         }
     }
 
@@ -281,6 +322,9 @@ impl Tailored {
                 Field::MostAcross,
                 self.most_across.map(|across| Value::Integer(across.into())),
             ),
+            (Field::TurnsGreen, self.turns_green.map(Value::Boolean)),
+            (Field::AsNumbers, self.as_numbers.map(Value::Boolean)),
+            (Field::Packs, self.packs.map(Value::Boolean)),
         ];
 
         for (field, said) in said {
@@ -548,7 +592,10 @@ impl Display for Amiss {
                 write!(formatter, "{} of rule {rule} is ", field.key())?;
 
                 match field {
-                    Field::Mono => formatter.write_str("neither true nor false"),
+                    Field::Mono | Field::TurnsGreen | Field::AsNumbers | Field::Packs => {
+                        formatter.write_str("neither true nor false")
+                    }
+
                     Field::SilenceUnder => write!(
                         formatter,
                         "no number of decibels from {QUIETEST_SILENCE} to {LOUDEST_SILENCE}"

@@ -384,6 +384,16 @@ mod tests {
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
         assert!(hears_nothing(&told));
 
+        fs::write(
+            folder.join("brought.toml"),
+            asks("wind.wav")
+                + "[[files]]\nnamed = \"*.png\"\nmost_across = 8\nturns_green = true\n",
+        )
+        .expect("a file");
+
+        assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
+        assert!(hears_nothing(&told));
+
         fs::remove_file(folder.join("brought.toml")).expect("it goes");
 
         let gone: BTreeSet<String> = (0..2)

@@ -63,10 +63,6 @@ impl ReadAs {
         matches!(self.role, Role::Colour | Role::CutColour { .. })
     }
 
-    pub(crate) fn heeds_what_is_said(self) -> bool {
-        self.is_a_colour() && self.tags != Tags::PassedOver
-    }
-
     pub(crate) fn tag_of_its_colours(self, source: &[u8]) -> Option<&'static [u8]> {
         match self.tags {
             Tags::Heeded if self.is_a_colour() && is_told_otherwise_than_srgb(source) => {

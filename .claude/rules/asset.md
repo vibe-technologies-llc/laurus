@@ -407,22 +407,28 @@ file says whose.
 `brought.toml` in any folder says it for the files there and below (`tailored.rs`: `Rules`, `Rule`, `Tailored`); nothing is ever done
 to the file itself.
 
-- Four things may be said (`Field`): `mono`, `silence_under`, `loops_over` of a sound, `most_across` of a picture. `Field::suits`
-  tells by extension what each means something to; asked of any other file it does nothing and `laurus check` says so.
+- Seven things may be said (`Field`): `mono`, `silence_under`, `loops_over` of a sound, `most_across`, `turns_green`, `as_numbers`
+  and `packs` of a picture. `Field::suits` tells by extension what each means something to; asked of any other file it does nothing
+  and `laurus check` says so.
 - **For each field the nearest folder that says it holds, and in one file the last rule** (`Around::said_of`). Looking up ends at the
   folder of `project.toml`. A file within a pack is told nothing: what was asked of it was done as the pack was made.
 - `named` is a path within the folder: `*` within one name, `**` over folders (`tailored/pattern.rs`). Matching goes back to the last
   star alone, so its cost is a product of two lengths.
 - **What is amiss is kept, told and passed over** (`Rules::amiss`): an unknown key or a number out of range stays in the file as
   written when the editor writes it again, and the other rules hold. A file that is not one at all is refused.
-- **A picture is held to a side by leaving out its finest levels** (`Texture::held_to`), made as for the whole one: halved in linear
-  light, coverage and roughness as ever, a power of two staying one. Blocks that come without a level that fits are unfolded.
-- The side is in the name only where a picture is wider (`name_held_to` over the name it has without), so nothing else is cooked again.
+- **A picture is held to a side by leaving out its finest levels** (`Texture::held_to_as`), made as for the whole one: halved in
+  linear light, coverage and roughness as ever, a power of two staying one. Blocks that come without a level that fits are unfolded.
+- **A picture's green, colour reading and packing** (`Asked`): `turns_green = true` flips green (`255 - g`) before levels are made
+  only where read as a normal map (unfolding blocks if needed); `as_numbers = true` reads a colour picture as plain numbers (no curve,
+  no primaries) and `false` reads plain numbers (`Role::Data`) as colour, never touching normals, roughness or occlusion; `packs = false`
+  keeps raw four-byte texels (`Coding::FourCurvedBytes` for colour, `Coding::FourBytes` otherwise, roughness in green).
+- What does something is in the name (`name_held_to`, `name_tailored` over the name it has without), so nothing else is cooked again.
   A model's linked pictures bring it into its own name (`what_is_asked_of`); one drawn out of several is held only where all are.
-- **It is left alone where texels are counted**: sheets and tilesets (`Cells` but `Whole`), Aseprite, heights and holes, skies, and
-  pictures of the interface, which are not cooked.
-- A pack holds a held picture under the name it has without a rule (`Cooked::unheld`), beside its source, so a game finds it with no rule
-  at hand; a project that takes the pack in reads the side back from it (`Library::most_across`).
+- **`most_across` is left alone where texels are counted**: sheets and tilesets (`Cells` but `Whole`), Aseprite, heights and holes,
+  skies, and pictures of the interface, which are not cooked. `laurus check` also tells where `turns_green`, `as_numbers` or
+  `packs = false` does nothing for a named picture.
+- A pack holds a tailored picture under the name it has without a rule (`Cooked::unheld`), beside its source, so a game finds it with
+  no rule at hand; a project that takes the pack in takes the cooked picture straight from it (`Library::picture_of_a_pack`).
 - **An export and a pack hold what was made and no `brought.toml`** (`cooked_for_a_pack`): a sound under its own name in place of its
   source, a picture as said above. Where two names hold the same picture asked to be held differently, the larger is kept. A sound that
   cannot be made goes as it is.

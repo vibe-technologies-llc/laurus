@@ -197,7 +197,11 @@ pub(crate) fn cooked_for_a_pack(gathered: Gathered, library: &Library) -> Result
                 vec![(shelved.packed_as, shelved.path)]
             }
 
-            Is::Surface(_) => as_they_are([shelved.textures, vec![shelved.path]].concat()),
+            Is::Surface(_) => shelved
+                .pictures
+                .into_iter()
+                .chain([(shelved.path.clone(), shelved.path)])
+                .collect(),
         };
 
         for (packed_as, path) in beside {

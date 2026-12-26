@@ -90,16 +90,27 @@ impl Texture {
 
     pub(super) fn pixels_of(&self, level: usize) -> Option<Picture> {
         match self.coding {
+            Coding::FourBytes | Coding::FourCurvedBytes => {
+                let bytes = self.levels.get(level)?;
+                let (width, height) = Coding::level_of(self.width, self.height, level as u32);
+                let (pixels, rest) = bytes.as_chunks::<4>();
+
+                (rest.is_empty() && pixels.len() == width as usize * height as usize).then(|| {
+                    Picture {
+                        width,
+                        height,
+                        pixels: pixels.to_vec(),
+                    }
+                })
+            }
+
             Coding::TwoChannelBlocks => self.pixels(level, two_channels),
 
             Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => {
                 self.pixels(level, four_channels)
             }
 
-            Coding::FourBytes
-            | Coding::FourCurvedBytes
-            | Coding::SharedExponent
-            | Coding::LightBlocks => None,
+            Coding::SharedExponent | Coding::LightBlocks => None,
         }
     }
 
@@ -173,15 +184,18 @@ impl Texture {
     }
 
     pub fn unfolded(&self) -> Option<Coloured> {
-        if !matches!(
-            self.coding,
-            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks
-        ) {
-            return None;
-        }
+        let picture = match self.coding {
+            Coding::FourBytes | Coding::FourCurvedBytes => self.pixels_of(0)?,
+
+            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => {
+                self.pixels(0, four_channels)?
+            }
+
+            Coding::TwoChannelBlocks | Coding::SharedExponent | Coding::LightBlocks => return None,
+        };
 
         Some(Coloured {
-            picture: self.pixels(0, four_channels)?,
+            picture,
             colours: self.colours,
         })
     }

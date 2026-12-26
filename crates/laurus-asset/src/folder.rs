@@ -14,6 +14,9 @@ pub const MOST_BYTES: u64 = 4 << 30;
 pub const INLINE: &str = "data:";
 const INLINE_CODING: &str = ";base64,";
 const SAID_OF_A_SIDE: &[u8] = b"most across";
+const SAID_TO_TURN_GREEN: &[u8] = b"turns green";
+const SAID_AS_NUMBERS: &[u8] = b"as numbers";
+const SAID_NOT_TO_PACK: &[u8] = b"unpacked";
 
 pub struct Folder {
     path: PathBuf,
@@ -83,11 +86,28 @@ pub fn length_and_time_of(file: &Path) -> Vec<u8> {
 }
 
 pub fn what_is_asked_of(picture: &Path) -> Vec<u8> {
-    Tailored::of(picture)
-        .most_across
-        .map_or_else(Vec::new, |most| {
-            [SAID_OF_A_SIDE, &most.to_le_bytes()].concat()
-        })
+    let says = Tailored::of(picture);
+    let mut stamp = Vec::new();
+
+    if let Some(most) = says.most_across {
+        stamp.extend(SAID_OF_A_SIDE);
+        stamp.extend(most.to_le_bytes());
+    }
+
+    if says.turns_green == Some(true) {
+        stamp.extend(SAID_TO_TURN_GREEN);
+    }
+
+    if let Some(as_numbers) = says.as_numbers {
+        stamp.extend(SAID_AS_NUMBERS);
+        stamp.push(u8::from(as_numbers));
+    }
+
+    if says.packs == Some(false) {
+        stamp.extend(SAID_NOT_TO_PACK);
+    }
+
+    stamp
 }
 
 impl Folder {

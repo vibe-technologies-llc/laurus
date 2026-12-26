@@ -104,13 +104,18 @@ impl Bumps {
         match (self.finish, coding) {
             (Finish::Roughness(_), Coding::TwoChannelBlocks) => Some(0),
 
-            (Finish::Roughness(_), Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks) => {
-                Some(1)
-            }
+            (
+                Finish::Roughness(_),
+                Coding::FourBytes | Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks,
+            ) => Some(1),
 
-            (Finish::Gloss(_), Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks) => {
-                Some(3)
-            }
+            (
+                Finish::Gloss(_),
+                Coding::FourBytes
+                | Coding::FourCurvedBytes
+                | Coding::FourChannelBlocks
+                | Coding::FourCurvedChannelBlocks,
+            ) => Some(3),
 
             _ => None,
         }

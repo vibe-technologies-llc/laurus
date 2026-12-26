@@ -25,6 +25,7 @@ use crate::{
     loose_sheet::LooseSheet,
     picture::{Coloured, Picture, decoded, size_of_a_picture},
     stored::Kind,
+    tailored::Tailored,
 };
 
 const ACROSS_AND_DOWN_IN_A_DDS: [usize; 2] = [16, 12];
@@ -56,6 +57,99 @@ pub(crate) struct Level {
     pub width: u32,
     pub height: u32,
     pub texels: Vec<[f32; 4]>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) most_across: Option<u32>,
+    pub(crate) turns_green: bool,
+    pub(crate) as_numbers: Option<bool>,
+    pub(crate) unpacked: bool,
+}
+
+impl Asked {
+    pub(crate) const NOTHING: Self = Self {
+        most_across: None,
+        turns_green: false,
+        as_numbers: None,
+        unpacked: false,
+    };
+
+    pub(crate) fn of(says: Tailored, read_as: ReadAs, source: &[u8], is_loose: bool) -> Self {
+        let is_wider = |most: u32| longest_side_of(source).is_none_or(|side| side > most);
+
+        Self {
+            most_across: says
+                .most_across
+                .filter(|most| !is_loose && read_as.cells == Cells::Whole && is_wider(*most)),
+            turns_green: says.turns_green == Some(true) && read_as.role == Role::Normal,
+            as_numbers: match (read_as.role, says.as_numbers) {
+                (Role::Colour | Role::CutColour { .. }, Some(true)) => Some(true),
+                (Role::Data, Some(false)) => Some(false),
+                _ => None,
+            },
+            unpacked: says.packs == Some(false),
+        }
+    }
+
+    pub(crate) const fn does_nothing(self) -> bool {
+        self.most_across.is_none()
+            && !self.turns_green
+            && self.as_numbers.is_none()
+            && !self.unpacked
+    }
+
+    pub(crate) const fn is_only_held_to(self) -> Option<u32> {
+        if !self.turns_green && self.as_numbers.is_none() && !self.unpacked {
+            self.most_across
+        } else {
+            None
+        }
+    }
+
+    pub(crate) const fn is_a_colour(self, role: Role) -> bool {
+        match (role, self.as_numbers) {
+            (Role::Colour | Role::CutColour { .. }, Some(true)) => false,
+            (Role::Data, Some(false)) => true,
+            (Role::Colour | Role::CutColour { .. }, _) => true,
+            _ => false,
+        }
+    }
+
+    pub(crate) const fn tags(self, read_as: ReadAs) -> Tags {
+        if self.is_a_colour(read_as.role) {
+            read_as.tags
+        } else {
+            Tags::PassedOver
+        }
+    }
+
+    pub(crate) const fn coding(self, role: Role) -> Coding {
+        let is_colour = self.is_a_colour(role);
+
+        match (role, self.unpacked) {
+            (_, false) if is_colour => Coding::FourCurvedChannelBlocks,
+            (_, true) if is_colour => Coding::FourCurvedBytes,
+
+            (Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion, false) => {
+                Coding::TwoChannelBlocks
+            }
+
+            (Role::Colour | Role::CutColour { .. } | Role::Data, false) => {
+                Coding::FourChannelBlocks
+            }
+
+            (_, true) => Coding::FourBytes,
+        }
+    }
+
+    pub(crate) const fn coding_of_blocks(self, role: Role, given: Coding) -> Coding {
+        match (self.is_a_colour(role), given) {
+            (true, Coding::FourChannelBlocks) => Coding::FourCurvedChannelBlocks,
+            (false, Coding::FourCurvedChannelBlocks) => Coding::FourChannelBlocks,
+            (_, given) => given,
+        }
+    }
 }
 
 impl Texture {
@@ -96,38 +190,16 @@ impl Role {
         }
     }
 
+    #[cfg(test)]
     const fn coding(self) -> Coding {
-        match self {
-            Self::Colour | Self::CutColour { .. } => Coding::FourCurvedChannelBlocks,
-
-            Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion => {
-                Coding::TwoChannelBlocks
-            }
-
-            Self::Data => Coding::FourChannelBlocks,
-        }
+        Asked::NOTHING.coding(self)
     }
 
-    const fn coding_of_blocks(self, given: Coding) -> Coding {
-        match (self, given) {
-            (Self::Colour | Self::CutColour { .. }, Coding::FourChannelBlocks) => {
-                Coding::FourCurvedChannelBlocks
-            }
-
-            (
-                Self::Normal | Self::RoughnessAndMetalness | Self::Occlusion | Self::Data,
-                Coding::FourCurvedChannelBlocks,
-            ) => Coding::FourChannelBlocks,
-
-            (_, given) => given,
-        }
-    }
-
-    fn opened(self, pixel: [u8; 4], curve: &[f32; 256]) -> [f32; 4] {
+    fn opened_as(self, is_colour: bool, pixel: [u8; 4], curve: &[f32; 256]) -> [f32; 4] {
         let plain = pixel.map(|part| f32::from(part) / 255.0);
 
         match self {
-            Self::Colour | Self::CutColour { .. } => [
+            _ if is_colour => [
                 curve[usize::from(pixel[0])],
                 curve[usize::from(pixel[1])],
                 curve[usize::from(pixel[2])],
@@ -143,19 +215,20 @@ impl Role {
 
             Self::RoughnessAndMetalness => [plain[1], plain[2], 0.0, 1.0],
             Self::Occlusion => [plain[0], 0.0, 0.0, 1.0],
-            Self::Data => plain,
+            Self::Colour | Self::CutColour { .. } | Self::Data => plain,
         }
     }
 
-    const fn weighs_by_alpha(self) -> bool {
-        matches!(self, Self::Colour | Self::CutColour { .. })
+    #[cfg(test)]
+    fn opened(self, pixel: [u8; 4], curve: &[f32; 256]) -> [f32; 4] {
+        self.opened_as(Asked::default().is_a_colour(self), pixel, curve)
     }
 
-    fn closed(self, texel: [f32; 4]) -> [u8; 4] {
+    fn closed_as(self, coding: Coding, is_colour: bool, texel: [f32; 4]) -> [u8; 4] {
         let stepped = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
 
         match self {
-            Self::Colour | Self::CutColour { .. } => {
+            _ if is_colour => {
                 let curved =
                     |part: f32| stepped(Transfer::Srgb.encoded(f64::from(part.max(0.0))) as f32);
 
@@ -171,21 +244,35 @@ impl Role {
                 let length = (texel[0] * texel[0] + texel[1] * texel[1] + texel[2] * texel[2])
                     .sqrt()
                     .max(f32::MIN_POSITIVE);
+                let out = if coding == Coding::FourBytes {
+                    stepped(texel[2] / length * 0.5 + 0.5)
+                } else {
+                    0
+                };
 
                 [
                     stepped(texel[0] / length * 0.5 + 0.5),
                     stepped(texel[1] / length * 0.5 + 0.5),
-                    0,
+                    out,
                     255,
                 ]
+            }
+
+            Self::RoughnessAndMetalness if coding == Coding::FourBytes => {
+                [0, stepped(texel[0]), stepped(texel[1]), 255]
             }
 
             Self::RoughnessAndMetalness | Self::Occlusion => {
                 [stepped(texel[0]), stepped(texel[1]), 0, 255]
             }
 
-            Self::Data => texel.map(stepped),
+            Self::Colour | Self::CutColour { .. } | Self::Data => texel.map(stepped),
         }
+    }
+
+    #[cfg(test)]
+    fn closed(self, texel: [f32; 4]) -> [u8; 4] {
+        self.closed_as(self.coding(), Asked::default().is_a_colour(self), texel)
     }
 }
 
@@ -364,19 +451,43 @@ pub fn in_blocks(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) ->
         .into_flattened()
 }
 
-fn closed(level: &Level, role: Role) -> Vec<[u8; 4]> {
+fn stored_level(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
+    if coding.is_in_blocks() {
+        in_blocks(coding, width, height, pixels)
+    } else {
+        pixels.as_flattened().to_vec()
+    }
+}
+
+fn turn_green(pixels: &mut [[u8; 4]]) {
+    for pixel in pixels {
+        pixel[1] = 255 - pixel[1];
+    }
+}
+
+fn closed(level: &Level, role: Role, coding: Coding, is_colour: bool) -> Vec<[u8; 4]> {
     level
         .texels
         .par_iter()
         .with_min_len(LEVELS_AT_ONCE)
-        .map_init(|| span("close a level"), |_, texel| role.closed(*texel))
+        .map_init(
+            || span("close a level"),
+            |_, texel| role.closed_as(coding, is_colour, *texel),
+        )
         .collect()
 }
 
-fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>>) -> Texture {
+fn cooked_as(
+    picture: &Picture,
+    role: Role,
+    asked: Asked,
+    most_levels: u32,
+    over: Option<Over<'_>>,
+) -> Texture {
     let curve: [f32; 256] =
         std::array::from_fn(|step| Transfer::Srgb.decoded(step as f64 / 255.0) as f32);
-    let coding = role.coding();
+    let is_colour = asked.is_a_colour(role);
+    let coding = asked.coding(role);
     let Picture {
         width,
         height,
@@ -396,21 +507,27 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>
             Role::Colour | Role::CutColour { .. } | Role::Data => Cow::Borrowed(pixels),
             Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion => pixels
                 .par_iter()
-                .map(|pixel| role.closed(role.opened(*pixel, &curve)))
+                .map(|pixel| {
+                    role.closed_as(coding, is_colour, role.opened_as(is_colour, *pixel, &curve))
+                })
                 .collect(),
         };
 
-        in_blocks(coding, width, height, &texels)
+        stored_level(coding, width, height, &texels)
     };
 
     let mut levels = vec![finest];
-    let mut level = halved(width, height, role.weighs_by_alpha(), |x, y| {
-        role.opened(pixels[y as usize * width as usize + x as usize], &curve)
+    let mut level = halved(width, height, is_colour, |x, y| {
+        role.opened_as(
+            is_colour,
+            pixels[y as usize * width as usize + x as usize],
+            &curve,
+        )
     });
     let mut leans = over.and_then(|over| Leans::of(over, coding));
 
     for _ in 1..Coding::most_levels(width, height).min(most_levels) {
-        let mut pixels = closed(&level, role);
+        let mut pixels = closed(&level, role, coding, is_colour);
 
         if let Some((below, share)) = share {
             keep_the_share(&mut pixels, below, share);
@@ -420,10 +537,8 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>
             leans.widen(&mut pixels, (level.width, level.height));
         }
 
-        levels.push(in_blocks(coding, level.width, level.height, &pixels));
-        level = halved(level.width, level.height, role.weighs_by_alpha(), |x, y| {
-            level.at(x, y)
-        });
+        levels.push(stored_level(coding, level.width, level.height, &pixels));
+        level = halved(level.width, level.height, is_colour, |x, y| level.at(x, y));
     }
 
     Texture {
@@ -436,36 +551,32 @@ fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>
     }
 }
 
+#[cfg(test)]
+fn cooked(picture: &Picture, role: Role, most_levels: u32, over: Option<Over<'_>>) -> Texture {
+    cooked_as(picture, role, Asked::default(), most_levels, over)
+}
+
 fn cooked_in_cells(
     picture: &Picture,
     ReadAs { role, cells, .. }: ReadAs,
+    asked: Asked,
     over: Option<Over<'_>>,
 ) -> Texture {
     match laid_out(picture, cells) {
         Some((picture, laid, levels)) => Texture {
             laid: Some(laid),
-            ..cooked(&picture, role, levels, None)
+            ..cooked_as(&picture, role, asked, levels, None)
         },
 
-        None => cooked(picture, role, u32::MAX, over),
+        None => cooked_as(picture, role, asked, u32::MAX, over),
     }
 }
 
-fn heeded(read_as: ReadAs) -> Tags {
-    match read_as.role {
-        Role::Colour | Role::CutColour { .. } => read_as.tags,
-
-        Role::Normal | Role::RoughnessAndMetalness | Role::Occlusion | Role::Data => {
-            Tags::PassedOver
-        }
-    }
-}
-
-fn levels_are_ours_to_make(blocks: &Texture, read_as: ReadAs, tags: Tags) -> bool {
+fn levels_are_ours_to_make(blocks: &Texture, read_as: ReadAs, tags: Tags, asked: Asked) -> bool {
     let holds_cells = read_as.cells != Cells::Whole;
     let changes_space = tags == Tags::IntoTheWorkingSpace && blocks.colours != ColoursIn::Working;
 
-    holds_cells || changes_space
+    holds_cells || changes_space || asked.turns_green || asked.unpacked
 }
 
 pub(crate) fn is_in_blocks(bytes: &[u8]) -> bool {
@@ -535,14 +646,27 @@ fn clear_of(role: Role) -> [u8; 4] {
     }
 }
 
-fn held_loose(bytes: &[u8], colour: &[u8], role: Role, tags: Tags) -> Result<Held> {
+fn held_loose(
+    bytes: &[u8],
+    colour: &[u8],
+    role: Role,
+    tags: Tags,
+    turns_green: bool,
+) -> Result<Held> {
     let loose = LooseSheet::of_a_source(colour)?;
 
     if is_in_blocks(bytes) {
         return Err(Error::LooseSheetInBlocks);
     }
 
-    let Coloured { picture, colours } = pictured(bytes, tags)?;
+    let Coloured {
+        mut picture,
+        colours,
+    } = pictured(bytes, tags)?;
+
+    if turns_green {
+        turn_green(&mut picture.pixels);
+    }
 
     Ok(Held::Picture(Coloured {
         picture: loose.laid(&picture, clear_of(role))?,
@@ -556,12 +680,30 @@ impl Texture {
         colour: &[u8],
         read_as: impl Into<ReadAs>,
     ) -> Result<Self> {
+        Self::from_a_loose_sheet_as(bytes, colour, read_as, Asked::NOTHING)
+    }
+
+    pub(crate) fn from_a_loose_sheet_as(
+        bytes: &[u8],
+        colour: &[u8],
+        read_as: impl Into<ReadAs>,
+        asked: Asked,
+    ) -> Result<Self> {
         let read_as = read_as.into();
-        let tags = heeded(read_as);
+        let tags = asked.tags(read_as);
 
-        let held = held_loose(bytes, colour, read_as.role, tags)?;
+        let held = held_loose(bytes, colour, read_as.role, tags, asked.turns_green)?;
 
-        Ok(Self::of_held(held, read_as, tags, None))
+        Ok(Self::of_held(
+            held,
+            read_as,
+            tags,
+            Asked {
+                turns_green: false,
+                ..asked
+            },
+            None,
+        ))
     }
 
     pub fn from_source(bytes: &[u8], read_as: impl Into<ReadAs>) -> Result<Self> {
@@ -573,30 +715,53 @@ impl Texture {
         read_as: impl Into<ReadAs>,
         over: Option<Over<'_>>,
     ) -> Result<Self> {
+        Self::from_source_as(bytes, read_as, over, Asked::NOTHING)
+    }
+
+    pub(crate) fn from_source_as(
+        bytes: &[u8],
+        read_as: impl Into<ReadAs>,
+        over: Option<Over<'_>>,
+        asked: Asked,
+    ) -> Result<Self> {
         let read_as = read_as.into();
-        let tags = heeded(read_as);
+        let tags = asked.tags(read_as);
 
         let held = held_in(bytes, read_as.cells, tags)?;
 
-        Ok(Self::of_held(held, read_as, tags, over))
+        Ok(Self::of_held(held, read_as, tags, asked, over))
     }
 
-    fn of_held(held: Held, read_as: ReadAs, tags: Tags, over: Option<Over<'_>>) -> Self {
+    fn of_held(
+        held: Held,
+        read_as: ReadAs,
+        tags: Tags,
+        asked: Asked,
+        over: Option<Over<'_>>,
+    ) -> Self {
         let role = read_as.role;
 
         let given = match &held {
-            Held::Blocks(texture) if matches!(read_as.cells, Cells::Adjoining(_)) => texture
-                .levels
-                .first()
-                .cloned()
-                .zip(Some(role.coding_of_blocks(texture.coding))),
+            Held::Blocks(texture)
+                if matches!(read_as.cells, Cells::Adjoining(_))
+                    && !asked.turns_green
+                    && !asked.unpacked =>
+            {
+                texture
+                    .levels
+                    .first()
+                    .cloned()
+                    .zip(Some(asked.coding_of_blocks(role, texture.coding)))
+            }
 
             Held::Blocks(_) | Held::Picture(_) => None,
         };
         let held = match held {
-            Held::Blocks(texture) if levels_are_ours_to_make(&texture, read_as, tags) => texture
-                .unfolded_for(role)
-                .map_or(Held::Blocks(texture), Held::Picture),
+            Held::Blocks(texture) if levels_are_ours_to_make(&texture, read_as, tags, asked) => {
+                texture
+                    .unfolded_for(role)
+                    .map_or(Held::Blocks(texture), Held::Picture)
+            }
 
             held => held,
         };
@@ -604,7 +769,7 @@ impl Texture {
         match held {
             Held::Blocks(texture) => {
                 let mut texture = Self {
-                    coding: role.coding_of_blocks(texture.coding),
+                    coding: asked.coding_of_blocks(role, texture.coding),
                     colours: if tags == Tags::PassedOver {
                         ColoursIn::Bt709
                     } else {
@@ -621,7 +786,10 @@ impl Texture {
             }
 
             Held::Picture(picture) => {
-                let Coloured { picture, colours } = match tags {
+                let Coloured {
+                    mut picture,
+                    colours,
+                } = match tags {
                     Tags::PassedOver => Coloured {
                         colours: ColoursIn::Bt709,
                         ..picture
@@ -631,7 +799,11 @@ impl Texture {
                     Tags::IntoTheWorkingSpace => picture.kept_in(ColoursIn::Working),
                 };
 
-                let mut cooked = cooked_in_cells(&picture, read_as, over);
+                if asked.turns_green {
+                    turn_green(&mut picture.pixels);
+                }
+
+                let mut cooked = cooked_in_cells(&picture, read_as, asked, over);
 
                 if let Some((finest, coding)) = given
                     && coding == cooked.coding
@@ -645,7 +817,12 @@ impl Texture {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn held_to(self, most: u32, role: Role) -> Self {
+        self.held_to_as(most, role, Asked::default())
+    }
+
+    pub(crate) fn held_to_as(self, most: u32, role: Role, asked: Asked) -> Self {
         let has_too_few_levels = {
             let coarsest = self.levels.len().saturating_sub(1) as u32;
             let (width, height) = Coding::level_of(self.width, self.height, coarsest);
@@ -658,7 +835,7 @@ impl Texture {
         {
             Self {
                 colours,
-                ..cooked(&picture, role, u32::MAX, None)
+                ..cooked_as(&picture, role, asked, u32::MAX, None)
             }
         } else {
             self

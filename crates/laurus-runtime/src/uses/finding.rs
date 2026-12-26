@@ -170,6 +170,11 @@ pub enum Finding {
         across: u32,
         most: u32,
     },
+    GreenNotTurnedOver,
+    RoleNotChanged {
+        as_numbers: bool,
+    },
+    NotPackedInBlocks,
     KeptInStepWithItsFilm,
     QuietAllThrough {
         under: f64,
@@ -226,6 +231,9 @@ impl Finding {
             | Self::ARuleNamesNothing { .. }
             | Self::ARuleMeansNothing { .. }
             | Self::NotHeldTo { .. }
+            | Self::GreenNotTurnedOver
+            | Self::RoleNotChanged { .. }
+            | Self::NotPackedInBlocks
             | Self::KeptInStepWithItsFilm
             | Self::QuietAllThrough { .. } => false,
         }
@@ -410,6 +418,21 @@ impl fmt::Display for Finding {
             Self::NotHeldTo { across, most } => write!(
                 formatter,
                 "is {across} texels across and stays so: where it is named its texels are counted, and it is not held to {most}"
+            ),
+
+            Self::GreenNotTurnedOver => formatter.write_str(
+                "is asked to have its green turned over, and is not read as a normal map",
+            ),
+
+            Self::RoleNotChanged { as_numbers: true } => {
+                formatter.write_str("is asked to be read as numbers, and is not read as colour")
+            }
+
+            Self::RoleNotChanged { as_numbers: false } => formatter
+                .write_str("is asked to be read as colour, and is not read as plain numbers"),
+
+            Self::NotPackedInBlocks => formatter.write_str(
+                "is asked not to be packed into blocks, and is never packed where it is named",
             ),
 
             Self::KeptInStepWithItsFilm => {

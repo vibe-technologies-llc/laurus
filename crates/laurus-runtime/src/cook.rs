@@ -55,6 +55,7 @@ pub struct OnItsShelf {
     pub path: PathBuf,
     pub packed_as: PathBuf,
     pub textures: Vec<PathBuf>,
+    pub pictures: Vec<(PathBuf, PathBuf)>,
     pub pieces: Vec<PathBuf>,
     pub note: Option<(String, Vec<u8>)>,
     pub made: Made,
@@ -87,6 +88,12 @@ pub struct CookedAhead {
 
 struct Shelved {
     path: PathBuf,
+    made: Made,
+}
+
+struct WorkedSurface {
+    path: PathBuf,
+    pictures: Vec<(PathBuf, PathBuf)>,
     made: Made,
 }
 
@@ -183,7 +190,7 @@ impl ToCook {
             .collect()
     }
 
-    fn worked_out(code: &Code, library: &Library) -> Result<(PathBuf, Vec<PathBuf>, Made)> {
+    fn worked_out(code: &Code, library: &Library) -> Result<WorkedSurface> {
         let looked = Workshop::of_this_process().works_out(
             &code.named,
             Texts {
@@ -213,8 +220,13 @@ impl ToCook {
             let cooked = library
                 .picture(path, role)
                 .map_err(|source| Error::Asset { source })?;
+            let path = library.path_of_picture(&cooked.name);
 
-            beside.push(library.path_of_picture(&cooked.name));
+            let packed_as = cooked
+                .unheld
+                .map_or_else(|| path.clone(), |name| library.path_of_picture(&name));
+
+            beside.push((packed_as, path));
 
             if cooked.made == Made::JustNow {
                 made = Made::JustNow;
@@ -235,7 +247,11 @@ impl ToCook {
             of_its_pack().unwrap_or(own)
         };
 
-        Ok((path, beside, made))
+        Ok(WorkedSurface {
+            path,
+            pictures: beside,
+            made,
+        })
     }
 
     fn cooked(&self, library: &Library) -> Result<OnItsShelf> {
@@ -244,6 +260,7 @@ impl ToCook {
         let asset = |source| Error::Asset { source };
 
         let mut pieces = Vec::new();
+        let mut pictures = Vec::new();
         let mut packed_as = None;
         let mut note = None;
 
@@ -297,7 +314,13 @@ impl ToCook {
                 )
             }
 
-            Is::Surface(code) => Self::worked_out(code, library)?,
+            Is::Surface(code) => {
+                let worked = Self::worked_out(code, library)?;
+
+                pictures = worked.pictures;
+
+                (worked.path, Vec::new(), worked.made)
+            }
 
             Is::Sound(says) => {
                 let cooked = sound_cooked(&self.path, *says, library)?;
@@ -310,6 +333,7 @@ impl ToCook {
             packed_as: packed_as.unwrap_or_else(|| path.clone()),
             path,
             textures,
+            pictures,
             pieces,
             note,
             made,
@@ -320,7 +344,11 @@ impl ToCook {
 
 impl OnItsShelf {
     pub fn files(&self) -> impl Iterator<Item = &PathBuf> {
-        self.textures.iter().chain(&self.pieces).chain([&self.path])
+        self.textures
+            .iter()
+            .chain(self.pictures.iter().map(|(_, path)| path))
+            .chain(&self.pieces)
+            .chain([&self.path])
     }
 }
 

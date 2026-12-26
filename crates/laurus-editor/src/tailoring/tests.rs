@@ -240,5 +240,69 @@ fn the_page_of_a_sound_shows_what_suits_a_sound_and_changes_nothing_by_being_sho
     assert!(shows("-50 dB, by brought.toml"), "{words:?}");
     assert!(shows(brought::said_of(Field::LoopsOver)), "{words:?}");
     assert!(!shows(brought::said_of(Field::MostAcross)), "{words:?}");
+    assert!(!shows(brought::said_of(Field::TurnsGreen)), "{words:?}");
+    assert!(!shows(brought::said_of(Field::AsNumbers)), "{words:?}");
+    assert!(!shows(brought::said_of(Field::Packs)), "{words:?}");
     assert!(!benched.document().is_unsaved());
+}
+
+#[test]
+fn the_page_of_a_picture_shows_its_four_fields_and_writes_and_undoes_them() {
+    const ROCKS: &str = "sounds/rocks.png";
+
+    let mut benched = Benched::set_up();
+    let context = Context::default();
+    let mut words = Vec::new();
+    let game = benched.scratch.path("game");
+
+    fs::write(game.join(ROCKS), b"a picture").expect("a picture");
+    look::dressed(&context);
+    benched.bench.opens_what_is_asked_of(ROCKS);
+
+    for _ in 0..3 {
+        let bench = &mut benched.bench;
+        let mut shown = context.run_ui(egui::RawInput::default(), |ui| brought::show(ui, bench));
+
+        words.clear();
+        shown.textures_delta.clear();
+
+        for clipped in &shown.shapes {
+            words_in(&clipped.shape, &mut words);
+        }
+    }
+
+    let shows = |said: &str| words.iter().any(|word| word == said);
+
+    for field in [
+        Field::MostAcross,
+        Field::TurnsGreen,
+        Field::AsNumbers,
+        Field::Packs,
+    ] {
+        assert!(shows(brought::said_of(field)), "{field:?}: {words:?}");
+    }
+
+    assert!(!shows(brought::said_of(Field::Mono)), "{words:?}");
+
+    let asked = Tailored {
+        turns_green: Some(true),
+        as_numbers: Some(false),
+        packs: Some(false),
+        ..Tailored::default()
+    };
+
+    benched.bench.asks_of_the_file(asked, None);
+    benched.document().save().expect("it is saved");
+
+    let beside = benched.rules();
+
+    assert_eq!(
+        Rules::at(&beside).expect("rules").say_of("rocks.png"),
+        asked
+    );
+
+    benched.document().undo();
+
+    assert_eq!(benched.says(), Tailored::default());
+    assert!(benched.document().is_unsaved());
 }

@@ -85,10 +85,10 @@ impl Source {
         }
     }
 
-    fn most_across(&self) -> Option<u32> {
+    fn tailored(&self) -> Tailored {
         match self {
-            Self::File(path) => Tailored::of(path).most_across,
-            Self::Within(_) => None,
+            Self::File(path) => Tailored::of(path),
+            Self::Within(_) => Tailored::default(),
         }
     }
 
@@ -286,25 +286,52 @@ fn leaning(heights: &Picture) -> Picture {
 }
 
 impl Drawn {
-    pub fn most_across(&self) -> Option<u32> {
-        let sources: Vec<&Source> = match self {
-            Self::AsItIs(source) | Self::ReliefOfEitherKind(source) => vec![source],
+    pub fn tailored(&self) -> Tailored {
+        match self {
+            Self::AsItIs(source) | Self::ReliefOfEitherKind(source) => source.tailored(),
 
-            Self::Finish { rough, metal } => [rough, metal]
-                .into_iter()
-                .flatten()
-                .map(|channel| &channel.source)
-                .collect(),
+            Self::Finish { rough, metal } => {
+                let each: Vec<Tailored> = [rough, metal]
+                    .into_iter()
+                    .flatten()
+                    .map(|channel| channel.source.tailored())
+                    .collect();
 
-            Self::CutOut { colour, covers } => colour.iter().chain([&covers.source]).collect(),
-        };
+                Tailored {
+                    most_across: each
+                        .iter()
+                        .map(|says| says.most_across)
+                        .collect::<Option<Vec<u32>>>()
+                        .and_then(|sides| sides.into_iter().max()),
+                    packs: each
+                        .iter()
+                        .any(|says| says.packs == Some(false))
+                        .then_some(false),
+                    ..Tailored::default()
+                }
+            }
 
-        sources
-            .into_iter()
-            .map(Source::most_across)
-            .collect::<Option<Vec<u32>>>()?
-            .into_iter()
-            .max()
+            Self::CutOut { colour, covers } => {
+                let of_colour = colour.as_ref().map(Source::tailored);
+                let of_covers = covers.source.tailored();
+
+                let each: Vec<Tailored> = of_colour.into_iter().chain([of_covers]).collect();
+
+                Tailored {
+                    most_across: each
+                        .iter()
+                        .map(|says| says.most_across)
+                        .collect::<Option<Vec<u32>>>()
+                        .and_then(|sides| sides.into_iter().max()),
+                    as_numbers: of_colour.and_then(|says| says.as_numbers),
+                    packs: each
+                        .iter()
+                        .any(|says| says.packs == Some(false))
+                        .then_some(false),
+                    ..Tailored::default()
+                }
+            }
+        }
     }
 
     pub fn bytes(&self) -> Result<Vec<u8>> {

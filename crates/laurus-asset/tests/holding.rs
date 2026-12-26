@@ -1,4 +1,5 @@
-use laurus_asset::{BROUGHT, Cells, Library, ReadAs, Role, Since, imported};
+use laurus_asset::{BROUGHT, Cells, Library, ReadAs, Role, RoughnessIn, Since, Surface, imported};
+use laurus_color::ColoursIn;
 use laurus_core::Coding;
 use serde_json::json;
 
@@ -7,6 +8,7 @@ use crate::{
     importing::{Bench, square},
 };
 
+const BC5: u32 = 83;
 const BC7: u32 = 98;
 
 fn picture(width: u32, height: u32) -> Vec<u8> {
@@ -28,7 +30,7 @@ fn picture(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-fn dds_of_one_level(width: u32, height: u32, blocks: &[u8]) -> Vec<u8> {
+fn dds_of_one_level(width: u32, height: u32, format: u32, blocks: &[u8]) -> Vec<u8> {
     let mut bytes = b"DDS ".to_vec();
 
     bytes.resize(148, 0);
@@ -38,7 +40,7 @@ fn dds_of_one_level(width: u32, height: u32, blocks: &[u8]) -> Vec<u8> {
         (16, width),
         (28, 1),
         (84, u32::from_le_bytes(*b"DX10")),
-        (128, BC7),
+        (128, format),
         (132, 3),
         (140, 1),
     ] {
@@ -50,10 +52,60 @@ fn dds_of_one_level(width: u32, height: u32, blocks: &[u8]) -> Vec<u8> {
     bytes
 }
 
+fn png_of(width: u32, height: u32, pixels: &[[u8; 4]], cicp: Option<[u8; 4]>) -> Vec<u8> {
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+
+    let mut writer = encoder.write_header().expect("a header");
+
+    if let Some(cicp) = cicp {
+        writer
+            .write_chunk(png::chunk::ChunkType(*b"cICP"), &cicp)
+            .expect("cICP");
+    }
+
+    writer
+        .write_image_data(pixels.as_flattened())
+        .expect("pixels");
+    drop(writer);
+
+    bytes
+}
+
+fn rule_of(named: &str, body: &str) -> String {
+    format!("laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"{named}\"\n{body}\n")
+}
+
 fn held_to(most: u32, named: &str) -> String {
-    format!(
-        "laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"{named}\"\nmost_across = {most}\n"
-    )
+    rule_of(named, &format!("most_across = {most}"))
+}
+
+fn first_texel_of(coding: Coding, bytes: &[u8]) -> [u8; 4] {
+    match coding {
+        Coding::FourBytes | Coding::FourCurvedBytes => bytes[..4].try_into().expect("four bytes"),
+
+        Coding::TwoChannelBlocks => {
+            let mut pairs = [[0_u8; 2]; 16];
+
+            bcdec_rs::bc5(&bytes[..16], pairs.as_flattened_mut(), 8, false);
+
+            [pairs[0][0], pairs[0][1], 0, 255]
+        }
+
+        Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => {
+            let mut pixels = [[0_u8; 4]; 16];
+
+            bcdec_rs::bc7(&bytes[..16], pixels.as_flattened_mut(), 16);
+
+            pixels[0]
+        }
+
+        Coding::SharedExponent | Coding::LightBlocks => [0; 4],
+    }
 }
 
 #[test]
@@ -154,7 +206,7 @@ fn a_picture_in_blocks_with_no_level_that_fits_is_given_some() {
     let library = Library::in_folder(scratch.path("library"));
     let blocks = vec![0x55; 16 * 16 * 16];
 
-    let dds = scratch.write("rocks.dds", &dds_of_one_level(64, 64, &blocks));
+    let dds = scratch.write("rocks.dds", &dds_of_one_level(64, 64, BC7, &blocks));
 
     let whole = library.picture(&dds, Role::Colour).expect("a picture").it;
 
@@ -165,4 +217,332 @@ fn a_picture_in_blocks_with_no_level_that_fits_is_given_some() {
     assert_eq!((whole.width, whole.levels.len()), (64, 1));
     assert_eq!((held.width, held.height), (16, 16));
     assert_eq!(held.levels.len() as u32, Coding::most_levels(16, 16));
+}
+
+#[test]
+fn turning_green_over_flips_a_normal_map_and_its_levels_and_leaves_other_roles_alone() {
+    let scratch = Scratch::made();
+    let library = Library::in_folder(scratch.path("library"));
+    let leaning = [128_u8, 60, 232, 255];
+
+    let png = scratch.write("bumps.png", &png_of(8, 8, &vec![leaning; 64], None));
+
+    let as_normal = library.picture(&png, Role::Normal).expect("normal");
+    let as_colour = library.picture(&png, Role::Colour).expect("colour");
+
+    scratch.write(
+        BROUGHT,
+        rule_of("bumps.png", "turns_green = false").as_bytes(),
+    );
+
+    let unchanged = library.picture(&png, Role::Normal).expect("normal");
+
+    assert_eq!((unchanged.name, unchanged.unheld), (as_normal.name, None));
+
+    scratch.write(
+        BROUGHT,
+        rule_of("bumps.png", "turns_green = true").as_bytes(),
+    );
+
+    let turned = library.picture(&png, Role::Normal).expect("turned");
+    let colour_again = library.picture(&png, Role::Colour).expect("colour");
+
+    assert_ne!(turned.name, as_normal.name);
+    assert_eq!(turned.unheld, Some(as_normal.name));
+    assert_eq!(
+        (colour_again.name, colour_again.unheld),
+        (as_colour.name, None)
+    );
+
+    for level in 0..turned.it.levels.len() {
+        let before = first_texel_of(as_normal.it.coding, &as_normal.it.levels[level]);
+        let after = first_texel_of(turned.it.coding, &turned.it.levels[level]);
+
+        assert!(
+            before[0].abs_diff(after[0]) <= 2,
+            "level {level}: {before:?} {after:?}"
+        );
+        assert!(
+            after[1].abs_diff(255 - before[1]) <= 2,
+            "level {level}: {before:?} {after:?}"
+        );
+    }
+
+    let dds = scratch.write(
+        "bumps.dds",
+        &dds_of_one_level(8, 8, BC5, &as_normal.it.levels[0]),
+    );
+
+    scratch.write(
+        BROUGHT,
+        rule_of("bumps.dds", "turns_green = true").as_bytes(),
+    );
+
+    let turned_dds = library.picture(&dds, Role::Normal).expect("turned dds");
+
+    assert_eq!(turned_dds.it.levels.len() as u32, Coding::most_levels(8, 8));
+
+    for level in 0..turned_dds.it.levels.len() {
+        let after = first_texel_of(turned_dds.it.coding, &turned_dds.it.levels[level]);
+
+        assert!(
+            after[1].abs_diff(255 - leaning[1]) <= 2,
+            "level {level}: {after:?}"
+        );
+    }
+}
+
+#[test]
+fn reading_as_numbers_or_as_colour_switches_curve_and_primaries_without_touching_other_roles() {
+    const DISPLAY_P3: [u8; 4] = [12, 13, 0, 1];
+
+    let scratch = Scratch::made();
+    let library = Library::in_folder(scratch.path("library"));
+    let checkers: Vec<[u8; 4]> = (0..64)
+        .map(|at| {
+            if (at % 8 + at / 8) % 2 == 0 {
+                [255; 4]
+            } else {
+                [0, 0, 0, 255]
+            }
+        })
+        .collect();
+
+    let png = scratch.write("swatch.png", &png_of(8, 8, &checkers, Some(DISPLAY_P3)));
+
+    let colour = library.picture(&png, Role::Colour).expect("colour");
+    let data = library.picture(&png, Role::Data).expect("data");
+    let normal = library.picture(&png, Role::Normal).expect("normal");
+    let finish = library
+        .picture(&png, Role::RoughnessAndMetalness)
+        .expect("finish");
+    let occlusion = library.picture(&png, Role::Occlusion).expect("occlusion");
+
+    scratch.write(
+        BROUGHT,
+        rule_of("swatch.png", "as_numbers = true").as_bytes(),
+    );
+
+    let as_numbers = library.picture(&png, Role::Colour).expect("as numbers");
+    let data_still = library.picture(&png, Role::Data).expect("data");
+
+    assert_ne!(as_numbers.name, colour.name);
+    assert_eq!(as_numbers.unheld, Some(colour.name));
+    assert_eq!(as_numbers.it.coding, Coding::FourChannelBlocks);
+    assert_eq!(as_numbers.it.colours, ColoursIn::Bt709);
+    assert!(first_texel_of(as_numbers.it.coding, &as_numbers.it.levels[1])[0].abs_diff(128) <= 2);
+    assert_eq!((data_still.name, data_still.unheld), (data.name, None));
+
+    for (role, before) in [
+        (Role::Normal, normal.name),
+        (Role::RoughnessAndMetalness, finish.name),
+        (Role::Occlusion, occlusion.name),
+    ] {
+        let again = library.picture(&png, role).expect("unchanged");
+
+        assert_eq!((again.name, again.unheld), (before, None), "{role:?}");
+    }
+
+    scratch.write(
+        BROUGHT,
+        rule_of("swatch.png", "as_numbers = false").as_bytes(),
+    );
+
+    let as_colour = library.picture(&png, Role::Data).expect("as colour");
+    let colour_still = library.picture(&png, Role::Colour).expect("colour");
+
+    assert_ne!(as_colour.name, data.name);
+    assert_eq!(as_colour.unheld, Some(data.name));
+    assert_eq!(as_colour.it.coding, Coding::FourCurvedChannelBlocks);
+    assert_eq!(as_colour.it.colours, ColoursIn::DisplayP3);
+    assert!(first_texel_of(as_colour.it.coding, &as_colour.it.levels[1])[0].abs_diff(188) <= 2);
+    assert_eq!(
+        (colour_still.name, colour_still.unheld),
+        (colour.name, None)
+    );
+
+    for (role, before) in [
+        (Role::Normal, normal.name),
+        (Role::RoughnessAndMetalness, finish.name),
+        (Role::Occlusion, occlusion.name),
+    ] {
+        let again = library.picture(&png, role).expect("unchanged");
+
+        assert_eq!((again.name, again.unheld), (before, None), "{role:?}");
+    }
+}
+
+#[test]
+fn keeping_a_picture_unpacked_stores_its_texels_in_four_bytes_for_every_role() {
+    let scratch = Scratch::made();
+    let library = Library::in_folder(scratch.path("library"));
+    let pixel = [40_u8, 90, 200, 255];
+
+    let png = scratch.write("plain.png", &png_of(8, 8, &vec![pixel; 64], None));
+
+    let packed_colour = library.picture(&png, Role::Colour).expect("colour");
+
+    scratch.write(BROUGHT, rule_of("plain.png", "packs = true").as_bytes());
+
+    let same = library.picture(&png, Role::Colour).expect("colour");
+
+    assert_eq!((same.name, same.unheld), (packed_colour.name, None));
+
+    scratch.write(BROUGHT, rule_of("plain.png", "packs = false").as_bytes());
+
+    for (role, wanted_coding, finest, coarser) in [
+        (Role::Colour, Coding::FourCurvedBytes, pixel, pixel),
+        (
+            Role::CutColour { below: 128 },
+            Coding::FourCurvedBytes,
+            pixel,
+            [40, 90, 200, 128],
+        ),
+        (Role::Data, Coding::FourBytes, pixel, pixel),
+        (
+            Role::Occlusion,
+            Coding::FourBytes,
+            [40, 0, 0, 255],
+            [40, 0, 0, 255],
+        ),
+        (
+            Role::RoughnessAndMetalness,
+            Coding::FourBytes,
+            [0, 90, 200, 255],
+            [0, 90, 200, 255],
+        ),
+    ] {
+        let unpacked = library.picture(&png, role).expect("unpacked");
+
+        assert_eq!(unpacked.it.coding, wanted_coding, "{role:?}");
+        assert!(unpacked.unheld.is_some(), "{role:?}");
+        assert_eq!(
+            first_texel_of(unpacked.it.coding, &unpacked.it.levels[0]),
+            finest,
+            "{role:?}"
+        );
+        assert_eq!(
+            first_texel_of(unpacked.it.coding, &unpacked.it.levels[1]),
+            coarser,
+            "{role:?}"
+        );
+    }
+
+    let leaning = [128_u8, 60, 236, 255];
+    let normal_png = scratch.write("normal.png", &png_of(8, 8, &vec![leaning; 64], None));
+
+    scratch.write(
+        BROUGHT,
+        rule_of("normal.png", "turns_green = true\npacks = false").as_bytes(),
+    );
+
+    let normal = library.picture(&normal_png, Role::Normal).expect("normal");
+
+    assert_eq!(normal.it.coding, Coding::FourBytes);
+
+    for level in 0..normal.it.levels.len() {
+        let texel = first_texel_of(normal.it.coding, &normal.it.levels[level]);
+
+        assert!(texel[0].abs_diff(128) <= 1, "level {level}: {texel:?}");
+        assert!(texel[1].abs_diff(195) <= 1, "level {level}: {texel:?}");
+    }
+
+    let dds = scratch.write(
+        "plain.dds",
+        &dds_of_one_level(8, 8, BC7, &packed_colour.it.levels[0]),
+    );
+
+    scratch.write(BROUGHT, rule_of("plain.dds", "packs = false").as_bytes());
+
+    let unpacked_dds = library.picture(&dds, Role::Colour).expect("unpacked dds");
+
+    assert_eq!(unpacked_dds.it.coding, Coding::FourCurvedBytes);
+    assert_eq!(
+        unpacked_dds.it.levels.len() as u32,
+        Coding::most_levels(8, 8)
+    );
+}
+
+#[test]
+fn a_model_is_cooked_anew_when_a_linked_picture_gets_a_new_rule_and_not_for_its_usual_value() {
+    let bench = Bench::set_up();
+    let document = square(|document| {
+        document["images"] = json!([
+            { "uri": "colour.png" },
+            { "uri": "finish.png" },
+            { "uri": "normal.png" }
+        ]);
+        document["textures"] = json!([{ "source": 0 }, { "source": 1 }, { "source": 2 }]);
+        document["materials"] = json!([{
+            "pbrMetallicRoughness": {
+                "baseColorTexture": { "index": 0 },
+                "metallicRoughnessTexture": { "index": 1 }
+            },
+            "normalTexture": { "index": 2 }
+        }]);
+    });
+
+    let path = bench.scratch.write("box.gltf", document.as_bytes());
+
+    bench.scratch.write(
+        "colour.png",
+        &png_of(8, 8, &vec![[200, 100, 50, 255]; 64], None),
+    );
+    bench.scratch.write(
+        "finish.png",
+        &png_of(8, 8, &vec![[0, 120, 220, 255]; 64], None),
+    );
+    bench.scratch.write(
+        "normal.png",
+        &png_of(8, 8, &vec![[128, 60, 236, 255]; 64], None),
+    );
+
+    let baseline = imported(&path, &bench.library).expect("a model");
+
+    bench.scratch.write(
+        BROUGHT,
+        rule_of("*", "turns_green = false\npacks = true").as_bytes(),
+    );
+
+    let unchanged = imported(&path, &bench.library).expect("same model");
+
+    assert_eq!(unchanged.name, baseline.name);
+
+    bench.scratch.write(
+        BROUGHT,
+        (rule_of("colour.png", "as_numbers = true")
+            + "[[files]]\nnamed = \"finish.png\"\npacks = false\n"
+            + "[[files]]\nnamed = \"normal.png\"\nturns_green = true\npacks = false\n")
+            .as_bytes(),
+    );
+
+    let tailored = imported(&path, &bench.library).expect("tailored model");
+    let material = &tailored.it.materials[0];
+
+    let colour_texture = bench
+        .library
+        .texture(&tailored.it.textures[material.colour.texture.expect("colour") as usize])
+        .expect("colour texture");
+    let (finish_index, roughness_in) = match material.surface {
+        Surface::MetalAndRoughness {
+            texture: Some(texture),
+            ..
+        } => texture,
+        _ => panic!("expected metal and roughness texture"),
+    };
+    let finish_texture = bench
+        .library
+        .texture(&tailored.it.textures[finish_index as usize])
+        .expect("finish texture");
+    let normal_texture = bench
+        .library
+        .texture(&tailored.it.textures[material.relief.texture.expect("normal") as usize])
+        .expect("normal texture");
+
+    assert_ne!(tailored.name, baseline.name);
+    assert_eq!(colour_texture.coding, Coding::FourChannelBlocks);
+    assert_eq!(finish_texture.coding, Coding::FourBytes);
+    assert_eq!(roughness_in, RoughnessIn::Green);
+    assert_eq!(normal_texture.coding, Coding::FourBytes);
+    assert!(first_texel_of(normal_texture.coding, &normal_texture.levels[0])[1].abs_diff(195) <= 1);
 }

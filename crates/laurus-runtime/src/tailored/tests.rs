@@ -5,6 +5,7 @@ use std::{
 };
 
 use laurus_asset::{BROUGHT, Layout, Library, Made, Pack, Role, Since, files};
+use laurus_core::Coding;
 use laurus_fuzz::Scratch;
 use parking_lot::Mutex;
 
@@ -55,6 +56,10 @@ struct Ruled {
 }
 
 fn picture(side: u32, grey: u8) -> Vec<u8> {
+    picture_of(side, [grey; 3])
+}
+
+fn picture_of(side: u32, pixel: [u8; 3]) -> Vec<u8> {
     let mut bytes = Vec::new();
 
     let mut encoder = png::Encoder::new(&mut bytes, side, side);
@@ -62,7 +67,15 @@ fn picture(side: u32, grey: u8) -> Vec<u8> {
     encoder.set_color(png::ColorType::Rgb);
     encoder
         .write_header()
-        .and_then(|mut writer| writer.write_image_data(&vec![grey; (side * side * 3) as usize]))
+        .and_then(|mut writer| {
+            writer.write_image_data(
+                &pixel
+                    .into_iter()
+                    .cycle()
+                    .take((side * side * 3) as usize)
+                    .collect::<Vec<_>>(),
+            )
+        })
         .expect("a picture");
 
     bytes
@@ -393,4 +406,137 @@ fn a_file_of_rules_that_does_not_read_is_broken_and_one_that_does_is_never_unuse
     ruled.holds(BROUGHT, b"laurus = \"scene\"\nversion = 1\n");
 
     assert_eq!(of_rules(ruled.told()).len(), 1);
+}
+
+#[test]
+fn an_export_and_a_pack_find_turned_linear_and_unpacked_pictures_without_any_rule() {
+    let ruled = Ruled::set_up();
+    let scene = format!(
+        "{SCENE}\n[entities.ground-too]\nparent = \"field\"\nground = {{ colour = \"land/rocks.png\", relief = \"land/bumps.png\", repeats = 4.0 }}\n"
+    );
+
+    ruled.holds("first.toml", scene.as_bytes());
+    ruled.holds("land/bumps.png", &picture_of(16, [128, 60, 236]));
+    ruled.holds(
+        BROUGHT,
+        br#"laurus = "brought"
+version = 1
+
+[[files]]
+named = "land/rocks.png"
+as_numbers = true
+packs = false
+
+[[files]]
+named = "land/bumps.png"
+turns_green = true
+packs = false
+"#,
+    );
+
+    let into = ruled.scratch.path("export");
+
+    exported(
+        &ruled.project(),
+        &into,
+        &ruled.folders,
+        &ruled.scratch.path("program"),
+    )
+    .expect("an export");
+
+    let made = pack_made(&ruled.project(), Some("Yard"), None, &ruled.folders).expect("a pack");
+    let game = ruled.scratch.path("game");
+    let pack = game.join("packs/yard.laurus");
+
+    fs::create_dir_all(game.join("packs")).expect("a folder");
+    fs::copy(&made.path, &pack).expect("the pack, taken in");
+    fs::write(game.join("project.toml"), PROJECT).expect("a project");
+    fs::write(
+        game.join(BROUGHT),
+        "laurus = \"brought\"\nversion = 1\n[[files]]\nnamed = \"**\"\nturns_green = false\nas_numbers = false\npacks = true\n",
+    )
+    .expect("rules of the project");
+
+    ruled.forgets_all_it_was_made_of();
+
+    let exported_pack = into.join("game.laurus");
+    let theirs = ruled.scratch.path("theirs");
+
+    for (library, root) in [
+        (
+            Library::in_folder(exported_pack.join("cooked")),
+            exported_pack.as_path(),
+        ),
+        (Library::in_folder(&theirs), pack.as_path()),
+    ] {
+        let rocks = library
+            .levels_of_a_picture(&root.join("land/rocks.png"), Role::Colour, Since::Level(0))
+            .expect("rocks");
+        let bumps = library
+            .levels_of_a_picture(&root.join("land/bumps.png"), Role::Normal, Since::Level(0))
+            .expect("bumps");
+
+        assert_eq!(rocks.made, Made::Before);
+        assert_eq!(rocks.it.coding, Coding::FourBytes);
+        assert_eq!(bumps.made, Made::Before);
+        assert_eq!(bumps.it.coding, Coding::FourBytes);
+        assert!(bumps.it.held[0][1].abs_diff(195) <= 1);
+    }
+}
+
+#[test]
+fn picture_rules_that_do_nothing_for_a_file_are_told_by_check() {
+    let ruled = Ruled::set_up();
+    let scene = format!(
+        "{SCENE}\n[entities.bumps-ground]\nparent = \"field\"\nground = {{ colour = \"land/rocks.png\", relief = \"land/bumps.png\", repeats = 4.0 }}\n"
+    );
+
+    ruled.holds("first.toml", scene.as_bytes());
+    ruled.holds("land/bumps.png", &picture_of(16, [128, 60, 236]));
+    ruled.holds(
+        BROUGHT,
+        br#"laurus = "brought"
+version = 1
+
+[[files]]
+named = "land/field.png"
+turns_green = true
+as_numbers = true
+packs = false
+
+[[files]]
+named = "land/rocks.png"
+turns_green = true
+as_numbers = true
+packs = false
+
+[[files]]
+named = "land/bumps.png"
+turns_green = true
+as_numbers = false
+packs = false
+
+[[files]]
+named = "ring.wav"
+turns_green = true
+"#,
+    );
+
+    let told: Vec<String> = ruled
+        .told()
+        .into_iter()
+        .filter(|said| !said.contains("nothing names it"))
+        .collect();
+
+    assert_eq!(
+        told,
+        [
+            "brought.toml:22: turns_green means nothing for what ring.wav names",
+            "land/bumps.png: is asked to be read as colour, and is not read as plain numbers",
+            "land/field.png: is asked not to be packed into blocks, and is never packed where it is named",
+            "land/field.png: is asked to be read as numbers, and is not read as colour",
+            "land/field.png: is asked to have its green turned over, and is not read as a normal map",
+            "land/rocks.png: is asked to have its green turned over, and is not read as a normal map",
+        ]
+    );
 }

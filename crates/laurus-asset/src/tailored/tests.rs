@@ -21,6 +21,9 @@ loops_over = 0.5
 [[files]]
 named = "rocks-*.png"
 most_across = 2048
+turns_green = true
+as_numbers = false
+packs = false
 "#;
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
@@ -82,9 +85,21 @@ fn what_is_written_reads_again_as_the_same() {
             silence_under: Some(-60.0),
             loops_over: Some(0.5),
             most_across: None,
+            turns_green: None,
+            as_numbers: None,
+            packs: None,
         }
     );
-    assert_eq!(read.say_of("rocks-1.png").most_across, Some(2048));
+    assert_eq!(
+        read.say_of("rocks-1.png"),
+        Tailored {
+            most_across: Some(2048),
+            turns_green: Some(true),
+            as_numbers: Some(false),
+            packs: Some(false),
+            ..Tailored::default()
+        }
+    );
     assert!(read.say_of("wind.wav").says_nothing());
 }
 
@@ -148,7 +163,9 @@ fn the_nearest_folder_holds_for_each_thing_it_says_and_the_project_is_where_it_e
 fn a_rule_holds_for_what_it_means_something_to_alone() {
     let folder = Scratch::holding(&[(
         BROUGHT,
-        &rules("[[files]]\nnamed = \"*\"\nmono = true\nmost_across = 64\n"),
+        &rules(
+            "[[files]]\nnamed = \"*\"\nmono = true\nmost_across = 64\nturns_green = true\nas_numbers = true\npacks = false\n",
+        ),
     )]);
 
     assert_eq!(
@@ -157,7 +174,12 @@ fn a_rule_holds_for_what_it_means_something_to_alone() {
     );
     assert_eq!(
         folder.says_of("rock.PNG").fields().collect::<Vec<_>>(),
-        [Field::MostAcross]
+        [
+            Field::MostAcross,
+            Field::TurnsGreen,
+            Field::AsNumbers,
+            Field::Packs,
+        ]
     );
 
     for other in ["sky.hdr", "hero.aseprite", "house.glb", "film.webm", "none"] {
@@ -170,7 +192,7 @@ fn nonsense_is_told_and_the_rest_still_holds() {
     let said = "files_ = 1\n\
          [[files]]\nmono = true\n\
          [[files]]\nnamed = \"../a.wav\"\nmono = true\n\
-         [[files]]\nnamed = \"a.wav\"\nmono = \"yes\"\nsilence_under = 3.0\nloops_over = nan\nmost_across = 0\nlouder = 2\n\
+         [[files]]\nnamed = \"a.wav\"\nmono = \"yes\"\nsilence_under = 3.0\nloops_over = nan\nmost_across = 0\nturns_green = 1\nas_numbers = \"no\"\npacks = 0\nlouder = 2\n\
          [[files]]\nnamed = \"b.wav\"\n\
          [[files]]\nnamed = \"a.wav\"\nmono = true\n";
 
@@ -191,6 +213,10 @@ fn nonsense_is_told_and_the_rest_still_holds() {
             },
             Amiss::OutOfRange {
                 rule: 3,
+                field: Field::AsNumbers
+            },
+            Amiss::OutOfRange {
+                rule: 3,
                 field: Field::LoopsOver
             },
             Amiss::OutOfRange {
@@ -203,7 +229,15 @@ fn nonsense_is_told_and_the_rest_still_holds() {
             },
             Amiss::OutOfRange {
                 rule: 3,
+                field: Field::Packs
+            },
+            Amiss::OutOfRange {
+                rule: 3,
                 field: Field::SilenceUnder
+            },
+            Amiss::OutOfRange {
+                rule: 3,
+                field: Field::TurnsGreen
             },
             Amiss::SaysNothing { rule: 4 },
         ])

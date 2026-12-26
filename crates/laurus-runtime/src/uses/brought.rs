@@ -4,7 +4,7 @@ use std::{
 };
 
 use laurus_asset::{
-    AmissInRules, Around, BROUGHT, Cells, Library, Rule, Rules, SoundKept, Tailored, files,
+    AmissInRules, Around, BROUGHT, Cells, Library, Role, Rule, Rules, SoundKept, Tailored, files,
     size_of_a_picture,
 };
 
@@ -176,49 +176,106 @@ fn across_of(path: &Path) -> Option<u32> {
         .max()
 }
 
-fn not_held(looking: &Looking<'_>, asked: &[Asked<'_>], sorted: &Sorted) -> Vec<Found> {
-    let wider: BTreeMap<&str, (u32, u32)> = asked
+fn not_done_for_pictures(
+    looking: &Looking<'_>,
+    asked: &[Asked<'_>],
+    sorted: &Sorted,
+) -> Vec<Found> {
+    let pictures: Vec<(&str, Tailored)> = asked
         .iter()
         .filter(|asked| {
-            !sorted.linked.contains(asked.file) && sorted.named_by.contains_key(asked.file)
+            asked.is == Is::Picture
+                && !sorted.linked.contains(asked.file)
+                && sorted.named_by.contains_key(asked.file)
+                && (asked.says.most_across.is_some()
+                    || asked.says.turns_green == Some(true)
+                    || asked.says.as_numbers.is_some()
+                    || asked.says.packs == Some(false))
         })
-        .filter_map(|asked| {
-            let most = asked.says.most_across?;
-            let across = across_of(&looking.folder.join(asked.file))?;
-
-            (across > most).then_some((asked.file, (across, most)))
-        })
+        .map(|asked| (asked.file, asked.says))
         .collect();
 
-    let Some(opened) = looking.opened.filter(|_| !wider.is_empty()) else {
+    let Some(opened) = looking.opened.filter(|_| !pictures.is_empty()) else {
         return Vec::new();
     };
     let Ok(gathered) = Gathered::of(opened, looking.sources, None) else {
         return Vec::new();
     };
 
-    let of_surfaces = gathered
+    let of_surfaces: BTreeSet<String> = gathered
         .codes
         .values()
         .flat_map(|code| &code.pictures)
-        .map(|(_, path)| path);
+        .filter_map(|(_, path)| named_within(looking.folder, path))
+        .collect();
     let held: BTreeSet<String> = gathered
         .pictures
         .keys()
         .filter(|picture| picture.read_as.cells == Cells::Whole)
-        .map(|picture| &picture.file)
-        .chain(of_surfaces)
-        .filter_map(|path| named_within(looking.folder, path))
+        .filter_map(|picture| named_within(looking.folder, &picture.file))
+        .chain(of_surfaces.iter().cloned())
         .collect();
+    let mut roles: BTreeMap<String, BTreeSet<Role>> = BTreeMap::new();
 
-    wider
-        .into_iter()
-        .filter(|(file, _)| !held.contains(*file))
-        .map(|(file, (across, most))| Found {
-            at: Where::of(file),
-            is: Finding::NotHeldTo { across, most },
-        })
-        .collect()
+    for picture in gathered.pictures.keys() {
+        if let Some(name) = named_within(looking.folder, &picture.file) {
+            roles.entry(name).or_default().insert(picture.read_as.role);
+        }
+    }
+
+    let mut found = Vec::new();
+
+    for (file, says) in pictures {
+        if let Some(most) = says.most_across
+            && let Some(across) = across_of(&looking.folder.join(file))
+            && across > most
+            && !held.contains(file)
+        {
+            found.push(Found {
+                at: Where::of(file),
+                is: Finding::NotHeldTo { across, most },
+            });
+        }
+
+        if of_surfaces.contains(file) {
+            continue;
+        }
+
+        let used_as = roles.get(file);
+
+        if says.turns_green == Some(true)
+            && !used_as.is_some_and(|roles| roles.contains(&Role::Normal))
+        {
+            found.push(Found {
+                at: Where::of(file),
+                is: Finding::GreenNotTurnedOver,
+            });
+        }
+
+        if let Some(as_numbers) = says.as_numbers {
+            let may_switch = used_as.is_some_and(|roles| {
+                roles
+                    .iter()
+                    .any(|role| matches!(role, Role::Colour | Role::CutColour { .. } | Role::Data))
+            });
+
+            if !may_switch {
+                found.push(Found {
+                    at: Where::of(file),
+                    is: Finding::RoleNotChanged { as_numbers },
+                });
+            }
+        }
+
+        if says.packs == Some(false) && used_as.is_none() {
+            found.push(Found {
+                at: Where::of(file),
+                is: Finding::NotPackedInBlocks,
+            });
+        }
+    }
+
+    found
 }
 
 pub fn what_rules_are_amiss(looking: &Looking<'_>, reads: &Reads, sorted: &Sorted) -> Vec<Found> {
@@ -240,7 +297,7 @@ pub fn what_rules_are_amiss(looking: &Looking<'_>, reads: &Reads, sorted: &Sorte
         amiss,
         in_step_with_films(&asked, reads),
         quiet_all_through(looking.folder, &asked, looking.library),
-        not_held(looking, &asked, sorted),
+        not_done_for_pictures(looking, &asked, sorted),
     ]
     .concat()
 }

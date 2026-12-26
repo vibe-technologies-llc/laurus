@@ -399,19 +399,20 @@ impl<'a> Data<'a> {
         }
     }
 
-    pub fn most_across(&self, index: usize) -> Option<u32> {
+    pub fn tailored(&self, index: usize) -> Tailored {
         match self.pictures {
-            Pictures::Told(drawn) => drawn.get(index)?.most_across(),
+            Pictures::Told(drawn) => drawn
+                .get(index)
+                .map_or_else(Tailored::default, Drawn::tailored),
 
-            Pictures::LinkedFrom(folder) => {
-                let link = self.document.images.get(index)?.uri.as_ref()?;
-
-                if link.starts_with(INLINE) {
-                    return None;
-                }
-
-                Tailored::of(&folder.inside(link).ok()?).most_across
-            }
+            Pictures::LinkedFrom(folder) => self
+                .document
+                .images
+                .get(index)
+                .and_then(|image| image.uri.as_ref())
+                .filter(|link| !link.starts_with(INLINE))
+                .and_then(|link| folder.inside(link).ok())
+                .map_or_else(Tailored::default, |path| Tailored::of(&path)),
         }
     }
 

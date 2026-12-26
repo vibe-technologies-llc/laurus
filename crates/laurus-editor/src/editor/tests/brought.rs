@@ -55,3 +55,58 @@ fn a_sound_is_asked_to_be_mono_from_the_files_without_a_pointer_and_undo_takes_i
 
     assert!(!driven.said().contains(&TITLE));
 }
+
+#[test]
+fn a_picture_is_asked_for_its_rules_from_the_files_and_undo_takes_them_back() {
+    const BUMPS: &str = "bumps.png";
+
+    let Some(mut driven) = Driven::in_a_project("brought-picture") else {
+        return;
+    };
+    let game = driven.folder.join("game");
+
+    fs::write(game.join(BUMPS), b"a picture").expect("a picture");
+    driven.until("the picture is listed", |driven| {
+        driven.finds(BUMPS).is_some()
+    });
+
+    let at = driven.finds(BUMPS).expect("the picture");
+
+    driven.right_click(at);
+    driven.asks_of(SAYS_WHAT_IS_ASKED, Action::Click);
+
+    assert!(driven.said().contains(&TITLE));
+
+    for field in [Field::TurnsGreen, Field::AsNumbers, Field::Packs] {
+        driven.asks_of(&asks_here(field), Action::Click);
+    }
+
+    driven.editor.bench.asks.push(Ask::Save);
+    driven.until("it is saved", |driven| !driven.document().is_unsaved());
+
+    let rules = Rules::at(&game.join(BROUGHT)).expect("rules");
+
+    assert_eq!(
+        rules.say_of(BUMPS),
+        Tailored {
+            turns_green: Some(true),
+            as_numbers: Some(true),
+            packs: Some(false),
+            ..Tailored::default()
+        }
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(driven.document().is_unsaved());
+    assert_eq!(
+        driven
+            .editor
+            .bench
+            .what_is_asked()
+            .expect("asked")
+            .of_the_file
+            .packs,
+        None
+    );
+}
