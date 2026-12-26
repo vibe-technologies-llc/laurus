@@ -7,7 +7,7 @@ use crate::{
     kernel::Kernel,
     meter::{Meter, MeterChange, When},
     mixer::{Block, INAUDIBLE},
-    place::Place,
+    place::{FlowingPiece, Place},
     speakers::{MOST_SPEAKERS, Speakers},
     strand::{LEAST_FADE_A_FRAME, Strand, Sum, a_frame_of, toward},
     treating::{Eased, Line},
@@ -68,7 +68,7 @@ pub struct Performed {
     loops_from: u64,
     loops_to: u64,
     place: Place,
-    elapsed: f64,
+    elapsed_frames: u64,
     gain: f32,
     wanted: f32,
     rests: bool,
@@ -139,7 +139,11 @@ impl Score {
     pub fn meter_for_piece(&self) -> Meter {
         let lasts = self.turns_at() as f64 / f64::from(self.rate());
 
-        self.meter_with_loop(lasts)
+        if self.loops {
+            self.meter_with_loop(lasts)
+        } else {
+            self.meter
+        }
     }
 
     pub const fn has_custom_meter(&self) -> bool {
@@ -185,7 +189,11 @@ impl Score {
         let (rate, turns_at) = (self.rate(), self.turns_at());
 
         let lasts = turns_at as f64 / f64::from(rate);
-        let meter = self.meter_with_loop(lasts);
+        let meter = if self.loops {
+            self.meter_with_loop(lasts)
+        } else {
+            self.meter
+        };
         let loop_from = (meter.loop_from() * f64::from(rate)).round() as u64;
         let loop_to = (meter.loop_to() * f64::from(rate)).round() as u64;
 
@@ -200,13 +208,31 @@ impl Score {
             .map(|(index, layer)| {
                 let share = shares.get(index).copied().unwrap_or(1.0);
 
-                layer.strand(from, (turns_at, self.loops, loop_from, loop_to), share)
+                layer.strand(
+                    from,
+                    FlowingPiece {
+                        turns_at,
+                        loops: self.loops,
+                        loop_from,
+                        loop_to,
+                    },
+                    share,
+                )
             })
             .collect::<Option<_>>()?;
 
         let stinger = match &self.stinger {
             Some(stinger) => Some(Stinger {
-                strand: stinger.strand(0, (stinger.frames(), false, 0, stinger.frames()), 1.0)?,
+                strand: stinger.strand(
+                    0,
+                    FlowingPiece {
+                        turns_at: stinger.frames(),
+                        loops: false,
+                        loop_from: 0,
+                        loop_to: stinger.frames(),
+                    },
+                    1.0,
+                )?,
                 place: Place::at(0, stinger.form().rate),
                 lasts: stinger.frames(),
             }),
@@ -227,7 +253,7 @@ impl Score {
             loops_from: loop_from,
             loops_to: loop_to,
             place: Place::at(from, rate),
-            elapsed: seconds.max(0.0),
+            elapsed_frames: (seconds.max(0.0) * f64::from(crate::RATE)).round() as u64,
             gain: enters.gain,
             wanted: enters.gain,
             rests: enters.rests,
@@ -293,20 +319,28 @@ impl Performed {
     }
 
     pub fn seconds(&self) -> f64 {
-        self.elapsed
+        self.elapsed_frames as f64 / f64::from(crate::RATE)
     }
 
     pub fn place_after(&self, mixed: usize) -> Place {
-        self.after(self.place, mixed)
+        let seconds = self.seconds() + mixed as f64 / f64::from(crate::RATE);
+
+        Place::at((seconds * f64::from(self.rate)).round() as u64, self.rate)
     }
 
     pub fn mixed_until(&self, when: When) -> u64 {
-        let within = self.place.seconds();
+        let elapsed = self.seconds();
         let lasts = self.turns_at as f64 / f64::from(self.rate);
 
-        let next = self.meter.next(when, within, lasts);
+        let next = if self.loops {
+            self.meter.next_elapsed(when, elapsed, lasts)
+        } else {
+            self.meter.next(when, elapsed, lasts)
+        };
 
-        self.place.mixed_until(next * f64::from(self.rate))
+        ((next - elapsed) * f64::from(crate::RATE) - 1e-2)
+            .ceil()
+            .max(0.0) as u64
     }
 
     pub fn strand(&mut self, layer: usize) -> Option<&mut Strand> {
@@ -326,14 +360,16 @@ impl Performed {
         if let (From::WhereTheOneBeforeIs(_), Some(before)) = (self.enters.from, before)
             && before.has_the_rate_of(self.place)
         {
-            let within = before.within(self.turns_at);
+            let frame = source_frame(
+                before.seconds(),
+                self.turns_at,
+                self.loops_from,
+                self.loops_to,
+                self.rate,
+            );
 
-            self.place = if within.whole < self.place.whole {
-                within.later_by(self.turns_at)
-            } else {
-                within
-            };
-            self.elapsed = before.seconds();
+            self.place = Place::at(frame, self.rate);
+            self.elapsed_frames = (before.seconds() * f64::from(crate::RATE)).round() as u64;
         }
 
         self.course = Course::Sounds;
@@ -422,7 +458,7 @@ impl Performed {
         }
 
         self.place = self.after(self.place, left);
-        self.elapsed += left as f64 / f64::from(crate::RATE);
+        self.elapsed_frames += left as u64;
 
         let layers_are_over = left < into.len() || self.is_leaving() && self.faded <= 0.0;
         let is_stung = self

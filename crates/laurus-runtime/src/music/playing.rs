@@ -6,8 +6,8 @@ use laurus_interface::Interface;
 use laurus_scene::{Clock, is_out_of_play};
 
 use super::{
-    BEFORE_ANY_BEAT, HeardOfMusic, Layer, MUSIC, MeterChangePart, Music, Stands, beats_between,
-    is_over, is_put, is_told_by_a_host, plays_in_turn,
+    BEFORE_ANY_BEAT, HeardOfMusic, Layer, MUSIC, Music, Stands, beats_between, is_over, is_put,
+    is_told_by_a_host, meter_changes, plays_in_turn,
 };
 use crate::{
     cutscenes::named,
@@ -45,7 +45,7 @@ struct Loud {
 pub struct MadeOf {
     music: Music,
     layers: Vec<(Entity, Piece)>,
-    changes: Vec<(Entity, MeterChangePart)>,
+    changes: Vec<(String, MeterChange)>,
     stinger: Option<Piece>,
 }
 
@@ -132,7 +132,7 @@ impl MadeOf {
 }
 
 pub fn gathered(world: &World, sounds: &mut Sounds, (of, music): (Entity, &Music)) -> Gathered {
-    let hung: Vec<(Entity, String, Option<MeterChangePart>)> = world
+    let hung: Vec<(Entity, String)> = world
         .get::<Children>(of)
         .into_iter()
         .flatten()
@@ -140,27 +140,14 @@ pub fn gathered(world: &World, sounds: &mut Sounds, (of, music): (Entity, &Music
             let file = world
                 .get::<Layer>(*child)
                 .map_or_else(String::new, |layer| layer.file.clone());
-            let change = world.get::<MeterChangePart>(*child).cloned();
-
-            Some((*child, file, change))
-                .filter(|(_, file, change)| !file.is_empty() || change.is_some())
+            Some((*child, file)).filter(|(_, file)| !file.is_empty())
         })
         .collect();
 
     let mut is_reading = false;
     let mut layers = Vec::new();
 
-    let mut changes = Vec::new();
-
-    for (layer, file, change) in hung {
-        if let Some(change) = change {
-            changes.push((layer, change));
-        }
-
-        if file.is_empty() {
-            continue;
-        }
-
+    for (layer, file) in hung {
         match sounds.came(&file) {
             Some(Some(piece)) => layers.push((layer, piece)),
             Some(None) => {}
@@ -185,7 +172,7 @@ pub fn gathered(world: &World, sounds: &mut Sounds, (of, music): (Entity, &Music
         Gathered::Here(MadeOf {
             music: music.clone(),
             layers,
-            changes,
+            changes: meter_changes(world, of),
             stinger,
         })
     }
@@ -263,19 +250,7 @@ fn loop_bounds(music: &Music, lasts: f64) -> (f64, f64) {
 
 impl Put {
     fn of(world: &World, of: Entity, made_of: MadeOf, heard: Heard) -> Self {
-        let mut ordered = made_of.changes.clone();
-
-        ordered.sort_by_key(|(entity, change)| (change.bar, *entity));
-
-        let changes: Vec<MeterChange> = ordered
-            .iter()
-            .take(laurus_audio::MOST_METER_CHANGES)
-            .map(|(_, change)| MeterChange {
-                bar: u64::from(change.bar),
-                tempo: f64::from(change.tempo),
-                beats: change.beats,
-            })
-            .collect();
+        let changes: Vec<MeterChange> = made_of.changes.iter().map(|(_, change)| *change).collect();
 
         let lasts = made_of
             .layers
@@ -695,6 +670,7 @@ impl Playing {
 
             for of in give_way.collect::<Vec<_>>() {
                 is_put(world, of, super::IS_OVER);
+                world.resource_mut::<HeardOfMusic>().meters.remove(&of);
                 self.known.remove(&of);
             }
 
@@ -805,6 +781,10 @@ impl Playing {
         if !music.loops && (music.seconds >= put.lasts() || ended_meanwhile) {
             self.known.remove(&coming.of);
             is_put(world, coming.of, super::IS_OVER);
+            world
+                .resource_mut::<HeardOfMusic>()
+                .meters
+                .remove(&coming.of);
 
             return;
         }
@@ -850,11 +830,22 @@ impl Playing {
             Some(led) if led.put.loud.rests => Some(0.0),
 
             Some(led) => {
+                let meter = meter_of(&led.put);
                 let within = led.within();
-                let next = meter_of(&led.put).next(when, within, led.put.lasts());
-                let passed = heard.passed.as_secs_f64();
 
-                (next - within <= passed).then_some(passed - (next - within))
+                let next = if meter.loop_to() > 0.0 {
+                    meter.next_elapsed(when, led.gone, led.put.lasts())
+                } else {
+                    meter.next(when, within, led.put.lasts())
+                };
+                let passed = heard.passed.as_secs_f64();
+                let left = if meter.loop_to() > 0.0 {
+                    next - led.gone
+                } else {
+                    next - within
+                };
+
+                (left <= passed).then_some(passed - left)
             }
         };
 

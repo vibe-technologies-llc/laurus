@@ -143,32 +143,46 @@ pub struct HeardOfMusic {
     unheard_for: Duration,
 }
 
+pub(crate) fn meter_changes(world: &World, of: Entity) -> Vec<(String, MeterChange)> {
+    let mut changes = world
+        .get::<Children>(of)
+        .into_iter()
+        .flatten()
+        .filter_map(|child| {
+            let change = world.get::<MeterChangePart>(*child)?;
+            let id = world
+                .get::<Id>(*child)
+                .map_or_else(|| format!("{child:?}"), |id| id.as_str().to_owned());
+
+            Some((
+                id,
+                MeterChange {
+                    bar: u64::from(change.bar),
+                    tempo: f64::from(change.tempo),
+                    beats: change.beats,
+                },
+            ))
+        })
+        .collect::<Vec<_>>();
+
+    changes.sort_by(|(one, _), (other, _)| one.cmp(other));
+    changes.sort_by_key(|(_, change)| change.bar);
+    changes.truncate(laurus_audio::MOST_METER_CHANGES);
+    changes
+}
+
 pub(crate) fn meter_of(world: &World, of: Entity, music: &Music) -> AudioMeter {
-    let mut changes = [MeterChange::default(); laurus_audio::MOST_METER_CHANGES];
-    let mut changes_are = 0;
-
-    if let Some(children) = world.get::<Children>(of) {
-        for child in children {
-            if changes_are == changes.len() {
-                break;
-            }
-
-            let Some(change) = world.get::<MeterChangePart>(*child) else {
-                continue;
-            };
-
-            changes[changes_are] = MeterChange {
-                bar: u64::from(change.bar),
-                tempo: f64::from(change.tempo),
-                beats: change.beats,
-            };
-            changes_are += 1;
-        }
+    if let Some(meter) = world.resource::<HeardOfMusic>().meters.get(&of) {
+        return *meter;
     }
 
-    changes[..changes_are].sort_by_key(|change| change.bar);
+    let changes = meter_changes(world, of);
+    let changes = changes
+        .iter()
+        .map(|(_, change)| *change)
+        .collect::<Vec<_>>();
 
-    AudioMeter::of(f64::from(music.tempo), music.beats).with_changes(&changes[..changes_are])
+    AudioMeter::of(f64::from(music.tempo), music.beats).with_changes(&changes)
 }
 
 const PIECE: (&str, Takes) = ("music", Takes::Entity);
@@ -204,12 +218,7 @@ pub const VERBS: &[Verb] = &[
                 return Ok(Said::Nothing);
             }
 
-            let meter = world
-                .resource::<HeardOfMusic>()
-                .meters
-                .get(&entity)
-                .copied()
-                .unwrap_or_else(|| music.meter());
+            let meter = meter_of(world, entity, music);
             let Beat { bar, beat, into } = meter.beat_at(music.seconds);
 
             Ok(Said::Table(
@@ -314,6 +323,7 @@ fn beats_between(meter: AudioMeter, lasts: f64, after: f64, until: f64) -> Vec<B
 
     if after < 0.0 && until >= 0.0 {
         struck.push(meter.beat_at(0.0));
+        at = 1e-6;
     }
 
     while struck.len() < MOST_BEATS_TOLD_AT_ONCE {
@@ -323,7 +333,13 @@ fn beats_between(meter: AudioMeter, lasts: f64, after: f64, until: f64) -> Vec<B
             break;
         }
 
-        struck.push(meter.beat_at(next));
+        let beat = if meter.loop_to() > meter.loop_from() {
+            meter.beat_at(meter.source_at(next))
+        } else {
+            meter.beat_at(next)
+        };
+
+        struck.push(beat);
         at = next;
     }
 
@@ -395,11 +411,16 @@ fn is_put(world: &mut World, of: Entity, stands: Stands) {
 
 fn is_over(world: &mut World, of: Entity) {
     if is_out_of_play(world, of) {
+        world.resource_mut::<HeardOfMusic>().meters.remove(&of);
         return;
     }
 
     is_put(world, of, IS_OVER);
-    world.resource_mut::<HeardOfMusic>().over.push(of);
+
+    let mut heard = world.resource_mut::<HeardOfMusic>();
+
+    heard.meters.remove(&of);
+    heard.over.push(of);
     world.get_resource_or_init::<Over>().hears_of(of);
 }
 
@@ -414,7 +435,6 @@ pub(crate) fn is_as_on_the_tape(world: &mut World, taped: &HeardOfMusic) {
 
     world.insert_resource(HeardOfMusic {
         stands: BTreeMap::new(),
-        meters: BTreeMap::new(),
         over: Vec::new(),
         ..taped.clone()
     });

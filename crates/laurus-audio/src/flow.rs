@@ -17,6 +17,7 @@ use crate::{
     decoding::{Decoding, Form, sound},
     error::{Error, Result},
     kernel::{BEFORE, TAPS},
+    place::FlowingPiece,
     strand::Poured,
 };
 
@@ -124,19 +125,15 @@ impl Reel {
         (self.lasts.as_secs_f64() * f64::from(self.form.rate)).round() as u64
     }
 
-    pub(crate) fn pours(
-        &self,
-        from: u64,
-        (turns_at, loops, loop_from, loop_to): (u64, bool, u64, u64),
-    ) -> Option<Poured> {
+    pub(crate) fn pours(&self, from: u64, flowing: FlowingPiece) -> Option<Poured> {
         let seconds = from as f64 / f64::from(self.form.rate);
         let (samples, has_ended) = self.read_ahead(
             seconds,
-            loops,
-            Some(turns_at),
-            (loop_from < loop_to).then_some((
-                loop_from as f64 / f64::from(self.form.rate),
-                loop_to as f64 / f64::from(self.form.rate),
+            flowing.loops,
+            Some(flowing.turns_at),
+            (flowing.loop_from < flowing.loop_to).then_some((
+                flowing.loop_from as f64 / f64::from(self.form.rate),
+                flowing.loop_to as f64 / f64::from(self.form.rate),
             )),
         )?;
 

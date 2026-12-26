@@ -228,26 +228,32 @@ impl Meter {
 
     pub fn next_elapsed(self, when: When, elapsed: f64, lasts: f64) -> f64 {
         if when == When::AtTheEnd {
-            return self.loops_to.min(lasts).max(0.0);
+            return self.next_end(elapsed, lasts);
         }
 
         let source = self.source_at(elapsed);
-        let mut next = self.next(when, source, lasts);
+        let next = self.next(when, source, lasts);
 
-        if next <= source + AS_GOOD_AS_THERE {
-            next = match when {
-                When::OnTheBeat => self.next_beat(source + AS_GOOD_AS_THERE),
-                When::OnTheBar => self.next_bar(source + AS_GOOD_AS_THERE),
-                When::AtOnce | When::AtTheEnd => next,
-            };
-        }
-
-        if self.loops_to > self.loops_from && elapsed >= self.loops_to {
-            elapsed + (next - source).rem_euclid(self.loops_to - self.loops_from)
-        } else if self.loops_to > self.loops_from && next >= self.loops_to {
+        if self.loops_to <= self.loops_from {
+            next
+        } else if elapsed >= self.loops_to {
+            elapsed + (next - source).max(0.0)
+        } else if next >= self.loops_to {
             elapsed + self.loops_to - source
         } else {
             next
+        }
+    }
+
+    fn next_end(self, elapsed: f64, lasts: f64) -> f64 {
+        if self.loops_to <= self.loops_from {
+            return lasts;
+        }
+
+        if elapsed < self.loops_to {
+            self.loops_to.min(lasts)
+        } else {
+            elapsed + self.loops_to - self.source_at(elapsed)
         }
     }
 
@@ -302,9 +308,11 @@ impl Meter {
             return 0;
         }
 
-        self.begun_at_source((self.loops_to - AS_GOOD_AS_THERE).max(self.loops_from))
-            .saturating_sub(self.begun_at_source(self.loops_from))
-            + 1
+        let first = self.next_beat(self.loops_from);
+        let last = self.begun_at_source((self.loops_to - AS_GOOD_AS_THERE).max(self.loops_from));
+        let first = self.begun_at_source(first);
+
+        last.saturating_sub(first) + u64::from(first <= last)
     }
 
     fn bars_in_loop(self) -> u64 {
@@ -312,21 +320,27 @@ impl Meter {
             return 0;
         }
 
-        let from = self.beat_at_source(self.loops_from).0.bar;
+        let first = self.next_bar(self.loops_from);
+        let from = self.beat_at_source(first).0.bar;
         let to = self
             .beat_at_source((self.loops_to - AS_GOOD_AS_THERE).max(self.loops_from))
             .0
             .bar;
 
-        to.saturating_sub(from) + 1
+        to.saturating_sub(from) + u64::from(first <= self.loops_to - AS_GOOD_AS_THERE)
     }
 
     fn next_beat(self, seconds: f64) -> f64 {
         let span = self.span_at(seconds);
         let each = SECONDS_A_MINUTE / span.tempo;
-        let next = (seconds / each - AS_GOOD_AS_THERE).ceil().max(0.0) * each;
 
-        next.max(seconds)
+        let next = ((seconds - span.seconds) / each - AS_GOOD_AS_THERE)
+            .ceil()
+            .max(0.0)
+            * each
+            + span.seconds;
+
+        next.min(self.next_span(seconds)).max(seconds)
     }
 
     fn next_bar(self, seconds: f64) -> f64 {
@@ -337,7 +351,14 @@ impl Meter {
             .ceil()
             .max(0.0);
 
-        span.seconds + bar * each * span.beats as f64
+        (span.seconds + bar * each * span.beats as f64).min(self.next_span(seconds))
+    }
+
+    fn next_span(self, seconds: f64) -> f64 {
+        self.spans[..self.spans_are]
+            .iter()
+            .find(|span| span.seconds > seconds + AS_GOOD_AS_THERE)
+            .map_or(f64::INFINITY, |span| span.seconds)
     }
 }
 
@@ -401,6 +422,43 @@ mod tests {
         assert_eq!(meter.beat_at(2.0).beat, 1);
         assert_eq!(meter.beat_at(5.0).bar, 3);
         assert!((meter.next(When::OnTheBar, 1.0, 20.0) - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_change_starts_its_next_beat_and_bar_from_their_span() {
+        let meter = Meter::of(120.0, 4).with_changes(&[MeterChange {
+            bar: 2,
+            tempo: 100.0,
+            beats: 4,
+        }]);
+
+        assert!((meter.next(When::OnTheBeat, 2.1, LASTS) - 2.6).abs() < 1e-9);
+        assert!((meter.next(When::OnTheBar, 2.1, LASTS) - 4.4).abs() < 1e-9);
+        assert!((meter.next(When::OnTheBeat, 1.9, LASTS) - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_non_looping_meter_ends_at_the_piece_even_when_loop_bounds_were_requested() {
+        let meter = Meter::of(120.0, 4);
+
+        assert!((meter.next(When::AtTheEnd, 1.0, 4.0) - 4.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_loop_counts_only_beat_and_bar_starts_inside_its_bounds() {
+        let meter = Meter::of(120.0, 4).with_loop(0.25, 1.25, 4.0);
+
+        assert_eq!(meter.beats_begun_by(1.25), 2);
+        assert_eq!(meter.beat_at(1.25).bar, 1);
+        assert_eq!(meter.beat_at(2.5).bar, 1);
+    }
+
+    #[test]
+    fn a_loop_boundary_is_reached_in_elapsed_time_after_the_piece_has_turned() {
+        let meter = Meter::of(120.0, 4).with_loop(0.0, 4.0, 4.0);
+
+        assert!((meter.next_elapsed(When::OnTheBar, 5.0, 4.0) - 6.0).abs() < 1e-9);
+        assert!((meter.next_elapsed(When::AtTheEnd, 5.0, 4.0) - 8.0).abs() < 1e-9);
     }
 
     #[test]

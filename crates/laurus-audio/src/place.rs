@@ -3,6 +3,14 @@ use crate::RATE;
 const LEFT_TO_ROUNDING: f64 = 1e-2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FlowingPiece {
+    pub turns_at: u64,
+    pub loops: bool,
+    pub loop_from: u64,
+    pub loop_to: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub whole: u64,
     part: u32,
@@ -47,20 +55,6 @@ impl Place {
             whole: self.whole + gone / RATE as u64,
             part: (gone % RATE as u64) as u32,
             rate: self.rate,
-        }
-    }
-
-    pub const fn within(self, period: u64) -> Self {
-        Self {
-            whole: self.whole % period,
-            ..self
-        }
-    }
-
-    pub const fn later_by(self, frames: u64) -> Self {
-        Self {
-            whole: self.whole + frames,
-            ..self
         }
     }
 

@@ -10,7 +10,7 @@ use crate::{
     clip::Clip,
     kernel::{BEFORE, Kernel, TAPS},
     mixer::{INAUDIBLE, SHARE_OF_A_FADE},
-    place::Place,
+    place::{FlowingPiece, Place},
 };
 
 const AFTER: u64 = (TAPS - BEFORE) as u64;
@@ -144,17 +144,17 @@ impl Strand {
     pub const fn of(
         holds: Holds,
         (rate, channels): (u32, usize),
-        (turns_at, loops, loop_from, loop_to): (u64, bool, u64, u64),
+        flowing: FlowingPiece,
         gain: f32,
     ) -> Self {
         Self {
             holds,
             rate,
             channels,
-            turns_at,
-            loops,
-            loop_from,
-            loop_to,
+            turns_at: flowing.turns_at,
+            loops: flowing.loops,
+            loop_from: flowing.loop_from,
+            loop_to: flowing.loop_to,
             gain,
             wanted: gain,
             by_a_frame: LEAST_FADE_A_FRAME,

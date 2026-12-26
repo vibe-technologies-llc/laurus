@@ -66,7 +66,9 @@ and how loud (`Playing`); the mixer (`sound.md`) alone picks the sample.
 
 - **The beat is counted by what is mixed**: a slowed world does not slow it, and it plays through pause unless it
   `rests`.
-- `Playing` counts by elapsed time, drawn toward `Desk::leads`. With no sink it counts alone, to the same bar.
+- `seconds` is the current source position, mapped into the loop range after each turn. `Playing` counts by elapsed
+  time, drawn toward `Desk::leads`. With no sink it counts alone, to the same bar. A loop turn starts its beat count
+  again at `loops_from`, while the sound place remains sample-accurate.
 - A served game counts as a heard one (`Unheard`, `music_goes_on_unheard`). One nobody hears, as under test, knows no
   length: it goes over at once and never loops.
 - The position is written into `seconds` each frame; writing another moves it.

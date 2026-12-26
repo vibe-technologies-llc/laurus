@@ -326,6 +326,28 @@ fn a_piece_goes_over_at_the_very_sample_its_tempo_puts_the_bar_at() {
 }
 
 #[test]
+fn a_looping_piece_waits_for_the_next_bar_after_it_has_turned() {
+    for (tempo, expected) in [(120.0, 6.0), (97.0, 4.0 + 240.0 / 97.0)] {
+        let before = scored(four_at(tempo), true, [steady(48_000, 4.0, 0.25)]);
+        let after = scored(four_at(120.0), true, [steady(48_000, 4.0, 0.5)]);
+        let mut heard = Heard::new();
+
+        heard.performs(&before, &[1.0], enters(When::AtOnce));
+        heard.left(48_000 * 5);
+        heard.performs(&after, &[1.0], enters(When::OnTheBar));
+
+        let all = heard.left(48_000 * 3);
+        let at = all
+            .iter()
+            .position(|sample| *sample > 0.7)
+            .expect("the next piece");
+        let seconds = (at - LATER_BY_THE_LIMITER) as f64 / 48_000.0;
+
+        assert!((seconds + 5.0 - expected).abs() < 0.01, "{tempo} {seconds}");
+    }
+}
+
+#[test]
 fn bars_are_counted_anew_from_each_piece_so_a_third_comes_in_on_the_bar_of_the_second() {
     let piece = |level| scored(four_at(90.0), true, [steady(44_100, 16.0, level)]);
     let a_bar = 240.0 / 90.0 * 48_000.0_f64;
