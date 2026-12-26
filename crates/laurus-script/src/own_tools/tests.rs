@@ -23,6 +23,7 @@ const TOOL: &str = "fn tool() { #{ name: \"Ring\" } }\n";
 pub struct Desk {
     pub asked: Vec<Asked>,
     pub printed: Vec<String>,
+    pub warned: Vec<String>,
     pub refuses: bool,
     pub is_stopped: bool,
 }
@@ -38,7 +39,11 @@ impl Edits for Desk {
             Asked::Pick(_) => Said::Nothing,
             Asked::IsThere { .. } => Said::Flag(true),
             Asked::NameOf { .. } | Asked::ParentOf { .. } | Asked::FreeId { .. } => one(),
-            Asked::Part { .. } | Asked::Standing { .. } => Said::Table(BTreeMap::new()),
+
+            Asked::Part { .. } | Asked::Standing { .. } | Asked::TableOf { .. } => {
+                Said::Table(BTreeMap::new())
+            }
+
             _ => Said::List(vec![one()]),
         };
 
@@ -49,6 +54,10 @@ impl Edits for Desk {
 
     fn prints(&mut self, line: &str) {
         self.printed.push(line.to_owned());
+    }
+
+    fn warns(&mut self, line: &str) {
+        self.warned.push(line.to_owned());
     }
 
     fn is_stopped(&self) -> bool {
@@ -103,7 +112,7 @@ fn a_tool_to_begin_with_reads_under_any_name_it_is_given() {
 #[test]
 fn a_tool_says_its_name_and_every_kind_of_row_it_takes() {
     let about = described(
-        r#"#{ name: "Ring", says: "Sets them out.", takes: [
+        r#"#{ name: "Ring", says: "Sets them out.", key: "Ctrl+Alt+R", takes: [
             #{ name: "radius", kind: "number", first: 2, least: 0.5, most: 9 },
             #{ name: "how_many", kind: "whole", first: 8, least: 1, most: 9.5, says: "How many." },
             #{ name: "called", kind: "text", first: "post" },
@@ -125,6 +134,7 @@ fn a_tool_says_its_name_and_every_kind_of_row_it_takes() {
         ]
     );
     assert_eq!(about.says, "Sets them out.");
+    assert_eq!(about.key.as_deref(), Some("Ctrl+Alt+R"));
     assert_eq!(about.takes[1].says, "How many.");
     assert_eq!(
         about.takes[1].kind,
@@ -281,6 +291,8 @@ fn a_tool_that_is_read_reaches_nothing_and_goes_on_for_no_longer_than_that_takes
         "add(#{ id: \"a\" });",
         "delete(chosen());",
         "chosen();",
+        "table_of(\"prices.toml\");",
+        "warns(\"too soon\");",
         "random();",
         "seed(3);",
     ] {
@@ -419,6 +431,22 @@ fn a_run_draws_the_same_from_the_same_seed_and_prints_so_many_lines() {
     let (_, desk) = ran("for at in 0..500 { print(at); }", Desk::default());
 
     assert_eq!(desk.printed.len(), super::MOST_LINES_OF_A_RUN);
+
+    let (went, desk) = ran(
+        "for at in 0..60 { print(at); }\nfor at in 0..60 { warns(`w${at}`); }\nlet t = table_of(\"prices.toml\");",
+        Desk::default(),
+    );
+
+    went.expect("it ran");
+
+    assert_eq!(desk.printed.len(), 60);
+    assert_eq!(desk.warned.len(), super::MOST_LINES_OF_A_RUN - 60);
+    assert_eq!(
+        desk.asked,
+        [Asked::TableOf {
+            file: "prices.toml".to_owned(),
+        }]
+    );
 }
 
 #[test]
@@ -470,7 +498,7 @@ fn a_script_of_the_game_that_asks_for_what_is_a_tools_alone_is_refused_with_a_wo
         VERBS,
     );
 
-    for call in ["chosen()", "delete(\"post\")", "add(#{})"] {
+    for call in ["chosen()", "delete(\"post\")", "add(#{})", "warns(\"hi\")"] {
         let refused = engine
             .eval::<rhai::Dynamic>(call)
             .expect_err("it is refused")
@@ -478,6 +506,16 @@ fn a_script_of_the_game_that_asks_for_what_is_a_tools_alone_is_refused_with_a_wo
 
         assert!(refused.contains("for a tool of the project"), "{refused}");
     }
+
+    let table_call = engine
+        .eval::<rhai::Dynamic>("table_of(\"prices.toml\")")
+        .expect_err("registered by the runtime, not refused as tools-alone")
+        .to_string();
+
+    assert!(
+        !table_call.contains("for a tool of the project"),
+        "{table_call}"
+    );
 
     engine
         .run("fn add(what) { what + 1 }\nif add(2) != 3 { throw \"not its own\"; }")

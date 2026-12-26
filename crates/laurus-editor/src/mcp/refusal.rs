@@ -1,6 +1,6 @@
 use std::fmt;
 
-use laurus_runtime::NetworkUnsaid;
+use laurus_runtime::{NetworkUnsaid, TableFault};
 use laurus_scene::{Id, Wrong};
 use laurus_script::{Fault, Ungiven};
 
@@ -165,6 +165,12 @@ pub enum Refusal {
         name: String,
         #[source]
         source: Box<laurus_script::Error>,
+    },
+    #[error("{file} cannot be read as a table")]
+    TableNotRead {
+        file: String,
+        #[source]
+        source: Box<TableFault>,
     },
     #[error("no id is left for what is placed")]
     NoIdLeft,

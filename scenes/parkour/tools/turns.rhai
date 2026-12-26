@@ -20,6 +20,13 @@ fn runs(given) {
 
     for id in given.what {
         let place = read_part(id, "place");
+
+        if place == () {
+            warns(`${id} has no place and was left as it is`);
+
+            continue;
+        }
+
         let bearing = (place.bearing + random(-given.turn, given.turn)) % 360.0;
         let scale = place.scale * (1.0 + random(-given.grows, given.grows));
 

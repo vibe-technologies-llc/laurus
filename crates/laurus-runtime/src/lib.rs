@@ -204,6 +204,8 @@ mod skies;
 mod sliced;
 #[cfg(target_os = "linux")]
 mod slowing;
+#[cfg(target_os = "linux")]
+mod solid_as_written;
 mod solid_lines;
 #[cfg(target_os = "linux")]
 mod sound;
@@ -269,7 +271,7 @@ pub use laurus_scene::Lighting;
 pub use laurus_shader::{At, Message, Severity};
 pub use laurus_video::Rate;
 #[cfg(target_os = "linux")]
-pub use project_tables::TableFault;
+pub use project_tables::{TableFault, table_at};
 
 pub use crate::blocks::shaped_as as block_shaped_as;
 #[cfg(target_os = "linux")]
@@ -400,6 +402,7 @@ pub use crate::{
     shared_values::{Sets, SharedNow, SharedValueFiles, SharedValues, as_shared_in},
     shooting::{FilmShot, Reached, Shooting, Subject, Wrapped, shoots_a_film},
     sizes::{Content, Since, Sizes, Stored},
+    solid_as_written::SolidAsWritten,
     solid_lines::{
         Lines, SIDES_OF_A_WHOLE_TURN, Segment, arc, lines_of_a_bulk, lines_of_a_joint,
         lines_of_a_tread, ring, turn_about,

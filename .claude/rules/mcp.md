@@ -89,7 +89,7 @@ signals reach it. No window, and nothing sent but down the pipe.
 - `what_words_lack` is the report of `laurus words --json`. `what_an_export_holds` plans an export (`planned_export`) and
   cooks, builds and writes nothing, so its sizes are of the project's files, not of the pack, and leave out the program.
 - No tool deletes a file, save that undoing a model made throws it away.
-- Warnings, errors and script prints come with each answer (`Messages`).
+- Warnings, errors and script prints come with each answer (`Messages`); a refusal carries the warnings of its call.
 
 ## What is refused, and what is not said
 

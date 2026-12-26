@@ -1,7 +1,7 @@
 use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
     query::{Has, Without},
-    system::{Query, Res},
+    system::{In, Query, Res},
     world::World,
 };
 use laurus_scene::{FlatShape, Model, Strewn, Terrain, Tilemap};
@@ -33,7 +33,14 @@ type Solids<'a> = (
 );
 type AsOneThing = (IsSolid, Without<Strewn>);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Takes {
+    WhatStandsStill,
+    AllThatIsSolid,
+}
+
 fn placed_apart(
+    In(takes): In<Takes>,
     forms: Res<'_, Forms>,
     whereabouts: Whereabouts<'_, '_>,
     flattened: Flattened<'_, '_>,
@@ -62,7 +69,7 @@ fn placed_apart(
     for (entity, solid, model, (terrain, laid, is_by_itself), tilemap, shape, shard, is_a_fluid) in
         &solids
     {
-        if whereabouts.itself_or_above(entity, moves).is_some() {
+        if takes == Takes::WhatStandsStill && whereabouts.itself_or_above(entity, moves).is_some() {
             continue;
         }
 
@@ -89,11 +96,19 @@ impl Physics {
     }
 
     pub fn of_what_stands_still_in(world: &mut World) -> Option<Self> {
-        match world.run_system_cached(placed_apart) {
+        Self::apart_in(world, Takes::WhatStandsStill)
+    }
+
+    pub fn of_all_that_is_solid_in(world: &mut World) -> Option<Self> {
+        Self::apart_in(world, Takes::AllThatIsSolid)
+    }
+
+    fn apart_in(world: &mut World, takes: Takes) -> Option<Self> {
+        match world.run_system_cached_with(placed_apart, takes) {
             Ok(physics) => Some(physics),
 
             Err(failed) => {
-                tracing::warn!(%failed, "what stands still could not be looked over");
+                tracing::warn!(%failed, "what is solid could not be looked over");
 
                 None
             }

@@ -75,7 +75,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - The run looked back on is a slider in the view that says the moment and what happened there: arrows go by steps, with Shift
   by frames, Page Up and Page Down by what happened, Home and End to its ends. F7 and F8 do so from anywhere
   (`OF_THE_RUN`), and what strays is said once.
-- **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, shown in settings; add new ones there.
+- **Keys that are not a command's are listed in `HELD`** of `shortcuts.rs`, shown in settings; add new ones there, and one
+  heard wherever the keys are to `OTHER_EDITOR_CHORDS`, which a tool's key is held against (`tools.md`).
 - Menu or Shift+F10 asks for a menu.
 - **What is dropped has a way by keys**: materials from menus and inspector rows (`materials.md`), shared values by
   *Shared values* in the palette.

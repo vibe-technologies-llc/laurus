@@ -76,7 +76,7 @@ enum Goes {
 struct Entry {
     said: String,
     aside: String,
-    keys: &'static str,
+    keys: String,
     icon: Icon,
     among: Among,
     goes: Goes,
@@ -103,7 +103,7 @@ fn entry(among: Among, icon: Icon, said: impl Into<String>, goes: Goes) -> Entry
     Entry {
         said: said.into(),
         aside: String::new(),
-        keys: "",
+        keys: String::new(),
         icon,
         among,
         goes,
@@ -116,7 +116,7 @@ fn of_commands(bench: &Bench) -> Vec<Entry> {
         .enumerate()
         .filter(|(_, command)| command.is_possible(bench))
         .map(|(at, command)| Entry {
-            keys: command.keys,
+            keys: command.keys.to_owned(),
             aside: command.says.to_owned(),
             ..entry(Among::Commands, command.icon, command.said, Goes::Does(at))
         });
@@ -144,7 +144,7 @@ fn of_commands(bench: &Bench) -> Vec<Entry> {
         .zip(bench.tool_keys)
         .enumerate()
         .map(|(at, ((setting, _, icon, _), key))| Entry {
-            keys: key.name(),
+            keys: key.name().to_owned(),
             ..entry(
                 Among::Commands,
                 *icon,
@@ -158,6 +158,11 @@ fn of_commands(bench: &Bench) -> Vec<Entry> {
         .each()
         .map(|tool| Entry {
             aside: tool.about.says.clone(),
+            keys: bench
+                .tooling
+                .key_text(&tool.about.name)
+                .unwrap_or_default()
+                .to_owned(),
             ..entry(
                 Among::Commands,
                 Icon::Hammer,
@@ -521,7 +526,7 @@ fn paint(ui: &Ui, rect: Rect, entry: &Entry, matched: &Matched) {
 
     if !entry.keys.is_empty() {
         let keys = ui.painter().layout_no_wrap(
-            entry.keys.to_owned(),
+            entry.keys.clone(),
             FontId::new(look::SMALL_TYPE, look::medium()),
             look::QUIET,
         );

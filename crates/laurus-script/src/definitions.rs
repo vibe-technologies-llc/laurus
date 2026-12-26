@@ -331,7 +331,15 @@ fn definitions_of(scripting: &Scripting) -> String {
         verb_written(&mut text, verb);
     }
 
-    for verb in scripting.of_tests.iter().chain(&scripting.of_tools) {
+    for verb in &scripting.of_tests {
+        verb_written(&mut text, verb);
+    }
+
+    for verb in scripting
+        .of_tools
+        .iter()
+        .filter(|verb| scripting.verbs.iter().all(|other| other.name != verb.name))
+    {
         verb_written(&mut text, verb);
     }
 

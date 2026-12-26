@@ -15,6 +15,7 @@ const BRIGHTEST: f64 = 100.0;
 
 const NAME: &str = "name";
 const SAYS: &str = "says";
+const KEY: &str = "key";
 const TAKES: &str = "takes";
 const KIND: &str = "kind";
 const FIRST: &str = "first";
@@ -49,6 +50,7 @@ pub struct Row {
 pub struct About {
     pub name: String,
     pub says: String,
+    pub key: Option<String>,
     pub takes: Vec<Row>,
 }
 
@@ -450,7 +452,7 @@ impl About {
             return Err(Misdescribed::NoTable);
         };
 
-        refuses_unknown_words(&table, &whose, &[NAME, SAYS, TAKES])?;
+        refuses_unknown_words(&table, &whose, &[NAME, SAYS, KEY, TAKES])?;
 
         let rows: &[Said] = match table.get(TAKES) {
             None | Some(Said::Nothing) => &[],
@@ -488,6 +490,7 @@ impl About {
         Ok(Self {
             name: text_needed(&table, &whose, (NAME, LONGEST_NAME))?,
             says: text(&table, &whose, (SAYS, LONGEST_SENTENCE))?.unwrap_or_default(),
+            key: text(&table, &whose, (KEY, LONGEST_NAME))?,
             takes,
         })
     }

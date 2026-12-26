@@ -1,5 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value, json};
+use tracing::Level;
 
 use super::{
     held::{Halt, Held},
@@ -188,11 +189,28 @@ impl Speaking {
                 as_a_result(answer)
             }
 
-            Err(refusal) => as_a_refusal(
-                &self
+            Err(refusal) => {
+                let mut says = self
                     .held
-                    .without_places_on_this_machine(&telling::said(&refusal as &Refusal)),
-            ),
+                    .without_places_on_this_machine(&telling::said(&refusal as &Refusal));
+                let mut warnings = self.held.messages.among(0..self.held.messages.count());
+
+                warnings.retain(|message| message.by.is_none() && message.level == Level::WARN);
+
+                let warned = telling::messages(&warnings);
+
+                for line in warned
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    says.push('\n');
+                    says.push_str(&self.held.without_places_on_this_machine(line));
+                }
+
+                as_a_refusal(&says)
+            }
         })
     }
 

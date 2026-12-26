@@ -133,7 +133,11 @@ impl Scripts {
             .map(|(folder, more)| {
                 let mut there = scripting.clone();
 
-                there.verbs.extend(more.iter().cloned());
+                for verb in more {
+                    if there.verbs.iter().all(|known| known.name != verb.name) {
+                        there.verbs.push(*verb);
+                    }
+                }
 
                 (whole(&folder), Arc::new(there))
             })

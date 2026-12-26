@@ -22,14 +22,20 @@ const YARD: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\
 
 struct Yard {
     folder: PathBuf,
+    folders: Folders,
     ground: Ground,
     document: Document,
     chosen: BTreeSet<Id>,
     halt: Halt,
+    warned: Vec<String>,
 }
 
 impl Yard {
     fn new(named: &str) -> Self {
+        Self::of(named, YARD)
+    }
+
+    fn of(named: &str, lies: &str) -> Self {
         let folder =
             std::env::temp_dir().join(format!("laurus-editor-tool-{named}-{}", process::id()));
 
@@ -37,7 +43,7 @@ impl Yard {
 
         let folder = folder.canonicalize().expect("a scratch folder");
 
-        for (file, text) in [("tree.toml", TREE), (SCENE, YARD)] {
+        for (file, text) in [("tree.toml", TREE), (SCENE, lies)] {
             fs::write(folder.join(file), text).expect("a scene");
         }
 
@@ -62,9 +68,11 @@ impl Yard {
                 messages: Messages::default(),
             },
             folder,
+            folders,
             document: Document::of(&path, scene, prefabs, registry),
             chosen: BTreeSet::new(),
             halt: Halt::default(),
+            warned: Vec::new(),
         }
     }
 
@@ -79,8 +87,9 @@ impl Yard {
             given: &given,
             chosen: &self.chosen,
             halt: &self.halt,
+            folders: &self.folders,
         }
-        .as_one_deed((&self.ground, SCENE), &mut self.document)
+        .as_one_deed((&self.ground, SCENE), &mut self.document, &mut self.warned)
     }
 
     fn does(&mut self, body: &str) -> Result<Ran> {
@@ -337,6 +346,8 @@ fn the_example_of_every_verb_of_a_tool_runs() {
     for verb in VERBS_OF_TOOLS {
         let mut yard = Yard::new(verb.name);
 
+        fs::write(yard.folder.join("prices.toml"), "bread = 2\n").expect("a table");
+
         yard.chosen = ids(&["post"]);
 
         let example = verb.example.replace("grove/tree", "grove/trunk");
@@ -452,4 +463,168 @@ fn a_thousand_entities_are_set_out_well_within_the_time_a_run_has() {
     yard.document.undo();
 
     assert_eq!(yard.document.scene().entities.len(), 4);
+}
+
+const GROUND: &str = "laurus = \"scene\"\nversion = 1\n\n[entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [10.0, 1.0, 10.0]\n\n[entities.crate]\nplace.at = [0.0, 3.0, 0.0]\nsolid.size = [1.0, 1.0, 1.0]\nbody = {}\n\n[entities.upper]\nplace.at = [0.2, 6.0, 0.0]\nsolid.size = [1.0, 1.0, 1.0]\nbody = {}\n\n[entities.lamp]\nplace.at = [3.0, 4.0, 0.0]\nlamp.lumens = 100.0\n\n[entities.ledge]\nplace.at = [20.0, 1.0, 0.0]\nblock.size = [4.0, 0.5, 4.0]\n\n[entities.pot]\nplace.at = [20.0, 4.0, 0.0]\nsolid.size = [1.0, 1.0, 1.0]\n\n[entities.land]\nplace.at = [60.0, -2.0, 0.0]\nterrain = { heights = \"heights.png\", across = 32.0, rises = 0.0 }\nsolid.shape = \"mesh\"\n\n[entities.rock]\nplace.at = [60.0, 5.0, 0.0]\nsolid.size = [1.0, 1.0, 1.0]\n\n[entities.away]\nplace.at = [200.0, 5.0, 0.0]\nsolid.size = [1.0, 1.0, 1.0]\n";
+
+fn on_the_ground(named: &str) -> Yard {
+    let yard = Yard::of(named, GROUND);
+    let heights = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenes/climbs/ground.png");
+
+    fs::copy(heights, yard.folder.join("heights.png")).expect("a picture of heights");
+
+    yard
+}
+
+fn is_near(at: [f64; 3], wanted: [f64; 3]) -> bool {
+    (0..3).all(|along| (at[along] - wanted[along]).abs() < 2e-3)
+}
+
+#[test]
+fn a_run_reads_a_table_of_the_project_and_none_outside_it() {
+    let mut yard = Yard::new("table");
+
+    fs::write(yard.folder.join("sizes.toml"), "tall = 3\n").expect("a table");
+
+    yard.does(
+        "set_parts(\"post\", #{ place: #{ at: vec(0, table_of(\"sizes.toml\").tall, 0) } });",
+    )
+    .expect("it ran");
+
+    assert_eq!(yard.at("post"), [0.0, 3.0, 0.0]);
+
+    for (file, because) in [
+        ("../sizes.toml", "out of the project"),
+        ("none.toml", "none.toml"),
+    ] {
+        let refusal = yard
+            .does(&format!("table_of(\"{file}\");"))
+            .expect_err("no table");
+
+        assert!(why(&refusal).contains(because), "{}", why(&refusal));
+    }
+}
+
+#[test]
+fn warnings_are_kept_beside_a_change_without_one_and_before_a_failure() {
+    let mut yard = Yard::new("warned");
+
+    let ran = yard
+        .does(
+            "warns(\"one\");
+             set_parts(\"post\", #{ place: #{ at: vec(2, 0, 0) } });
+             warns(\"two\");",
+        )
+        .expect("it ran");
+
+    assert_eq!(ran.warnings, ["one", "two"]);
+    assert_eq!(yard.at("post"), [2.0, 0.0, 0.0]);
+
+    let deed = yard.document.last_deed();
+    let ran = yard.does("warns(\"alone\");").expect("it ran");
+
+    assert_eq!(ran.warnings, ["alone"]);
+    assert_eq!(yard.document.last_deed(), deed);
+
+    yard.does("warns(\"before\"); delete(\"pots\");")
+        .expect_err("no such entity");
+
+    assert_eq!(yard.warned, ["one", "two", "alone", "before"]);
+    assert!(yard.printed().contains(&"Tidy: before".to_owned()));
+}
+
+#[test]
+fn what_is_set_down_comes_to_lie_on_solids_blocks_terrain_and_one_another() {
+    let mut yard = on_the_ground("set-down");
+
+    let before = yard.document.scene().clone();
+
+    let ran = yard
+        .does(
+            "let lies = set_down([\"upper\", \"crate\", \"lamp\", \"pot\", \"rock\", \"away\"]);
+             for id in lies { warns(id); }",
+        )
+        .expect("it ran");
+
+    assert_eq!(ran.warnings, ["crate", "lamp", "pot", "rock", "upper"]);
+
+    for (id, wanted) in [
+        ("crate", [0.0, 0.5, 0.0]),
+        ("upper", [0.2, 1.5, 0.0]),
+        ("lamp", [3.0, 0.0, 0.0]),
+        ("pot", [20.0, 2.0, 0.0]),
+        ("rock", [60.0, -1.5, 0.0]),
+        ("away", [200.0, 5.0, 0.0]),
+    ] {
+        assert!(is_near(yard.at(id), wanted), "{id}: {:?}", yard.at(id));
+    }
+
+    assert_eq!(yard.document.can_undo(), Some("Tidy"));
+
+    yard.document.undo();
+
+    assert_eq!(*yard.document.scene(), before);
+}
+
+#[test]
+fn what_is_set_down_one_at_a_time_rests_on_what_was_set_down_before() {
+    let mut yard = on_the_ground("set-down-in-turn");
+
+    yard.does("set_down(\"crate\"); set_down(\"upper\");")
+        .expect("it ran");
+
+    assert!(is_near(yard.at("crate"), [0.0, 0.5, 0.0]));
+    assert!(is_near(yard.at("upper"), [0.2, 1.5, 0.0]));
+
+    yard.does(
+        "set_parts(\"floor\", #{ place: #{ at: vec(0, 1.5, 0) } });
+         set_down(\"lamp\");
+         set_parts(\"floor\", #{ place: #{ at: vec(0, 0.5, 0) } });
+         set_down(\"lamp\");",
+    )
+    .expect("it ran");
+
+    assert!(
+        is_near(yard.at("lamp"), [3.0, 1.0, 0.0]),
+        "{:?}",
+        yard.at("lamp")
+    );
+}
+
+#[test]
+fn what_is_set_down_in_a_flat_scene_seen_from_the_side_lies_on_the_outline_beneath() {
+    let side = "laurus = \"scene\"\nversion = 1\n\n[flat]\n\n[entities.floor]\nplace.at = [0.0, -0.5, 0.0]\nsolid.size = [10.0, 1.0, 1.0]\n\n[entities.crate]\nplace.at = [0.0, 3.0, 0.0]\nsolid.size = [1.0, 1.0, 1.0]\nbody = {}\n";
+    let mut yard = Yard::of("seen-from-the-side", side);
+
+    let ran = yard
+        .does("for id in set_down(\"crate\") { warns(id); }")
+        .expect("it ran");
+
+    assert_eq!(ran.warnings, ["crate"]);
+    assert!(
+        is_near(yard.at("crate"), [0.0, 0.5, 0.0]),
+        "{:?}",
+        yard.at("crate")
+    );
+}
+
+#[test]
+fn nothing_is_set_down_in_a_flat_scene_seen_from_above_or_by_an_unknown_id() {
+    let flat = format!("{GROUND}\n[flat]\nfalls = false\n");
+    let mut yard = Yard::of("seen-from-above", &flat);
+
+    let before = yard.document.scene().clone();
+
+    let refusal = yard.does("set_down(\"crate\");").expect_err("no down");
+
+    assert!(why(&refusal).contains("above"), "{}", why(&refusal));
+
+    let refusal = yard.does("set_down(\"pots\");").expect_err("no entity");
+
+    assert!(
+        why(&refusal).contains("no entity pots"),
+        "{}",
+        why(&refusal)
+    );
+    assert_eq!(*yard.document.scene(), before);
 }

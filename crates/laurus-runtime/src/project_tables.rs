@@ -198,7 +198,7 @@ fn text_at(path: &Path) -> Result<String, TableFault> {
     files::read_to_string(path).map_err(unread)
 }
 
-pub(crate) fn table_at(path: &Path) -> Result<Said, TableFault> {
+pub fn table_at(path: &Path) -> Result<Said, TableFault> {
     table_in(&text_at(path)?)
 }
 

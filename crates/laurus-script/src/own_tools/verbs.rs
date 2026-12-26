@@ -1,9 +1,14 @@
-use crate::verb::{Gives, Refusal, Takes, Verb};
+use crate::verb::{Gives, Refusal, Refuses, Takes, Verb};
 
 const ID: (&str, Takes) = ("id", Takes::Text);
 const IDS: (&str, Takes) = ("ids", Takes::Ids);
 const IDS_GIVEN: Gives = Gives::List(&Gives::Text);
 const A_PART: (&str, Takes) = ("part", Takes::Text);
+const ALSO_IN_A_GAME: &[&str] = &["table_of"];
+
+pub(super) fn is_only_for_a_tool(name: &str) -> bool {
+    !ALSO_IN_A_GAME.contains(&name)
+}
 
 const fn asked_in_a_tool(
     (name, takes, gives): (&'static str, &'static [(&'static str, Takes)], Gives),
@@ -162,6 +167,13 @@ pub const VERBS_OF_TOOLS: &[Verb] = &[
         ),
     ),
     asked_in_a_tool(
+        ("set_down", &[IDS], IDS_GIVEN),
+        (
+            "Lets entities down onto what is solid beneath them in the scene as written, with all that hangs from them, and gives the ids of those that then lie on something. One with nothing solid beneath it stays where it is. A scene seen from the side is told by its outlines, and one seen from above is refused.",
+            "let lies = set_down(chosen());\nif lies.is_empty() {\n    warns(\"nothing solid lies beneath what is chosen\");\n}",
+        ),
+    ),
+    asked_in_a_tool(
         ("delete", &[IDS], Gives::Nothing),
         (
             "Takes entities out of the scene with all that hangs from them.",
@@ -201,6 +213,23 @@ pub const VERBS_OF_TOOLS: &[Verb] = &[
         (
             "Begins the draws of random() anew from a number: the same number, the same draws. Without it every run of a tool draws alike.",
             "seed(7);\n\nprint(random(-180, 180));",
+        ),
+    ),
+    Verb {
+        refuses: &[Refuses::NoTable],
+        ..asked_in_a_tool(
+            ("table_of", &[("file", Takes::Text)], Gives::Anything),
+            (
+                "A TOML file of the project as a table of numbers, texts, flags, lists and tables, read from disk.",
+                "let prices = table_of(\"prices.toml\");\n\nfor name in prices.keys() {\n    print(name);\n}",
+            ),
+        )
+    },
+    asked_in_a_tool(
+        ("warns", &[("text", Takes::Text)], Gives::Nothing),
+        (
+            "Keeps a line as a warning and goes on with the run. Shown in the Tools pane, the messages and an agent's answer, even when nothing changed or the run fails later.",
+            "warns(\"post has no place\");",
         ),
     ),
 ];

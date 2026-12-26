@@ -379,6 +379,17 @@ fn runs(given) {
 }
 "#;
 
+const CAREFUL: &str = r#"fn tool() {
+    #{ name: "Careful", takes: [#{ name: "lumens", kind: "whole", first: 40 }] }
+}
+
+fn runs(given) {
+    warns("the lamp is dim");
+    set_parts("lamp", #{ lamp: #{ lumens: given.lumens } });
+    if given.lumens == 99 { delete("nobody"); }
+}
+"#;
+
 fn id(text: &str) -> Id {
     Id::new(text).expect("an id")
 }
@@ -1761,6 +1772,43 @@ fn a_tool_of_the_project_is_told_with_what_it_takes_and_runs_within_one_deed_of_
     );
 
     assert_eq!(alone["scene"]["undo_would_undo"], "Raise");
+
+    client.ends_well();
+}
+
+#[test]
+fn an_agent_hears_what_a_tool_warns_beside_a_change_and_beside_a_refusal() {
+    let scratch = Scratch::made();
+    let tools = scratch.project().join("tools");
+
+    fs::create_dir_all(&tools).expect("a folder");
+    fs::write(tools.join("careful.rhai"), CAREFUL).expect("a tool");
+
+    let mut client = scratch.client();
+    let runs = |lumens: u32| {
+        json!({ "scene": STREET, "changes": [
+            { "do": "run_tool", "tool": "Careful", "given": { "lumens": lumens } },
+        ] })
+    };
+
+    let done = client.does("change_scene", runs(40));
+    let idle = client.does("change_scene", runs(40));
+    let refused = client.is_refused("change_scene", runs(99));
+    let asked_amiss = client.is_refused("change_scene", json!({ "scene": STREET, "tool": 1 }));
+
+    for answer in [&done, &idle] {
+        assert_eq!(
+            answer["log"][0], "warn: Careful: the lamp is dim",
+            "{answer}"
+        );
+    }
+
+    assert!(refused.contains("no entity nobody"), "{refused}");
+    assert!(
+        refused.contains("warn: Careful: the lamp is dim"),
+        "{refused}"
+    );
+    assert!(!asked_amiss.contains("the lamp is dim"), "{asked_amiss}");
 
     client.ends_well();
 }

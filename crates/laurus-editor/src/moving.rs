@@ -68,6 +68,10 @@ fn word<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
     written.parts.get(part)?.get(field)?.as_str()
 }
 
+pub fn names_a_joint(written: &Written) -> bool {
+    written.parent.is_some() && word(written, GRIP, JOINT).is_some()
+}
+
 pub fn is_held_by_a_joint(written: &Written, stage: &Stage) -> bool {
     word(written, GRIP, JOINT)
         .zip(written.parent.as_ref())

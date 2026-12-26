@@ -17,6 +17,7 @@ mod closers;
 mod cloth;
 mod coming;
 mod craft;
+mod crossed;
 mod decks;
 mod facets;
 mod felt;

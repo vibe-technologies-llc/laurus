@@ -91,6 +91,19 @@ impl Ground {
         Ok(name)
     }
 
+    pub fn table(&self, scene: &str, file: &str) -> Result<(String, PathBuf)> {
+        let name = within(file).ok_or_else(|| Refusal::OutsideTheProject {
+            path: file.to_owned(),
+        })?;
+        let beside = Path::new(scene)
+            .parent()
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .map(|folder| folder.join(&name).to_string_lossy().into_owned())
+            .filter(|beside| fs::symlink_metadata(self.folder.join(beside)).is_ok());
+
+        self.file(beside.as_deref().unwrap_or(&name), Kind::Data)
+    }
+
     pub fn leads_to(&self, scene: &str, file: &str) -> Option<PathBuf> {
         [
             self.folder.join(scene).parent()?.join(file),

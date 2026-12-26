@@ -362,7 +362,13 @@ fn tools_of_its_own(ui: &mut Ui, bench: &mut Bench) {
             } else {
                 about.name.clone()
             };
-            let response = ui.add(Button::new((Icon::Hammer.atom(), said)));
+            let mut button = Button::new((Icon::Hammer.atom(), said));
+
+            if let Some(keys) = bench.tooling.key_text(&about.name) {
+                button = button.shortcut_text(keys);
+            }
+
+            let response = ui.add(button);
 
             if response.clicked() {
                 bench.asks_for_a_tool(&about.name);

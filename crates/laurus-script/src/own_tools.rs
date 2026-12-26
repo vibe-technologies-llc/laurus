@@ -72,6 +72,12 @@ pub enum Asked {
     FreeId {
         like: String,
     },
+    TableOf {
+        file: String,
+    },
+    SetDown {
+        ids: Vec<String>,
+    },
     Change {
         does: &'static str,
         with: BTreeMap<String, Said>,
@@ -83,6 +89,7 @@ pub struct Thrown(String);
 pub trait Edits: Any + Send {
     fn does(&mut self, asked: Asked) -> std::result::Result<Said, Thrown>;
     fn prints(&mut self, line: &str);
+    fn warns(&mut self, line: &str);
     fn is_stopped(&self) -> bool;
 }
 
@@ -107,6 +114,7 @@ pub struct OwnTool {
     tools: Tools,
     working: Working,
     program: Program,
+    described_at: Where,
     begins: Where,
     pub about: About,
 }
@@ -158,7 +166,9 @@ pub fn a_tool_begun(name: &str) -> String {
 }
 
 pub fn is_of_a_tool(verb: &Verb) -> bool {
-    VERBS_OF_TOOLS.iter().any(|known| known.name == verb.name)
+    VERBS_OF_TOOLS
+        .iter()
+        .any(|known| known.name == verb.name && verbs::is_only_for_a_tool(known.name))
 }
 
 fn is_ended_within(source: &EvalAltResult) -> bool {
@@ -245,9 +255,14 @@ impl OwnTool {
             tools,
             working,
             program,
+            described_at: begins,
             begins: where_it_begins(text, RUNS),
             about,
         })
+    }
+
+    pub const fn described_at(&self) -> Where {
+        self.described_at
     }
 
     fn calls(

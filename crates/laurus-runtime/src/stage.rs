@@ -739,6 +739,23 @@ fn lends_its_mods(game: &mut Game, files: &PrefabFiles) {
     }
 }
 
+pub(crate) fn with_all_below<'a>(
+    world: &Everything,
+    ids: impl IntoIterator<Item = &'a Id>,
+) -> BTreeSet<Entity> {
+    let known = world.resource::<Known>();
+    let mut left: Vec<Entity> = ids.into_iter().filter_map(|id| known.entity(id)).collect();
+    let mut things = BTreeSet::new();
+
+    while let Some(entity) = left.pop() {
+        if things.insert(entity) {
+            left.extend(world.get::<Children>(entity).into_iter().flatten());
+        }
+    }
+
+    things
+}
+
 pub(crate) fn is_filled(game: &mut Game, began: &Unfolded, files: PrefabFiles) -> Result<()> {
     lends_its_mods(game, &files);
     game.world.insert_resource(files.played());
@@ -1315,18 +1332,12 @@ impl Stage {
     }
 
     pub fn things_with_all_below(&self, ids: impl IntoIterator<Item = Id>) -> Vec<u32> {
-        let world = &self.game.world;
-        let known = world.resource::<Known>();
-        let mut left: Vec<Entity> = ids.into_iter().filter_map(|id| known.entity(&id)).collect();
-        let mut things = BTreeSet::new();
+        let ids: Vec<Id> = ids.into_iter().collect();
 
-        while let Some(entity) = left.pop() {
-            if things.insert(entity.index_u32()) {
-                left.extend(world.get::<Children>(entity).into_iter().flatten());
-            }
-        }
-
-        things.into_iter().collect()
+        with_all_below(&self.game.world, &ids)
+            .into_iter()
+            .map(Entity::index_u32)
+            .collect()
     }
 
     pub fn standing_of(&self, id: &Id) -> Option<Standing> {

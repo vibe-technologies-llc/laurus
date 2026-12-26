@@ -1,13 +1,15 @@
+use std::fmt;
+
 use egui::{Event as Heard, Key as Pressed, Modifiers, Ui};
 
 use crate::{
     aloud,
     bench::{Ask, Bench},
     commands::{
-        BACK_TO_THE_RUN, Command, FOLLOWS_SURFACES, FRAME_BACK, FRAME_ON, GOES_BACK, INTO_THE_CALL,
-        LAST_THAT_HAPPENED, NEXT_THAT_HAPPENED, OUT_OF_THE_CALL, SEARCHES_IN_SCRIPTS, SET_DOWN,
-        SET_DOWN_ON_THE_SLOPE, STEP_BACK, STEP_ON, STOPS_HERE, STOPS_HERE_ONLY_IF,
-        TO_THE_NEXT_LINE,
+        ALL as ALL_COMMANDS, BACK_TO_THE_RUN, Command, FOLLOWS_SURFACES, FRAME_BACK, FRAME_ON,
+        GOES_BACK, INTO_THE_CALL, LAST_THAT_HAPPENED, NEXT_THAT_HAPPENED, OUT_OF_THE_CALL,
+        SEARCHES_IN_SCRIPTS, SET_DOWN, SET_DOWN_ON_THE_SLOPE, STEP_BACK, STEP_ON, STOPS_HERE,
+        STOPS_HERE_ONLY_IF, TO_THE_NEXT_LINE,
     },
     dock::workspaces::Workspace,
     document::Toward,
@@ -18,6 +20,306 @@ use crate::{
     settings::TOOLS,
     tiling::tiles_are_chosen,
 };
+
+const OTHER_EDITOR_CHORDS: &[&str] = &[
+    "Ctrl+P",
+    "Ctrl+Y",
+    "Ctrl+A",
+    "Ctrl+F",
+    "Ctrl+H",
+    "Ctrl+Shift+G",
+    "Ctrl+Shift+\\",
+    "Ctrl+Shift+C",
+    "Ctrl+Shift+V",
+    "Ctrl+Shift+X",
+    "Ctrl+Enter",
+    "Ctrl+1",
+    "Ctrl+2",
+    "Ctrl+3",
+    "Ctrl+4",
+    "Alt+1",
+    "Alt+2",
+    "Alt+3",
+    "Alt+4",
+    "Alt+5",
+    "Alt+6",
+    "Alt+7",
+    "Alt+8",
+    "Alt+9",
+    "Alt+Shift+1",
+    "Alt+Shift+2",
+    "Alt+Shift+3",
+    "Alt+Shift+4",
+    "Alt+Shift+5",
+    "Alt+Shift+6",
+    "Alt+Shift+7",
+    "Alt+Shift+8",
+    "Alt+Shift+9",
+    "Ctrl+Up",
+    "Ctrl+Down",
+    "Ctrl+Left",
+    "Ctrl+Right",
+    "Ctrl+Shift+Up",
+    "Ctrl+Shift+Down",
+    "Ctrl+Shift+Left",
+    "Ctrl+Shift+Right",
+    "Ctrl+PageUp",
+    "Ctrl+PageDown",
+    "F2",
+    "F6",
+    "Shift+F6",
+    "Shift+F10",
+    "F12",
+    "Esc",
+];
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Chord {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub key: Pressed,
+}
+
+fn key_named(word: &str) -> Option<Pressed> {
+    let lower = word.to_ascii_lowercase();
+
+    Some(match lower.as_str() {
+        "a" => Pressed::A,
+        "b" => Pressed::B,
+        "c" => Pressed::C,
+        "d" => Pressed::D,
+        "e" => Pressed::E,
+        "f" => Pressed::F,
+        "g" => Pressed::G,
+        "h" => Pressed::H,
+        "i" => Pressed::I,
+        "j" => Pressed::J,
+        "k" => Pressed::K,
+        "l" => Pressed::L,
+        "m" => Pressed::M,
+        "n" => Pressed::N,
+        "o" => Pressed::O,
+        "p" => Pressed::P,
+        "q" => Pressed::Q,
+        "r" => Pressed::R,
+        "s" => Pressed::S,
+        "t" => Pressed::T,
+        "u" => Pressed::U,
+        "v" => Pressed::V,
+        "w" => Pressed::W,
+        "x" => Pressed::X,
+        "y" => Pressed::Y,
+        "z" => Pressed::Z,
+        "0" => Pressed::Num0,
+        "1" => Pressed::Num1,
+        "2" => Pressed::Num2,
+        "3" => Pressed::Num3,
+        "4" => Pressed::Num4,
+        "5" => Pressed::Num5,
+        "6" => Pressed::Num6,
+        "7" => Pressed::Num7,
+        "8" => Pressed::Num8,
+        "9" => Pressed::Num9,
+        "f1" => Pressed::F1,
+        "f2" => Pressed::F2,
+        "f3" => Pressed::F3,
+        "f4" => Pressed::F4,
+        "f5" => Pressed::F5,
+        "f6" => Pressed::F6,
+        "f7" => Pressed::F7,
+        "f8" => Pressed::F8,
+        "f9" => Pressed::F9,
+        "f10" => Pressed::F10,
+        "f11" => Pressed::F11,
+        "f12" => Pressed::F12,
+        "up" | "arrowup" => Pressed::ArrowUp,
+        "down" | "arrowdown" => Pressed::ArrowDown,
+        "left" | "arrowleft" => Pressed::ArrowLeft,
+        "right" | "arrowright" => Pressed::ArrowRight,
+        "del" | "delete" => Pressed::Delete,
+        "backspace" => Pressed::Backspace,
+        "enter" => Pressed::Enter,
+        "space" => Pressed::Space,
+        "tab" => Pressed::Tab,
+        "esc" | "escape" => Pressed::Escape,
+        "ins" | "insert" => Pressed::Insert,
+        "home" => Pressed::Home,
+        "end" => Pressed::End,
+        "pageup" | "page up" => Pressed::PageUp,
+        "pagedown" | "page down" => Pressed::PageDown,
+        "," | "comma" => Pressed::Comma,
+        "." | "period" => Pressed::Period,
+        "/" | "slash" => Pressed::Slash,
+        "\\" | "backslash" => Pressed::Backslash,
+        "[" | "openbracket" => Pressed::OpenBracket,
+        "]" | "closebracket" => Pressed::CloseBracket,
+        "-" | "minus" => Pressed::Minus,
+        "=" | "equals" => Pressed::Equals,
+        ";" | "semicolon" => Pressed::Semicolon,
+        "'" | "quote" => Pressed::Quote,
+        "`" | "backtick" => Pressed::Backtick,
+        "plus" => Pressed::Plus,
+        _ => return None,
+    })
+}
+
+fn key_spelled(key: Pressed) -> &'static str {
+    match key {
+        Pressed::ArrowUp => "Up",
+        Pressed::ArrowDown => "Down",
+        Pressed::ArrowLeft => "Left",
+        Pressed::ArrowRight => "Right",
+        Pressed::Delete => "Del",
+        Pressed::Escape => "Esc",
+        Pressed::Comma => ",",
+        Pressed::Period => ".",
+        Pressed::Slash => "/",
+        Pressed::Backslash => "\\",
+        Pressed::OpenBracket => "[",
+        Pressed::CloseBracket => "]",
+        Pressed::Minus => "-",
+        Pressed::Equals => "=",
+        Pressed::Semicolon => ";",
+        Pressed::Quote => "'",
+        Pressed::Backtick => "`",
+        Pressed::Plus => "Plus",
+        key => key.name(),
+    }
+}
+
+impl Chord {
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+
+        if text.is_empty() {
+            return None;
+        }
+
+        let parts: Vec<&str> = text.split('+').collect();
+        let (key, held) = parts.split_last()?;
+
+        let mut ctrl = false;
+        let mut alt = false;
+        let mut shift = false;
+
+        for word in held {
+            let slot = match word.trim().to_ascii_lowercase().as_str() {
+                "ctrl" => &mut ctrl,
+                "alt" => &mut alt,
+                "shift" => &mut shift,
+                _ => return None,
+            };
+
+            if *slot {
+                return None;
+            }
+
+            *slot = true;
+        }
+
+        Some(Self {
+            ctrl,
+            alt,
+            shift,
+            key: key_named(key.trim())?,
+        })
+    }
+
+    pub const fn modifiers(self) -> Modifiers {
+        let mut held = Modifiers::NONE;
+
+        if self.ctrl {
+            held = held.plus(Modifiers::COMMAND);
+        }
+
+        if self.alt {
+            held = held.plus(Modifiers::ALT);
+        }
+
+        if self.shift {
+            held = held.plus(Modifiers::SHIFT);
+        }
+
+        held
+    }
+
+    pub const fn is_function_key(self) -> bool {
+        matches!(
+            self.key,
+            Pressed::F1
+                | Pressed::F2
+                | Pressed::F3
+                | Pressed::F4
+                | Pressed::F5
+                | Pressed::F6
+                | Pressed::F7
+                | Pressed::F8
+                | Pressed::F9
+                | Pressed::F10
+                | Pressed::F11
+                | Pressed::F12
+        )
+    }
+
+    pub const fn needs_modifier(self) -> bool {
+        !self.ctrl && !self.alt && !self.is_function_key()
+    }
+
+    pub fn is_used_by_the_editor(self) -> bool {
+        ALL_COMMANDS
+            .iter()
+            .map(|command| command.keys)
+            .chain(OTHER_EDITOR_CHORDS.iter().copied())
+            .filter_map(Self::parse)
+            .any(|used| used == self)
+    }
+}
+
+impl fmt::Display for Chord {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.ctrl {
+            formatter.write_str("Ctrl+")?;
+        }
+
+        if self.alt {
+            formatter.write_str("Alt+")?;
+        }
+
+        if self.shift {
+            formatter.write_str("Shift+")?;
+        }
+
+        formatter.write_str(key_spelled(self.key))
+    }
+}
+
+fn is_exactly(event: &Heard, chord: Chord) -> bool {
+    matches!(
+        event,
+        Heard::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } if *key == chord.key && modifiers.matches_exact(chord.modifiers())
+    )
+}
+
+fn pressed_tool(ui: &Ui, bench: &Bench) -> Option<String> {
+    let is_pressed = |chord: Chord| {
+        ui.input_mut(|input| {
+            input.events.iter().any(|event| is_exactly(event, chord))
+                && input.consume_key(chord.modifiers(), chord.key)
+        })
+    };
+
+    bench
+        .tooling
+        .keyed()
+        .find(|(_, chord)| is_pressed(*chord))
+        .map(|(name, _)| name.to_owned())
+}
 
 pub type Does = (&'static str, &'static str);
 
@@ -345,6 +647,15 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         Pressed::Num9,
     ];
 
+    if !types
+        && bench.document.is_some()
+        && let Some(name) = pressed_tool(ui, bench)
+    {
+        bench.asks_for_a_tool(&name);
+
+        return;
+    }
+
     let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
 
     if SEARCHES_IN_SCRIPTS.is_possible(bench)
@@ -557,6 +868,73 @@ fn of_the_view_worked_in(ui: &Ui, bench: &mut Bench) {
     ] {
         if pressed(held, Pressed::G) && command.is_possible(bench) {
             (command.does)(bench, ui.ctx());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::Key;
+
+    use super::{Chord, OTHER_EDITOR_CHORDS};
+    use crate::commands::ALL;
+
+    #[test]
+    fn every_command_key_of_the_editor_parses_and_is_held_by_the_editor() {
+        for command in ALL {
+            if command.keys.is_empty() {
+                continue;
+            }
+
+            let chord = Chord::parse(command.keys)
+                .unwrap_or_else(|| panic!("{} could not be read", command.keys));
+
+            assert!(chord.is_used_by_the_editor(), "{}", command.keys);
+        }
+
+        for keys in OTHER_EDITOR_CHORDS {
+            let chord = Chord::parse(keys).unwrap_or_else(|| panic!("{keys} could not be read"));
+
+            assert!(chord.is_used_by_the_editor(), "{keys}");
+        }
+    }
+
+    #[test]
+    fn chords_spell_themselves_as_the_editor_does_and_refuse_bare_letters_and_nonsense() {
+        let chord = Chord::parse("Alt+Ctrl+r").expect("a chord");
+
+        assert_eq!(chord.to_string(), "Ctrl+Alt+R");
+        assert!(!chord.needs_modifier());
+        assert!(!chord.is_used_by_the_editor());
+        assert_eq!(chord.key, Key::R);
+
+        assert!(Chord::parse("R").expect("letter").needs_modifier());
+        assert!(Chord::parse("Shift+R").expect("shifted").needs_modifier());
+        assert!(!Chord::parse("F3").expect("function").needs_modifier());
+        assert!(
+            !Chord::parse("F3")
+                .expect("function")
+                .is_used_by_the_editor()
+        );
+        assert!(Chord::parse("F5").expect("play").is_used_by_the_editor());
+        assert!(
+            Chord::parse("Ctrl+S")
+                .expect("save")
+                .is_used_by_the_editor()
+        );
+        assert!(
+            Chord::parse("Ctrl+P")
+                .expect("palette")
+                .is_used_by_the_editor()
+        );
+        assert!(
+            Chord::parse("Alt+1")
+                .expect("place")
+                .is_used_by_the_editor()
+        );
+
+        for unread in ["", "Ctrl+", "+R", "Ctrl+Ctrl+R", "Ctrl+Banana", "Super+R"] {
+            assert_eq!(Chord::parse(unread), None, "{unread}");
         }
     }
 }

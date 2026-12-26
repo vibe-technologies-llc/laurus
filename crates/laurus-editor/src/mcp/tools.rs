@@ -660,10 +660,9 @@ impl Tool {
         arguments: &Map<String, Value>,
         halt: &Halt,
     ) -> Result<Answer> {
-        let given = Given::to(self.takes, arguments)?;
-
         held.messages.clear();
 
+        let given = Given::to(self.takes, arguments)?;
         let mut answer = (self.does)(held, &given, halt)?;
         let mut logged = held.messages.among(0..held.messages.count());
 

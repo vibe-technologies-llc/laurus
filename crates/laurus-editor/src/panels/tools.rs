@@ -1,4 +1,4 @@
-use egui::{ComboBox, ScrollArea, Ui, Vec2};
+use egui::{Color32, ComboBox, Label, RichText, ScrollArea, Sense, Ui, Vec2, vec2};
 use laurus_script::{Kind, OwnTool};
 
 use crate::{
@@ -8,7 +8,7 @@ use crate::{
     look,
     panels::inspector,
     testing::Spot,
-    tooling::{Went, of_what_is_amiss},
+    tooling::{CameOfIt, Went, of_what_is_amiss},
 };
 
 pub const RUNS: &str = "Run";
@@ -18,8 +18,14 @@ pub const CHOOSES_ONE: &str = "Tool";
 pub const TAKES_NOTHING: &str = "It takes nothing";
 pub const NOTHING_CHANGED: &str = "It ran and changed nothing";
 
-fn opens(ui: &mut Ui, said: &str, spot: Option<&Spot>, asks: &mut Vec<Ask>) {
-    let words = egui::RichText::new(said).color(look::WRONG);
+fn opens(
+    ui: &mut Ui,
+    said: &str,
+    spot: Option<&Spot>,
+    (icon, tone): (Icon, Color32),
+    asks: &mut Vec<Ask>,
+) {
+    let words = RichText::new(said).color(tone);
 
     let Some(Spot { path, line }) = spot else {
         ui.label(words);
@@ -28,7 +34,7 @@ fn opens(ui: &mut Ui, said: &str, spot: Option<&Spot>, asks: &mut Vec<Ask>) {
     };
 
     let pressed = ui
-        .add(egui::Button::new((Icon::Failure.toned(look::WRONG), words)).wrap())
+        .add(egui::Button::new((icon.toned(tone), words)).wrap())
         .on_hover_text("Opens the script at this line");
 
     if pressed.clicked() {
@@ -37,6 +43,15 @@ fn opens(ui: &mut Ui, said: &str, spot: Option<&Spot>, asks: &mut Vec<Ask>) {
             line: *line,
         });
     }
+}
+
+fn warns_row(ui: &mut Ui, said: &str) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(look::ICON, look::ICON), Sense::hover());
+
+        Icon::Warning.paint(ui.painter(), rect.center(), look::WARNING);
+        ui.add(Label::new(RichText::new(said).color(look::WARNING)).wrap());
+    });
 }
 
 fn head(ui: &mut Ui, bench: &mut Bench, shown: Option<&OwnTool>) {
@@ -106,11 +121,14 @@ fn rows(ui: &mut Ui, bench: &mut Bench, tool: &OwnTool) {
 }
 
 fn came_of_it(ui: &mut Ui, bench: &mut Bench, tool: &OwnTool) {
-    match bench.tooling.went(&tool.about.name) {
-        None => {}
-        Some(Went::ChangedNothing) => look::quiet(ui, NOTHING_CHANGED),
+    let Some(CameOfIt { went, warnings }) = bench.tooling.went(&tool.about.name).cloned() else {
+        return;
+    };
 
-        Some(Went::Changed { made }) => {
+    match &went {
+        Went::ChangedNothing => look::quiet(ui, NOTHING_CHANGED),
+
+        Went::Changed { made } => {
             let made = match made {
                 0 => String::new(),
                 1 => ", 1 entity made".to_owned(),
@@ -120,7 +138,17 @@ fn came_of_it(ui: &mut Ui, bench: &mut Bench, tool: &OwnTool) {
             look::quiet(ui, &format!("Done as one deed{made}"));
         }
 
-        Some(Went::Fell { said, spot }) => opens(ui, said, spot.as_ref(), &mut bench.asks),
+        Went::Fell { said, spot } => opens(
+            ui,
+            said,
+            spot.as_ref(),
+            (Icon::Failure, look::WRONG),
+            &mut bench.asks,
+        ),
+    }
+
+    for warning in &warnings {
+        warns_row(ui, warning);
     }
 }
 
@@ -130,9 +158,29 @@ fn amiss(ui: &mut Ui, bench: &mut Bench) {
     for (at, found) in tools.all.iter().enumerate() {
         if let Some((said, spot)) = of_what_is_amiss(&tools, found) {
             ui.push_id(("amiss", at), |ui| {
-                opens(ui, &said, Some(&spot), &mut bench.asks);
+                opens(
+                    ui,
+                    &said,
+                    Some(&spot),
+                    (Icon::Failure, look::WRONG),
+                    &mut bench.asks,
+                );
             });
         }
+    }
+
+    let remarks = bench.tooling.key_remarks().to_vec();
+
+    for (at, remark) in remarks.iter().enumerate() {
+        ui.push_id(("unkeyed", at), |ui| {
+            opens(
+                ui,
+                &remark.said,
+                Some(&remark.spot),
+                (Icon::Warning, look::WARNING),
+                &mut bench.asks,
+            );
+        });
     }
 }
 

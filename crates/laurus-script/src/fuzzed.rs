@@ -460,7 +460,7 @@ fn a_tool_of_any_text_says_what_it_is_and_runs_within_its_bounds_or_is_refused()
                 .expect("what it is at first");
             let (went, desk) = tool.runs(given, Desk::default());
 
-            assert!(desk.printed.len() <= crate::MOST_LINES_OF_A_RUN);
+            assert!(desk.printed.len() + desk.warned.len() <= crate::MOST_LINES_OF_A_RUN);
 
             if let Err(error) = went {
                 assert!(error.at().line > 0, "{error:?}");

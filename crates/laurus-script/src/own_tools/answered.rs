@@ -4,7 +4,7 @@ use rhai::{Dynamic, Engine, EvalAltResult, Position};
 
 use super::{
     Asked, Ended, MOST_IN_A_LIST_OF_A_TOOL, MOST_LINES_OF_A_RUN, Thrown, VERBS_OF_TOOLS, Work,
-    Working, ended_for_good,
+    Working, ended_for_good, verbs::is_only_for_a_tool,
 };
 use crate::{
     said::Said,
@@ -19,6 +19,7 @@ const PART: &str = "part";
 const PARTS: &str = "parts";
 const SEED: &str = "seed";
 const RANDOM: &str = "random";
+const WARNS: &str = "warns";
 
 type Answer = Result<Dynamic, Box<EvalAltResult>>;
 
@@ -28,7 +29,10 @@ struct Told<'a> {
 }
 
 pub fn are_for_tools_alone(engine: &mut Engine) {
-    for verb in VERBS_OF_TOOLS {
+    for verb in VERBS_OF_TOOLS
+        .iter()
+        .filter(|verb| is_only_for_a_tool(verb.name))
+    {
         engine.register_raw_fn(verb.name, taken_by(verb), |_, _| {
             Answer::Err(refused(Refusal::ForAToolAlone))
         });
@@ -131,6 +135,8 @@ impl Told<'_> {
 
             "standing" => Asked::Standing { id: self.text(0) },
             "free_id" => Asked::FreeId { like: self.text(0) },
+            "table_of" => Asked::TableOf { file: self.text(0) },
+            "set_down" => Asked::SetDown { ids: self.texts(0) },
             "set_parts" => self.change("set", &[ENTITIES, PARTS]),
             "set_whole" => self.change("set", &[PARTS]),
             "take_part" => self.change("remove_part", &[ENTITIES, PART]),
@@ -192,6 +198,13 @@ impl Work {
             return Err(ended_for_good(ended.word(), Position::NONE));
         }
 
+        if told.verb.name == WARNS {
+            self.edits().map_err(refused)?;
+            self.warns(&told.text(0));
+
+            return Ok(Dynamic::UNIT);
+        }
+
         let edits = self.edits().map_err(refused)?;
 
         if told.is_of_none() {
@@ -202,7 +215,7 @@ impl Work {
         }
 
         let asked = told.asks();
-        let is_a_change = matches!(asked, Asked::Change { .. });
+        let is_a_change = matches!(asked, Asked::Change { .. } | Asked::SetDown { .. });
 
         let answer = match edits.does(asked) {
             Ok(answer) => answer,
@@ -252,6 +265,17 @@ impl Work {
         if let Some(edits) = &mut self.edits {
             self.printed += 1;
             edits.prints(line);
+        }
+    }
+
+    fn warns(&mut self, line: &str) {
+        if self.printed == MOST_LINES_OF_A_RUN || self.refused.is_some() {
+            return;
+        }
+
+        if let Some(edits) = &mut self.edits {
+            self.printed += 1;
+            edits.warns(line);
         }
     }
 }

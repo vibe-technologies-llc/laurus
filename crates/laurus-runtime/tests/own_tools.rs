@@ -31,6 +31,8 @@ impl Edits for Heard {
         self.0.push(line.to_owned());
     }
 
+    fn warns(&mut self, _: &str) {}
+
     fn is_stopped(&self) -> bool {
         false
     }

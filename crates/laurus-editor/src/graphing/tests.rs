@@ -1,4 +1,8 @@
-use std::{fs, path::PathBuf, process};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process,
+};
 
 use laurus_runtime::{Error as Misread, Folders, Gait, Game, PrefabFiles, State, Way};
 use laurus_scene::{Id, Scene};
@@ -60,6 +64,10 @@ impl Scratch {
         fs::create_dir_all(&folder).expect("a scratch folder");
 
         Self(folder)
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.0
     }
 
     pub fn opened(&self, text: &str) -> Document {

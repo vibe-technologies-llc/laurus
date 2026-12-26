@@ -4,8 +4,9 @@ use std::{
     path::Path,
 };
 
+use laurus_runtime::{Folders, table_at};
 use laurus_scene::{Id, Part as _, Parts, Place, Scene, Standing, Value};
-use laurus_script::{Asked, Edits, OwnTool, Said, Thrown};
+use laurus_script::{Asked, Edits, LONGEST_TEXT_GIVEN, OwnTool, Said, Thrown};
 use serde_json::{Map, Value as Json};
 use tracing::Level;
 
@@ -14,6 +15,7 @@ use super::{
     given::{Given, id_of},
     ground::Ground,
     held::{Halt, entity_in},
+    lowering::{StillSolid, lets_down_as_written},
     refusal::{Refusal, Result},
     telling::part_named,
 };
@@ -26,12 +28,14 @@ pub struct Run<'a> {
     pub given: &'a BTreeMap<String, Value>,
     pub chosen: &'a BTreeSet<Id>,
     pub halt: &'a Halt,
+    pub folders: &'a Folders,
 }
 
 #[derive(Debug, Default)]
 pub struct Ran {
     pub made: Vec<Id>,
     pub picked: Option<BTreeSet<Id>>,
+    pub warnings: Vec<String>,
 }
 
 struct AsWritten {
@@ -43,8 +47,11 @@ struct AsWritten {
     chosen: BTreeSet<Id>,
     has_picked: bool,
     made: Vec<Id>,
+    warnings: Vec<String>,
     reached: Reached,
     halt: Halt,
+    folders: Folders,
+    still: StillSolid,
 }
 
 fn json_of(said: &Said) -> Option<Json> {
@@ -228,8 +235,33 @@ impl AsWritten {
 
             Asked::Standing { id } => self.stands(&self.there(&id)?),
             Asked::FreeId { like } => self.finds_a_free_id(&like)?,
+
+            Asked::TableOf { file } => {
+                let (name, path) = self.ground.table(&self.scene, &file)?;
+
+                table_at(&path).map_err(|source| Refusal::TableNotRead {
+                    file: name,
+                    source: Box::new(source),
+                })?
+            }
+
+            Asked::SetDown { ids } => self.sets_down(&ids)?,
             Asked::Change { does, with } => self.changes(does, &with)?,
         })
+    }
+
+    fn sets_down(&mut self, ids: &[String]) -> Result<Said> {
+        let ids: BTreeSet<Id> = ids.iter().map(|id| self.there(id)).collect::<Result<_>>()?;
+
+        self.halt.goes_on()?;
+
+        let lowered = lets_down_as_written(
+            (&self.scene, &mut self.document),
+            &self.folders,
+            (&mut self.still, &ids),
+        )?;
+
+        Ok(all_said(lowered.from_and_to.keys()))
     }
 
     fn still_chosen(&self) -> impl Iterator<Item = &Id> {
@@ -248,6 +280,7 @@ impl AsWritten {
             Ran {
                 made: self.made,
                 picked,
+                warnings: self.warnings,
             },
         )
     }
@@ -264,13 +297,27 @@ impl Edits for AsWritten {
             .say(Level::INFO, format!("{}: {line}", self.called));
     }
 
+    fn warns(&mut self, line: &str) {
+        let kept = &line[..line.floor_char_boundary(LONGEST_TEXT_GIVEN)];
+
+        self.warnings.push(kept.to_owned());
+        self.ground
+            .messages
+            .say(Level::WARN, format!("{}: {kept}", self.called));
+    }
+
     fn is_stopped(&self) -> bool {
         self.halt.is_asked()
     }
 }
 
 impl Run<'_> {
-    pub fn over(&self, (ground, scene): (&Ground, &str), document: &mut Document) -> Result<Ran> {
+    pub fn over(
+        &self,
+        (ground, scene): (&Ground, &str),
+        document: &mut Document,
+        warnings: &mut Vec<String>,
+    ) -> Result<Ran> {
         let called = &self.tool.about.name;
         let chosen: Vec<String> = self.chosen.iter().map(ToString::to_string).collect();
 
@@ -301,13 +348,17 @@ impl Run<'_> {
                 chosen: self.chosen.clone(),
                 has_picked: false,
                 made: Vec::new(),
+                warnings: Vec::new(),
                 reached: Reached::default(),
                 halt: self.halt.clone(),
+                folders: self.folders.clone(),
+                still: StillSolid::default(),
             },
         );
 
         let (edited, ran) = edited.ends();
 
+        warnings.extend(ran.warnings.iter().cloned());
         *document = edited;
         self.halt.goes_on()?;
         went.map_err(|source| Refusal::ToolWentWrong {
@@ -324,8 +375,13 @@ impl Run<'_> {
         Ok(ran)
     }
 
-    pub fn as_one_deed(&self, on: (&Ground, &str), document: &mut Document) -> Result<Ran> {
-        document.as_one(|document| self.over(on, document))
+    pub fn as_one_deed(
+        &self,
+        on: (&Ground, &str),
+        document: &mut Document,
+        warnings: &mut Vec<String>,
+    ) -> Result<Ran> {
+        document.as_one(|document| self.over(on, document, warnings))
     }
 }
 

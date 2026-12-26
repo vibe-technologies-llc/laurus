@@ -996,8 +996,9 @@ fn runs_a_tool(
         given: &values,
         chosen: &chosen,
         halt,
+        folders: &held.folders,
     }
-    .over((&held.ground(), scene), document)?;
+    .over((&held.ground(), scene), document, &mut Vec::new())?;
 
     Ok(ran
         .made
