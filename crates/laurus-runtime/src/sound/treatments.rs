@@ -2,7 +2,10 @@ use bevy_ecs::world::World;
 use laurus_audio::{Group, LOUDEST_RINGING, MOST_GROUPS, Treated, Treatment, Treatments};
 use laurus_scene::{ALL_GROUPS, Clock, Id, Kind};
 
-use super::{GROUPS, VOICES, groups::SoundGroups};
+use super::{
+    GROUPS, VOICES,
+    groups::{SoundGroups, WhatComesOfIt},
+};
 use crate::preferences::Volumes;
 
 const TREATED: [&str; GROUPS.len() + 1] = {
@@ -68,13 +71,15 @@ pub(super) fn treatments_made(world: &mut World, volume: f32) -> Treatments {
         let (treated, turned_as) = if treats.group == ALL_GROUPS {
             (Treated::All, ALL_GROUPS)
         } else {
-            let number = groups.number_of(&treats.group);
-            let Some(group) = Group::numbered(number) else {
+            let number = groups.number_or_told(&treats.group, WhatComesOfIt::TreatsNothing);
+            let Some((number, group)) =
+                number.and_then(|number| Some((number, Group::numbered(number)?)))
+            else {
                 continue;
             };
 
             is_treated_itself[number] = true;
-            (Treated::Group(group), groups.of_the_five(&treats.group))
+            (Treated::Group(group), groups.five_of(number))
         };
         let turned_to = volumes.share(turned_as);
         let turned_by = 20.0 * (turned_to * volume * volume).max(f32::MIN_POSITIVE).log10();

@@ -10,7 +10,11 @@ use laurus_asset::{AmissInRules, Field};
 use laurus_interface::{Language, MOST_COLOURS};
 use laurus_scene::Id;
 
-use crate::{mods::Note, own_tools::Unusable, sound::groups::GroupLeftOut};
+use crate::{
+    mods::Note,
+    own_tools::Unusable,
+    sound::groups::{GroupLeftOut, WhatComesOfIt},
+};
 
 const BETWEEN_CAUSES: &str = ": ";
 
@@ -103,6 +107,7 @@ pub enum Finding {
     NoSuchGroup {
         field: String,
         name: String,
+        comes: WhatComesOfIt,
     },
     GroupLeftOut {
         why: GroupLeftOut,
@@ -315,10 +320,13 @@ impl fmt::Display for Finding {
                 write!(formatter, "the pack {name} is used and is not there")
             }
 
-            Self::NoSuchGroup { field, name } => {
+            Self::NoSuchGroup { field, name, comes } => {
                 write!(formatter, "{field} names ")?;
                 on_one_line(formatter, name)?;
-                formatter.write_str(", and no group of sounds here is called that")
+                write!(
+                    formatter,
+                    ", and no group of sounds here is called that: {comes}"
+                )
             }
 
             Self::GroupLeftOut { why } => on_one_line(formatter, &why.to_string()),

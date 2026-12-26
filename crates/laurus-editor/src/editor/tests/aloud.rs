@@ -488,7 +488,7 @@ mod inspected {
     use std::{env, fs, path::PathBuf, process};
 
     use egui::{Context, Pos2, RawInput, Rect, Ui, vec2};
-    use laurus_runtime::{Folders, Game, PrefabFiles};
+    use laurus_runtime::{Folders, Game, PrefabFiles, SoundGroups};
     use laurus_scene::{Kind, Value};
 
     use super::{id, without_a_name};
@@ -504,6 +504,7 @@ version = 1
 [entities.thing]
 ";
     const SCREEN: egui::Vec2 = vec2(420.0, 6000.0);
+    const WIDE_SCREEN: egui::Vec2 = vec2(2400.0, 6000.0);
     const SETTLES_IN: usize = 3;
     const HELD_FILES: [&str; 3] = ["", "a.glb", "a.glb | b.glb"];
 
@@ -607,6 +608,64 @@ version = 1
         bench.choose(&id("thing"), false);
 
         (Folder(folder), bench)
+    }
+
+    #[test]
+    fn the_inspector_offers_the_groups_of_the_project_after_the_five() {
+        let (_folder, mut bench) = over_a_thing("grouped");
+        let chosen = bench.chosen.clone();
+        let document = bench.document.as_mut().expect("a document");
+        let said = [("radio", "voices"), ("horn", "effects")]
+            .map(|(name, of)| (name.to_owned(), of.to_owned()));
+
+        document.knows_the_sound_groups(SoundGroups::of(&said.into_iter().collect()));
+        document.put_part(&chosen, "sound");
+
+        let context = told_context();
+        let mut pictured = Pictured::default();
+        let mut told = None;
+
+        for turn in 0..SETTLES_IN {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WIDE_SCREEN)),
+                time: Some(turn as f64 * 0.5),
+                ..RawInput::default()
+            };
+            let mut output = context.run_ui(input, |ui| {
+                inspector::show(ui, &mut bench, None, &mut pictured);
+            });
+
+            output.textures_delta.clear();
+            told = output.platform_output.accesskit_update.take().or(told);
+        }
+
+        let told = told.expect("the inspector tells itself");
+        let groups = [
+            "Effects",
+            "Music",
+            "Voices",
+            "Ambience",
+            "Cutscenes",
+            "Horn",
+            "Radio",
+        ];
+
+        let mut offered: Vec<(f64, &str)> = told
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| {
+                let label = node.label().or_else(|| node.value())?;
+                let group = groups.into_iter().find(|group| *group == label)?;
+
+                Some((node.bounds()?.x0, group))
+            })
+            .collect();
+
+        offered.sort_by(|(one, _), (other, _)| one.total_cmp(other));
+
+        let offered: Vec<&str> = offered.into_iter().map(|(_, group)| group).collect();
+
+        assert_eq!(offered, groups);
     }
 
     #[test]

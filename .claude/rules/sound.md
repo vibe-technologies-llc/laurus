@@ -300,9 +300,14 @@ Ears and source are each in air or water; both in air is the samples unchanged.
   of. The name is of small letters, digits and `_`, 32 at most (`is_a_group_name`), and none of the five nor `all`.
 - At most `MOST_OWN_GROUPS`. One too many, a bad name or a parent that is none of the five leaves out that group alone, said
   once (`GroupLeftOut`) and by `laurus check`.
-- **`SoundGroups` says which group of the mixer a name is.** A name no group has, as in a scene moved to another project,
-  counts as effects, said once and by `laurus check`, and never refuses the scene. A scene without a project has the five
-  alone, and who joined reads the project's files as the host does.
+- **`SoundGroups` says which group of the mixer a name is.** A scene without a project has the five alone, and who joined
+  reads the project's files as the host does.
+- **A name no group has**, as in a scene moved to another project, never refuses the scene, and is said once and by
+  `laurus check` with what comes of it (`WhatComesOfIt`):
+  - **What is said of it is said of nothing**: a `treats` of it treats nothing and a `gives_way` naming it in either field
+    gives no way, so what the scene did not name is never treated or turned down in its place.
+  - **What is heard in it is heard in its part's usual group** (`HeardInAGroup`): a `sound` as effects, a `video` as
+    cutscenes, a story's speaker as voices (`A_SPEAKERS_GROUP`).
 - **What is said of one of the five holds for those of it**: its volume (a person's sliders stay five and none is stored for
   another), what is a voice (`is_a_voice`, so minds, lips and the voices an export owes), `gives_way`, `treats` and being well
   heard (`Ways::is_of`; no group sinks for its own sound). What is said of a project's own holds for it alone.

@@ -410,7 +410,7 @@ pub use crate::{
     sound::{
         Sound,
         engine::Engine,
-        groups::{GroupLeftOut, MOST_OWN_GROUPS, SoundGroups},
+        groups::{GroupLeftOut, HeardInAGroup, MOST_OWN_GROUPS, SoundGroups, WhatComesOfIt},
         storm::Storm,
         treatments::Treats,
         ways::GivesWay,

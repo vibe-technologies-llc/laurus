@@ -151,7 +151,7 @@ fn moves_the_lips_at(world: &mut World, sounds: &mut Sounds, cued: &[Cued]) {
         .unwrap_or_default();
     let voiced: Vec<Voiced> = cued
         .iter()
-        .filter(|cued| is_a_voice(groups.of_the_five(&cued.sound.group), &cued.sound.said_by))
+        .filter(|cued| is_a_voice(groups.of_the_five(&cued.sound), &cued.sound.said_by))
         .filter_map(|cued| {
             let gone = cued.seconds * f64::from(cued.sound.pitch);
             let lasts = sounds.lasts_of(&cued.sound.file)?;

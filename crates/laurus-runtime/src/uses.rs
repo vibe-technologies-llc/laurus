@@ -493,6 +493,7 @@ fn groups_no_project_has(looking: &Looking<'_>, reads: &Reads) -> Vec<Found> {
             is: Finding::NoSuchGroup {
                 field: named.field.clone(),
                 name: named.name.clone(),
+                comes: named.comes,
             },
         })
         .collect()

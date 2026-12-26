@@ -43,7 +43,7 @@ pub struct Noises {
 }
 
 fn is_heeded(sound: &Sound, groups: &SoundGroups) -> bool {
-    let is_made_in_the_world = [EFFECTS, VOICES].contains(&groups.of_the_five(&sound.group));
+    let is_made_in_the_world = [EFFECTS, VOICES].contains(&groups.of_the_five(sound));
 
     sound.plays && !sound.everywhere && !sound.file.is_empty() && is_made_in_the_world
 }

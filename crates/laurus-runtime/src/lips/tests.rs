@@ -830,6 +830,30 @@ fn a_sound_that_says_whose_it_is_moves_their_lips_from_anywhere_and_others_none(
 }
 
 #[test]
+fn a_sound_of_a_group_of_ones_own_that_is_of_voices_moves_the_lips_above_it_and_no_other() {
+    let speaks = |group: &str| {
+        let mut bench = Bench::with(
+            &format!(
+                "[entities.guard]\nmodel.file = \"face.glb\"\n\n[entities.radio]\nparent = \"guard\"\nsound = {{ file = \"voice.wav\", group = \"{group}\" }}\n"
+            ),
+            &[("face.glb", with_shapes(&FIVE))],
+        );
+        let said = [("handset", "voices"), ("motor", "effects")]
+            .map(|(name, of)| (name.to_owned(), of.to_owned()));
+
+        bench
+            .game
+            .world
+            .insert_resource(SoundGroups::of(&said.into_iter().collect()));
+        bench.goes_on_for(IN_AH, 60);
+        bench.says_anything("guard")
+    };
+
+    assert!(speaks("handset"));
+    assert!(!speaks("motor"));
+}
+
+#[test]
 fn a_line_a_script_plays_is_said_by_who_played_it() {
     let mut bench = Bench::with(
         "[entities.guard]\nmodel.file = \"face.glb\"\n",

@@ -22,7 +22,7 @@ pub use self::{
     parts::Story,
     shown::{Shown, stories_are_shown},
     verbs::VERBS,
-    voiced::{VoiceOfAStory, Voiced, stories_are_voiced},
+    voiced::{A_SPEAKERS_GROUP, VoiceOfAStory, Voiced, stories_are_voiced},
 };
 pub(crate) use self::{
     picked::{Picked, Picks},

@@ -9,6 +9,7 @@ use toml::Table;
 
 use super::{By, Mind, Minded, minded, minds_think};
 use crate::{
+    SoundGroups,
     game::{Bound, Game},
     regions::with_the_regions,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
@@ -753,6 +754,28 @@ fn a_mind_goes_to_where_it_heard_a_sound_and_heeds_none_that_is_silent() {
         bell
     ) < 1.2));
     assert!(mind(&game, "listener").unheard > 1.0);
+}
+
+#[test]
+fn a_mind_hears_a_sound_of_a_group_of_ones_own_that_is_of_voices_and_none_of_one_of_music() {
+    let heard_in = |group: &str| {
+        let mut game = begun(A_LISTENER);
+        let said = [("radio", "voices"), ("tune", "music")]
+            .map(|(name, of)| (name.to_owned(), of.to_owned()));
+
+        game.world
+            .insert_resource(SoundGroups::of(&said.into_iter().collect()));
+        sounds(&mut game, "bell", |sound| {
+            group.clone_into(&mut sound.group);
+            sound.plays = true;
+        });
+        steps(&mut game, STEPS_A_SECOND);
+
+        mind(&game, "listener").heard_at.is_some()
+    };
+
+    assert!(heard_in("radio"));
+    assert!(!heard_in("tune"));
 }
 
 #[test]

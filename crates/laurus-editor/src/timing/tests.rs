@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use laurus_runtime::{Act, Cutscene, Lane, Line, Recording, Shot};
+use laurus_runtime::{Act, Cutscene, Lane, Line, Recording, Shot, SoundGroups};
 use laurus_scene::{Id, Key, Keyed, Keys, Onward, Part, Place, Point, Standing, Value, View};
 
 use super::{
@@ -495,6 +495,65 @@ cue = {{ begins = 2.0, of = \"bell\"{cue} }}
         ),
         with_all
     );
+}
+
+#[test]
+fn a_line_of_a_group_of_ones_own_that_is_of_voices_is_a_voice_on_the_timeline_and_no_other_is() {
+    let recordings: Recordings = [("first.ogg", 3.0), ("second.ogg", 3.0)]
+        .map(|(file, lasts)| {
+            let recording = Recording {
+                lasts,
+                lasts_as_named: lasts,
+                envelope: None,
+            };
+
+            (file.to_owned(), Arc::new(recording))
+        })
+        .into();
+    let runs_into = |group: &str| {
+        let scratch = Scratch::new("timing-grouped");
+        let mut document = scratch.opened(&format!(
+            "laurus = \"scene\"
+version = 1
+
+[entities.one]
+name = \"One\"
+model.file = \"figure.glb\"
+
+[entities.first]
+parent = \"one\"
+sound = {{ file = \"first.ogg\", group = \"{group}\" }}
+
+[entities.second]
+parent = \"one\"
+sound = {{ file = \"second.ogg\", group = \"{group}\" }}
+
+[entities.arrival]
+cutscene = {{ lasts = 20.0 }}
+
+[entities.begins]
+parent = \"arrival\"
+cue = {{ begins = 1.0, of = \"first\" }}
+
+[entities.follows]
+name = \"The answer\"
+parent = \"arrival\"
+cue = {{ begins = 2.0, of = \"second\" }}
+"
+        ));
+        let said = [("handset", "voices"), ("motor", "effects")]
+            .map(|(name, of)| (name.to_owned(), of.to_owned()));
+
+        document.knows_the_sound_groups(SoundGroups::of(&said.into_iter().collect()));
+
+        let timeline = Timeline::of(&document, &id("arrival"), &recordings).expect("a cutscene");
+        let bar = timeline.bar(&id("begins")).expect("a cue");
+
+        bar.rings.as_ref().and_then(|rings| rings.runs_into.clone())
+    };
+
+    assert_eq!(runs_into("handset").as_deref(), Some("The answer"));
+    assert_eq!(runs_into("motor"), None);
 }
 
 #[test]

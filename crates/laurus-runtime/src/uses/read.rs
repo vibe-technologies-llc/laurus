@@ -12,8 +12,8 @@ use laurus_audio::rate_recorded_at;
 use laurus_core::is_named_as_a_model;
 use laurus_interface::{Colours, Vocabulary};
 use laurus_scene::{
-    CastFile, EffectFile, Id, Kind, MadeClip, Manifest, MaterialFile, Project, Registry, Scene,
-    SharedFile, Spot, StoryFile, Written, name_of_a_made_clip,
+    CastFile, EffectFile, Id, Kind, MadeClip, Manifest, MaterialFile, Part as _, Project, Registry,
+    Scene, SharedFile, Spot, StoryFile, Written, name_of_a_made_clip,
 };
 use laurus_script::faults_of;
 use laurus_shader::{BroughtIn, brought_in_by};
@@ -23,6 +23,7 @@ use super::{
     lines::{Lines, path_in_a_scene},
 };
 use crate::{
+    films::Video,
     motion::Condition,
     named::{
         files_named_in,
@@ -33,8 +34,15 @@ use crate::{
     },
     packs::MANIFEST,
     project::FILE,
-    sound::{GROUPS, recorded_at},
+    sound::{
+        GROUPS, Sound,
+        groups::{WhatComesOfIt, usual_group_of},
+        recorded_at,
+        treatments::Treats,
+        ways::GivesWay,
+    },
     speech::is_a_table_of_words,
+    stories::A_SPEAKERS_GROUP,
 };
 
 const MOST_BYTES_OF_A_TEXT: u64 = 16 << 20;
@@ -105,6 +113,7 @@ pub struct Key {
 pub struct GroupNamed {
     pub field: String,
     pub name: String,
+    pub comes: WhatComesOfIt,
     pub line: Option<usize>,
     pub entity: Id,
 }
@@ -272,6 +281,15 @@ fn keys_of(lines: &Lines<'_>, id: &Id, written: &Written) -> Vec<Key> {
         .collect()
 }
 
+fn what_comes_of_none(part: &str) -> WhatComesOfIt {
+    match part {
+        Treats::NAME => WhatComesOfIt::TreatsNothing,
+        GivesWay::NAME => WhatComesOfIt::GivesNoWay,
+        Video::NAME => WhatComesOfIt::CountsAs(usual_group_of::<Video>()),
+        _ => WhatComesOfIt::CountsAs(usual_group_of::<Sound>()),
+    }
+}
+
 fn groups_of(
     lines: &Lines<'_>,
     registry: &Registry,
@@ -291,6 +309,7 @@ fn groups_of(
                 (!firsts.contains(&name)).then(|| GroupNamed {
                     field: format!("{part}.{}", field.name),
                     name: name.to_owned(),
+                    comes: what_comes_of_none(part),
                     line: lines.of_an_entity(Some(id.as_str()), &[part, field.name]),
                     entity: id.clone(),
                 })
@@ -473,6 +492,7 @@ fn a_cast(text: &str) -> Read {
         .map(|(id, person)| GroupNamed {
             field: GROUP.to_owned(),
             name: person.group.clone(),
+            comes: WhatComesOfIt::CountsAs(A_SPEAKERS_GROUP),
             line: lines.naming(&[PEOPLE, id.as_str()], &person.group),
             entity: id.clone(),
         })

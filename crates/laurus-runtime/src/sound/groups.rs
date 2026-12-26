@@ -9,7 +9,8 @@ use laurus_audio::{Group, MOST_GROUPS, Ways};
 use laurus_scene::{ALL_GROUPS, is_a_group_name};
 use parking_lot::Mutex;
 
-use super::GROUPS;
+use super::{GROUPS, Sound};
+use crate::films::Video;
 
 pub const MOST_OWN_GROUPS: usize = MOST_GROUPS - GROUPS.len();
 const OF_EFFECTS: usize = 0;
@@ -23,6 +24,17 @@ pub enum GroupLeftOut {
     PastTheMost { name: String },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WhatComesOfIt {
+    CountsAs(&'static str),
+    TreatsNothing,
+    GivesNoWay,
+}
+
+pub trait HeardInAGroup: Default {
+    fn group(&self) -> &str;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Own {
     name: String,
@@ -33,7 +45,7 @@ struct Own {
 pub struct SoundGroups {
     own: Arc<[Own]>,
     left_out: Arc<[GroupLeftOut]>,
-    unknown_told: Arc<Mutex<BTreeSet<String>>>,
+    unknown_told: Arc<Mutex<BTreeSet<(String, WhatComesOfIt)>>>,
 }
 
 fn among_the_five(name: &str) -> Option<usize> {
@@ -63,6 +75,10 @@ fn taken_in(name: &str, of: &str, held: usize) -> Result<Own, GroupLeftOut> {
     }
 
     Ok(Own { name: named(), of })
+}
+
+pub(crate) fn usual_group_of<Part: HeardInAGroup>() -> &'static str {
+    GROUPS[among_the_five(Part::default().group()).unwrap_or(OF_EFFECTS)]
 }
 
 pub(crate) fn heeds_the_groups(world: &mut World, said: &BTreeMap<String, String>) {
@@ -118,6 +134,28 @@ impl fmt::Display for GroupLeftOut {
     }
 }
 
+impl HeardInAGroup for Sound {
+    fn group(&self) -> &str {
+        &self.group
+    }
+}
+
+impl HeardInAGroup for Video {
+    fn group(&self) -> &str {
+        &self.group
+    }
+}
+
+impl fmt::Display for WhatComesOfIt {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CountsAs(group) => write!(formatter, "what is heard in it counts as {group}"),
+            Self::TreatsNothing => formatter.write_str("it treats nothing"),
+            Self::GivesNoWay => formatter.write_str("it gives no way"),
+        }
+    }
+}
+
 impl PartialEq for SoundGroups {
     fn eq(&self, other: &Self) -> bool {
         self.own == other.own && self.left_out == other.left_out
@@ -155,31 +193,48 @@ impl SoundGroups {
         among_the_five(name).is_some() || self.own().any(|own| own == name)
     }
 
-    pub fn of_the_five(&self, name: &str) -> &'static str {
+    pub fn of_the_five<Part: HeardInAGroup>(&self, part: &Part) -> &'static str {
+        self.five_of(self.number_heard_in(part))
+    }
+
+    pub(crate) fn mixed_as<Part: HeardInAGroup>(&self, part: &Part) -> Option<Group> {
+        Group::numbered(self.number_heard_in(part))
+    }
+
+    fn number_heard_in<Part: HeardInAGroup>(&self, part: &Part) -> usize {
+        let usual = || WhatComesOfIt::CountsAs(usual_group_of::<Part>());
+
+        self.number_of(part.group()).unwrap_or_else(|| {
+            self.tells_once_of(part.group(), usual());
+
+            among_the_five(usual_group_of::<Part>()).unwrap_or(OF_EFFECTS)
+        })
+    }
+
+    pub(crate) fn number_of(&self, name: &str) -> Option<usize> {
+        among_the_five(name).or_else(|| {
+            let own = self.own().position(|own| own == name)?;
+
+            Some(GROUPS.len() + own)
+        })
+    }
+
+    pub(crate) fn number_or_told(&self, name: &str, comes: WhatComesOfIt) -> Option<usize> {
         let number = self.number_of(name);
+
+        if number.is_none() {
+            self.tells_once_of(name, comes);
+        }
+
+        number
+    }
+
+    pub(crate) fn five_of(&self, number: usize) -> &'static str {
         let of = number
             .checked_sub(GROUPS.len())
             .map_or(number, |own| self.own[own].of);
 
         GROUPS[of]
-    }
-
-    pub(crate) fn mixed_as(&self, name: &str) -> Option<Group> {
-        Group::numbered(self.number_of(name))
-    }
-
-    pub(crate) fn number_of(&self, name: &str) -> usize {
-        among_the_five(name)
-            .or_else(|| {
-                let own = self.own().position(|own| own == name)?;
-
-                Some(GROUPS.len() + own)
-            })
-            .unwrap_or_else(|| {
-                self.tells_once_of(name);
-
-                OF_EFFECTS
-            })
     }
 
     pub(crate) fn own_and_of(&self) -> impl Iterator<Item = (usize, usize)> {
@@ -209,15 +264,13 @@ impl SoundGroups {
         ways
     }
 
-    fn tells_once_of(&self, name: &str) {
+    fn tells_once_of(&self, name: &str, comes: WhatComesOfIt) {
         let mut told = self.unknown_told.lock();
+        let said = (name.to_owned(), comes);
 
-        if told.len() < MOST_UNKNOWN_TOLD && !told.contains(name) {
-            told.insert(name.to_owned());
-            tracing::warn!(
-                name,
-                "no group of sounds is called that here, and what is of it counts as effects"
-            );
+        if told.len() < MOST_UNKNOWN_TOLD && !told.contains(&said) {
+            told.insert(said);
+            tracing::warn!(name, "no group of sounds is called that here: {comes}");
         }
     }
 }

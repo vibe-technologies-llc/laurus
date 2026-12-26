@@ -438,7 +438,7 @@ fn a_group_of_sounds_the_project_cannot_have_or_does_not_name_is_told_and_is_bro
     );
     scratch.write(
         "project/mill.toml",
-        b"laurus = \"scene\"\nversion = 1\n\n[entities.line]\ntreats = { group = \"radio\" }\n\n[entities.all]\ntreats = { group = \"all\" }\n\n[entities.quiet]\ngives_way = { group = \"music\", to = \"horn\" }\n\n[entities.motor]\nsound = { group = \"engine\" }\n",
+        b"laurus = \"scene\"\nversion = 1\n\n[entities.line]\ntreats = { group = \"radio\" }\n\n[entities.all]\ntreats = { group = \"all\" }\n\n[entities.quiet]\ngives_way = { group = \"music\", to = \"horn\" }\n\n[entities.motor]\nsound = { group = \"engine\" }\n\n[entities.phone]\ntreats = { group = \"handset\" }\n\n[entities.film]\nvideo = { group = \"reel\" }\n",
     );
     scratch.write(
         "project/people.toml",
@@ -463,9 +463,11 @@ fn a_group_of_sounds_the_project_cannot_have_or_does_not_name_is_told_and_is_bro
     assert_eq!(
         told,
         [
-            "mill.toml:11: quiet: gives_way.to names horn, and no group of sounds here is called that",
-            "mill.toml:14: motor: sound.group names engine, and no group of sounds here is called that",
-            "people.toml:8: tom: group names intercom, and no group of sounds here is called that",
+            "mill.toml:11: quiet: gives_way.to names horn, and no group of sounds here is called that: it gives no way",
+            "mill.toml:14: motor: sound.group names engine, and no group of sounds here is called that: what is heard in it counts as effects",
+            "mill.toml:17: phone: treats.group names handset, and no group of sounds here is called that: it treats nothing",
+            "mill.toml:20: film: video.group names reel, and no group of sounds here is called that: what is heard in it counts as cutscenes",
+            "people.toml:8: tom: group names intercom, and no group of sounds here is called that: what is heard in it counts as voices",
             "project.toml:7: the group of sounds horn is left out: it is of radio, which is none of effects, music, voices, ambience, cutscenes",
         ]
     );

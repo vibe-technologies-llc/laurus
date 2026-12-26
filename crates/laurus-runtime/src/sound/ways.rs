@@ -2,7 +2,10 @@ use bevy_ecs::world::World;
 use laurus_audio::{Group, Way, Ways};
 use laurus_scene::Kind;
 
-use super::{GROUPS, VOICES, groups::SoundGroups};
+use super::{
+    GROUPS, VOICES,
+    groups::{SoundGroups, WhatComesOfIt},
+};
 use crate::music::MUSIC;
 
 pub const QUIETEST_WELL_HEARD: f32 = -20.0;
@@ -42,7 +45,11 @@ pub(crate) fn ways_made(world: &mut World) -> Ways {
     let mut ways = groups.ways_with_none_given();
 
     for given in world.query::<&GivesWay>().iter(world) {
-        let (group, to) = (groups.number_of(&given.group), groups.number_of(&given.to));
+        let number = |name: &str| groups.number_or_told(name, WhatComesOfIt::GivesNoWay);
+
+        let (Some(group), Some(to)) = (number(&given.group), number(&given.to)) else {
+            continue;
+        };
 
         let Some(to_mixed) = Group::numbered(to).filter(|_| group != to) else {
             continue;

@@ -7,10 +7,11 @@ use super::{
     treated::{THIN, hums, settles},
 };
 use crate::{
+    films::Video,
     game::Game,
     preferences::Volumes,
     sound::{
-        EFFECTS, VOICES,
+        CUTSCENES, EFFECTS, VOICES,
         groups::{GroupLeftOut, MOST_OWN_GROUPS, SoundGroups},
         ways::GivesWay,
     },
@@ -124,9 +125,25 @@ fn a_project_is_given_the_groups_it_says_and_is_told_each_it_is_not() {
             },
         ]
     );
-    assert_eq!(groups.of_the_five(RADIO), VOICES);
-    assert_eq!(groups.of_the_five(AMBIENCE), AMBIENCE);
-    assert_eq!(groups.of_the_five("horn"), EFFECTS);
+
+    let of_a_sound = |group: &str| {
+        groups.of_the_five(&Sound {
+            group: group.to_owned(),
+            ..Sound::default()
+        })
+    };
+    let of_a_film = |group: &str| {
+        groups.of_the_five(&Video {
+            group: group.to_owned(),
+            ..Video::default()
+        })
+    };
+
+    assert_eq!(of_a_sound(RADIO), VOICES);
+    assert_eq!(of_a_sound(AMBIENCE), AMBIENCE);
+    assert_eq!(of_a_sound("horn"), EFFECTS);
+    assert_eq!(of_a_film(RADIO), VOICES);
+    assert_eq!(of_a_film("horn"), CUTSCENES);
     assert!(groups.has(RADIO) && groups.has(VOICES) && !groups.has("horn"));
 }
 
@@ -208,6 +225,19 @@ fn a_group_the_project_does_not_name_counts_as_effects() {
     assert!(with_silenced(EFFECTS) <= SILENT_IN_DECIBELS);
     assert!(with_silenced(VOICES) > SILENT_IN_DECIBELS);
     assert!(treated_as_effects < whole - 40.0, "{treated_as_effects}");
+}
+
+#[test]
+fn what_is_said_of_a_group_the_project_does_not_name_is_said_of_nothing() {
+    let whole = heard(&[EFFECTS], "");
+    let treated = heard(&[EFFECTS], &treating(&["engine"]));
+
+    let to_it = left_of_a_hum(AMBIENCE, (AMBIENCE, "engine"), "engine");
+    let of_it = left_of_a_hum(EFFECTS, ("engine", VOICES), VOICES);
+
+    assert!((treated - whole).abs() < 0.1, "{treated} {whole}");
+    assert!((to_it - 1.0).abs() < 1e-5, "{to_it}");
+    assert!((of_it - 1.0).abs() < 1e-5, "{of_it}");
 }
 
 #[test]

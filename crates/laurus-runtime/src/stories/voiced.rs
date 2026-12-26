@@ -7,14 +7,19 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
-use laurus_scene::{Part, Place, Standing, Value, is_out_of_play, story::Spoken};
+use laurus_scene::{Place, Standing, is_out_of_play, story::Spoken};
 
 use super::{
     going::{Stories, found, playing},
     parts::Story,
     shown::{cast_of, spoken_now},
 };
-use crate::sound::{GoesWhenHeard, PlayedBy, SentTo, Sound, VOICES};
+use crate::sound::{
+    GoesWhenHeard, PlayedBy, SentTo, Sound, VOICES,
+    groups::{SoundGroups, WhatComesOfIt},
+};
+
+pub const A_SPEAKERS_GROUP: &str = VOICES;
 
 #[derive(Clone, Copy, Debug, Component)]
 pub struct VoiceOfAStory;
@@ -46,12 +51,21 @@ impl Line {
 }
 
 fn group_of_the_voice_of(world: &mut World, story: &Story, spoken: &Spoken) -> String {
+    let groups = world
+        .get_resource::<SoundGroups>()
+        .cloned()
+        .unwrap_or_default();
     let cast = cast_of(world, story);
+    let is_had = |group: &String| {
+        let comes = WhatComesOfIt::CountsAs(A_SPEAKERS_GROUP);
+
+        !group.is_empty() && groups.number_or_told(group, comes).is_some()
+    };
 
     cast.zip(spoken.who.as_ref())
         .and_then(|(cast, who)| Some(cast.people.get(who)?.group.clone()))
-        .filter(|group| !group.is_empty())
-        .unwrap_or_else(|| VOICES.to_owned())
+        .filter(is_had)
+        .unwrap_or_else(|| A_SPEAKERS_GROUP.to_owned())
 }
 
 fn voice_of(world: &mut World, story: &Story, spoken: &Spoken) -> Option<Sound> {
@@ -59,23 +73,12 @@ fn voice_of(world: &mut World, story: &Story, spoken: &Spoken) -> Option<Sound> 
         return None;
     }
 
-    let group = group_of_the_voice_of(world, story, spoken);
-    let mut sound = Sound {
+    Some(Sound {
         file: spoken.voice.clone(),
         everywhere: true,
-        group: VOICES.to_owned(),
+        group: group_of_the_voice_of(world, story, spoken),
         ..Sound::default()
-    };
-
-    if let Err(error) = sound.set("group", &Value::Text(group)) {
-        tracing::warn!(
-            error = &error as &dyn std::error::Error,
-            who = spoken.who.as_ref().map(ToString::to_string),
-            "whoever speaks in a story is of no group of sounds, and is heard as a voice"
-        );
-    }
-
-    Some(sound)
+    })
 }
 
 pub(crate) fn heard_as_it_stands(world: &mut World, story: &Story) -> Option<Sound> {

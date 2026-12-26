@@ -620,7 +620,7 @@ fn loudest_first(
         .filter(|(one, _)| is_told_by_the_walls(one.sound, one.at, ears))
         .map(|(one, sided)| {
             let away = one.at.distance(ears.at).max(f64::from(one.sound.across));
-            let share = volumes.share(groups.of_the_five(&one.sound.group));
+            let share = volumes.share(groups.of_the_five(one.sound));
 
             let turned_to = f64::from(share) / away.max(f64::EPSILON);
             let lost = sided.map_or(0.0, |sided| flooded.parts(sided).decibels_lost());
@@ -2333,7 +2333,7 @@ impl Sounds {
                 (sided, &flooded),
                 passed,
             );
-            let heard_as = groups.of_the_five(&sound.group);
+            let heard_as = groups.of_the_five(sound);
             let share_of_it = volumes.share(heard_as) * volume * volume;
             let sounding = Sounding {
                 passes: if stands(sound) == Stands::InTheWater {
@@ -2343,7 +2343,7 @@ impl Sounds {
                 },
                 ..arrives
             };
-            let group = groups.mixed_as(&sound.group);
+            let group = groups.mixed_as(sound);
 
             let level_now = playing.level.now();
             let hears = |sounding: &Sounding| {
@@ -2535,8 +2535,7 @@ impl Sounds {
             .filter(|wanted| {
                 let sound = &wanted.sound;
 
-                is_a_voice(groups.of_the_five(&sound.group), &sound.said_by)
-                    && !sound.file.is_empty()
+                is_a_voice(groups.of_the_five(sound), &sound.said_by) && !sound.file.is_empty()
             })
             .filter_map(|wanted| {
                 let playing = self.playing.get_mut(&wanted.of)?;

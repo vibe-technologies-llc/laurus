@@ -442,7 +442,7 @@ pub(crate) fn said_in_a_film(
     (file, sound): (&str, &Piece),
     (seconds, clock): (f64, &Clock),
 ) -> Option<Voiced> {
-    if !is_a_voice(groups.of_the_five(&video.group), &video.said_by) {
+    if !is_a_voice(groups.of_the_five(video), &video.said_by) {
         return None;
     }
 
@@ -1289,12 +1289,12 @@ impl Films {
                 continue;
             };
 
-            let heard_as = groups.of_the_five(&one.video.group);
+            let heard_as = groups.of_the_five(&one.video);
             let share_of_it = volumes.share(heard_as) * volume * volume;
             let near_by = ears.hear(&sounding);
 
             let heard = near_by.quieted(share_of_it).of_group(
-                groups.mixed_as(&one.video.group),
+                groups.mixed_as(&one.video),
                 is_well_heard(near_by.loudness(), share_of_it),
             );
 
