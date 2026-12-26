@@ -101,5 +101,6 @@ F10 and Guide open Settings anywhere. **A pointer-only player needs the game's m
 - **Only a window opens a reader** (`told_to_a_screen_reader`, and the editor, `editor-aloud.md`); captures and tests
   open none. The bus is the person's session and nothing goes elsewhere.
 - The hosted test runs its own bus, launcher and registry, read through `busctl` (`platform.md`, *Testing a window*).
-- The on-screen keyboard is told while up (`reads_the_game`); a reader's presses type as `Strokes`.
+- The on-screen keyboard is told while up (`reads_the_game`): its keys by their letters, the board and the key that goes
+  round by the name of the alphabet, marked forms while offered. A reader's presses type as `Strokes`.
 - Not told: subtitles and world labels. What `Captions` shows beside subtitles is (`cutscenes.md`).

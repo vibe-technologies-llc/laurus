@@ -104,8 +104,10 @@ pub(crate) fn reads_the_game(world: &World, title: String) -> Reading {
 pub(crate) fn is_asked_of(world: &mut World, asking: Asking) {
     let typed = world.resource_mut::<Keyboard>().is_asked(&asking);
 
-    if let Some(stroke) = typed {
-        world.resource_mut::<Strokes>().makes(stroke);
+    if let Some(typed) = typed {
+        for stroke in typed {
+            world.resource_mut::<Strokes>().makes(stroke);
+        }
 
         return;
     }

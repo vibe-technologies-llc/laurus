@@ -342,16 +342,15 @@ impl Hearing<'_> {
 
     fn the_keyboard_hears(&mut self, asked: &Input, passed: Duration, pointing: &Pointing) {
         let typed_in = self.interface.typed_in();
-        let is_empty = typed_in.is_some_and(|of| {
-            self.world
-                .get::<Words>(of)
-                .is_none_or(|words| words.says.is_empty())
-        });
+        let says = typed_in
+            .and_then(|of| self.world.get::<Words>(of))
+            .map(|words| words.says.clone())
+            .unwrap_or_default();
 
         let strokes = self
             .world
             .resource_scope(|_, mut keyboard: Mut<'_, Keyboard>| {
-                keyboard.hears(asked, passed, is_empty, pointing)
+                keyboard.hears(asked, passed, &says, pointing)
             });
 
         for stroke in strokes {
@@ -971,9 +970,12 @@ impl Screen {
                 .map_or(1.0, |pointing| pointing.words_are_larger_by);
 
             if let Some(mut keyboard) = world.get_resource_mut::<Keyboard>()
-                && let Some(keys) = keyboard.shows(size, larger, &|colour, opacity| {
-                    ink(to_bt709, colour, opacity)
-                })
+                && let Some(keys) = keyboard.shows(
+                    size,
+                    larger,
+                    &|file, interface| self.brings_a_font(file, interface),
+                    &|colour, opacity| ink(to_bt709, colour, opacity),
+                )
             {
                 self.takes_the_keyboard(keys, world_in)?;
             }

@@ -385,14 +385,37 @@ A field with `lines` over one (secrets have one):
 
 ## Letters on the screen
 
-- A pad typing into a field brings an on-screen `Keyboard` (`LastPress`; a key or mouse never does). QWERTY Latin and signs
-  only.
+- A pad typing into a field brings an on-screen `Keyboard` (`LastPress`; a key or mouse never does).
 - It is the engine's own world, sheet and `Interface` like `Menu`, drawn by `Screen`; no script or save sees it; pad only.
+  The project's fonts are brought to it as to the game's interface.
 - Context `keyboard` (`on_the_keyboard`) above all; `PadEast` deletes or on an empty box restores; keys held across its
   appearance are not heard.
 - **It types `Strokes`** (after window strokes, before pointer and keys), so tapes need neither keyboard nor pad.
 - It lifts the field's top panel above itself (`makes_room_below`), subtitles too (`video.md`); follows `WORDS`; keys do not
   repeat.
+
+### Alphabets
+
+- **A layer is an `Alphabet`** (`interface/keyboard/alphabets.rs`, the one place for layouts and marked forms): Latin, Greek,
+  Cyrillic, Arabic, Hebrew, Devanagari and Thai, each in the order its people type in (ЙЦУКЕН, Arabic 101, SI-1452,
+  InScript, Kedmanee), Ukrainian and Persian with their own letters where `uk` or `fa` is spoken or asked. Arabic and Hebrew
+  rows are laid from right to left; what is typed goes in the order typed. Figures and signs are the same on all.
+- **The layer of the language spoken is shown first** (`Alphabet::of`), one key goes round the others from Latin on, so an
+  address or a code can always be typed.
+- **A layer whose letters no font at hand draws is passed over** (`has_a_font_for`). The engine's own draw Latin, Greek and
+  Cyrillic; the others need a font the project names under `fonts` for their script.
+- Shift is capitals where an alphabet has them, the second page of Devanagari and Thai, and absent from Arabic and Hebrew.
+- **Chinese, Japanese and Korean have no layer** and get Latin: thousands of signs want an input method, and kana or hangul
+  alone would be half of one.
+- Every letter of every menu language but those three is typed (`every_letter_of_the_alphabet_of_each_language_of_the_menu_is_typed_on_its_layer`):
+  a language added to the menu owes its alphabet there.
+
+### Marked letters
+
+- **A press types the plain letter at once.** Held on (`HELD_UNTIL_MARKED`), or with `PadWest` at once, its marked forms
+  take the place of the figures: left and right pick, letting go types, East or Back puts them away.
+- A letter held on was typed already, so a pick takes that one character back (`Stroke::TakesBack`, not `Takes`, which would
+  take a whole cluster of a Hindi or Thai syllable), and only where the press wrote something.
 
 ## Lists
 

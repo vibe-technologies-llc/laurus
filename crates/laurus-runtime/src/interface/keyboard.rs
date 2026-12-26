@@ -1,3 +1,5 @@
+mod alphabets;
+
 use std::{mem, time::Duration};
 
 use bevy_ecs::{
@@ -9,10 +11,11 @@ use bevy_ecs::{
 use laurus_core::{Asking, Asks, Is, ReadId, Reading};
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Interface, Panel, Speech, Stroke, Taken, Toward, Way, Words, read_as,
+    Button, Given, Interface, Language, Panel, Speech, Stroke, Taken, Toward, Way, Words, read_as,
 };
 use laurus_platform::{Event, PadButton, Press, Side, Way as Leaning};
 
+use self::alphabets::{Alphabet, Shifted, marked};
 use super::{
     Going, Pointing, goes_by,
     menu::{INK, OVER, RAISED, SELECTED, WINDOW, words},
@@ -27,20 +30,37 @@ const CARET_LEFT: &str = "caret-left";
 const CARET_RIGHT: &str = "caret-right";
 const FINISHES: &str = "finish-typing";
 const GIVES_BACK: &str = "give-back";
+const SHOWS_MARKED: &str = "show-marked-letters";
 const KEY_WAYS: [(&str, Way); 4] = [
     ("key-left", Way::Left),
     ("key-right", Way::Right),
     ("key-up", Way::Up),
     ("key-down", Way::Down),
 ];
+const DROPS_WHAT_IS_WAITED_ON: [&str; 11] = [
+    TYPES_THE_KEY,
+    DELETES,
+    CARET_LEFT,
+    CARET_RIGHT,
+    FINISHES,
+    GIVES_BACK,
+    SHOWS_MARKED,
+    KEY_WAYS[0].0,
+    KEY_WAYS[1].0,
+    KEY_WAYS[2].0,
+    KEY_WAYS[3].0,
+];
+const HELD_UNTIL_MARKED: Duration = Duration::from_millis(400);
 
 const LAYER_OF_SIGNS: &str = "?123";
 const OF_THE_KEYBOARD: u64 = 1 << 63 | 1 << 62;
 const DIGITS: &str = "1234567890";
-const LETTER_ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const SYMBOL_ROWS: [&str; 3] = ["!@#$%^&*()", "-_=+[];:?", "`'\",./\\"];
 const FIRST_SYMBOL: char = '~';
-const THE_FIRST_KEY_OVER: char = 'g';
+const THE_ROW_STOOD_ON_FIRST: usize = 2;
+const PLACE_OF_WHAT_IS_OFFERED: i32 = -1;
+const PLACE_OF_THE_LAST_ROW: i32 = 16;
+const RANKS_A_ROW: i32 = 32;
 const KEYS_ACROSS: usize = 10;
 
 const TYPE: f32 = 30.0;
@@ -103,6 +123,7 @@ pub fn on_the_keyboard() -> Context {
         .with(CARET_RIGHT, Reads::button([PadButton::RightShoulder]))
         .with(FINISHES, Reads::button([PadButton::Start]))
         .with(GIVES_BACK, Reads::button([PadButton::Back]))
+        .with(SHOWS_MARKED, Reads::button([PadButton::West]))
         .with(left, goes(PadButton::Left, Leaning::Left))
         .with(right, goes(PadButton::Right, Leaning::Right))
         .with(up, goes(PadButton::Up, Leaning::Up))
@@ -122,6 +143,7 @@ enum Does {
     Delete,
     Shift,
     Layers,
+    Alphabets,
     Break,
     Done,
 }
@@ -137,14 +159,41 @@ struct Cap {
     key: Key,
 }
 
+struct Row {
+    entity: Entity,
+    caps: Vec<Cap>,
+}
+
+struct Offer {
+    row: Row,
+    picked: Option<usize>,
+}
+
+struct HeldKey {
+    by: &'static str,
+    of: Entity,
+    forms: Vec<char>,
+    held_for: Duration,
+    text_before: Option<String>,
+    is_typed: bool,
+    offer: Option<Offer>,
+}
+
 struct Up {
     world: World,
     root: Entity,
-    caps: Vec<Cap>,
+    rows: Vec<Row>,
+    round: Vec<Alphabet>,
+    at: usize,
+    spoken: Language,
+    asked: Option<Language>,
     layer: Layer,
     is_shifted: bool,
     is_of_lines: bool,
     going: Going,
+    holding: Option<HeldKey>,
+    screen: [u32; 2],
+    larger: f32,
 }
 
 #[derive(Default, Resource)]
@@ -163,6 +212,7 @@ const ITSELF: EngineWords = EngineWords::by("engine.keyboard.itself");
 const TAKES_BACK: EngineWords = EngineWords::by("engine.keyboard.takes-back");
 const TO_THE_SIGNS: EngineWords = EngineWords::by("engine.keyboard.to-the-signs");
 const TO_THE_LETTERS: EngineWords = EngineWords::by("engine.keyboard.to-the-letters");
+const LETTERS_SHOWN: &str = "letters";
 const SIGNS: [(char, EngineWords); 27] = [
     ('~', EngineWords::by("engine.sign.tilde")),
     ('!', EngineWords::by("engine.sign.exclamation")),
@@ -193,7 +243,7 @@ const SIGNS: [(char, EngineWords); 27] = [
     ('\\', EngineWords::by("engine.sign.backslash")),
 ];
 
-fn called(key: &Key, speech: &Speech) -> String {
+fn called(key: &Key, next: Alphabet, speech: &Speech) -> String {
     match key.does {
         Does::Letter(letter) => SIGNS
             .iter()
@@ -203,19 +253,19 @@ fn called(key: &Key, speech: &Speech) -> String {
         Does::Delete => TAKES_BACK.said_by(speech),
         Does::Layers if key.label == LAYER_OF_SIGNS => TO_THE_SIGNS.said_by(speech),
         Does::Layers => TO_THE_LETTERS.said_by(speech),
+        Does::Alphabets => next.named().said_by(speech),
         Does::Space | Does::Shift | Does::Break | Does::Done => key.label.clone(),
     }
 }
 
-fn key_of(does: Does, layer: Layer, is_shifted: bool, speech: &Speech) -> Key {
+fn key_of(does: Does, speech: &Speech) -> Key {
     let label = match does {
-        Does::Letter(letter) if is_shifted => letter.to_ascii_uppercase().to_string(),
         Does::Letter(letter) => letter.to_string(),
         Does::Space => SPACE.said_by(speech),
         Does::Delete => DELETE.said_by(speech),
         Does::Shift => SHIFT.said_by(speech),
-        Does::Layers if layer == Layer::Letters => LAYER_OF_SIGNS.to_owned(),
-        Does::Layers => "ABC".to_owned(),
+        Does::Layers => LAYER_OF_SIGNS.to_owned(),
+        Does::Alphabets => String::new(),
         Does::Break => BREAK.said_by(speech),
         Does::Done => EngineWords::by(DONE).said_by(speech),
     };
@@ -223,51 +273,25 @@ fn key_of(does: Does, layer: Layer, is_shifted: bool, speech: &Speech) -> Key {
     Key { does, label }
 }
 
-fn rows_of(layer: Layer, is_shifted: bool, is_of_lines: bool, speech: &Speech) -> Vec<Vec<Key>> {
-    let key = |does| key_of(does, layer, is_shifted, speech);
-    let letters = |letters: &str| -> Vec<Key> {
-        letters
-            .chars()
-            .map(|letter| key(Does::Letter(letter)))
-            .collect()
-    };
-    let [first, second, third] = match layer {
-        Layer::Letters => LETTER_ROWS,
-        Layer::Symbols => SYMBOL_ROWS,
-    };
-
-    let mut last_but_one = vec![key(match layer {
-        Layer::Letters => Does::Shift,
-        Layer::Symbols => Does::Letter(FIRST_SYMBOL),
-    })];
-
-    last_but_one.extend(letters(third));
-    last_but_one.push(key(Does::Delete));
-
-    let mut last = vec![
-        key(Does::Layers),
-        key(Does::Letter(',')),
-        key(Does::Space),
-        key(Does::Letter('.')),
-    ];
-
-    last.extend(is_of_lines.then(|| key(Does::Break)));
-    last.push(key(Does::Done));
-
-    vec![
-        letters(DIGITS),
-        letters(first),
-        letters(second),
-        last_but_one,
-        last,
-    ]
+fn labelled(does: Does, label: &str) -> Key {
+    Key {
+        does,
+        label: label.to_owned(),
+    }
 }
 
-fn wide_of(does: Does) -> Option<f32> {
+fn keys_of(letters: &str, speech: &Speech) -> Vec<Key> {
+    letters
+        .chars()
+        .map(|letter| key_of(Does::Letter(letter), speech))
+        .collect()
+}
+
+fn wide_of(does: Does, is_crowded: bool) -> Option<f32> {
     match does {
-        Does::Layers | Does::Break | Does::Done => Some(BROAD_KEY_WIDE),
+        Does::Layers | Does::Alphabets | Does::Break | Does::Done => Some(BROAD_KEY_WIDE),
         Does::Space => None,
-        Does::Letter(_) | Does::Shift | Does::Delete => Some(KEY_WIDE),
+        Does::Letter(_) | Does::Shift | Does::Delete => (!is_crowded).then_some(KEY_WIDE),
     }
 }
 
@@ -279,29 +303,17 @@ fn colour_of(key: &Key, is_shifted: bool) -> [f32; 3] {
     }
 }
 
-struct Builder {
-    world: World,
+struct Builder<'a> {
+    world: &'a mut World,
     rank: i32,
 }
 
-impl Builder {
+impl Builder<'_> {
     fn panel(&mut self, above: Entity, mut panel: Panel) -> Entity {
         self.rank += 1;
         panel.rank = self.rank;
 
         self.world.spawn((panel, ChildOf(above))).id()
-    }
-
-    fn row(&mut self, above: Entity) -> Entity {
-        self.panel(
-            above,
-            Panel {
-                holds: "across".into(),
-                high: Some(KEY_HIGH),
-                gap: KEY_GAP,
-                ..Panel::default()
-            },
-        )
     }
 
     fn spacer(&mut self, above: Entity) {
@@ -314,19 +326,18 @@ impl Builder {
         );
     }
 
-    fn cap(&mut self, above: Entity, key: Key, is_shifted: bool, speech: &Speech) -> Cap {
-        let wide = wide_of(key.does);
-        let colour = colour_of(&key, is_shifted);
+    fn cap(&mut self, above: Entity, key: Key, is_crowded: bool, called: String) -> Cap {
+        let wide = wide_of(key.does, is_crowded);
 
         let entity = self.panel(
             above,
             Panel {
                 wide,
                 fills: wide.is_none(),
-                colour,
+                colour: RAISED,
                 round: KEY_ROUND,
                 opacity: 1.0,
-                called: called(&key, speech),
+                called,
                 ..Panel::default()
             },
         );
@@ -341,21 +352,63 @@ impl Builder {
 
         Cap { entity, key }
     }
+
+    fn row(
+        &mut self,
+        above: Entity,
+        place: i32,
+        keys: Vec<Key>,
+        next: Alphabet,
+        speech: &Speech,
+    ) -> Row {
+        self.rank = place * RANKS_A_ROW;
+
+        let entity = self.panel(
+            above,
+            Panel {
+                holds: "across".into(),
+                high: Some(KEY_HIGH),
+                gap: KEY_GAP,
+                ..Panel::default()
+            },
+        );
+        let is_crowded = keys.len() > KEYS_ACROSS;
+        let is_centred = keys.len() < KEYS_ACROSS && keys.iter().all(|key| key.does != Does::Space);
+
+        if is_centred {
+            self.spacer(entity);
+        }
+
+        let caps = keys
+            .into_iter()
+            .map(|key| {
+                let called = called(&key, next, speech);
+
+                self.cap(entity, key, is_crowded, called)
+            })
+            .collect();
+
+        if is_centred {
+            self.spacer(entity);
+        }
+
+        Row { entity, caps }
+    }
 }
 
 impl Up {
     fn new(is_of_lines: bool, pointing: &Pointing, speech: &Speech) -> Self {
-        let layer = Layer::Letters;
-        let mut builder = Builder {
-            world: World::new(),
-            rank: 0,
-        };
+        let is_shown =
+            |alphabet: Alphabet| alphabet.can_be_shown(|letter| speech.has_a_font_for(letter));
+        let spoken = Some(Alphabet::of(speech.language()))
+            .filter(|alphabet| is_shown(*alphabet))
+            .unwrap_or(Alphabet::Latin);
+        let mut world = World::new();
 
-        builder.world.insert_resource(Interface::default());
-        builder.world.insert_resource(speech.as_it_says(DONE));
+        world.insert_resource(Interface::default());
+        world.insert_resource(speech.as_it_says(DONE));
 
-        let root = builder
-            .world
+        let root = world
             .spawn(Panel {
                 stands: "bottom".into(),
                 mirrors: false,
@@ -366,71 +419,221 @@ impl Up {
                 round: BOARD_ROUND,
                 opacity: BOARD_OPACITY,
                 colour: WINDOW,
-                called: ITSELF.said_by(speech),
                 speaks_up: true,
                 ..Panel::default()
             })
             .id();
 
-        let mut caps = Vec::new();
-
-        for row in rows_of(layer, false, is_of_lines, speech) {
-            let above = builder.row(root);
-            let is_centred = row.len() == KEYS_ACROSS - 1;
-
-            if is_centred {
-                builder.spacer(above);
-            }
-
-            for key in row {
-                caps.push(builder.cap(above, key, false, speech));
-            }
-
-            if is_centred {
-                builder.spacer(above);
-            }
-        }
-
         let mut up = Self {
-            world: builder.world,
+            world,
             root,
-            caps,
-            layer,
+            rows: Vec::new(),
+            round: Alphabet::round(spoken, is_shown),
+            at: 0,
+            spoken: speech.language(),
+            asked: speech.asked(),
+            layer: Layer::Letters,
             is_shifted: false,
             is_of_lines,
             going: Going::default(),
+            holding: None,
+            screen: pointing.screen,
+            larger: pointing.words_are_larger_by,
         };
 
-        up.starts_over(pointing);
+        up.lays_every_row();
+        up.starts_over();
 
         up
     }
 
-    fn starts_over(&mut self, pointing: &Pointing) {
-        let first = self
-            .caps
+    fn alphabet(&self) -> Alphabet {
+        self.round[self.at]
+    }
+
+    fn next_alphabet(&self) -> Alphabet {
+        self.round[(self.at + 1) % self.round.len()]
+    }
+
+    fn layout(&self) -> alphabets::Layout {
+        let alphabet = self.alphabet();
+        let language = self
+            .asked
+            .into_iter()
+            .chain([self.spoken])
+            .find(|language| Alphabet::of(language) == alphabet);
+
+        alphabet.layout(language)
+    }
+
+    fn speech(&mut self) -> Speech {
+        self.world.get_resource_or_init::<Speech>().clone()
+    }
+
+    fn letter_rows(&self, speech: &Speech) -> Vec<Vec<Key>> {
+        let layout = self.layout();
+        let page = match layout.shifted {
+            Shifted::AnotherPage(page) if self.is_shifted => page,
+            _ => layout.rows,
+        };
+        let is_capital = self.is_shifted && layout.shifted == Shifted::Capitals;
+
+        let mut rows: Vec<Vec<Key>> = page
             .iter()
-            .find(|cap| cap.key.does == Does::Letter(THE_FIRST_KEY_OVER))
-            .map(|cap| cap.entity);
+            .map(|row| {
+                let mut shown: Vec<char> = row
+                    .chars()
+                    .map(|letter| {
+                        is_capital
+                            .then(|| alphabets::capital(letter))
+                            .flatten()
+                            .unwrap_or(letter)
+                    })
+                    .collect();
 
-        self.world
-            .resource_scope(|world, mut interface: Mut<'_, Interface>| {
-                interface.writes_larger(pointing.words_are_larger_by);
-                interface.lays_out(world, pointing.screen, &|_| None);
-
-                if let Some(first) = first
-                    && let Some(rect) = interface.is_laid_in(first)
-                {
-                    interface.points_at(Some(rect.middle()));
+                if self.alphabet().runs_left() {
+                    shown.reverse();
                 }
-            });
+
+                keys_of(&shown.into_iter().collect::<String>(), speech)
+            })
+            .collect();
+
+        if let Some(last) = rows.last_mut() {
+            if layout.shifted != Shifted::Nothing {
+                last.insert(0, key_of(Does::Shift, speech));
+            }
+
+            last.push(key_of(Does::Delete, speech));
+        }
+
+        rows
+    }
+
+    fn symbol_rows(&self, speech: &Speech) -> Vec<Vec<Key>> {
+        let mut rows: Vec<Vec<Key>> = SYMBOL_ROWS.iter().map(|row| keys_of(row, speech)).collect();
+
+        if let Some(last) = rows.last_mut() {
+            last.insert(0, key_of(Does::Letter(FIRST_SYMBOL), speech));
+            last.push(key_of(Does::Delete, speech));
+        }
+
+        rows
+    }
+
+    fn keys(&self, speech: &Speech) -> Vec<Vec<Key>> {
+        let mut rows = vec![keys_of(DIGITS, speech)];
+        let mut last = Vec::new();
+
+        match self.layer {
+            Layer::Letters => {
+                rows.extend(self.letter_rows(speech));
+                last.push(key_of(Does::Layers, speech));
+            }
+
+            Layer::Symbols => {
+                rows.extend(self.symbol_rows(speech));
+                last.push(labelled(Does::Layers, self.alphabet().sample()));
+            }
+        }
+
+        if self.round.len() > 1 {
+            last.push(labelled(Does::Alphabets, self.next_alphabet().sample()));
+        }
+
+        last.extend([
+            key_of(Does::Letter(','), speech),
+            key_of(Does::Space, speech),
+            key_of(Does::Letter('.'), speech),
+        ]);
+        last.extend(self.is_of_lines.then(|| key_of(Does::Break, speech)));
+        last.push(key_of(Does::Done, speech));
+        rows.push(last);
+
+        rows
+    }
+
+    fn says_which_letters_are_shown(&mut self, speech: &Speech) {
+        let letters = match self.layer {
+            Layer::Letters => self.alphabet().named(),
+            Layer::Symbols => TO_THE_SIGNS,
+        };
+        let shown = [(
+            LETTERS_SHOWN.to_owned(),
+            Given::Text(letters.said_by(speech)),
+        )];
+        let called = ITSELF.said_with(speech, &shown.into());
+
+        if let Some(mut panel) = self.world.get_mut::<Panel>(self.root) {
+            panel.called = called;
+        }
+    }
+
+    fn built(&mut self, place: i32, keys: Vec<Key>, speech: &Speech) -> Row {
+        let next = self.next_alphabet();
+        let mut builder = Builder {
+            world: &mut self.world,
+            rank: 0,
+        };
+
+        builder.row(self.root, place, keys, next, speech)
+    }
+
+    fn lays_every_row(&mut self) {
+        let speech = self.speech();
+        let keys = self.keys(&speech);
+        let last = keys.len() - 1;
+
+        for (at, keys) in keys.into_iter().enumerate() {
+            let place = if at == last {
+                PLACE_OF_THE_LAST_ROW
+            } else {
+                at as i32
+            };
+            let row = self.built(place, keys, &speech);
+
+            self.rows.push(row);
+        }
+
+        self.says_which_letters_are_shown(&speech);
+        self.lays_out();
+    }
+
+    fn changes_the_letters(&mut self) {
+        let speech = self.speech();
+        let mut keys = self.keys(&speech);
+
+        let (Some(_), Some(last)) = (keys.pop(), self.rows.pop()) else {
+            return;
+        };
+
+        for row in self.rows.split_off(1) {
+            self.world.despawn(row.entity);
+        }
+
+        for (place, keys) in (0..).zip(keys).skip(1) {
+            let row = self.built(place, keys, &speech);
+
+            self.rows.push(row);
+        }
+
+        self.rows.push(last);
+        self.written_anew();
+        self.says_which_letters_are_shown(&speech);
+        self.lays_out();
+    }
+
+    fn caps(&self) -> impl Iterator<Item = &Cap> {
+        self.rows.iter().flat_map(|row| &row.caps)
     }
 
     fn written_anew(&mut self) {
-        let speech = self.world.get_resource_or_init::<Speech>().clone();
-        let rows = rows_of(self.layer, self.is_shifted, self.is_of_lines, &speech);
+        let speech = self.speech();
+        let keys = self.keys(&speech);
+        let next = self.next_alphabet();
+        let caps = self.rows.iter_mut().flat_map(|row| &mut row.caps);
 
-        for (cap, key) in self.caps.iter_mut().zip(rows.into_iter().flatten()) {
+        for (cap, key) in caps.zip(keys.into_iter().flatten()) {
             cap.key = key;
 
             if let Some(mut words) = self.world.get_mut::<Words>(cap.entity) {
@@ -439,25 +642,47 @@ impl Up {
 
             if let Some(mut panel) = self.world.get_mut::<Panel>(cap.entity) {
                 panel.colour = colour_of(&cap.key, self.is_shifted);
-                panel.called = called(&cap.key, &speech);
+                panel.called = called(&cap.key, next, &speech);
             }
+        }
+    }
+
+    fn lays_out(&mut self) {
+        let (screen, larger) = (self.screen, self.larger);
+
+        self.world
+            .resource_scope(|world, mut interface: Mut<'_, Interface>| {
+                interface.writes_larger(larger);
+                interface.lays_out(world, screen, &|_| None);
+            });
+    }
+
+    fn stands_on(&mut self, key: Entity) {
+        self.world.resource_mut::<Interface>().stands_on(Some(key));
+    }
+
+    fn starts_over(&mut self) {
+        let middle = self
+            .rows
+            .get(THE_ROW_STOOD_ON_FIRST)
+            .and_then(|row| row.caps.get(row.caps.len().saturating_sub(1) / 2))
+            .map(|cap| cap.entity);
+
+        if let Some(middle) = middle {
+            self.stands_on(middle);
+        }
+    }
+
+    fn unshifts(&mut self) {
+        if mem::take(&mut self.is_shifted) {
+            self.written_anew();
         }
     }
 
     fn does(&mut self, does: Does) -> Option<Stroke> {
         match does {
             Does::Letter(letter) => {
-                let was_shifted = mem::take(&mut self.is_shifted);
-
-                if was_shifted {
-                    self.written_anew();
-                }
-
-                let letter = if was_shifted {
-                    letter.to_ascii_uppercase()
-                } else {
-                    letter
-                };
+                self.unshifts();
 
                 Some(Stroke::Letter(letter))
             }
@@ -480,27 +705,245 @@ impl Up {
                     Layer::Symbols => Layer::Letters,
                 };
                 self.is_shifted = false;
-                self.written_anew();
+                self.changes_the_letters();
+
+                None
+            }
+
+            Does::Alphabets => {
+                self.at = (self.at + 1) % self.round.len();
+                self.layer = Layer::Letters;
+                self.is_shifted = false;
+                self.changes_the_letters();
 
                 None
             }
         }
     }
 
+    fn marked_forms_of(&mut self, does: Does) -> Vec<char> {
+        let Does::Letter(shown) = does else {
+            return Vec::new();
+        };
+
+        let speech = self.speech();
+        let mut forms = marked(shown, self.layout().shifted, self.is_shifted);
+
+        forms.retain(|form| speech.has_a_font_for(*form));
+
+        forms
+    }
+
+    fn holds_on_to(&mut self, by: &'static str, of: Entity, does: Does, text_before: Option<&str>) {
+        let forms = self.marked_forms_of(does);
+
+        self.holding = (!forms.is_empty()).then(|| HeldKey {
+            by,
+            of,
+            forms,
+            held_for: Duration::ZERO,
+            text_before: text_before.map(str::to_owned),
+            is_typed: false,
+            offer: None,
+        });
+    }
+
+    fn is_offering(&self) -> bool {
+        self.holding
+            .as_ref()
+            .is_some_and(|holding| holding.offer.is_some())
+    }
+
+    fn waits_on_what_is_held(&mut self, asked: &Input, passed: Duration, says: &str) {
+        let Some(holding) = self
+            .holding
+            .as_mut()
+            .filter(|holding| holding.offer.is_none())
+        else {
+            return;
+        };
+
+        let is_dropped = !asked.held(holding.by)
+            || DROPS_WHAT_IS_WAITED_ON
+                .iter()
+                .any(|action| asked.pressed(action));
+
+        if is_dropped {
+            self.holding = None;
+
+            return;
+        }
+
+        holding.held_for += passed;
+
+        if holding.held_for >= HELD_UNTIL_MARKED {
+            self.offers(says);
+        }
+    }
+
+    fn offers(&mut self, says: &str) {
+        let speech = self.speech();
+        let next = self.next_alphabet();
+        let runs_left = self.alphabet().runs_left();
+        let Some(holding) = self.holding.as_mut() else {
+            return;
+        };
+
+        let mut forms: String = holding.forms.iter().collect();
+
+        if runs_left {
+            forms = forms.chars().rev().collect();
+        }
+
+        let mut builder = Builder {
+            world: &mut self.world,
+            rank: 0,
+        };
+
+        let row = builder.row(
+            self.root,
+            PLACE_OF_WHAT_IS_OFFERED,
+            keys_of(&forms, &speech),
+            next,
+            &speech,
+        );
+
+        holding.is_typed = holding
+            .text_before
+            .as_ref()
+            .is_some_and(|before| before != says);
+        holding.offer = Some(Offer { row, picked: None });
+
+        self.shows_the_figures(false);
+        self.lays_out();
+    }
+
+    fn shows_the_figures(&mut self, is_shown: bool) {
+        if let Some(mut panel) = self
+            .rows
+            .first()
+            .and_then(|row| self.world.get_mut::<Panel>(row.entity))
+        {
+            panel.shown = is_shown;
+        }
+    }
+
+    fn picks_toward(&mut self, way: Way) {
+        let Some(holding) = self.holding.as_mut() else {
+            return;
+        };
+        let Some(offer) = holding.offer.as_mut() else {
+            return;
+        };
+
+        let places = offer.row.caps.len() + 1;
+        let at = offer.picked.map_or(0, |picked| picked + 1);
+
+        let at = match way {
+            Way::Left => (at + places - 1) % places,
+            Way::Right => (at + 1) % places,
+            Way::Up | Way::Down => return,
+        };
+
+        offer.picked = at.checked_sub(1);
+
+        let stood_on = offer
+            .picked
+            .map_or(holding.of, |picked| offer.row.caps[picked].entity);
+
+        self.stands_on(stood_on);
+    }
+
+    fn puts_the_offer_away(&mut self) -> Option<HeldKey> {
+        let holding = self.holding.take()?;
+
+        if let Some(offer) = &holding.offer {
+            self.world.despawn(offer.row.entity);
+            self.shows_the_figures(true);
+            self.lays_out();
+            self.stands_on(holding.of);
+        }
+
+        Some(holding)
+    }
+
+    fn types_what_is_picked(&mut self) -> Vec<Stroke> {
+        let Some(holding) = self.puts_the_offer_away() else {
+            return Vec::new();
+        };
+        let picked = holding
+            .offer
+            .as_ref()
+            .and_then(|offer| Some(offer.row.caps[offer.picked?].key.does));
+
+        let Some(Does::Letter(letter)) = picked else {
+            return Vec::new();
+        };
+
+        self.unshifts();
+
+        let takes_back = holding.is_typed.then_some(Stroke::TakesBack {
+            before: 1,
+            after: 0,
+        });
+
+        takes_back
+            .into_iter()
+            .chain([Stroke::Letter(letter)])
+            .collect()
+    }
+
+    fn hears_while_offering(&mut self, asked: &Input, passed: Duration) -> Vec<Stroke> {
+        if asked.pressed(DELETES) || asked.pressed(GIVES_BACK) {
+            self.puts_the_offer_away();
+
+            return Vec::new();
+        }
+
+        for way in goes_by(&mut self.going, asked, passed, KEY_WAYS) {
+            self.picks_toward(way);
+        }
+
+        let is_held = self
+            .holding
+            .as_ref()
+            .is_some_and(|holding| asked.held(holding.by));
+
+        if is_held {
+            Vec::new()
+        } else {
+            self.types_what_is_picked()
+        }
+    }
+
+    fn stood_on(&self) -> Option<(Entity, Does)> {
+        let over = self.world.resource::<Interface>().over()?;
+
+        self.caps()
+            .find(|cap| cap.entity == over)
+            .map(|cap| (cap.entity, cap.key.does))
+    }
+
     fn hears(
         &mut self,
         asked: &Input,
         passed: Duration,
-        is_empty: bool,
+        says: &str,
         pointing: &Pointing,
     ) -> Vec<Stroke> {
+        self.screen = pointing.screen;
+        self.larger = pointing.words_are_larger_by;
+        self.lays_out();
+        self.waits_on_what_is_held(asked, passed, says);
+
+        if self.is_offering() {
+            return self.hears_while_offering(asked, passed);
+        }
+
         let mut chosen = None;
 
         self.world
             .resource_scope(|world, mut interface: Mut<'_, Interface>| {
-                interface.writes_larger(pointing.words_are_larger_by);
-                interface.lays_out(world, pointing.screen, &|_| None);
-
                 for way in goes_by(&mut self.going, asked, passed, KEY_WAYS) {
                     interface.moves(world, way);
                 }
@@ -512,18 +955,26 @@ impl Up {
 
         let mut strokes = Vec::new();
 
-        if let Some(entity) = chosen
-            && let Some(does) = self
-                .caps
-                .iter()
+        let chosen = chosen.and_then(|entity| {
+            self.caps()
                 .find(|cap| cap.entity == entity)
-                .map(|cap| cap.key.does)
-        {
+                .map(|cap| (entity, cap.key.does))
+        });
+
+        if let Some((entity, does)) = chosen {
+            self.holds_on_to(TYPES_THE_KEY, entity, does, Some(says));
             strokes.extend(self.does(does));
         }
 
+        if asked.pressed(SHOWS_MARKED)
+            && let Some((entity, does)) = self.stood_on()
+        {
+            self.holds_on_to(SHOWS_MARKED, entity, does, None);
+            self.offers(says);
+        }
+
         if asked.pressed(DELETES) {
-            strokes.push(if is_empty {
+            strokes.push(if says.is_empty() {
                 Stroke::GivesUp
             } else {
                 Stroke::Takes(Taken::Back)
@@ -550,6 +1001,13 @@ impl Up {
         strokes
     }
 
+    fn offered(&self) -> impl Iterator<Item = &Cap> {
+        self.holding
+            .iter()
+            .filter_map(|holding| holding.offer.as_ref())
+            .flat_map(|offer| &offer.row.caps)
+    }
+
     fn reads(&self) -> Reading {
         let mut reading = self
             .world
@@ -557,7 +1015,10 @@ impl Up {
             .reads(&self.world, String::new());
 
         for part in &mut reading.parts {
-            let key = self.caps.iter().find(|cap| read_as(cap.entity) == part.id);
+            let key = self
+                .caps()
+                .chain(self.offered())
+                .find(|cap| read_as(cap.entity) == part.id);
 
             if key.is_some() {
                 part.says.clear();
@@ -581,21 +1042,45 @@ impl Up {
         reading
     }
 
-    fn is_asked(&mut self, asking: &Asking) -> Option<Stroke> {
-        let cap = self
-            .caps
-            .iter()
-            .find(|cap| told_as(read_as(cap.entity)) == asking.of)?;
+    fn is_asked(&mut self, asking: &Asking) -> Option<Vec<Stroke>> {
+        let is_the_one = |cap: &Cap| told_as(read_as(cap.entity)) == asking.of;
+        let form = self.offered().position(is_the_one);
+
+        if let Some(form) = form
+            && let Some(offer) = self
+                .holding
+                .as_mut()
+                .and_then(|holding| holding.offer.as_mut())
+        {
+            offer.picked = Some(form);
+
+            let entity = offer.row.caps[form].entity;
+
+            self.stands_on(entity);
+
+            return Some(if asking.what == Asks::ChoosesIt {
+                self.types_what_is_picked()
+            } else {
+                Vec::new()
+            });
+        }
+
+        let cap = self.caps().find(|cap| is_the_one(cap))?;
         let (entity, does) = (cap.entity, cap.key.does);
 
+        self.puts_the_offer_away();
         self.world
             .resource_scope(|world, mut interface: Mut<'_, Interface>| {
                 interface.is_asked(world, entity, &Asks::StandsOnIt);
             });
 
-        (asking.what == Asks::ChoosesIt)
-            .then(|| self.does(does))
-            .flatten()
+        Some(
+            (asking.what == Asks::ChoosesIt)
+                .then(|| self.does(does))
+                .flatten()
+                .into_iter()
+                .collect(),
+        )
     }
 
     fn room_below(&self, screen: [u32; 2]) -> f32 {
@@ -615,7 +1100,7 @@ impl Keyboard {
         self.up.as_ref().map(Up::reads)
     }
 
-    pub fn is_asked(&mut self, asking: &Asking) -> Option<Stroke> {
+    pub fn is_asked(&mut self, asking: &Asking) -> Option<Vec<Stroke>> {
         self.up.as_mut()?.is_asked(asking)
     }
 
@@ -644,12 +1129,12 @@ impl Keyboard {
         &mut self,
         asked: &Input,
         passed: Duration,
-        is_empty: bool,
+        says: &str,
         pointing: &Pointing,
     ) -> Vec<Stroke> {
         self.up
             .as_mut()
-            .map(|up| up.hears(asked, passed, is_empty, pointing))
+            .map(|up| up.hears(asked, passed, says, pointing))
             .unwrap_or_default()
     }
 
@@ -661,14 +1146,25 @@ impl Keyboard {
         &mut self,
         screen: [u32; 2],
         larger: f32,
+        brings_a_font: &dyn Fn(&str, &mut Interface),
         ink: &dyn Fn([f32; 3], f32) -> [f32; 4],
     ) -> Option<&Interface> {
         let up = self.up.as_mut()?;
 
+        (up.screen, up.larger) = (screen, larger);
+        up.lays_out();
         up.world
             .resource_scope(|world, mut interface: Mut<'_, Interface>| {
-                interface.writes_larger(larger);
-                interface.lays_out(world, screen, &|_| None);
+                let lacking = interface.fonts_lacking();
+
+                if !lacking.is_empty() {
+                    for file in &lacking {
+                        brings_a_font(file, &mut interface);
+                    }
+
+                    interface.lays_out(world, screen, &|_| None);
+                }
+
                 interface.draws(ink);
             });
 
@@ -682,7 +1178,11 @@ impl Keyboard {
         let up = self.up.as_ref()?;
         let interface = up.world.resource::<Interface>();
 
-        let target = up.caps.iter().find(|cap| cap.key.label == label)?.entity;
+        let target = up
+            .caps()
+            .chain(up.offered())
+            .find(|cap| cap.key.label == label)?
+            .entity;
         let over = interface.over().filter(|over| *over != target)?;
 
         let [at_x, at_y] = interface.is_laid_in(over)?.middle();
@@ -703,5 +1203,33 @@ impl Keyboard {
 
     pub(super) fn is_up(&self) -> bool {
         self.up.is_some()
+    }
+
+    pub(super) fn is_offering(&self) -> bool {
+        self.up.as_ref().is_some_and(Up::is_offering)
+    }
+
+    pub(super) fn offered(&self) -> Vec<String> {
+        self.up
+            .iter()
+            .flat_map(Up::offered)
+            .map(|cap| cap.key.label.clone())
+            .collect()
+    }
+
+    pub(super) fn rows_shown(&self) -> Vec<String> {
+        self.up
+            .iter()
+            .flat_map(|up| &up.rows)
+            .map(|row| {
+                row.caps
+                    .iter()
+                    .filter_map(|cap| match cap.key.does {
+                        Does::Letter(letter) => Some(letter),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect()
     }
 }

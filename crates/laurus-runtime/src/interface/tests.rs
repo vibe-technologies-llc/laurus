@@ -25,6 +25,7 @@ use crate::{
     subtitles::TypedWith,
 };
 
+mod letters;
 mod menus;
 
 const WORLD_IN: Area = Area {
@@ -1578,7 +1579,7 @@ fn the_keyboard_on_the_screen_is_told_to_a_reader_and_typed_on_by_one() {
             .any(|part| part.name == name)
     };
 
-    assert!(!is_told(&game, "Keyboard on the screen"));
+    assert!(!is_told(&game, "Keyboard on the screen, Latin letters"));
 
     begins_typing_with_the_pad(&mut game);
 
@@ -1605,7 +1606,7 @@ fn the_keyboard_on_the_screen_is_told_to_a_reader_and_typed_on_by_one() {
         assert_eq!(reading.stands_on, Some(of), "{name}");
     };
 
-    assert!(is_told(&game, "Keyboard on the screen"));
+    assert!(is_told(&game, "Keyboard on the screen, Latin letters"));
 
     game.record();
 
