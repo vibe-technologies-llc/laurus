@@ -112,6 +112,10 @@ impl CalledAnew {
         self.0.is_empty()
     }
 
+    pub(crate) fn lines_not_in(&self, other: &Self) -> Vec<Calling> {
+        left_of(&self.0, &other.0).into_iter().cloned().collect()
+    }
+
     fn of_the_latest(mut all: Vec<Calling>) -> Self {
         all.drain(..all.len().saturating_sub(MOST_CALLED_ANEW));
 

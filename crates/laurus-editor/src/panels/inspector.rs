@@ -1284,6 +1284,15 @@ struct Arranged<'a> {
     rows: Vec<(&'a Field, As)>,
 }
 
+pub fn label_of(part: &Registered, field: &str) -> String {
+    part.shown
+        .iter()
+        .flat_map(|group| group.fields)
+        .find(|shown| shown.field == field)
+        .and_then(|shown| shown.label)
+        .map_or_else(|| look::spoken(field), str::to_owned)
+}
+
 fn named(field: &Field, shows: &As) -> String {
     shows
         .label
@@ -1961,16 +1970,20 @@ fn speed_at(number: f64, least: f64, most: f64) -> f64 {
     by_size.max(0.005).min(by_range)
 }
 
-fn written(number: f64) -> String {
+pub fn written(number: f64) -> String {
     egui::emath::format_with_decimals_in_range(number, 0..=DIGITS_SHOWN)
 }
 
-fn dragged<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
-    let spaced = if unit.is_empty() || unit == "°" || unit == "×" {
+pub fn after_a_number(unit: &str) -> String {
+    if unit.is_empty() || unit == "°" || unit == "×" {
         unit.to_owned()
     } else {
         format!(" {unit}")
-    };
+    }
+}
+
+fn dragged<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
+    let spaced = after_a_number(unit);
 
     let speed = speed_at(*number, least, most);
 

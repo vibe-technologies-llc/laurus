@@ -579,6 +579,10 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
   (`scene.md`) on a thread only while asked (`checking.rs`), over saved files, redone on change (`AsItStands`). Nothing there
   deletes or mends.
 - **What git says of the project is the Git pane** (`git.md`); changed files are marked by letter.
+- **A changed scene is listed by entity and field** (`panels/difference.rs`), *As a scene* first: entities by name, id and the
+  tree's icon, fields by the inspector's labels and words (`label_of`, `after_a_number`), before and after. An entity of more
+  than `MOST_ROWS_UNFOLDED_UNASKED` lines is folded; `MOST_ENTITIES_SHOWN` and `MOST_ROWS_SHOWN_OF_ONE` bound it, saying how
+  many are left out. A press chooses the entity only where the file is the open scene, since another's ids are its own.
 - Errors and logs go to messages (`log.rs`, `panels/messages.rs`), one that knows its script's line with a button there (`Spot`); only a failed window or renderer ends the editor.
 - An editor crash is written to `crashes/laurus-editor` (`scene.md`, *Crashes*) and said at next start, no dialog.
 - **Tests** (`panels/tests.rs`): the project's own, from *Run tests*; in no workspace, played by `testing.rs` off the

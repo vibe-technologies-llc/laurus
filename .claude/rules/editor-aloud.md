@@ -80,6 +80,8 @@ What a game tells a reader is in `accessibility.md`; this is the editor.
 - Menu or Shift+F10 asks for a menu. On a part's band it copies, pastes and puts back the part; the palette says the same
   (*Copy … part*, *Put … part back as made*, *Paste part*, *Replace a file in the scene…*), and Ctrl+V pastes a copied part.
 - A changed file stood on in the Git pane is thrown away by Delete, asking first (`changes_worked_in`), not the entity chosen.
+- What changed in a scene is one stop: arrows, Page Up, Page Down, Home and End walk it, Right and Left unfold and fold an
+  entity (Left on a line goes to its entity), Enter chooses it. Each line says its field, before and after.
 - **What is dropped has a way by keys**: materials from menus and inspector rows (`materials.md`), shared values by
   *Shared values* in the palette.
 - What is stood on wears the `ring`, painted things too, with its hover hint.

@@ -14,12 +14,16 @@ use crate::{
 };
 
 mod compared;
+mod difference;
+
+pub use difference::{Became, Delta, EntityDifference, SceneDifference};
 
 const NAME: &str = "name";
 const PARENT: &str = "parent";
 const ORDER: &str = "order";
 const FROM: &str = "from";
 const OF_A_PART: char = '.';
+const SLOTS: [Over; 4] = [Over::Name, Over::Parent, Over::Order, Over::From];
 
 type Entities = BTreeMap<Id, Written>;
 

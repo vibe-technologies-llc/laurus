@@ -102,7 +102,10 @@ pub use crate::{
         ALPHA_BLENDED, ALPHA_CUT, ALPHA_SOLID, ByNodes, MOST_MADE_AFTER, Material, MaterialFile,
         Resolved, Values, resolved,
     },
-    merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
+    merge::{
+        Alone, Became, Conflict, Delta, EntityDifference, Merge, Over, SceneDifference, Settled,
+        Stand, Whose,
+    },
     mirror::{Mirror, Mirrored, Stirred},
     moment::{Moment, Remembered},
     order::Order,

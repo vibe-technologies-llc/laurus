@@ -469,6 +469,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-editor/src/trash.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
     (
+        "laurus-editor/src/versions/as_scene.rs",
+        TriedBy(VERSIONS_OF_A_SCENE),
+    ),
+    (
         "laurus-editor/src/versions/reconciled.rs",
         TriedBy(VERSIONS_OF_A_SCENE),
     ),

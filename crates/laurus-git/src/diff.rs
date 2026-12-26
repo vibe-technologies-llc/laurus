@@ -12,7 +12,7 @@ use crate::{
 };
 
 const AROUND: u32 = 3;
-const MOST_BYTES_READ_AS_TEXT: usize = 8 << 20;
+pub const MOST_BYTES_READ_AS_TEXT: usize = 8 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
@@ -40,6 +40,12 @@ pub enum Diff {
         after: Option<u64>,
         is_here: bool,
     },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Contents {
+    pub before: Option<Vec<u8>>,
+    pub after: Option<Vec<u8>>,
 }
 
 fn is_text(bytes: &[u8]) -> bool {
@@ -154,14 +160,45 @@ impl Repository {
             return Ok(diff);
         }
 
-        let path = self.path_of(file);
-        let after = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
-            Err(source) => return Err(Error::Read { path, source }),
-        };
+        let after = self.read_on_disk(file)?.unwrap_or_default();
 
         Ok(Diff::between(&before, &after))
+    }
+
+    pub fn contents(&self, file: &str) -> Result<Contents> {
+        let before = match self.head_commit()? {
+            Some(_) => self.blob_at(self.head_tree()?, file)?,
+            None => None,
+        };
+
+        Ok(Contents {
+            before,
+            after: self.read_on_disk(file)?,
+        })
+    }
+
+    pub fn contents_in(&self, commit: Id, file: &str) -> Result<Contents> {
+        let (tree, parent) = self.trees_of(commit)?;
+
+        let before = match parent {
+            Some(parent) => self.blob_at(parent, file)?,
+            None => None,
+        };
+
+        Ok(Contents {
+            before,
+            after: self.blob_at(tree, file)?,
+        })
+    }
+
+    fn read_on_disk(&self, file: &str) -> Result<Option<Vec<u8>>> {
+        let path = self.path_of(file);
+
+        match fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(Error::Read { path, source }),
+        }
     }
 
     pub fn diff_in(&self, commit: Id, file: &str) -> Result<Diff> {
@@ -177,17 +214,21 @@ impl Repository {
     }
 
     pub(crate) fn blob_in(&self, tree: ObjectId, file: &str) -> Result<Vec<u8>> {
+        Ok(self.blob_at(tree, file)?.unwrap_or_default())
+    }
+
+    fn blob_at(&self, tree: ObjectId, file: &str) -> Result<Option<Vec<u8>>> {
         let tree = self.git.find_tree(tree).doing(Doing::ReadingATree)?;
 
         let Some(entry) = tree
             .lookup_entry_by_path(Path::new(file))
             .doing(Doing::ReadingATree)?
         else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
 
         if !entry.mode().is_blob_or_symlink() {
-            return Ok(Vec::new());
+            return Ok(None);
         }
 
         let blob = self
@@ -195,6 +236,6 @@ impl Repository {
             .find_blob(entry.object_id())
             .doing(Doing::ReadingABlob)?;
 
-        Ok(blob.detach().data)
+        Ok(Some(blob.detach().data))
     }
 }

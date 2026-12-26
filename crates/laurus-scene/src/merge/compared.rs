@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use toml::{Table, Value};
 
 use super::{
-    Alone, Conflict, Entities, FROM, Merge, NAME, OF_A_PART, ORDER, Over, PARENT, Stand, Whose,
-    is_of, of_the_whole,
+    Alone, Conflict, Entities, FROM, Merge, NAME, OF_A_PART, ORDER, Over, PARENT, SLOTS, Stand,
+    Whose, is_of, of_the_whole,
 };
 use crate::{
     called::CalledAnew,
@@ -15,6 +15,11 @@ use crate::{
 };
 
 type Links = BTreeMap<Id, BTreeSet<Id>>;
+
+pub(super) enum Since {
+    Whole,
+    Fields(BTreeSet<String>),
+}
 
 enum Weighed {
     Untouched,
@@ -87,7 +92,7 @@ fn plainly(written: &Written, is_a_change: bool, registry: &Registry) -> Written
     }
 }
 
-fn as_compared(scene: &Scene, registry: &Registry) -> Scene {
+pub(super) fn as_compared(scene: &Scene, registry: &Registry) -> Scene {
     Scene {
         called_anew: scene.called_anew.clone(),
         whole: plainly(&of_the_whole(scene.whole.clone()), false, registry).parts,
@@ -110,10 +115,16 @@ fn are_the_same(one: &Written, other: &Written) -> bool {
 }
 
 impl Written {
-    fn differs_in(&self, before: &Self, part: &str) -> bool {
-        self.parts.contains_key(part) != before.parts.contains_key(part)
+    pub(super) fn part_since(&self, before: &Self, part: &str) -> Option<Since> {
+        if self.parts.contains_key(part) != before.parts.contains_key(part)
             || self.without.contains(part) != before.without.contains(part)
-            || !self.fields_that_differ(before, part).is_empty()
+        {
+            return Some(Since::Whole);
+        }
+
+        let fields = self.fields_that_differ(before, part);
+
+        (!fields.is_empty()).then_some(Since::Fields(fields))
     }
 
     fn fields_that_differ(&self, before: &Self, part: &str) -> BTreeSet<String> {
@@ -141,7 +152,7 @@ impl Written {
         is_removed || self.without.contains(part) != before.without.contains(part)
     }
 
-    fn parts_spoken_of(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn parts_spoken_of(&self) -> impl Iterator<Item = &str> {
         let without = self
             .without
             .iter()
@@ -298,7 +309,7 @@ impl Comparing<'_> {
             Weighed::Alone(Some(_)) | Weighed::Torn => Some(Over::Order),
         };
 
-        for over in [Over::Name, Over::Parent, Over::Order, Over::From] {
+        for over in SLOTS {
             if goes_with_its_parent.as_ref() == Some(&over) {
                 continue;
             }
@@ -333,10 +344,11 @@ impl Comparing<'_> {
 
     fn part(&mut self, entity: Option<&Id>, part: &str, three: Three<'_>, now: &mut Written) {
         let over = Over::Part(part.to_owned());
-        let changes = Whose::BOTH.map(|whose| three.side(whose).differs_in(three.base, part));
+        let changes =
+            Whose::BOTH.map(|whose| three.side(whose).part_since(three.base, part).is_some());
 
         let found = weighed(changes[0], changes[1], || {
-            !three.ours.differs_in(three.theirs, part)
+            three.ours.part_since(three.theirs, part).is_none()
         });
 
         match found {
@@ -344,25 +356,27 @@ impl Comparing<'_> {
 
             Weighed::Alone(by) => {
                 let from = three.side(by.unwrap_or(Whose::Ours));
-                let is_whole = from.parts.contains_key(part) != three.base.parts.contains_key(part)
-                    || from.without.contains(part) != three.base.without.contains(part);
 
                 now.takes(from, &over);
 
-                if is_whole {
-                    self.is_done_by(entity, over.clone(), by, from.stand(&over));
+                match from.part_since(three.base, part) {
+                    None => {}
 
-                    return;
-                }
+                    Some(Since::Whole) => {
+                        self.is_done_by(entity, over.clone(), by, from.stand(&over));
+                    }
 
-                for field in from.fields_that_differ(three.base, part) {
-                    let over = Over::Field {
-                        part: part.to_owned(),
-                        field,
-                    };
-                    let becomes = from.stand(&over);
+                    Some(Since::Fields(fields)) => {
+                        for field in fields {
+                            let over = Over::Field {
+                                part: part.to_owned(),
+                                field,
+                            };
+                            let becomes = from.stand(&over);
 
-                    self.is_done_by(entity, over, by, becomes);
+                            self.is_done_by(entity, over, by, becomes);
+                        }
+                    }
                 }
             }
 

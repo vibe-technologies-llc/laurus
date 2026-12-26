@@ -6,12 +6,13 @@ use std::{
 };
 
 use egui::{
-    Context, Event, Key, Modifiers, Pos2, RawInput, Rect,
+    Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
     accesskit::{Node, NodeId, TreeUpdate},
     vec2,
 };
 use laurus_git::{Kind, Repository};
 use laurus_runtime::{Folders, Game, PrefabFiles};
+use laurus_scene::Id;
 
 use crate::{
     aloud::is_read_from_now,
@@ -20,7 +21,10 @@ use crate::{
     editor::{Editor, tests::aloud::without_a_name},
     log::Messages,
     look,
-    panels::git::{ASIDE, MANAGES_BRANCHES, MENDS_THE_LAST, MERGES, MORE, TAKES_BACK},
+    panels::{
+        difference::{AS_A_SCENE, AS_TEXT, NAMED, ONLY_WRITTEN_OTHERWISE},
+        git::{ASIDE, MANAGES_BRANCHES, MENDS_THE_LAST, MERGES, MORE, TAKES_BACK},
+    },
     shortcuts::shortcuts,
     versions::Versions,
 };
@@ -181,9 +185,21 @@ impl Told {
 
     fn stands_on(&self, said: &str) -> bool {
         let tree = self.tree.as_ref().expect("a tree");
+        let node_of = |sought: NodeId| {
+            tree.nodes
+                .iter()
+                .find_map(|(id, node)| (*id == sought).then_some(node))
+        };
 
-        tree.nodes.iter().any(|(id, node)| {
-            *id == tree.focus && node.label().is_some_and(|label| label.starts_with(said))
+        let Some(focused) = node_of(tree.focus) else {
+            return false;
+        };
+        let stood = focused.active_descendant().and_then(node_of);
+
+        [Some(focused), stood].into_iter().flatten().any(|node| {
+            node.label()
+                .or(node.value())
+                .is_some_and(|label| label.starts_with(said))
         })
     }
 
@@ -199,6 +215,36 @@ impl Told {
         }
 
         self.settles();
+    }
+
+    fn presses_with_the_pointer_on(&mut self, said: &str) {
+        let bounds = self
+            .nodes()
+            .filter(|(_, node)| node.label().is_some_and(|label| label.starts_with(said)))
+            .find_map(|(_, node)| node.bounds())
+            .unwrap_or_else(|| panic!("{said} is nowhere: {:?}", self.labels()));
+
+        let at = Pos2::new(
+            (bounds.x0 + bounds.x1) as f32 * 0.5,
+            (bounds.y0 + bounds.y1) as f32 * 0.5,
+        );
+
+        self.frame(vec![Event::PointerMoved(at)]);
+
+        for pressed in [true, false] {
+            self.frame(vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+
+        self.settles();
+    }
+
+    fn says(&self, said: &str) -> bool {
+        self.labels().iter().any(|label| label.starts_with(said))
     }
 
     fn goes_by_tab_to(&mut self, said: &str) {
@@ -522,4 +568,176 @@ fn a_branch_merged_by_keys_leaves_no_menu_open() {
 
     assert_eq!(told.read("a.md"), "a\n");
     assert!(!told.labels().contains(&"other"), "{:?}", told.labels());
+}
+
+const CHANGED_LAMP: &str = "lamp, changed, 1 line unfolded";
+const ITS_LUMENS: &str = "Lamp: Brightness, 500 lm before, 1800 lm after";
+
+fn with_the_scene_chosen(named: &str, after: &str) -> Told {
+    let mut told = Told::with(named, |folder, _| {
+        fs::write(folder.join("scene.toml"), after).expect("a scene");
+    });
+
+    told.enters("scene.toml, ");
+    told
+}
+
+#[test]
+fn a_changed_scene_is_told_by_entity_and_field_and_walked_and_chosen_by_keys() {
+    let after = SCENE.replace("500.0", "1800.0");
+    let mut told = with_the_scene_chosen("as-scene", &after);
+
+    assert!(told.says(AS_A_SCENE), "{:?}", told.labels());
+    assert!(told.says(CHANGED_LAMP), "{:?}", told.labels());
+    assert!(told.says(ITS_LUMENS), "{:?}", told.labels());
+
+    told.names_all_that_can_be_gone_to();
+
+    told.goes_by_tab_to(NAMED);
+    told.presses(Key::ArrowDown);
+
+    assert!(told.stands_on(CHANGED_LAMP), "{:?}", told.labels());
+    assert_eq!(told.editor.bench.chosen, [].into());
+
+    told.presses(Key::Enter);
+
+    let lamp = Id::new("lamp").expect("an id");
+
+    assert_eq!(told.editor.bench.chosen, [lamp].into());
+
+    told.presses(Key::ArrowLeft);
+
+    assert!(
+        told.stands_on("lamp, changed, 1 line folded"),
+        "{:?}",
+        told.labels()
+    );
+    assert!(!told.says(ITS_LUMENS), "{:?}", told.labels());
+
+    told.presses(Key::ArrowRight);
+    told.presses(Key::ArrowDown);
+
+    assert!(told.stands_on(ITS_LUMENS), "{:?}", told.labels());
+
+    told.presses(Key::ArrowLeft);
+
+    assert!(told.stands_on(CHANGED_LAMP), "{:?}", told.labels());
+}
+
+#[test]
+fn a_press_on_an_entity_of_the_open_scene_chooses_it_and_the_text_is_a_press_away() {
+    let after = SCENE.replace("500.0", "1800.0");
+    let mut told = with_the_scene_chosen("as-text", &after);
+
+    told.presses_with_the_pointer_on(CHANGED_LAMP);
+
+    assert_eq!(told.editor.bench.chosen.len(), 1);
+
+    told.enters(AS_TEXT);
+
+    assert!(!told.says(ITS_LUMENS), "{:?}", told.labels());
+    assert!(
+        told.labels()
+            .iter()
+            .any(|label| label.contains("lamp.lumens = 1800.0")),
+        "{:?}",
+        told.labels()
+    );
+}
+
+#[test]
+fn an_entity_of_a_scene_that_is_not_open_is_not_chosen_by_its_like_named_one() {
+    let after = SCENE.replace("500.0", "1800.0");
+    let mut told = with_another_scene_chosen("other-scene", &after);
+
+    told.goes_by_tab_to(NAMED);
+    told.presses(Key::ArrowDown);
+    told.presses(Key::Enter);
+
+    assert!(told.stands_on(CHANGED_LAMP), "{:?}", told.labels());
+    assert_eq!(told.editor.bench.chosen, [].into());
+}
+
+fn with_another_scene_chosen(named: &str, after: &str) -> Told {
+    let mut told = Told::with(named, |folder, repository| {
+        fs::write(folder.join("other.toml"), SCENE).expect("a scene");
+        repository
+            .commit_files(&["other.toml".to_owned()], "Another")
+            .expect("a commit");
+        fs::write(folder.join("other.toml"), after).expect("a scene");
+    });
+
+    told.enters("other.toml, ");
+    told
+}
+
+#[test]
+fn a_side_that_reads_as_no_scene_is_shown_as_text_saying_why() {
+    let broken = SCENE.replace("version = 1", "version = 99");
+    let told = with_another_scene_chosen("broken-side", &broken);
+
+    assert!(
+        told.says("Shown as text: the file after does not read as a scene, because "),
+        "{:?}",
+        told.labels()
+    );
+    assert!(!told.says(AS_A_SCENE), "{:?}", told.labels());
+    assert!(
+        told.labels()
+            .iter()
+            .any(|label| label.contains("version = 99")),
+        "{:?}",
+        told.labels()
+    );
+
+    told.names_all_that_can_be_gone_to();
+}
+
+#[test]
+fn a_scene_only_written_otherwise_says_so_and_keeps_its_text() {
+    let otherwise = SCENE.replace("lamp.lumens = 500.0", "lamp = { lumens = 500.0 }");
+    let told = with_the_scene_chosen("written-otherwise", &otherwise);
+
+    assert!(told.says(ONLY_WRITTEN_OTHERWISE), "{:?}", told.labels());
+    assert!(told.says(AS_TEXT), "{:?}", told.labels());
+}
+
+#[test]
+fn what_a_commit_changed_in_a_scene_is_told_as_a_scene() {
+    let mut told = Told::with("of-a-commit", |folder, repository| {
+        let after = SCENE.replace("500.0", "1800.0");
+
+        fs::write(folder.join("scene.toml"), after).expect("a scene");
+        repository
+            .commit_files(&["scene.toml".to_owned()], "Brighter")
+            .expect("a commit");
+    });
+
+    told.enters("History");
+    told.enters("Brighter, ");
+    told.enters("scene.toml, ");
+
+    assert!(told.says(CHANGED_LAMP), "{:?}", told.labels());
+    assert!(told.says(ITS_LUMENS), "{:?}", told.labels());
+
+    told.names_all_that_can_be_gone_to();
+}
+
+#[test]
+fn of_many_changed_entities_so_many_are_listed_and_the_rest_counted() {
+    let crowd: String = (0..600)
+        .map(|at| format!("[entities.lamp-{at:03}]\nplace.at = [0.0, 1.0, 0.0]\n"))
+        .collect();
+    let mut told = with_the_scene_chosen("crowd", &format!("{SCENE}{crowd}"));
+
+    assert!(told.says("600 added"), "{:?}", told.labels());
+
+    told.goes_by_tab_to(NAMED);
+    told.presses(Key::End);
+
+    assert!(
+        told.stands_on("100 more entities not shown"),
+        "{:?}",
+        told.labels()
+    );
 }

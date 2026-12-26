@@ -32,7 +32,7 @@ use crate::{
     },
     manifest::{Manifest, is_a_name_within},
     material::{MOST_MADE_AFTER, Material, MaterialFile, Values, resolved},
-    merge::{Merge, Whose},
+    merge::{Became, Merge, SceneDifference, Whose},
     nodes::{
         As, Carries, Copied, Lent, MOST_NODES, Met, Node, Nodes, Seen as SeenByHand, Sort,
         Wire as NodeWire, Written as WrittenText, seen_by_hand,
@@ -1621,6 +1621,27 @@ fn prefabs_of_any_text_unfold_into_what_folds_back_or_are_refused() {
     });
 }
 
+fn are_told_apart_both_ways(before: &Scene, after: &Scene, registry: &Registry) {
+    let written = Scene::read(&before.written(registry), registry).expect("a scene");
+    let one = SceneDifference::between(before, after, registry);
+    let other = SceneDifference::between(after, before, registry);
+    let each = |difference: &SceneDifference, became| {
+        difference
+            .entities
+            .iter()
+            .filter(|entity| entity.became == became)
+            .map(|entity| entity.id.clone())
+            .collect::<Vec<_>>()
+    };
+
+    assert!(SceneDifference::between(before, before, registry).is_empty());
+    assert!(SceneDifference::between(before, &written, registry).is_empty());
+    assert_eq!(each(&one, Became::Added), each(&other, Became::Removed));
+    assert_eq!(each(&one, Became::Removed), each(&other, Became::Added));
+    assert_eq!(each(&one, Became::Changed), each(&other, Became::Changed));
+    assert_eq!(one.whole.len(), other.whole.len());
+}
+
 #[test]
 fn a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered() {
     let registry = Registry::default();
@@ -1640,6 +1661,8 @@ fn a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answer
 
         let with_itself = Merge::of(base, ours, ours, &registry).expect("a merge with itself");
         let merged = Merge::of(base, ours, theirs, &registry);
+
+        are_told_apart_both_ways(ours, theirs, &registry);
 
         assert_eq!(with_itself.conflicts, []);
 

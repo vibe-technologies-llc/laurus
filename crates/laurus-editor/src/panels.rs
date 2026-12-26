@@ -5,6 +5,7 @@ pub mod clips;
 pub mod conflicts;
 pub mod corners;
 pub mod costs;
+pub mod difference;
 pub mod dollies;
 pub mod files;
 pub mod findings;

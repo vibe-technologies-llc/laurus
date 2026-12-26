@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::BTreeSet,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -11,15 +12,17 @@ use laurus_git::{
     Aside, Change, Commit, Diff, Head, Heavy, Id, Kind, Large, Line, Lock, Look, Merging, Side,
     Sort, Tracks,
 };
-use laurus_scene::{Merge, Whose};
+use laurus_scene::{Merge, Registry, Whose};
 
 use crate::{
     bench::{Ask, Bench},
     dialog::ago,
+    document::Document,
     glyph::Icon,
     look::{self, Blank, Marked, ROW},
     panels::{
         conflicts::{self, Conflicts, Showing as Seen},
+        difference::{Around, Differences},
         free::sized,
         locks,
     },
@@ -77,6 +80,7 @@ pub struct Git {
     commit: Option<Id>,
     in_the_commit: Option<String>,
     conflicts: Conflicts,
+    differences: Differences,
     pub is_shown: bool,
 }
 
@@ -455,6 +459,13 @@ fn diff_lines(diff: &Diff) -> Vec<(String, Color32)> {
             })
             .collect(),
     }
+}
+
+fn registry_of(document: Option<&Document>) -> Cow<'_, Registry> {
+    document.map_or_else(
+        || Cow::Owned(Registry::default()),
+        |document| Cow::Borrowed(document.registry()),
+    )
 }
 
 fn shows_a_diff(ui: &mut Ui, diff: Option<&Diff>, salt: &str) {
@@ -926,7 +937,7 @@ impl Git {
 
         ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| {
             if self.showing == Showing::History {
-                self.of_a_commit(ui, &mut bench.versions, &mut bench.asks);
+                self.of_a_commit(ui, bench);
             } else {
                 self.beside_the_changes(ui, bench);
             }
@@ -946,7 +957,6 @@ impl Git {
             asks,
             ..
         } = bench;
-        let diff = versions.diff.as_ref().map(|(_, diff)| diff);
 
         if let Some(document) = document
             && let Some(file) = &self.chosen
@@ -974,7 +984,48 @@ impl Git {
             sides_named(ui);
         }
 
-        shows_a_diff(ui, diff.filter(|_| self.chosen.is_some()), "changed");
+        let of = self
+            .chosen
+            .as_ref()
+            .and(bench.versions.diff.as_ref())
+            .map(|(of, _)| of.clone());
+
+        self.shows_what_changed(ui, bench, of, "changed");
+    }
+
+    fn shows_what_changed(&mut self, ui: &mut Ui, bench: &mut Bench, of: Option<Of>, salt: &str) {
+        let shown = bench
+            .versions
+            .diff
+            .as_ref()
+            .filter(|(shown, _)| of.as_ref() == Some(shown));
+
+        if let Some((of, _)) = shown
+            && let Some(scenes) = self.differences.head(ui, &bench.versions.as_scene)
+        {
+            let document = bench.document.as_ref();
+            let file = match of {
+                Of::Working(file) | Of::InCommit(_, file) | Of::Conflicted(file) => file,
+            };
+            let is_open = document
+                .and_then(|document| bench.versions.file_of(document.path()))
+                .is_some_and(|open| open == *file);
+
+            let around = Around {
+                document,
+                is_open,
+                display: &bench.display,
+            };
+            let diffed = (of, bench.versions.times_diffed);
+
+            if let Some(id) = self.differences.lists(ui, diffed, scenes, around) {
+                bench.chooses_and_scrolls_to(&id);
+            }
+
+            return;
+        }
+
+        shows_a_diff(ui, shown.map(|(_, diff)| diff), salt);
     }
 
     fn changes(&mut self, ui: &mut Ui, bench: &mut Bench) {
@@ -1062,7 +1113,10 @@ impl Git {
                         if response.clicked() {
                             response.request_focus();
                             self.chosen = Some(change.file.clone());
-                            versions.shows(Of::Working(change.file.clone()));
+
+                            let registry = registry_of(bench.document.as_ref());
+
+                            versions.shows(Of::Working(change.file.clone()), &registry);
                         }
 
                         if ticked {
@@ -1184,7 +1238,10 @@ impl Git {
 
                             if clicked {
                                 self.chosen = Some(file.clone());
-                                versions.shows(Of::Conflicted(file.clone()));
+
+                                let registry = registry_of(bench.document.as_ref());
+
+                                versions.shows(Of::Conflicted(file.clone()), &registry);
 
                                 if may_be_a_scene(file)
                                     && let Some(document) = &bench.document
@@ -1295,7 +1352,13 @@ impl Git {
         }
     }
 
-    fn of_a_commit(&mut self, ui: &mut Ui, versions: &mut Versions, asks: &mut Vec<Ask>) {
+    fn of_a_commit(&mut self, ui: &mut Ui, bench: &mut Bench) {
+        let Bench {
+            versions,
+            document,
+            asks,
+            ..
+        } = bench;
         let Some(id) = self.commit else {
             look::nothing(
                 ui,
@@ -1381,18 +1444,17 @@ impl Git {
 
         if let Some(file) = chosen {
             self.in_the_commit = Some(file.clone());
-            versions.shows(Of::InCommit(id, file));
+            versions.shows(Of::InCommit(id, file), &registry_of(document.as_ref()));
         }
 
         look::rule(ui);
 
-        let diff = versions
-            .diff
-            .as_ref()
-            .filter(|(of, _)| matches!(of, Of::InCommit(of, file) if *of == id && self.in_the_commit.as_ref() == Some(file)))
-            .map(|(_, diff)| diff);
+        let of = self
+            .in_the_commit
+            .clone()
+            .map(|file| Of::InCommit(id, file));
 
-        shows_a_diff(ui, diff, "of a commit diff");
+        self.shows_what_changed(ui, bench, of, "of a commit diff");
     }
 }
 

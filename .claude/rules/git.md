@@ -7,6 +7,8 @@ paths:
   - "crates/laurus-editor/src/versions/**"
   - "crates/laurus-editor/src/hub/history.rs"
   - "crates/laurus-editor/src/panels/conflicts.rs"
+  - "crates/laurus-editor/src/panels/difference.rs"
+  - "crates/laurus-editor/src/panels/difference/**"
   - "crates/laurus-editor/src/panels/git.rs"
   - "crates/laurus-editor/src/editor/tests/git.rs"
 ---
@@ -146,6 +148,23 @@ Git merges lines; `laurus-scene` merges the three versions as scenes (`Merge::of
 - Called-anew lines are never asked (`CalledAnew::merged`).
 - A merge that is no scene with all ours or all theirs is refused (settled whole); `Merge::settled` reads its own result back.
 
+## What changed in a scene
+
+`SceneDifference` (`merge/difference.rs`) tells two versions of a scene by entity, part and field, for the Git pane to show a
+changed file and one of a commit's.
+
+- **One comparing, the merge's**: values plain and folded, `part_since` saying whether a part came, went or which fields
+  differ. A new way of comparing goes there, never beside it.
+- Entities stand in id order, as the file and the merge have them. One that hangs elsewhere says so and not its `order` too.
+  A prefab's instance is told by its changes, so an entry under an id inside another is neither added nor removed by coming or
+  going, only by `gone`. A side that is not there is an empty scene.
+- **Shown as a scene only where both sides read as one**, `As text` beside it. One that does not read, or is over
+  `MOST_BYTES_READ_AS_TEXT` (the merge has no bound of its own), is shown as text with why (`AsScene`). Stories, materials and
+  effects are text.
+- Read and compared on git's thread with the open registry. An edit to the registry's parts is heeded when the file is chosen
+  again, as the lines are.
+- Not told to an agent: the server has no tool of git.
+
 ## Remotes
 
 - A pull fetches the configured or only remote and fast-forwards or merges; a push refuses when behind (`BehindTheRemote`,
@@ -193,5 +212,6 @@ Git merges lines; `laurus-scene` merges the three versions as scenes (`Merge::of
   aside to `git` and back are without that. Editor lock tests use `Host`.
 - What the pane asks before anything is lost, by keys and as told to a reader, is held with no device
   (`editor/versioned/tests.rs`).
-- Scene merging is held by a table of cases, sides exchanged, and any three texts under any answers. `fuzzed.rs` and
-  `large/fuzzed.rs` break diffs, push reports, the log of what is put aside, pointers, batch and lock answers, config.
+- Scene merging is held by a table of cases, sides exchanged, and any three texts under any answers, which the difference of
+  two of them is held by too.
+- `fuzzed.rs` and `large/fuzzed.rs` break diffs, push reports, the log of what is put aside, pointers, batch and lock answers, config.

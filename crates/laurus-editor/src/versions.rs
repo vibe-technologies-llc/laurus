@@ -13,12 +13,16 @@ use laurus_git::{
 };
 use laurus_scene::{Id as EntityId, Registry};
 
-pub use self::reconciled::{Reconciled, may_be_a_scene, of};
+pub use self::{
+    as_scene::{AsScene, Scenes},
+    reconciled::{Reconciled, may_be_a_scene, of},
+};
 use crate::{
     error::{Error, Result},
     panels::free::sized,
 };
 
+mod as_scene;
 mod reconciled;
 
 const SERVER: &str = "laurus-git";
@@ -129,7 +133,7 @@ enum Asked {
     Look,
     MindLocks,
     History,
-    Diff(Of),
+    Diff(Of, Box<Registry>),
     Reconcile(String, Box<Registry>),
     ChangedBy(Id),
     Make,
@@ -187,7 +191,7 @@ enum Told {
     Opened(Option<PathBuf>),
     Looked(Box<Look>),
     History(Vec<Commit>),
-    Diff(Of, Diff),
+    Diff(Of, Diff, AsScene),
     Reconciled(String, Box<Reconciled>),
     ChangedBy(Id, Vec<Change>),
     Locks(Locks),
@@ -225,6 +229,8 @@ pub struct Versions {
     pub history: Vec<Commit>,
     pub changed_by: Option<(Id, Vec<Change>)>,
     pub diff: Option<(Of, Diff)>,
+    pub as_scene: AsScene,
+    pub times_diffed: u64,
     pub reconciled: Option<(String, Box<Reconciled>)>,
     pub going: Option<Deed>,
     pub locks: Locks,
@@ -664,6 +670,34 @@ pub fn refuses_what_wants_a_lock(path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn compared(
+    repository: &Repository,
+    of: &Of,
+    registry: &Registry,
+) -> laurus_git::Result<(Diff, AsScene)> {
+    Ok(match of {
+        Of::Working(file) => {
+            let diff = repository.diff(file)?;
+            let contents = || repository.contents(file);
+
+            let as_scene = AsScene::of(file, &diff, contents, registry)?;
+
+            (diff, as_scene)
+        }
+
+        Of::InCommit(id, file) => {
+            let diff = repository.diff_in(*id, file)?;
+            let contents = || repository.contents_in(*id, file);
+
+            let as_scene = AsScene::of(file, &diff, contents, registry)?;
+
+            (diff, as_scene)
+        }
+
+        Of::Conflicted(file) => (repository.diff_in_conflict(file)?, AsScene::Not),
+    })
+}
+
 impl Server {
     const fn of(folder: PathBuf, progress: Progress) -> Self {
         Self {
@@ -680,7 +714,7 @@ impl Server {
 
             Asked::MindLocks
             | Asked::History
-            | Asked::Diff(_)
+            | Asked::Diff(..)
             | Asked::Reconcile(..)
             | Asked::ChangedBy(_) => Deed::Reading,
 
@@ -833,15 +867,10 @@ impl Server {
             Asked::Look => Told::Looked(Box::new(repository.looked()?)),
             Asked::History => Told::History(repository.history(MOST_COMMITS)?),
 
-            Asked::Diff(of) => {
-                let diff = match &of {
-                    Of::Working(file) => repository.diff(file)?,
-                    Of::InCommit(id, file) => repository.diff_in(*id, file)?,
+            Asked::Diff(of, registry) => {
+                let (diff, as_scene) = compared(repository, &of, &registry)?;
 
-                    Of::Conflicted(file) => repository.diff_in_conflict(file)?,
-                };
-
-                Told::Diff(of, diff)
+                Told::Diff(of, diff, as_scene)
             }
 
             Asked::Reconcile(file, registry) => {
@@ -1061,6 +1090,8 @@ impl Default for Versions {
             history: Vec::new(),
             changed_by: None,
             diff: None,
+            as_scene: AsScene::Not,
+            times_diffed: 0,
             reconciled: None,
             going: None,
             locks: Locks::Unasked,
@@ -1173,10 +1204,10 @@ impl Versions {
         }
     }
 
-    pub fn shows(&mut self, of: Of) {
+    pub fn shows(&mut self, of: Of, registry: &Registry) {
         if self.diff.as_ref().is_none_or(|(shown, _)| *shown != of) {
             self.diff = None;
-            self.asks(Asked::Diff(of));
+            self.asks(Asked::Diff(of, Box::new(registry.clone())));
         }
     }
 
@@ -1422,7 +1453,13 @@ impl Versions {
                 }
 
                 Told::History(history) => self.history = history,
-                Told::Diff(of, diff) => self.diff = Some((of, diff)),
+
+                Told::Diff(of, diff, as_scene) => {
+                    self.diff = Some((of, diff));
+                    self.as_scene = as_scene;
+                    self.times_diffed += 1;
+                }
+
                 Told::Reconciled(file, reconciled) => self.reconciled = Some((file, reconciled)),
                 Told::ChangedBy(id, changes) => self.changed_by = Some((id, changes)),
 

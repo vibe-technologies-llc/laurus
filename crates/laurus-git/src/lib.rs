@@ -32,7 +32,7 @@ use gix::{ObjectId, bstr::ByteSlice};
 
 pub use crate::{
     changes::{Change, Kind},
-    diff::{Diff, Hunk, Line},
+    diff::{Contents, Diff, Hunk, Line, MOST_BYTES_READ_AS_TEXT},
     error::{Doing, Error, Refusal, Result},
     history::{Commit, Person},
     large::{
