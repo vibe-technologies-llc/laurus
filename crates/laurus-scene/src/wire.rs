@@ -260,7 +260,10 @@ fn value_packed(value: &Value, kind: Kind, into: &mut Vec<u8>) {
 
         Value::Text(text) => {
             let choice = match kind {
-                Kind::OneOf(choices) => choices.iter().position(|choice| choice == text),
+                Kind::OneOf(choices) | Kind::Group(choices) => {
+                    choices.iter().position(|choice| choice == text)
+                }
+
                 _ => None,
             };
 
@@ -317,7 +320,7 @@ fn value_unpacked(
         CHOICE => {
             let choice = bytes.count()?;
             let choices = match field.kind {
-                Kind::OneOf(choices) => choices,
+                Kind::OneOf(choices) | Kind::Group(choices) => choices,
                 _ => &[],
             };
 

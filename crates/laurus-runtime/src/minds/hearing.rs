@@ -11,6 +11,7 @@ use crate::{
         EFFECTS, PlayedBy, Sound, VOICES,
         along::{ALONGS, Stretched, lines_are_laid},
         falls_of,
+        groups::SoundGroups,
         sides::{Sided, Stands},
     },
 };
@@ -41,8 +42,8 @@ pub struct Noises {
     depths: Depths,
 }
 
-fn is_heeded(sound: &Sound) -> bool {
-    let is_made_in_the_world = [EFFECTS, VOICES].contains(&sound.group.as_str());
+fn is_heeded(sound: &Sound, groups: &SoundGroups) -> bool {
+    let is_made_in_the_world = [EFFECTS, VOICES].contains(&groups.of_the_five(&sound.group));
 
     sound.plays && !sound.everywhere && !sound.file.is_empty() && is_made_in_the_world
 }
@@ -76,11 +77,15 @@ fn let_through(world: &World, depths: &Depths, noise: &Noise, at: DVec3, ears: L
 
 impl Noises {
     pub fn of(world: &mut World) -> Self {
+        let groups = world
+            .get_resource::<SoundGroups>()
+            .cloned()
+            .unwrap_or_default();
         let mut sounding = world.query::<(Entity, &Sound, Option<&PlayedBy>)>();
 
         let mut heeded: Vec<Heeded> = sounding
             .iter(world)
-            .filter(|(_, sound, _)| is_heeded(sound))
+            .filter(|(_, sound, _)| is_heeded(sound, &groups))
             .map(|(of, sound, by)| {
                 let along = Some(sound).filter(|sound| sound.along != ALONGS[0]);
 

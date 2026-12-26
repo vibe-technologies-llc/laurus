@@ -42,7 +42,8 @@ tells the shape at a moment, `Faces` whose mouth, `Speaks` (`lips/families.rs`) 
 ## A film's voice
 
 - **A `video` says whose voice it carries as a `sound` does**: `said_by`, else the rule of who stands above, where its
-  group is `voices`. A film that names nobody is never worked out.
+  group is `voices` or of it (`sound.md`, *Groups of a project's own*). A film that names nobody is never worked
+  out.
 - **The mouth follows the sound the film is heard with** (`Films::says`): where the desk hears it, so a seek, a loop and
   another voice beside the film take it along, and a paused film holds it. It is worked out in the same stretches
   ahead as any voice, kept per film until the voice heard changes.

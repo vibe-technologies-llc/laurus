@@ -10,7 +10,7 @@ use crate::{
     films::{self, Films, Video},
     lips::{Voiced, is_a_voice},
     music::{self, Layer, Music},
-    sound::{Cued, OnASheet, Sound, Sounds, whose_turn},
+    sound::{Cued, OnASheet, Sound, Sounds, groups::SoundGroups, whose_turn},
 };
 
 const HEARD_AFTER_A_MOVE: Duration = Duration::from_millis(200);
@@ -145,9 +145,13 @@ fn cued<'a>(
 }
 
 fn moves_the_lips_at(world: &mut World, sounds: &mut Sounds, cued: &[Cued]) {
+    let groups = world
+        .get_resource::<SoundGroups>()
+        .cloned()
+        .unwrap_or_default();
     let voiced: Vec<Voiced> = cued
         .iter()
-        .filter(|cued| is_a_voice(&cued.sound.group, &cued.sound.said_by))
+        .filter(|cued| is_a_voice(groups.of_the_five(&cued.sound.group), &cued.sound.said_by))
         .filter_map(|cued| {
             let gone = cued.seconds * f64::from(cued.sound.pitch);
             let lasts = sounds.lasts_of(&cued.sound.file)?;

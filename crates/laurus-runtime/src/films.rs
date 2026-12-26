@@ -34,9 +34,11 @@ use crate::{
     regions::Afar,
     roots::Roots,
     sound::{
-        CUTSCENES, GROUPS, INAUDIBLE, OnASheet, Sound, recorded_at,
+        CUTSCENES, GROUPS, INAUDIBLE, OnASheet, Sound,
+        groups::SoundGroups,
+        recorded_at,
         told::{Ended, HeardSound, Telling, WhyNot, muted},
-        ways::{group_of, is_well_heard},
+        ways::is_well_heard,
     },
     subtitles::{HeardFrom, Speaking},
     voices::{Dubbed, HeardIn, Voices, voices_asked_for_in},
@@ -66,7 +68,7 @@ laurus_scene::part! {
         wide: f32 = 1.6, Kind::number(0.01, 1000.0, "m"), "How wide its sheet is, in metres.";
         nits: f32 = 200.0, Kind::number(0.0, 10_000.0, "nits"), "How bright its white is, in nits.";
         decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud its sound is; 0 is as it was recorded.";
-        group: String = CUTSCENES.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings its sound follows.";
+        group: String = CUTSCENES.to_owned(), Kind::Group(&GROUPS), "Which volume of the settings its sound follows, or a group of the project's own, which follows the volume of the one it is of.";
         said_by: String = String::new(), Kind::Entity, "Whose face moves its lips to its sound. Nothing leaves it to the figure it is on or hangs from, where it is one of the voices.";
     },
     shown: {
@@ -435,12 +437,12 @@ pub fn sound_of(video: &Video) -> Sound {
 }
 
 pub(crate) fn said_in_a_film(
-    by: Entity,
+    (by, groups): (Entity, &SoundGroups),
     video: &Video,
     (file, sound): (&str, &Piece),
     (seconds, clock): (f64, &Clock),
 ) -> Option<Voiced> {
-    if !is_a_voice(&video.group, &video.said_by) {
+    if !is_a_voice(groups.of_the_five(&video.group), &video.said_by) {
         return None;
     }
 
@@ -622,6 +624,11 @@ impl Films {
             .copied()
             .unwrap_or_default();
 
+        let groups = entities
+            .get_resource::<SoundGroups>()
+            .cloned()
+            .unwrap_or_default();
+
         self.playing
             .iter()
             .filter(|(_, playing)| {
@@ -636,7 +643,7 @@ impl Films {
                     .and_then(|(voice, desk)| desk.heard_at(voice));
 
                 said_in_a_film(
-                    *entity,
+                    (*entity, &groups),
                     video,
                     (&playing.file, sound),
                     (heard_at.unwrap_or(playing.seconds), &clock),
@@ -1239,6 +1246,10 @@ impl Films {
             .get_resource::<Volumes>()
             .copied()
             .unwrap_or_default();
+        let groups = entities
+            .get_resource::<SoundGroups>()
+            .cloned()
+            .unwrap_or_default();
         let wanted = Self::wanted(entities);
 
         for one in &wanted {
@@ -1278,17 +1289,18 @@ impl Films {
                 continue;
             };
 
-            let share_of_it = volumes.share(&one.video.group) * volume * volume;
+            let heard_as = groups.of_the_five(&one.video.group);
+            let share_of_it = volumes.share(heard_as) * volume * volume;
             let near_by = ears.hear(&sounding);
 
             let heard = near_by.quieted(share_of_it).of_group(
-                group_of(&one.video.group),
+                groups.mixed_as(&one.video.group),
                 is_well_heard(near_by.loudness(), share_of_it),
             );
 
             if let Some(telling) = telling.as_deref_mut() {
                 let why_not = (heard.loudness() <= INAUDIBLE).then(|| {
-                    muted(volumes, &one.video.group, volume).map_or(WhyNot::TooQuiet, WhyNot::Muted)
+                    muted(volumes, heard_as, volume).map_or(WhyNot::TooQuiet, WhyNot::Muted)
                 });
                 let row = row_of(entities, one, ears.at, WhyNot::NotPlaying);
 

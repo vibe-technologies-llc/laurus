@@ -13,9 +13,9 @@ use laurus_color::ImageDescription;
 use laurus_git::{Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues, Stage, Template,
-    Volumes, Where, drafts_by_nodes, facing_out, holds_whole, is_made_over_a_game, material_among,
-    settings::NetworkChosen, who_names_a_clip,
+    CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues, SoundGroups,
+    Stage, Template, Volumes, Where, drafts_by_nodes, facing_out, holds_whole, is_made_over_a_game,
+    material_among, settings::NetworkChosen, who_names_a_clip,
 };
 use laurus_scene::{
     Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place, Registry,
@@ -568,6 +568,7 @@ impl Bench {
         if let Some(project) = &self.project {
             document.knows_the_packs(project.project.packs.clone());
             document.knows_the_voices(project.project.voices.clone());
+            document.knows_the_sound_groups(SoundGroups::of(&project.project.sound.groups));
         }
 
         self.document = Some(document);

@@ -266,6 +266,42 @@ fn the_voices_of_every_language_are_packed_with_their_line_and_what_each_lacks_i
 }
 
 #[test]
+fn a_line_in_a_group_of_the_projects_own_that_is_of_voices_is_owed_a_voice_as_any_line_is() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(
+        &scratch,
+        &format!("{PROJECT}\n[sound]\ngroups = {{ radio = \"voices\", horn = \"effects\" }}\n"),
+    );
+    let into = scratch.path("export");
+    let scene = "laurus = \"scene\"\nversion = 1\n\n[entities.greets]\nsound = { file = \"voices/hello.ogg\", group = \"voices\" }\n\n[entities.calls]\nsound = { file = \"voices/over.ogg\", group = \"radio\" }\n\n[entities.honks]\nsound = { file = \"voices/honk.ogg\", group = \"horn\" }\n";
+
+    fs::write(project.join("first.toml"), scene).expect("a scene");
+    fs::create_dir_all(scratch.path("sources/voices")).expect("a folder");
+
+    for file in [
+        "voices/hello.ogg",
+        "voices/hello.de.ogg",
+        "voices/over.ogg",
+        "voices/honk.ogg",
+    ] {
+        fs::write(scratch.path("sources").join(file), file).expect("a sound");
+    }
+
+    let made = exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    assert_eq!(
+        made.voices_lacking,
+        BTreeMap::from([("de", BTreeSet::from(["voices/over.ogg".to_owned()]))])
+    );
+}
+
+#[test]
 fn clips_made_of_a_model_are_packed_with_it_and_so_is_the_model_they_are_from() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);

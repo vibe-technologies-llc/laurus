@@ -1,13 +1,12 @@
 use bevy_ecs::world::World;
-use laurus_audio::{LOUDEST_RINGING, Treated, Treatment, Treatments};
-use laurus_scene::{Clock, Id, Kind};
+use laurus_audio::{Group, LOUDEST_RINGING, MOST_GROUPS, Treated, Treatment, Treatments};
+use laurus_scene::{ALL_GROUPS, Clock, Id, Kind};
 
-use super::{GROUPS, VOICES, ways::group_of};
+use super::{GROUPS, VOICES, groups::SoundGroups};
 use crate::preferences::Volumes;
 
-const ALL: &str = "all";
 const TREATED: [&str; GROUPS.len() + 1] = {
-    let mut treated = [ALL; GROUPS.len() + 1];
+    let mut treated = [ALL_GROUPS; GROUPS.len() + 1];
     let mut at = 0;
 
     while at < GROUPS.len() {
@@ -23,7 +22,7 @@ const RINGS_NOT_AT: f64 = -100.0;
 
 laurus_scene::part! {
     "treats" => Treats says "Changes what one group of sounds is like, or all that is heard, for as long as it is there: which of its pitches are kept, how hard it is driven and a tone that rings over it." {
-        group: String = VOICES.to_owned(), Kind::OneOf(&TREATED), "Which sounds are treated, each where it comes from: effects, music, voices, ambience or cutscenes. All is what reaches the ears of all of them together.";
+        group: String = VOICES.to_owned(), Kind::Group(&TREATED), "Which sounds are treated, each where it comes from: effects, music, voices, ambience, cutscenes or a group of the project's own. All is what reaches the ears of all of them together.";
         share: f32 = 1.0, Kind::number(0.0, 1.0, ""), "How much is heard treated, beside the rest as it was: 0 leaves everything as it is, 1 leaves nothing.";
         over: f32 = 0.3, Kind::number(0.0, 60.0, "s"), "How many seconds it takes to come on whole or to go; any smaller change takes its share of them.";
         keeps_from: f32 = 20.0, Kind::number(LOWEST, HIGHEST, "Hz"), "The lowest pitch that is kept; what is lower is taken away, the more the lower.";
@@ -55,6 +54,8 @@ laurus_scene::part! {
 }
 
 pub(super) fn treatments_made(world: &mut World, volume: f32) -> Treatments {
+    let groups = world.resource::<SoundGroups>().clone();
+    let mut is_treated_itself = [false; MOST_GROUPS];
     let mut parts = world.query::<(Option<&Id>, &Treats)>();
     let mut treatments = Treatments::with_ringing_at_rest(world.resource::<Clock>().is_paused);
 
@@ -64,12 +65,18 @@ pub(super) fn treatments_made(world: &mut World, volume: f32) -> Treatments {
     parts.sort_by_key(|(id, _)| *id);
 
     for (_, treats) in parts {
-        let treated = match group_of(&treats.group) {
-            Some(group) => Treated::Group(group),
-            None if treats.group == ALL => Treated::All,
-            None => continue,
+        let (treated, turned_as) = if treats.group == ALL_GROUPS {
+            (Treated::All, ALL_GROUPS)
+        } else {
+            let number = groups.number_of(&treats.group);
+            let Some(group) = Group::numbered(number) else {
+                continue;
+            };
+
+            is_treated_itself[number] = true;
+            (Treated::Group(group), groups.of_the_five(&treats.group))
         };
-        let turned_to = volumes.share(&treats.group);
+        let turned_to = volumes.share(turned_as);
         let turned_by = 20.0 * (turned_to * volume * volume).max(f32::MIN_POSITIVE).log10();
 
         treatments.treats(
@@ -85,6 +92,14 @@ pub(super) fn treatments_made(world: &mut World, volume: f32) -> Treatments {
                 rings: treats.rings.min(LOUDEST_RINGING) + turned_by,
             },
         );
+    }
+
+    for (own, of) in groups.own_and_of() {
+        if !is_treated_itself[own]
+            && let (Some(own), Some(of)) = (Group::numbered(own), Group::numbered(of))
+        {
+            treatments.takes_after(own, of);
+        }
     }
 
     treatments

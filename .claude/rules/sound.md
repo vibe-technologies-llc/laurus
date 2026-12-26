@@ -127,8 +127,8 @@ faded into its beginning (`loops_over`), done in that order by `tailored` (`laur
 - What a scene names is read before it opens; what a script names later, on a thread. A missing one is said once and is over.
 - The mixer tells where each voice is once a block through atomics (`Desk::heard_at`, `Whereabouts`), which video follows.
 - **Music in layers is not a voice** (`music.md`); an `everywhere` `sound` serves for one unfollowed file.
-- **Volumes are per `group`** (`GROUPS`) and a master (`Volumes`), by the square of the slider and before the loudest are
-  chosen, so a muted sound takes no voice.
+- **Volumes are per group of the five** (`GROUPS`; *Groups of a project's own*) and a master (`Volumes`), by the square of
+  the slider and before the loudest are chosen, so a muted sound takes no voice.
 - **Preferences are `preferences.toml` among settings** (`Preferences`, with header and steps), written a second after the
   last change by a session alone, never by a capture or test; a broken one is logged and left. Play mode volume is a separate
   mixer gain kept by the editor.
@@ -293,6 +293,26 @@ Ears and source are each in air or water; both in air is the samples unchanged.
   `Redubbing`, once it is not being dubbed already).
 - Sample `scenes/speaks.toml`; lips, subtitles, films, music and export say their part in their own rules. About 1 to 3 µs a
   line to look (`what_looking_for_the_voices_of_thousands_of_lines_costs`); only the heard voice is held.
+
+## Groups of a project's own
+
+- **`[sound]` of `project.toml` names them** (`groups = { radio = "voices" }`): a name of its own and which of the five it is
+  of. The name is of small letters, digits and `_`, 32 at most (`is_a_group_name`), and none of the five nor `all`.
+- At most `MOST_OWN_GROUPS`. One too many, a bad name or a parent that is none of the five leaves out that group alone, said
+  once (`GroupLeftOut`) and by `laurus check`.
+- **`SoundGroups` says which group of the mixer a name is.** A name no group has, as in a scene moved to another project,
+  counts as effects, said once and by `laurus check`, and never refuses the scene. A scene without a project has the five
+  alone, and who joined reads the project's files as the host does.
+- **What is said of one of the five holds for those of it**: its volume (a person's sliders stay five and none is stored for
+  another), what is a voice (`is_a_voice`, so minds, lips and the voices an export owes), `gives_way`, `treats` and being well
+  heard (`Ways::is_of`; no group sinks for its own sound). What is said of a project's own holds for it alone.
+- **A `treats` of one of them counts in place of its parent's**, not on top, even with no `share`. Without one it takes after
+  the parent's (`takes_after`) but for the ringing tone, which would be doubled. Ways count by the deepest as ever.
+- **A field that takes a group is `Kind::Group`**: its first choices, or any name a group could have. The inspector offers
+  the project's after the five.
+- With none of its own a project sounds the same to the sample, and so does a sound moved into one that nothing is said of
+  alone.
+- They are read as a scene opens, so a `project.toml` changed meanwhile counts from the next.
 
 ## One group makes way for another
 

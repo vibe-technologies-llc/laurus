@@ -407,7 +407,14 @@ pub use crate::{
         Lines, SIDES_OF_A_WHOLE_TURN, Segment, arc, lines_of_a_bulk, lines_of_a_joint,
         lines_of_a_tread, ring, turn_about,
     },
-    sound::{Sound, engine::Engine, storm::Storm, treatments::Treats, ways::GivesWay},
+    sound::{
+        Sound,
+        engine::Engine,
+        groups::{GroupLeftOut, MOST_OWN_GROUPS, SoundGroups},
+        storm::Storm,
+        treatments::Treats,
+        ways::GivesWay,
+    },
     speech::{
         SpokenIn,
         engine::EngineWords,

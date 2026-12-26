@@ -655,6 +655,7 @@ impl Mixer {
                 Order::RingsFor(rings_for) => self.reverb.rings_for(rings_for),
 
                 Order::GiveWay { group, to, way } => self.giving_way.follows(group, to, way),
+                Order::AreOf(of) => self.giving_way.are_of(of),
 
                 Order::Treat {
                     number,

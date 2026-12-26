@@ -144,7 +144,7 @@ use crate::{
     sighting,
     sketches::{MAKING, SHOWS_SKETCHES, Sketched},
     skies::PictureOfTheSky,
-    sound::{Sound, Sounds, ears::ears_of},
+    sound::{Sound, Sounds, ears::ears_of, groups::SoundGroups},
     speech::{SpokenIn, Tells, WordFiles},
     sprites::{Looker, Seen, Sprites, TagsOfFiles},
     stories::{self, Story, StoryDrafts, StoryFiles},
@@ -1607,6 +1607,10 @@ impl Stage {
         self.words.is_of(opened.as_ref());
 
         if let Some(project) = &opened {
+            if let Some(groups) = self.game.world.get_resource::<SoundGroups>() {
+                game.world.insert_resource(groups.clone());
+            }
+
             made_as_its_project_says(&mut game, project);
         }
 

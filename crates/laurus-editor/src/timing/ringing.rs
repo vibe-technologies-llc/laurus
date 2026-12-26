@@ -62,7 +62,9 @@ impl Spoken {
 
         let is_told_in_languages = (heard_lasts - named_lasts).abs() > SECONDS_THAT_ARE_NONE;
 
-        if !is_told_in_languages && !is_a_voice(&sound.group, &sound.said_by) {
+        let group = document.sound_groups().of_the_five(&sound.group);
+
+        if !is_told_in_languages && !is_a_voice(group, &sound.said_by) {
             return None;
         }
 

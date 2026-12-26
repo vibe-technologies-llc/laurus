@@ -423,3 +423,50 @@ fn a_shape_a_clip_keys_that_no_mesh_of_its_model_has_is_found() {
         ["face.clips/grin.toml:7: wink is no shape of face.glb"]
     );
 }
+
+#[test]
+fn a_group_of_sounds_the_project_cannot_have_or_does_not_name_is_told_and_is_broken() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n\n[sound.groups]\nhorn = \"radio\"\nradio = \"voices\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        b"laurus = \"scene\"\nversion = 1\n\n[entities.line]\ntreats = { group = \"radio\" }\n\n[entities.all]\ntreats = { group = \"all\" }\n\n[entities.quiet]\ngives_way = { group = \"music\", to = \"horn\" }\n\n[entities.motor]\nsound = { group = \"engine\" }\n",
+    );
+    scratch.write(
+        "project/people.toml",
+        b"laurus = \"cast\"\nversion = 1\n\n[people.mira]\ngroup = \"radio\"\n\n[people.tom]\ngroup = \"intercom\"\n",
+    );
+
+    let of_groups: Vec<(bool, String)> = Uses::of(&project, &folders_with(&sources))
+        .expect("what uses what")
+        .found
+        .iter()
+        .filter(|found| {
+            matches!(
+                found.is,
+                Finding::NoSuchGroup { .. } | Finding::GroupLeftOut { .. }
+            )
+        })
+        .map(|found| (found.is.is_broken(), found.to_string()))
+        .collect();
+    let told: Vec<&str> = of_groups.iter().map(|(_, said)| said.as_str()).collect();
+
+    assert!(of_groups.iter().all(|(is_broken, _)| *is_broken));
+    assert_eq!(
+        told,
+        [
+            "mill.toml:11: quiet: gives_way.to names horn, and no group of sounds here is called that",
+            "mill.toml:14: motor: sound.group names engine, and no group of sounds here is called that",
+            "people.toml:8: tom: group names intercom, and no group of sounds here is called that",
+            "project.toml:7: the group of sounds horn is left out: it is of radio, which is none of effects, music, voices, ambience, cutscenes",
+        ]
+    );
+}

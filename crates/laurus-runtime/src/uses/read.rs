@@ -12,7 +12,7 @@ use laurus_audio::rate_recorded_at;
 use laurus_core::is_named_as_a_model;
 use laurus_interface::{Colours, Vocabulary};
 use laurus_scene::{
-    CastFile, EffectFile, Id, MadeClip, Manifest, MaterialFile, Project, Registry, Scene,
+    CastFile, EffectFile, Id, Kind, MadeClip, Manifest, MaterialFile, Project, Registry, Scene,
     SharedFile, Spot, StoryFile, Written, name_of_a_made_clip,
 };
 use laurus_script::faults_of;
@@ -33,13 +33,14 @@ use crate::{
     },
     packs::MANIFEST,
     project::FILE,
-    sound::recorded_at,
+    sound::{GROUPS, recorded_at},
     speech::is_a_table_of_words,
 };
 
 const MOST_BYTES_OF_A_TEXT: u64 = 16 << 20;
 const BYTES_THAT_TELL: u64 = 16;
 const FROM: &str = "from";
+const GROUP: &str = "group";
 const NODES: &str = "nodes";
 const PEOPLE: &str = "people";
 #[derive(Clone, Copy, Debug)]
@@ -100,6 +101,14 @@ pub struct Key {
     pub entity: Id,
 }
 
+#[derive(Clone, Debug)]
+pub struct GroupNamed {
+    pub field: String,
+    pub name: String,
+    pub line: Option<usize>,
+    pub entity: Id,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Colouring {
     These(Colours),
@@ -122,6 +131,7 @@ pub struct Read {
     pub names: Vec<Naming>,
     pub keys: Vec<Key>,
     pub marked: Vec<Marked>,
+    pub groups: Vec<GroupNamed>,
     pub wrong: Vec<(Option<usize>, Unread)>,
     pub recorded_at: Option<u32>,
     pub tables: Vec<String>,
@@ -155,6 +165,7 @@ impl Read {
             names: Vec::new(),
             keys: Vec::new(),
             marked: Vec::new(),
+            groups: Vec::new(),
             wrong: Vec::new(),
             recorded_at: None,
             tables: Vec::new(),
@@ -261,6 +272,33 @@ fn keys_of(lines: &Lines<'_>, id: &Id, written: &Written) -> Vec<Key> {
         .collect()
 }
 
+fn groups_of(
+    lines: &Lines<'_>,
+    registry: &Registry,
+    (id, written): (&Id, &Written),
+) -> Vec<GroupNamed> {
+    written
+        .parts
+        .iter()
+        .filter_map(|(part, table)| Some((part, table, registry.part(part)?)))
+        .flat_map(|(part, table, registered)| {
+            registered.fields.iter().filter_map(move |field| {
+                let Kind::Group(firsts) = field.kind else {
+                    return None;
+                };
+                let name = table.get(field.name)?.as_str()?;
+
+                (!firsts.contains(&name)).then(|| GroupNamed {
+                    field: format!("{part}.{}", field.name),
+                    name: name.to_owned(),
+                    line: lines.of_an_entity(Some(id.as_str()), &[part, field.name]),
+                    entity: id.clone(),
+                })
+            })
+        })
+        .collect()
+}
+
 fn marked_words(lines: &Lines<'_>, id: &Id, written: &Written) -> Option<Marked> {
     let words = written.parts.get("words")?;
     let is_typed_into = written.parts.contains_key("field");
@@ -331,6 +369,11 @@ fn a_scene(text: &str, registry: &Registry) -> Read {
             .entities
             .iter()
             .filter_map(|(id, written)| marked_words(&lines, id, written))
+            .collect(),
+        groups: scene
+            .entities
+            .iter()
+            .flat_map(|entity| groups_of(&lines, registry, entity))
             .collect(),
         scene: Some(Arc::new(scene)),
         ..read
@@ -423,9 +466,21 @@ fn a_cast(text: &str) -> Read {
             })
         })
         .collect();
+    let groups = cast
+        .iter()
+        .flat_map(|cast| &cast.people)
+        .filter(|(_, person)| !person.group.is_empty() && !GROUPS.contains(&person.group.as_str()))
+        .map(|(id, person)| GroupNamed {
+            field: GROUP.to_owned(),
+            name: person.group.clone(),
+            line: lines.naming(&[PEOPLE, id.as_str()], &person.group),
+            entity: id.clone(),
+        })
+        .collect();
 
     Read {
         keys,
+        groups,
         ..written(
             text,
             Is::Written,

@@ -15,7 +15,7 @@ const AMBIENCE: &str = "ambience";
 const EFFECTS: &str = "effects";
 const TWELVE_DECIBELS_DOWN: f32 = 0.251_188_64;
 
-fn a_clip(seconds: f32, loud: f32) -> Piece {
+pub(super) fn a_clip(seconds: f32, loud: f32) -> Piece {
     let samples = (0..(RATE as f32 * seconds) as usize)
         .map(|frame| loud * (frame as f32 * std::f32::consts::TAU / 48.0).sin())
         .collect();

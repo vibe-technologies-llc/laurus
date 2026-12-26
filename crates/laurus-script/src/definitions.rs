@@ -70,9 +70,13 @@ fn held(field: &Field) -> &'static str {
         Kind::Number { .. } => "float",
         Kind::Place | Kind::Turn | Kind::Size | Kind::Colour | Kind::Channels { .. } => "vector",
 
-        Kind::Text | Kind::Entity | Kind::Entities | Kind::Keys | Kind::Files | Kind::OneOf(_) => {
-            "String"
-        }
+        Kind::Text
+        | Kind::Entity
+        | Kind::Entities
+        | Kind::Keys
+        | Kind::Files
+        | Kind::OneOf(_)
+        | Kind::Group(_) => "String",
 
         Kind::Names => "[String]",
     }

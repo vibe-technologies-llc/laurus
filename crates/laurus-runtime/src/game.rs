@@ -159,8 +159,8 @@ use crate::{
     slowing::{self, Slowing, slows_by_now},
     softs::{soft_ones_are_shown, what_stays_stiff_is_told},
     sound::{
-        Sound, ears::HasEars, engine::Engine, led, ring::Ring, storm::Storm, treatments::Treats,
-        turns::Played, ways::GivesWay,
+        Sound, ears::HasEars, engine::Engine, groups::SoundGroups, led, ring::Ring, storm::Storm,
+        treatments::Treats, turns::Played, ways::GivesWay,
     },
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{
@@ -397,6 +397,7 @@ impl Default for Game {
         world.init_resource::<Speech>();
         world.init_resource::<LastHeard>();
         world.init_resource::<Volumes>();
+        world.init_resource::<SoundGroups>();
         choices::are_known(&mut world);
         world.init_resource::<HeardOfMusic>();
         world.init_resource::<Played>();

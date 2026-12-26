@@ -115,7 +115,9 @@ pub use crate::{
         Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Differing, Differs, Piece, Prefabs, Said, Unfolded},
-    project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},
+    project::{
+        Lighting, Project, SoundSaid, Windowed, frames_a_second, is_a_group_name, is_a_pack_name,
+    },
     registry::{Registered, Registry},
     release::Release,
     rewritten::Rewritten,
@@ -136,7 +138,9 @@ pub use crate::{
         Lie, MOST_BLOCKS_LAID_AT_ONCE, MOST_TILES, PaintedHere, Room, Tile, Tiles, Unlaid,
         WrittenTiles,
     },
-    value::{Field, Holds, Kind, LONGEST_A_NAME, MOST_NAMES, Refused, Step, Value, is_a_name},
+    value::{
+        ALL_GROUPS, Field, Holds, Kind, LONGEST_A_NAME, MOST_NAMES, Refused, Step, Value, is_a_name,
+    },
     wears::{EVERY_SLOT, Wears},
     weather::{Weather, wind_that_blows},
     wire::{Followed, Garbled, MOST_TOLD, Seen, Telling, Wire},

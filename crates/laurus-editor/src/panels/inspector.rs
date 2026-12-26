@@ -1870,6 +1870,15 @@ const fn kind_of(value: &Value) -> Kind {
     }
 }
 
+fn groups_offered<'a>(firsts: &[&'a str], bench: &'a Bench) -> Vec<&'a str> {
+    let own = bench
+        .document
+        .iter()
+        .flat_map(|document| document.sound_groups().own());
+
+    firsts.iter().copied().chain(own).collect()
+}
+
 fn unsaid(kind: Kind) -> Value {
     match kind {
         Kind::Flag => Value::Flag(true),
@@ -1886,7 +1895,10 @@ fn unsaid(kind: Kind) -> Value {
             Value::Text(String::new())
         }
 
-        Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
+        Kind::OneOf(choices) | Kind::Group(choices) => {
+            Value::Text(choices.first().copied().unwrap_or("").to_owned())
+        }
+
         Kind::Names => Value::Texts(Vec::new()),
     }
 }
@@ -2113,6 +2125,11 @@ impl Edited<'_> {
             }
 
             (Kind::OneOf(choices), Value::Text(held)) => self.one_of(ui, held, choices),
+
+            (Kind::Group(firsts), Value::Text(held)) => {
+                self.one_of(ui, held, &groups_offered(firsts, bench))
+            }
+
             (Kind::Names, Value::Texts(held)) => any_of::names(ui, held, (part, name), bench),
             (Kind::Keys, Value::Text(held)) => keys(ui, held, bench),
 

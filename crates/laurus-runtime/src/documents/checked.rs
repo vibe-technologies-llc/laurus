@@ -164,6 +164,11 @@ fn of_the_finding(finding: &Finding) -> (&'static str, Names) {
             named([("key", json!(key)), ("missing", json!(file))]),
         ),
         Finding::NoSuchPack { name } => ("no_such_pack", named([("pack", json!(name))])),
+        Finding::NoSuchGroup { field, name } => (
+            "no_such_group",
+            named([("field", json!(field)), ("group", json!(name))]),
+        ),
+        Finding::GroupLeftOut { why } => ("group_left_out", named([("group", json!(why.name()))])),
         Finding::NoSuchEntity { field, id } => (
             "no_such_entity",
             named([("field", json!(field)), ("id", json!(id))]),

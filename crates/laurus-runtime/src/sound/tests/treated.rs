@@ -17,7 +17,7 @@ use crate::{
 };
 
 const AT_REST: usize = 40;
-const THIN: &str = "keeps_from = 800.0, keeps_to = 3000.0, over = 0.2";
+pub(super) const THIN: &str = "keeps_from = 800.0, keeps_to = 3000.0, over = 0.2";
 
 fn a_voice_and(entities: &str) -> Room {
     let written = format!(
@@ -32,7 +32,7 @@ fn a_voice_and(entities: &str) -> Room {
     room
 }
 
-fn hums(room: &mut Room) {
+pub(super) fn hums(room: &mut Room) {
     let samples = (0..RATE)
         .map(|frame| 0.4 * (TAU * (200.0 * frame as f32 / RATE as f32).fract()).sin())
         .collect();
@@ -55,11 +55,11 @@ fn reads(room: &mut Room, script: &str) {
     });
 }
 
-fn decibels(strength: f32) -> f32 {
+pub(super) fn decibels(strength: f32) -> f32 {
     20.0 * strength.max(1e-7).log10()
 }
 
-fn settles(room: &mut Room) -> f32 {
+pub(super) fn settles(room: &mut Room) -> f32 {
     for _ in 0..AT_REST {
         room.passes(true);
     }

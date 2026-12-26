@@ -29,7 +29,7 @@ use std::{
 
 use laurus_asset::{Figure, Heights, Rules, files};
 pub use laurus_runtime::Changed;
-use laurus_runtime::{HeldOver, PrefabFiles};
+use laurus_runtime::{HeldOver, PrefabFiles, SoundGroups};
 use laurus_scene::{
     AnyOf, CastFile, EffectFile, Id, MOST_FILES, MadeClip, MaterialFile, Model, Part, Parts, Place,
     Registry, Scene, SharedFile, Standing, StoryFile, Value, Wears, Written,
@@ -208,6 +208,7 @@ pub struct Document {
     packs_changed: bool,
     voices: Vec<String>,
     voices_changed: bool,
+    sound_groups: SoundGroups,
     errands: Vec<Errand>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
@@ -517,6 +518,7 @@ impl Document {
             packs_changed: false,
             voices: Vec::new(),
             voices_changed: false,
+            sound_groups: SoundGroups::default(),
             errands: Vec::new(),
             scene,
             done: VecDeque::new(),
@@ -1002,6 +1004,14 @@ impl Document {
 
     pub fn knows_the_voices(&mut self, voices: Vec<String>) {
         self.voices = voices;
+    }
+
+    pub const fn sound_groups(&self) -> &SoundGroups {
+        &self.sound_groups
+    }
+
+    pub fn knows_the_sound_groups(&mut self, groups: SoundGroups) {
+        self.sound_groups = groups;
     }
 
     pub fn lists_voices(&mut self, voices: Vec<String>) {

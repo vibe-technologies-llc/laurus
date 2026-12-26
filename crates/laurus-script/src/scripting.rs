@@ -173,7 +173,11 @@ fn sample_of(field: &Field) -> String {
         Kind::Turn => "vec(90, 0, 0)".to_owned(),
         Kind::Size | Kind::Colour | Kind::Channels { .. } => "vec(1, 1, 1)".to_owned(),
         Kind::Text | Kind::Entity | Kind::Entities | Kind::Keys | Kind::Files => "\"\"".to_owned(),
-        Kind::OneOf(choices) => format!("\"{}\"", choices.first().copied().unwrap_or_default()),
+
+        Kind::OneOf(choices) | Kind::Group(choices) => {
+            format!("\"{}\"", choices.first().copied().unwrap_or_default())
+        }
+
         Kind::Names => "[\"first\"]".to_owned(),
     }
 }

@@ -187,6 +187,13 @@ impl Treatments {
         }
     }
 
+    pub fn takes_after(&mut self, group: Group, another: Group) {
+        self.of[group.number()] = self.of[another.number()].map(|treatment| Treatment {
+            rings: RINGS_NO_MORE_AT,
+            ..treatment
+        });
+    }
+
     pub(crate) const fn of(&self, number: usize) -> Option<Treatment> {
         self.of[number]
     }

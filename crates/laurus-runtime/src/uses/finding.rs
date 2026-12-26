@@ -10,7 +10,7 @@ use laurus_asset::{AmissInRules, Field};
 use laurus_interface::{Language, MOST_COLOURS};
 use laurus_scene::Id;
 
-use crate::{mods::Note, own_tools::Unusable};
+use crate::{mods::Note, own_tools::Unusable, sound::groups::GroupLeftOut};
 
 const BETWEEN_CAUSES: &str = ": ";
 
@@ -99,6 +99,13 @@ pub enum Finding {
     },
     NoSuchPack {
         name: String,
+    },
+    NoSuchGroup {
+        field: String,
+        name: String,
+    },
+    GroupLeftOut {
+        why: GroupLeftOut,
     },
     NoSuchEntity {
         field: String,
@@ -217,6 +224,8 @@ impl Finding {
             | Self::NoSuchPiece { .. }
             | Self::NoSuchPicture { .. }
             | Self::NoSuchPack { .. }
+            | Self::NoSuchGroup { .. }
+            | Self::GroupLeftOut { .. }
             | Self::NoSuchEntity { .. }
             | Self::ChangesNothing { .. }
             | Self::NoSuchClip { .. }
@@ -305,6 +314,14 @@ impl fmt::Display for Finding {
             Self::NoSuchPack { name } => {
                 write!(formatter, "the pack {name} is used and is not there")
             }
+
+            Self::NoSuchGroup { field, name } => {
+                write!(formatter, "{field} names ")?;
+                on_one_line(formatter, name)?;
+                formatter.write_str(", and no group of sounds here is called that")
+            }
+
+            Self::GroupLeftOut { why } => on_one_line(formatter, &why.to_string()),
 
             Self::NoSuchEntity { field, id } => {
                 write!(formatter, "{field} names ")?;

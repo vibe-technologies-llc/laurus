@@ -180,9 +180,9 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   lines (`header.rs`).
 - **What it says of play**, unsaid as the engine has it: `window`, `icon`, `frames_a_second` (a limit, no aim, `begins_at`),
   `flight = false` (`nobody_flies`), `lighting` (`render.md`), `bindings` (`bindings.scripted` adds actions for scripts),
-  `memory_for_regions` (MB, `regions.md`). The order is engine, project, person for every game, then for this one
-  (`platform.md`); `preferences.toml` (`fills_the_screen`, `frames_a_second`, `tears`, `crouch`) has the last word, and the
-  Display choice "display" there lifts a project's frame limit.
+  `memory_for_regions` (MB, `regions.md`), `[sound]` with groups of sounds (`sound.md`). The order is engine, project,
+  person for every game, then for this one (`platform.md`); `preferences.toml` (`fills_the_screen`, `frames_a_second`,
+  `tears`, `crouch`) has the last word, and the Display choice "display" there lifts a project's frame limit.
 - A project from before lighting was chosen is stepped to say `lighting = "traced"` (version 2), so a later default does not
   change it.
 - `icon` is any picture inside the folder; unreadable is logged and the engine's used.

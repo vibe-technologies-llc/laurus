@@ -479,7 +479,7 @@ pub const VERBS: &[Verb] = &[
         takes: &[("group", Takes::Text)],
         gives: Gives::Number,
         refuses: &[Refuses::NoSuchGroup],
-        says: "How loud a group of sounds is, from 0 to 1: whole, effects, music, voices or ambience.",
+        says: "How loud a group of sounds is, from 0 to 1: whole, effects, music, voices, ambience or cutscenes. A group of the project's own has no volume of its own and follows the one it is of.",
         example: "let music = volume(\"music\");",
         does: |world, call| {
             let volume = world.resource::<Volumes>().of(call.text(0)?);

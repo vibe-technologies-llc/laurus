@@ -24,7 +24,7 @@ use crate::{
     game::{Bound, Game},
     motion::{Posture, Rigs},
     roots::Roots,
-    sound::{GoesWhenHeard, PlayedBy, Sound, Sounds, recorded_at},
+    sound::{GoesWhenHeard, PlayedBy, Sound, Sounds, groups::SoundGroups, recorded_at},
     voices::{Voices, tests::asked},
     watch::Watcher,
 };
@@ -1073,7 +1073,12 @@ impl Bench {
         let video = self.video().clone();
         let clock = *self.game.world.resource::<Clock>();
 
-        let said = said_in_a_film(screen, &video, ("cut.webm", sound), (seconds, &clock));
+        let said = said_in_a_film(
+            (screen, &SoundGroups::default()),
+            &video,
+            ("cut.webm", sound),
+            (seconds, &clock),
+        );
 
         self.sounds.is_also_voiced_by(said.into_iter().collect());
         self.passes(A_SIXTIETH);
@@ -1200,7 +1205,13 @@ fn a_film_moves_a_mouth_no_further_while_it_or_its_world_stands_still() {
         ..Clock::default()
     };
     let goes = |video: &Video, clock: &Clock| {
-        said_in_a_film(screen, video, ("cut.webm", &piece), (0.0, clock)).map(|said| said.goes)
+        said_in_a_film(
+            (screen, &SoundGroups::default()),
+            video,
+            ("cut.webm", &piece),
+            (0.0, clock),
+        )
+        .map(|said| said.goes)
     };
 
     let over_the_screen = Video {

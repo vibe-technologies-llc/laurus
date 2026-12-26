@@ -18,6 +18,7 @@ use crate::{
     mods::is_made_over_a_game,
     person::nobody_flies,
     scripts::{definitions_kept, definitions_written},
+    sound::groups::heeds_the_groups,
     talkover::{SPEAKS, TALKING},
     verbs::SCRIPTED,
 };
@@ -277,6 +278,8 @@ impl Opened {
     }
 
     pub fn makes_its_own(&self, game: &mut Game) -> Result<()> {
+        heeds_the_groups(&mut game.world, &self.project.sound.groups);
+
         let controls = &mut game.world.resource_mut::<Bound>().0;
         let mut made = self.bindings(controls)?;
 

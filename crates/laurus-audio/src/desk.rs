@@ -8,7 +8,7 @@ use crate::{
     decoding::Form,
     error::{Error, Result},
     flow::{Opens, Reel, opened},
-    giving_way::{Group, Way, Ways},
+    giving_way::{Families, Group, Way, Ways},
     heard::{Bands, Heard},
     mixer::{HeardThrough, Mixer, Source},
     score::{Enters, Performed, Score},
@@ -152,6 +152,8 @@ pub(crate) enum Order {
         to: Group,
         way: Way,
     },
+
+    AreOf(Families),
 
     Treat {
         number: usize,
@@ -311,6 +313,12 @@ impl Desk {
     pub fn give_way(&mut self, wanted: &Ways) {
         if *wanted == self.ways {
             return;
+        }
+
+        let of = wanted.families();
+
+        if of != self.ways.families() && self.orders.push(Order::AreOf(of)).is_ok() {
+            self.ways.takes_families(of);
         }
 
         for (group, to) in Ways::every() {

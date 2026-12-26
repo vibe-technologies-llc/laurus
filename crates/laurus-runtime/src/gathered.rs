@@ -38,7 +38,7 @@ use crate::{
     roots::{Roots, roots_around},
     shared_values::SharedValues,
     skies::picture_of_the_sky,
-    sound::{Sound, VOICES},
+    sound::{Sound, VOICES, groups::SoundGroups},
     sprites::{pictures_of_a_sprite, pictures_of_a_tilemap},
     subtitles::{may_be_subtitled, names_beside},
     terrains::pictures_of,
@@ -191,12 +191,12 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .collect()
 }
 
-fn voices_asked_for(scene: &Scene) -> BTreeSet<String> {
+fn voices_asked_for(scene: &Scene, groups: &SoundGroups) -> BTreeSet<String> {
     scene
         .entities
         .values()
         .filter_map(|entity| entity.part::<Sound>())
-        .filter(|sound| sound.group == VOICES)
+        .filter(|sound| groups.of_the_five(&sound.group) == VOICES)
         .flat_map(|sound| sound.files().each().map(str::to_owned).collect::<Vec<_>>())
         .collect()
 }
@@ -691,7 +691,9 @@ impl Gathering<'_> {
             }
         }
 
-        for file in voices_asked_for(&scene) {
+        let groups = SoundGroups::of(&self.opened.project.sound.groups);
+
+        for file in voices_asked_for(&scene, &groups) {
             if let Some(path) = found_among(&roots, &file) {
                 self.gathered.spoken.insert(self.packed_as(file, &path));
             }

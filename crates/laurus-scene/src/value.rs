@@ -6,6 +6,7 @@ use crate::{
     any_of::{AnyOf, MOST_ENTITIES, MOST_FILES},
     id::Id,
     keys::{Keys, Unkeyed},
+    project::is_a_group_name,
     tiles::WrittenTiles,
 };
 
@@ -41,6 +42,7 @@ pub enum Kind {
     Keys,
     Files,
     OneOf(&'static [&'static str]),
+    Group(&'static [&'static str]),
     Names,
 }
 
@@ -76,6 +78,11 @@ const THINNEST: f64 = 1e-4;
 const HALF_A_TURN: f64 = 180.0;
 pub const MOST_NAMES: usize = 16;
 pub const LONGEST_A_NAME: usize = 64;
+pub const ALL_GROUPS: &str = "all";
+
+fn is_a_group_of_a_project(text: &str) -> bool {
+    text != ALL_GROUPS && is_a_group_name(text)
+}
 
 pub fn is_a_name(text: &str) -> bool {
     text.len() <= LONGEST_A_NAME && Id::new(text).is_some_and(|id| !id.is_inside())
@@ -148,6 +155,10 @@ impl Kind {
 
             (Self::OneOf(choices), Value::Text(text)) => choices.contains(&text.as_str()),
 
+            (Self::Group(firsts), Value::Text(text)) => {
+                firsts.contains(&text.as_str()) || is_a_group_of_a_project(text)
+            }
+
             (Self::Names, Value::Texts(names)) => {
                 if names.len() > MOST_NAMES {
                     return Some(Refused::TooManyNames { most: MOST_NAMES });
@@ -197,6 +208,12 @@ impl fmt::Display for Kind {
             Self::Keys => formatter.write_str("keys, one a line"),
             Self::Files => formatter.write_str("a file, or several, one a line"),
             Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),
+
+            Self::Group(firsts) => write!(
+                formatter,
+                "{}, or a group of the project's own",
+                firsts.join(" or ")
+            ),
             Self::Names => formatter.write_str("a list of names"),
         }
     }

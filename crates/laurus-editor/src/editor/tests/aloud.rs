@@ -523,7 +523,10 @@ version = 1
             Kind::Channels { least, most } => Value::Three([1.0_f64.clamp(least, most); 3]),
             Kind::Keys => Value::Text(String::new()),
             Kind::Names => Value::Texts(vec!["one".to_owned(); turn]),
-            Kind::OneOf(choices) => Value::Text(choices[turn % choices.len()].to_owned()),
+
+            Kind::OneOf(choices) | Kind::Group(choices) => {
+                Value::Text(choices[turn % choices.len()].to_owned())
+            }
 
             Kind::Text | Kind::Entity | Kind::Entities | Kind::Files => {
                 Value::Text(HELD_FILES[turn % HELD_FILES.len()].to_owned())
@@ -542,7 +545,7 @@ version = 1
 
     fn turns_of(kind: Kind) -> usize {
         match kind {
-            Kind::OneOf(choices) => choices.len(),
+            Kind::OneOf(choices) | Kind::Group(choices) => choices.len(),
             _ => HELD_FILES.len(),
         }
     }

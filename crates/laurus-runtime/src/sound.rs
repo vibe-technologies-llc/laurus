@@ -42,6 +42,7 @@ use crate::{
         along::{ALONGS, Stretched, lines_are_laid},
         barred::Barred,
         engine::{Engine, Revs, Working},
+        groups::SoundGroups,
         led::{FadesFrom, Lengths, Level, Rang, SoundHead},
         ring::{Ringing, ringing_at},
         sides::{Flooded, SIDES, Sided, Stands},
@@ -49,7 +50,7 @@ use crate::{
         told::{Ended, HeardSound, Telling, WhyNot, muted},
         treatments::treatments_made,
         turns::Come,
-        ways::{group_of, is_well_heard, ways_made},
+        ways::{is_well_heard, ways_made},
     },
     stories::VoiceOfAStory,
     subtitles::{HeardFrom, Speaking},
@@ -91,7 +92,7 @@ laurus_scene::part! {
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
         everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
         everywhere_in: String = SIDES[0].to_owned(), Kind::OneOf(&SIDES), "Of a sound heard everywhere, on which side of the face of any water it is: in the air it is far off to ears that are under, in the water nothing is heard of it until they are, and on either it is the same to both.";
-        group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
+        group: String = EFFECTS.to_owned(), Kind::Group(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes, or a group of the project's own, which follows the volume of the one it is of.";
         pitch_strays: f32 = 0.0, Kind::number(0.0, 1.0, ""), "How far its pitch strays either way each time it begins, as a share of it: 0.05 is up to a twentieth higher or lower.";
         volume_strays: f32 = 0.0, Kind::number(0.0, 60.0, "dB"), "How many decibels louder or quieter it may be each time it begins.";
         turn: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "Which time it is that it plays, counted from 0 as it is over, where it has several files or strays; by it one of them is taken, and setting another begins it anew with that one.";
@@ -155,6 +156,7 @@ pub mod along;
 pub mod barred;
 pub mod ears;
 pub(crate) mod engine;
+pub mod groups;
 pub mod led;
 pub mod ring;
 pub(crate) mod sides;
@@ -611,14 +613,16 @@ fn stands(sound: &Sound) -> Stands {
 fn loudest_first(
     asked: &[(Asked<'_>, Option<Sided>)],
     ears: &Ears,
-    (volumes, flooded): (&Volumes, &Flooded),
+    (volumes, groups, flooded): (&Volumes, &SoundGroups, &Flooded),
 ) -> HashMap<Entity, usize> {
     let mut told: Vec<(f64, Entity)> = asked
         .iter()
         .filter(|(one, _)| is_told_by_the_walls(one.sound, one.at, ears))
         .map(|(one, sided)| {
             let away = one.at.distance(ears.at).max(f64::from(one.sound.across));
-            let turned_to = f64::from(volumes.share(&one.sound.group)) / away.max(f64::EPSILON);
+            let share = volumes.share(groups.of_the_five(&one.sound.group));
+
+            let turned_to = f64::from(share) / away.max(f64::EPSILON);
             let lost = sided.map_or(0.0, |sided| flooded.parts(sided).decibels_lost());
 
             let loud = f64::from(one.sound.decibels - lost) + 20.0 * turned_to.log10();
@@ -2068,6 +2072,7 @@ impl Sounds {
             .map(|wanted| engine::working(world, wanted.of))
             .collect();
         let volumes = *world.resource::<Volumes>();
+        let groups = world.resource::<SoundGroups>().clone();
 
         let of_the_wanted = wanted.iter().zip(&works).map(|(wanted, working)| Asked {
             of: wanted.of,
@@ -2112,7 +2117,7 @@ impl Sounds {
             .map(|(sided, asked)| (asked, sided))
             .collect();
         let mut sided: Vec<Option<Sided>> = asked.iter().map(|(_, sided)| *sided).collect();
-        let ranks = loudest_first(&asked, ears, (&volumes, &flooded));
+        let ranks = loudest_first(&asked, ears, (&volumes, &groups, &flooded));
         let around_the_ears = self.barred.heard(world, None, |hearing| {
             faces_around(hearing, ears.at, SHORT_OF_THE_EARS)
         });
@@ -2328,7 +2333,8 @@ impl Sounds {
                 (sided, &flooded),
                 passed,
             );
-            let share_of_it = volumes.share(&sound.group) * volume * volume;
+            let heard_as = groups.of_the_five(&sound.group);
+            let share_of_it = volumes.share(heard_as) * volume * volume;
             let sounding = Sounding {
                 passes: if stands(sound) == Stands::InTheWater {
                     arrives.passes.times(*passes).scaled(flooded.share())
@@ -2337,7 +2343,7 @@ impl Sounds {
                 },
                 ..arrives
             };
-            let group = group_of(&sound.group);
+            let group = groups.mixed_as(&sound.group);
 
             let level_now = playing.level.now();
             let hears = |sounding: &Sounding| {
@@ -2453,7 +2459,7 @@ impl Sounds {
             };
 
             let why_not = (one_audible.heard.loudness() <= INAUDIBLE).then(|| {
-                if let Some(muted) = muted(volumes, &sound.group, volume) {
+                if let Some(muted) = muted(volumes, heard_as, volume) {
                     WhyNot::Muted(muted)
                 } else if is_only_under_water {
                     WhyNot::OnlyUnderWater
@@ -2493,7 +2499,7 @@ impl Sounds {
 
         self.gives_voices(desk.as_deref_mut(), &audible, wanted, &heeded.ended);
         self.tells_what_got_no_voice(&audible, &heeded.ended, has_a_desk);
-        heeded.voiced = self.voiced(wanted, desk.as_deref(), passing.really);
+        heeded.voiced = self.voiced((wanted, &groups), desk.as_deref(), passing.really);
 
         heeded
     }
@@ -2518,13 +2524,19 @@ impl Sounds {
         Some((come, piece))
     }
 
-    fn voiced(&mut self, wanted: &[Wanted], desk: Option<&Desk>, passed: f64) -> Vec<Voiced> {
+    fn voiced(
+        &mut self,
+        (wanted, groups): (&[Wanted], &SoundGroups),
+        desk: Option<&Desk>,
+        passed: f64,
+    ) -> Vec<Voiced> {
         wanted
             .iter()
             .filter(|wanted| {
                 let sound = &wanted.sound;
 
-                is_a_voice(&sound.group, &sound.said_by) && !sound.file.is_empty()
+                is_a_voice(groups.of_the_five(&sound.group), &sound.said_by)
+                    && !sound.file.is_empty()
             })
             .filter_map(|wanted| {
                 let playing = self.playing.get_mut(&wanted.of)?;

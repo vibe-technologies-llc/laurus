@@ -39,6 +39,9 @@ const LIGHTING: &str = "lighting";
 const LANGUAGE: &str = "language";
 const FONTS: &str = "fonts";
 const SUBTITLE_FONT: &str = "subtitle_font";
+const SOUND: &str = "sound";
+const GROUPS: &str = "groups";
+const LONGEST_NAME_OF_A_GROUP: usize = 32;
 const TRACED: &str = "traced";
 const RASTERIZED: &str = "rasterized";
 
@@ -66,6 +69,7 @@ pub struct Project {
     pub memory_for_regions: Option<u32>,
     pub lighting: Option<Lighting>,
     pub window: Windowed,
+    pub sound: SoundSaid,
     pub bindings: Table,
     pub packs: Vec<String>,
     pub voices: Vec<String>,
@@ -81,6 +85,12 @@ pub struct Project {
 pub struct Windowed {
     pub size: Option<[u32; 2]>,
     pub fills_the_screen: bool,
+    besides: Table,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SoundSaid {
+    pub groups: BTreeMap<String, String>,
     besides: Table,
 }
 
@@ -101,6 +111,7 @@ impl Default for Project {
             memory_for_regions: None,
             lighting: None,
             window: Windowed::default(),
+            sound: SoundSaid::default(),
             bindings: Table::new(),
             packs: Vec::new(),
             voices: Vec::new(),
@@ -120,6 +131,14 @@ pub fn is_a_pack_name(word: &str) -> bool {
     word.len() <= LONGEST_NAME_OF_A_PACK
         && letters.next().is_some_and(char::is_alphanumeric)
         && letters.all(|letter| letter.is_alphanumeric() || letter == '-' || letter == '_')
+}
+
+pub fn is_a_group_name(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= LONGEST_NAME_OF_A_GROUP
+        && word
+            .bytes()
+            .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'_')
 }
 
 fn packs(said: Value) -> Option<Vec<String>> {
@@ -285,6 +304,44 @@ impl Windowed {
     }
 }
 
+impl SoundSaid {
+    fn read(mut table: Table) -> Result<Self> {
+        let groups = said(&mut table, GROUPS, self::table)?
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, of)| {
+                let of = text(of).ok_or(Error::SaysWrong {
+                    kind: KIND,
+                    key: GROUPS,
+                })?;
+
+                Ok((name, of))
+            })
+            .collect::<Result<_>>()?;
+
+        Ok(Self {
+            groups,
+            besides: table,
+        })
+    }
+
+    fn written(&self) -> Table {
+        let mut table = self.besides.clone();
+
+        if !self.groups.is_empty() {
+            let groups: Table = self
+                .groups
+                .iter()
+                .map(|(name, of)| (name.clone(), Value::String(of.clone())))
+                .collect();
+
+            table.insert(GROUPS.to_owned(), Value::Table(groups));
+        }
+
+        table
+    }
+}
+
 impl Project {
     pub const FRAMES_A_SECOND: RangeInclusive<f32> = 10.0..=1000.0;
 
@@ -320,6 +377,7 @@ impl Project {
         let values = file_within(&mut says, VALUES)?;
         let tests = file_within(&mut says, TESTS)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
+        let sound = said(&mut says, SOUND, table)?.unwrap_or_default();
         let fonts = files_by_name(&mut says, FONTS)?;
         let subtitle_font = file_within(&mut says, SUBTITLE_FONT)?;
 
@@ -338,6 +396,7 @@ impl Project {
             memory_for_regions: said(&mut says, MEMORY_FOR_REGIONS, |said| megabytes(&said))?,
             lighting: said(&mut says, LIGHTING, |said| Lighting::named(said.as_str()?))?,
             window: Windowed::read(window)?,
+            sound: SoundSaid::read(sound)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
             voices: said(&mut says, VOICES, languages)?.unwrap_or_default(),
@@ -357,6 +416,7 @@ impl Project {
             .map(|(script, file)| (script.clone(), Value::String(file.clone())));
         let tables = [
             (WINDOW, self.window.written()),
+            (SOUND, self.sound.written()),
             (BINDINGS, self.bindings.clone()),
             (FONTS, fonts.collect()),
         ];
@@ -429,7 +489,7 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lighting, Project, is_a_pack_name};
+    use super::{Lighting, Project, is_a_group_name, is_a_pack_name};
     use crate::error::Error;
 
     #[test]
@@ -586,6 +646,10 @@ leap = ["KeyJ"]
             ("lighting = \"baked\"", "lighting"),
             ("lighting = 1", "lighting"),
             ("window = 3", "window"),
+            ("sound = 3", "sound"),
+            ("sound.groups = \"radio\"", "groups"),
+            ("sound.groups = [\"radio\"]", "groups"),
+            ("sound.groups.radio = 2", "groups"),
             ("window.size = [1280]", "size"),
             ("window.size = [1280, 0]", "size"),
             ("bindings = []", "bindings"),
@@ -715,6 +779,55 @@ leap = ["KeyJ"]
         assert_eq!(newer.voices, ["de", "fr"]);
         assert!(!older.written().contains("voices"));
         assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
+    }
+
+    #[test]
+    fn a_project_says_groups_of_sound_of_its_own_and_one_written_before_it_could_says_none() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let newer = format!(
+            "{older}\n[sound]\nreverb = 1\n\n[sound.groups]\nradio = \"voices\"\nengine = \"effects\"\nodd = \"nothing\"\n"
+        );
+
+        let [older, newer] = [older, &newer].map(|text| Project::read(text).expect("a project"));
+
+        let groups: Vec<(&str, &str)> = newer
+            .sound
+            .groups
+            .iter()
+            .map(|(name, of)| (name.as_str(), of.as_str()))
+            .collect();
+
+        assert!(older.sound.groups.is_empty());
+        assert!(!older.written().contains("sound"));
+        assert_eq!(
+            groups,
+            [
+                ("engine", "effects"),
+                ("odd", "nothing"),
+                ("radio", "voices")
+            ]
+        );
+        assert!(newer.written().contains("reverb = 1"));
+        assert_eq!(Project::read(&newer.written()).expect("a project"), newer);
+    }
+
+    #[test]
+    fn a_name_of_a_group_is_of_small_letters_digits_and_underlines_and_no_longer_than_it_may_be() {
+        for (word, is) in [
+            ("radio", true),
+            ("radio_2", true),
+            ("_", true),
+            ("", false),
+            ("Radio", false),
+            ("two words", false),
+            ("radio-2", false),
+            ("r\u{e9}seau", false),
+        ] {
+            assert_eq!(is_a_group_name(word), is, "{word}");
+        }
+
+        assert!(is_a_group_name(&"a".repeat(32)));
+        assert!(!is_a_group_name(&"a".repeat(33)));
     }
 
     #[test]

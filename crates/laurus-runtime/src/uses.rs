@@ -61,6 +61,7 @@ use crate::{
     project::{FILE, Opened},
     project_tables::table_at,
     roots::{Roots, roots_around},
+    sound::groups::SoundGroups,
     speech::speech_within,
     stage::Folders,
     subtitles::{may_be_subtitled, names_beside},
@@ -70,6 +71,8 @@ use crate::{
 const FEWEST_BYTES_WORTH_TELLING: u64 = 1 << 16;
 const SCRIPT: &str = "rhai";
 const TEXT: &str = "toml";
+const SOUND: &str = "sound";
+const GROUPS: &str = "groups";
 
 #[derive(Clone, Debug, Default)]
 pub struct Uses {
@@ -471,6 +474,30 @@ fn keys_no_table_has(looking: &Looking<'_>, reads: &Reads) -> Vec<Found> {
         .collect()
 }
 
+fn groups_no_project_has(looking: &Looking<'_>, reads: &Reads) -> Vec<Found> {
+    let groups = looking
+        .opened
+        .map(|opened| SoundGroups::of(&opened.project.sound.groups))
+        .unwrap_or_default();
+
+    reads
+        .iter()
+        .flat_map(|(file, read)| read.groups.iter().map(move |named| (file, named)))
+        .filter(|(_, named)| !groups.has(&named.name))
+        .map(|(file, named)| Found {
+            at: Where {
+                file: file.clone(),
+                line: named.line,
+                entity: Some(named.entity.clone()),
+            },
+            is: Finding::NoSuchGroup {
+                field: named.field.clone(),
+                name: named.name.clone(),
+            },
+        })
+        .collect()
+}
+
 fn marks_not_understood_in(looking: &Looking<'_>, reads: &Reads) -> Vec<Found> {
     let marked: Vec<(&String, &read::Marked)> = reads
         .iter()
@@ -733,6 +760,23 @@ fn tools_amiss(opened: &Opened, sources: &Path) -> Vec<Found> {
                 at,
                 is: Finding::DoesNotRead { why: Arc::new(why) },
             })
+        })
+        .collect()
+}
+
+fn groups_left_out_of(opened: &Opened) -> Vec<Found> {
+    let text = fs::read_to_string(opened.folder.join(FILE)).unwrap_or_default();
+    let lines = Lines::of(&text);
+
+    SoundGroups::of(&opened.project.sound.groups)
+        .left_out()
+        .iter()
+        .map(|why| Found {
+            at: Where {
+                line: lines.of_a_key(&[SOUND, GROUPS, why.name()]),
+                ..Where::of(FILE)
+            },
+            is: Finding::GroupLeftOut { why: why.clone() },
         })
         .collect()
 }
@@ -1018,6 +1062,7 @@ impl<'a> Gone<'a> {
             what_does_not_read(folder, &mut self.reads, &self.sorted),
             keys_no_table_has(&self.looking, &self.reads),
             marks_not_understood_in(&self.looking, &self.reads),
+            groups_no_project_has(&self.looking, &self.reads),
             with_their_lines(folder, lacking),
             not_cooked_yet(uncooked),
             made,
@@ -1053,6 +1098,7 @@ impl<'a> Gone<'a> {
             named_by_nothing(&self.reads, &self.sorted, opened),
             amiss_in_a_mod(folder, &self.reads),
             opened.map(packs_amiss).unwrap_or_default(),
+            opened.map(groups_left_out_of).unwrap_or_default(),
             opened
                 .map(|opened| tools_amiss(opened, sources))
                 .unwrap_or_default(),

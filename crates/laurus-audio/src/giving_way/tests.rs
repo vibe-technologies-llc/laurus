@@ -11,6 +11,7 @@ use crate::{
 const MUSIC: Group = Group(1);
 const VOICES: Group = Group(2);
 const WARNINGS: Group = Group(3);
+const RADIO: Group = Group(5);
 const LEVEL: f32 = 0.1;
 const A_TENTH: usize = RATE as usize / 10;
 const HALF_AS_LOUD: Way = Way {
@@ -352,4 +353,51 @@ fn a_piece_of_music_sinks_as_a_voice_does_and_others_make_way_for_it_while_it_is
     let beside_it = last(&heard(&mut mixer, 2 * RATE as usize)) - level;
 
     assert!((sunk_by(beside_it, alone) - 6.0).abs() < 0.05);
+}
+
+#[test]
+fn what_is_well_heard_in_a_group_of_another_is_well_heard_in_that_one() {
+    let mut said = ways(&[(MUSIC, VOICES, HALF_AS_LOUD)]);
+    let (mut desk, mut mixer) = with_music(&[(MUSIC, VOICES, HALF_AS_LOUD)]);
+
+    let level = last(&heard(&mut mixer, A_TENTH));
+
+    speaks(&mut desk, RADIO, true);
+
+    let apart = last(&heard(&mut mixer, 10 * A_TENTH));
+
+    said.is_of(RADIO, VOICES);
+    desk.give_way(&said);
+
+    let of_the_voices = last(&heard(&mut mixer, 10 * A_TENTH));
+
+    desk.give_way(&ways(&[(MUSIC, VOICES, HALF_AS_LOUD)]));
+
+    let apart_again = last(&heard(&mut mixer, 20 * A_TENTH));
+
+    assert_eq!(apart, level);
+    assert!((sunk_by(of_the_voices, level) - 6.0).abs() < 1e-2);
+    assert_eq!(apart_again, level);
+}
+
+#[test]
+fn a_group_does_not_sink_for_what_is_heard_in_itself_through_the_one_it_is_of() {
+    let mut said = ways(&[(MUSIC, VOICES, HALF_AS_LOUD)]);
+
+    said.is_of(MUSIC, VOICES);
+
+    let (mut desk, mut mixer) = with_music(&[]);
+
+    let level = last(&heard(&mut mixer, A_TENTH));
+
+    desk.give_way(&said);
+
+    let alone = last(&heard(&mut mixer, 10 * A_TENTH));
+
+    speaks(&mut desk, VOICES, true);
+
+    let beside_a_voice = last(&heard(&mut mixer, 10 * A_TENTH));
+
+    assert_eq!(alone, level);
+    assert!((sunk_by(beside_a_voice, level) - 6.0).abs() < 1e-2);
 }
