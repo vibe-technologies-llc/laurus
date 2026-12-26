@@ -499,3 +499,112 @@ fn the_sample_scene_stands_its_cars_on_their_wheels_and_drives_one_round_and_one
 
     assert!(gone[2] < -40.0, "{gone:?}");
 }
+
+const OPENS: &str = r#"
+fn begins() { asks("open", "KeyE, PadWest"); }
+fn each_frame(seconds) {
+    if pressed("open") { me.place.at.y += 1.0; }
+}
+"#;
+
+const A_DOOR: &str = r#"
+[entities.door]
+place.at = [40.0, 0.0, 0.0]
+script.file = "opens.rhai"
+"#;
+
+const FAR_FROM_IT: &str = r#"
+[entities.someone]
+place.at = [30.0, 0.02, 0.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place.at = [0.0, 1.6, 0.0]
+view = {}
+"#;
+
+const SOMEONE_AT_ITS_WHEEL: &str = r#"
+[entities.driver]
+parent = "seat"
+place.at = [0.0, -1.6, 0.0]
+walker = {}
+person = {}
+"#;
+
+fn begun_beside_a_door(also: &str) -> Game {
+    let mut game = Game::default();
+
+    let mut scripts = game.world.resource_mut::<Scripts>();
+
+    scripts.read("drives.rhai", DRIVES).expect("a script");
+    scripts.read("opens.rhai", OPENS).expect("a script");
+
+    let scene = Scene::read(&format!("{A_YARD}{A_DOOR}{also}"), game.registry()).expect("a scene");
+
+    game.begin(&scene).expect("it begins");
+    game.advance(A_SIXTIETH);
+    game
+}
+
+fn opened(game: &Game) -> f64 {
+    place(game, "door").at[1]
+}
+
+fn taps_west(game: &mut Game) {
+    for press in [Press::Pressed, Press::Released] {
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::PadButton {
+                pad: PadId(1),
+                button: PadButton::West,
+                press,
+            });
+        game.advance(A_SIXTIETH);
+    }
+}
+
+#[test]
+fn a_script_hears_the_keys_that_get_in_from_someone_who_walks_with_no_car_near() {
+    let mut game = begun_beside_a_door(FAR_FROM_IT);
+
+    tap(&mut game, Key::KeyE);
+    taps_west(&mut game);
+
+    assert_eq!(opened(&game), 2.0);
+}
+
+#[test]
+fn beside_a_free_seat_the_keys_that_get_in_get_in_and_no_script_hears_them() {
+    for by_pad in [false, true] {
+        let mut game = begun_beside_a_door(BESIDE_IT);
+
+        let someone = entity(&game, "someone");
+        let seat = entity(&game, "seat");
+
+        if by_pad {
+            taps_west(&mut game);
+        } else {
+            press(&mut game, Key::KeyE, Press::Pressed);
+            played(&mut game, 5);
+        }
+
+        assert_eq!(seat_of(&game.world, someone), Some(seat));
+        assert_eq!(opened(&game), 0.0);
+    }
+}
+
+#[test]
+fn a_script_hears_them_again_beside_a_car_whose_seats_are_all_taken() {
+    let mut game = begun_beside_a_door(&format!("{BESIDE_IT}{SOMEONE_AT_ITS_WHEEL}"));
+
+    let someone = entity(&game, "someone");
+
+    tap(&mut game, Key::KeyE);
+    taps_west(&mut game);
+
+    assert_eq!(seat_of(&game.world, someone), None);
+    assert_eq!(opened(&game), 2.0);
+}

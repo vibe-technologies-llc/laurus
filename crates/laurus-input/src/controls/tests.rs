@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use laurus_platform::{
     Button, Event, Key, Lean, PadButton, PadId, Pen, PenButton, PenEnd, Position, Press, Scroll,
     Side,
@@ -8,6 +10,7 @@ use crate::{
     error::Error,
     input::Now,
     picking::Picking,
+    players::Player,
     source::{PenPart, Source},
 };
 
@@ -1046,3 +1049,123 @@ fn an_action_asked_for_by_its_name_is_not_heard_under_a_menu_that_has_its_key_no
 }
 
 mod turned;
+
+fn beside_a_car() -> Controls {
+    let gets = || Reads::button([Source::from(Key::KeyE), PadButton::West.into()]);
+    let mut controls = Controls::default();
+
+    controls
+        .declare("scripted", Context::default().with("open", gets()))
+        .declare(
+            "walking",
+            Context::default()
+                .with("get-in", gets())
+                .with("jump", Reads::button([Key::Space])),
+        );
+    controls.enter("scripted");
+    controls.enter("walking");
+
+    controls
+}
+
+fn passes_over_getting_in(controls: &mut Controls, players: &[Player]) {
+    let players: BTreeSet<Player> = players.iter().copied().collect();
+
+    controls.pass_over_for("walking", "get-in", &players);
+}
+
+#[test]
+fn an_action_passed_over_reads_nothing_and_leaves_its_keys_to_the_contexts_below() {
+    let mut controls = beside_a_car();
+
+    down(&mut controls, Key::KeyE);
+
+    let taken = controls.since_the_last_frame();
+
+    up(&mut controls, Key::KeyE);
+    controls.since_the_last_frame();
+    passes_over_getting_in(&mut controls, &[Player::FIRST]);
+    down(&mut controls, Key::KeyE);
+    down(&mut controls, Key::Space);
+
+    let passed = controls.since_the_last_frame();
+
+    up(&mut controls, Key::KeyE);
+    controls.since_the_last_frame();
+    passes_over_getting_in(&mut controls, &[]);
+    down(&mut controls, Key::KeyE);
+
+    let taken_again = controls.since_the_last_frame();
+
+    assert!(taken.pressed("get-in") && !taken.held("open"));
+    assert!(passed.pressed("open") && !passed.held("get-in"));
+    assert!(passed.pressed("jump"));
+    assert!(taken_again.pressed("get-in") && !taken_again.held("open"));
+}
+
+#[test]
+fn a_key_held_as_an_action_is_passed_over_or_taken_again_does_one_thing() {
+    let mut controls = beside_a_car();
+
+    down(&mut controls, Key::KeyE);
+    controls.since_the_last_frame();
+    passes_over_getting_in(&mut controls, &[Player::FIRST]);
+
+    let passed = controls.since_the_last_frame();
+
+    up(&mut controls, Key::KeyE);
+    controls.since_the_last_frame();
+    down(&mut controls, Key::KeyE);
+
+    let heard_below = controls.since_the_last_frame();
+
+    passes_over_getting_in(&mut controls, &[]);
+
+    let taken_again = controls.since_the_last_frame();
+
+    up(&mut controls, Key::KeyE);
+    controls.since_the_last_frame();
+    down(&mut controls, Key::KeyE);
+
+    let pressed_anew = controls.since_the_last_frame();
+
+    assert!(passed.released("get-in") && !passed.held("open") && !passed.pressed("open"));
+    assert!(heard_below.pressed("open"));
+    assert!(taken_again.released("open") && !taken_again.held("get-in"));
+    assert!(!taken_again.pressed("get-in"));
+    assert!(pressed_anew.pressed("get-in") && !pressed_anew.held("open"));
+}
+
+#[test]
+fn an_action_is_passed_over_for_one_of_two_players_alone() {
+    let [first_pad, second_pad] = [PadId(1), PadId(2)];
+    let second = Player::numbered(2).expect("a player");
+    let mut controls = beside_a_car();
+
+    controls.ask_for_players(second);
+
+    let west = |pad, press| Event::PadButton {
+        pad,
+        button: PadButton::West,
+        press,
+    };
+
+    for pad in [first_pad, second_pad] {
+        controls.hear(&west(pad, Press::Pressed));
+        controls.hear(&west(pad, Press::Released));
+    }
+
+    controls.since_the_last_frame();
+    passes_over_getting_in(&mut controls, &[second]);
+
+    for pad in [first_pad, second_pad] {
+        controls.hear(&west(pad, Press::Pressed));
+    }
+
+    let input = controls.since_the_last_frame();
+
+    assert!(input.of(Player::FIRST).pressed("get-in"));
+    assert!(!input.of(Player::FIRST).held("open"));
+    assert!(input.of(second).pressed("open"));
+    assert!(!input.of(second).held("get-in"));
+}

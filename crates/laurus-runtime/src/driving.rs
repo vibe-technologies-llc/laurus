@@ -1,4 +1,4 @@
-use std::{iter, time::Duration};
+use std::{collections::BTreeSet, iter, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -20,9 +20,9 @@ use laurus_script::{Call, Deed, Gives, Refusal, Refuses, Said, Takes, Verb, a_sc
 use crate::{
     behind::VIEW_BEHIND,
     companions::{Companions, who_is_played_here},
-    game::{Asked, Seat},
+    game::{Asked, Bound, Seat},
     net::{input::Gets, leading::Led},
-    person::Person,
+    person::{ON_FOOT, Person},
     rumble::Rumbling,
     walk::{AIM, SWIVEL, aims, swivels},
 };
@@ -334,6 +334,25 @@ pub fn people_get_in_and_out(world: &mut World) {
     }
 }
 
+fn seat_within_reach(world: &mut World, person: Entity) -> Option<Entity> {
+    nearest_free_seat(world, person, METRES_A_SEAT_IS_REACHED_FROM)
+}
+
+pub fn getting_in_is_passed_over_where_no_seat_is_in_reach(world: &mut World) {
+    let without_a_seat: BTreeSet<Player> = who_is_played_here(world)
+        .into_iter()
+        .filter(|(_, person)| {
+            seat_of(world, *person).is_none() && seat_within_reach(world, *person).is_none()
+        })
+        .map(|(player, _)| player)
+        .collect();
+
+    world
+        .resource_mut::<Bound>()
+        .0
+        .pass_over_for(ON_FOOT, GETS_IN, &without_a_seat);
+}
+
 fn gets_in_or_out_as_asked(world: &mut World, player: Player, person: Entity) {
     let asked = world.resource::<Asked>().0.of(player);
     let [wants_in, wants_out] = [GETS_IN, GETS_OUT].map(|action| asked.pressed(action));
@@ -344,9 +363,7 @@ fn gets_in_or_out_as_asked(world: &mut World, player: Player, person: Entity) {
 
     let gets = if seat_of(world, person).is_some() {
         (wants_out && stands_up(world, person)).then_some(Gets::Out)
-    } else if wants_in
-        && let Some(seat) = nearest_free_seat(world, person, METRES_A_SEAT_IS_REACHED_FROM)
-    {
+    } else if wants_in && let Some(seat) = seat_within_reach(world, person) {
         sits_down(world, person, seat).then_some(Gets::In)
     } else {
         None

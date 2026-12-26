@@ -1,6 +1,6 @@
 # A first script
 
-A script is a text file that one thing wears. You will make a ball that jumps when you press R beside it, and a test for it.
+A script is a text file that one thing wears. You will make a ball that jumps when you press E beside it, and a test for it.
 
 ## Begin
 
@@ -16,7 +16,7 @@ Make `scripts/hop.rhai` in the project:
 let speed = 4.0;
 
 fn begins() {
-    asks("hop", "KeyR, PadRightShoulder");
+    asks("hop", "KeyE, PadWest");
 }
 
 fn each_frame(seconds) {
@@ -49,11 +49,11 @@ script.file = "scripts/hop.rhai"
 laurus first
 ```
 
-A second ball lies in front of you. Press R and it jumps. (E is taken: it gets into cars.)
+A second ball lies in front of you. Press E and it jumps. (Beside a car with a free seat, E gets in instead.)
 
 ## Change it while it runs
 
-Leave the game running. Change `let speed = 4.0;` to `8.0` in the script and save. Press R again: the ball jumps higher. If the script has a mistake, the terminal says the file and the line, and the old script goes on.
+Leave the game running. Change `let speed = 4.0;` to `8.0` in the script and save. Press E again: the ball jumps higher. If the script has a mistake, the terminal says the file and the line, and the old script goes on.
 
 ## Test it
 

@@ -75,8 +75,8 @@ use crate::{
     day::day_goes_on,
     decals::{self, marks_go},
     driving::{
-        self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
-        wheels_turn,
+        self, DRIVING, getting_in_is_passed_over_where_no_seat_is_in_reach, people_get_in_and_out,
+        the_driver_drives, the_driver_feels_the_road, wheels_turn,
     },
     eased_fields::{self, fields_ease},
     error::{Error, Result},
@@ -1143,6 +1143,7 @@ impl Game {
 
     pub(crate) fn stand(&mut self) {
         layers_come_back(&mut self.world);
+        getting_in_is_passed_over_where_no_seat_is_in_reach(&mut self.world);
 
         let asked = self.world.resource_mut::<Bound>().0.since_the_last_frame();
 
@@ -1192,8 +1193,14 @@ impl Game {
 
         let taped = self.ran(
             goes,
-            |game, _| net::asked_of_a_step(&mut game.world),
-            |game| net::asked_of_a_frame(&mut game.world, passed),
+            |game, _| {
+                getting_in_is_passed_over_where_no_seat_is_in_reach(&mut game.world);
+                net::asked_of_a_step(&mut game.world)
+            },
+            |game| {
+                getting_in_is_passed_over_where_no_seat_is_in_reach(&mut game.world);
+                net::asked_of_a_frame(&mut game.world, passed)
+            },
         );
 
         net::tells(&mut self.world);

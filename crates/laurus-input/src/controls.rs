@@ -83,6 +83,7 @@ pub struct Controls {
     turning: BTreeMap<&'static str, TurnsBy>,
     entered: Vec<&'static str>,
     heard_only_by: BTreeMap<&'static str, BTreeSet<Player>>,
+    passed_over: BTreeMap<(&'static str, Word), BTreeSet<Player>>,
     everyone: Ears,
     apart: BTreeMap<Player, Ears>,
     far: BTreeMap<Player, Far>,
@@ -717,6 +718,78 @@ impl Controls {
             .collect()
     }
 
+    pub fn pass_over_for(
+        &mut self,
+        context: &'static str,
+        action: &'static str,
+        players: &BTreeSet<Player>,
+    ) {
+        let key = (context, Word::from(action));
+        let before = self.passed_over.get(&key).cloned().unwrap_or_default();
+
+        if before == *players {
+            return;
+        }
+
+        let freed = self.used_by_it_alone(context, action);
+        let heard_by: BTreeSet<Player> = Player::all()
+            .filter(|player| self.is_heard_by(context, *player))
+            .collect();
+
+        if players.is_empty() {
+            self.passed_over.remove(&key);
+        } else {
+            self.passed_over.insert(key, players.clone());
+        }
+
+        let Some(at) = self.entered.iter().position(|entered| *entered == context) else {
+            return;
+        };
+
+        let of_everyone = iter::once((Player::FIRST, &mut self.everyone));
+        let of_each = self.apart.iter_mut().map(|(player, ears)| (*player, ears));
+
+        for (player, ears) in of_everyone.chain(of_each) {
+            let is_passed_over = players.contains(&player);
+
+            if !heard_by.contains(&player) || is_passed_over == before.contains(&player) {
+                continue;
+            }
+
+            let newly_hear = if is_passed_over {
+                &self.entered[..at]
+            } else {
+                &self.entered[at..=at]
+            };
+
+            ears.are_deaf_to_what_is_held(newly_hear, |source| freed.contains(source));
+        }
+    }
+
+    fn is_passed_over(&self, context: &str, action: &str, player: Player) -> bool {
+        self.passed_over.iter().any(|((of, passed), players)| {
+            *of == context && passed.as_ref() == action && players.contains(&player)
+        })
+    }
+
+    fn used_by_it_alone(&self, context: &str, action: &str) -> BTreeSet<Source> {
+        let (its, of_others): (Vec<_>, Vec<_>) = self
+            .context(context)
+            .into_iter()
+            .flat_map(|context| &context.actions)
+            .partition(|(named, _)| named.as_ref() == action);
+
+        let used = |actions: Vec<(&Word, &Reads)>| -> BTreeSet<Source> {
+            actions
+                .into_iter()
+                .flat_map(|(_, reads)| reads.sources())
+                .flat_map(|source| source.parts().chain([source]))
+                .collect()
+        };
+
+        &used(its) - &used(of_others)
+    }
+
     pub fn enter_above_all(&mut self, context: &'static str) {
         self.enter(context);
 
@@ -784,14 +857,15 @@ impl Controls {
     }
 
     pub fn wants_motion(&self) -> bool {
-        self.contexts.values().any(|context| self.turns_in(context))
+        self.contexts
+            .values()
+            .flat_map(|context| &context.actions)
+            .any(|(action, reads)| self.turns(action, reads))
     }
 
-    fn turns_in(&self, context: &Context) -> bool {
-        context.actions.iter().any(|(action, reads)| {
-            self.how_it_acts(action, reads)
-                .is_some_and(|acts| acts != Acts::Never)
-        })
+    fn turns(&self, action: &str, reads: &Reads) -> bool {
+        self.how_it_acts(action, reads)
+            .is_some_and(|acts| acts != Acts::Never)
     }
 
     pub fn let_go(&mut self) {
@@ -1053,8 +1127,13 @@ impl Controls {
             let Some(context) = self.contexts.get(entered) else {
                 continue;
             };
-            let is_said_with_another: BTreeSet<Source> = context
-                .sources()
+            let listened_for: Vec<(&Word, &Reads)> = context
+                .actions
+                .iter()
+                .filter(|(action, _)| !self.is_passed_over(entered, action, player))
+                .collect();
+            let sources = || listened_for.iter().flat_map(|(_, reads)| reads.sources());
+            let is_said_with_another: BTreeSet<Source> = sources()
                 .filter(|source| heard.struck.contains(source) || ears.began_together(*source))
                 .filter_map(Source::struck_last)
                 .collect();
@@ -1072,7 +1151,7 @@ impl Controls {
                 turning: &self.turning,
             };
 
-            for (action, reads) in &context.actions {
+            for &(action, reads) in &listened_for {
                 if input.knows(action) {
                     continue;
                 }
@@ -1088,13 +1167,12 @@ impl Controls {
                 input = input.with(action.clone(), now);
             }
 
-            for reads in context.actions.values() {
+            for &(action, reads) in &listened_for {
                 push_is_taken |= matches!(reads, Reads::Push { .. });
+                turn_is_taken |= self.turns(action, reads);
             }
 
-            turn_is_taken |= self.turns_in(context);
-
-            taken.extend(context.sources());
+            taken.extend(sources());
             taken.extend(is_said_with_another);
         }
 

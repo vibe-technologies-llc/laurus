@@ -36,6 +36,8 @@ paths:
   - Frames and fixed steps listen apart, so a tap between frames is heard once by each and a push never counted twice.
   - The last context entered takes what it binds; a key held as a context comes or goes is not heard by the other until
     pressed again, so closing a menu does not jump. The upper of two same-named actions answers.
+  - An action may be passed over for some players (`pass_over_for`): it reads nothing and leaves its keys to the contexts
+    below. A key held as that changes is deaf to whoever would newly hear it until let go.
   - Bindings are text (`written`, `laurus bindings`), a person's over the game's; unknown actions are passed over, an
     unreadable file changes nothing and is logged.
   - **A person binds each game apart** (`games/<project>/bindings.toml`, `bound_as_this_person_likes`), with their plain

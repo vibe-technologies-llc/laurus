@@ -525,7 +525,7 @@ seat = {}
 A seat drives the nearest `vehicle` or `boat` above.
 
 - **A `seat` is where the sitter's eyes are**, sat in as its child. A seated `walker` leaves the world (`walkers_walk`).
-- `E` or west gets in within `METRES_A_SEAT_IS_REACHED_FROM`, out at `out`, leaving handbrake on or engine running down
+- `E` or west gets in within `METRES_A_SEAT_IS_REACHED_FROM` (farther, scripts hear them: `script.md`), out at `out`, leaving handbrake on or engine running down
   (`sits_down`, `stands_up`, `people_get_in_and_out`). Driving enters `at-the-wheel` (`the_driver_drives`).
 - `V` toggles a view behind (`behind.rs`, `view-behind`; `ViewsBehind` outlives getting out). It is the view, not an entity
   (`watched`), worked out per frame after `wheels_turn`, level, lagging exactly so alike at any rate. `behind` 0 is none.

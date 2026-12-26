@@ -258,7 +258,8 @@ them, never outside.
   kind drops the old binding. Asks are taped and saved. `laurus bindings [scene]` prints them after the first frame.
 - `hold_pointer(true)` takes relative motion until released, stop, fault or replacement; focus loss, interface, settings and
   editor win.
-- The walk sits above, so its keys are not heard by scripts meanwhile.
+- The walk sits above, so its keys are not heard by scripts meanwhile, but `get-in` is passed over while no free seat is in
+  reach (`pass_over_for`), so `E` and the pad's West button reach scripts then.
 - **Several play after `asks_for_players(most)`** (1 to 8, `platform.md`): input verbs take a player last, without one everybody
   here; `players()`, `has_lost_a_pad`. `joins(player)` and `leaves(player)` never of the first, before `told`, and again in a new,
   restarted or loaded scene, so make their things in `joins` only. `send_away`, `first_keeps_to_the_keyboard(true)`; `players()`
