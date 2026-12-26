@@ -2,6 +2,7 @@ use std::{fs, path::Path};
 
 use laurus_asset::{files, write_whole};
 use laurus_runtime::{is_made_over_a_game, may_be_changed_over_a_game, saved_over_a_game};
+use laurus_scene::{MaterialFile, nodes::As};
 
 use crate::error::{Error, Result};
 
@@ -18,6 +19,30 @@ pub fn writes_text(
 
         None => write_whole(path, &[text.as_bytes()]).map_err(refused),
     }
+}
+
+fn surface_told_by(material: &MaterialFile) -> Option<String> {
+    let goes_by_its_nodes = material.says().code.is_empty();
+
+    let nodes = material.nodes().filter(|_| goes_by_its_nodes)?;
+
+    nodes.told(As::Worn).ok().map(|told| told.text)
+}
+
+pub fn brings_a_surface(path: &Path, from: Option<&MaterialFile>, to: &MaterialFile) -> bool {
+    if !is_made_over_a_game(path) {
+        return false;
+    }
+
+    let of_the_game = files::path_beneath(path)
+        .and_then(|beneath| files::read_to_string(&beneath).ok())
+        .and_then(|text| MaterialFile::read(&text).ok());
+
+    surface_told_by(to).is_some_and(|told| {
+        from.into_iter()
+            .chain(&of_the_game)
+            .all(|known| surface_told_by(known).as_ref() != Some(&told))
+    })
 }
 
 pub fn is_only_read(path: &Path) -> bool {

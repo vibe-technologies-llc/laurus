@@ -51,7 +51,7 @@ laurus sweep [--remove] [--days n]
 laurus words [project] [--out folder] [--in file.po|folder] [--language code] [--json [file.json]]
 laurus words [project] --gather <scene|folder>
 laurus test [project] [name] [--reached [file.json]] [--threads n] [--json [file.json]]
-laurus mcp [project]
+laurus mcp [project] [--over game]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler dlss|fsr|xess|laurus]
@@ -203,7 +203,9 @@ Mcp lets a program that starts it, such as an AI agent, work on a project as a p
 editor, over standard input and output in the Model Context Protocol: read scenes and change them
 in deeds that are undone, see a picture of one, play one and read its log, check a script. It is the
 editor that answers, laurus-editor beside this program. The project is the folder said or the one it
-is started in, and nothing outside of it is read or written by what is asked.
+is started in, and nothing outside of it is read or written by what is asked. The folder of a mod is
+worked on over its game, which --over says by the folder of an export or of a project; without it, it
+is where the editor last opened this mod from. What is the game's is read and never written.
 
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 A still one goes on until what is left of its grain is too fine to be seen: a step and a quarter of the 255
@@ -400,6 +402,7 @@ pub enum Asked {
 
     Mcp {
         project: PathBuf,
+        over: Option<PathBuf>,
     },
 
     Test {
@@ -1170,6 +1173,7 @@ impl Asked {
 
             ["mcp", project @ ..] if project.len() <= 1 => Ok(Self::Mcp {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
+                over: options.over,
             }),
 
             ["test", ..]
@@ -2015,12 +2019,20 @@ mod tests {
     fn a_program_works_on_the_project_it_names_or_the_one_it_is_started_in() {
         let mcp = |project: &str| Asked::Mcp {
             project: project.into(),
+            over: None,
         };
 
         assert_eq!(asked("mcp").expect("the project here"), mcp("."));
         assert_eq!(
             asked("mcp games/mine").expect("a project by its folder"),
             mcp("games/mine")
+        );
+        assert_eq!(
+            asked("mcp mods/camp --over games/walk").expect("a mod over its game"),
+            Asked::Mcp {
+                project: "mods/camp".into(),
+                over: Some("games/walk".into()),
+            }
         );
         assert!(matches!(
             asked("mcp games/mine games/yours"),

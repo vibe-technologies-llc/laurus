@@ -4,13 +4,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Stops};
+use laurus_runtime::{
+    Folders, Game, Opened, PrefabFiles, Stops, is_a_mods_folder, looks_again_at_what_it_changes,
+};
 use laurus_scene::{Id, Registry, Written};
 use laurus_script::Scripting;
 use serde_json::Value;
 
 use super::{
     ground::Ground,
+    modding::lays_its_game_beneath,
     refusal::{Near, Refusal, Result},
     seeing::Seeing,
 };
@@ -19,6 +22,7 @@ use crate::{document::Document, error::Error, files::Kind, log::Messages};
 const MOST_OPEN: usize = 8;
 const HOME: &str = "HOME";
 const THE_PROJECT: &str = "the project";
+const THE_GAME: &str = "the game";
 
 #[derive(Clone, Debug, Default)]
 pub struct Halt(Stops);
@@ -31,6 +35,7 @@ pub struct Open {
 
 pub struct Held {
     pub project: Opened,
+    pub modded: Option<Opened>,
     pub folders: Folders,
     pub registry: Registry,
     pub scripting: Scripting,
@@ -63,7 +68,11 @@ impl Halt {
     }
 }
 
-fn unsayable(project: &Path, folders: &Folders) -> Vec<(String, &'static str)> {
+fn unsayable(
+    project: &Path,
+    folders: &Folders,
+    game: Option<&Path>,
+) -> Vec<(String, &'static str)> {
     let home = env::var_os(HOME)
         .map(PathBuf::from)
         .filter(|home| home.is_absolute());
@@ -75,6 +84,7 @@ fn unsayable(project: &Path, folders: &Folders) -> Vec<(String, &'static str)> {
         (Some(folders.settings.as_path()), "settings"),
         (Some(folders.saves.as_path()), "saves"),
         (Some(folders.packs.as_path()), "packs"),
+        (game, THE_GAME),
         (home.as_deref(), "~"),
     ];
 
@@ -99,26 +109,35 @@ fn unsayable(project: &Path, folders: &Folders) -> Vec<(String, &'static str)> {
 impl Held {
     pub fn over(
         project: &Path,
+        over: Option<&Path>,
         folders: Folders,
         messages: Messages,
     ) -> crate::error::Result<Self> {
         let runtime = |source| Error::Runtime {
             source: Box::new(source),
         };
-        let named = Opened::at(project).map_err(runtime)?;
-        let folder =
-            named
-                .folder
-                .canonicalize()
+        let canonical = |path: &Path| {
+            path.canonicalize()
                 .map_err(|source| Error::ReadingTheProjectsFolder {
-                    path: named.folder.clone(),
+                    path: path.to_owned(),
                     source,
-                })?;
-
-        let project = Opened::at(&folder).map_err(runtime)?;
+                })
+        };
         let game = Game::default();
 
-        let mut not_to_say = unsayable(&folder, &folders);
+        let project = if is_a_mods_folder(project) {
+            canonical(project)?
+        } else {
+            project.to_owned()
+        };
+        let modded = lays_its_game_beneath(&project, over, (&folders, game.registry()), &messages)?;
+        let named = Opened::at(&project).map_err(runtime)?;
+        let folder = canonical(&named.folder)?;
+
+        let project = Opened::at(&folder).map_err(runtime)?;
+        let game_at = modded.as_ref().map(|(at, _)| at.as_path());
+
+        let mut not_to_say = unsayable(&folder, &folders, game_at);
 
         if named.folder.is_absolute() {
             not_to_say.insert(
@@ -129,6 +148,7 @@ impl Held {
 
         Ok(Self {
             project,
+            modded: modded.map(|(_, modded)| modded.project),
             registry: game.registry().clone(),
             scripting: game.scripting(),
             folders,
@@ -138,6 +158,10 @@ impl Held {
             uses: 0,
             not_to_say,
         })
+    }
+
+    pub fn looks_again(&self) {
+        looks_again_at_what_it_changes(&self.project.folder);
     }
 
     pub fn ground(&self) -> Ground {

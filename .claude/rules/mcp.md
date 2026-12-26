@@ -8,7 +8,7 @@ paths:
 
 # An agent at work on a project
 
-`laurus mcp [project]` answers the Model Context Protocol on stdio. The editor answers (`laurus-editor --mcp`), since
+`laurus mcp [project] [--over game]` answers the Model Context Protocol on stdio. The editor answers (`laurus-editor --mcp`), since
 `Document` and its deeds are there, and the command becomes it (`becomes_the_editor_that_answers`), so the agent's
 signals reach it. No window, and nothing sent but down the pipe.
 
@@ -91,6 +91,17 @@ signals reach it. No window, and nothing sent but down the pipe.
   cooks, builds and writes nothing, so its sizes are of the project's files, not of the pack, and leave out the program.
 - No tool deletes a file, save that undoing a model made throws it away.
 - Warnings, errors and script prints come with each answer (`Messages`); a refusal carries the warnings of its call.
+
+## Over a mod
+
+- **A mod's folder is worked on as a project is**, its game laid beneath before it opens (`lays_its_game_beneath`,
+  `mods.md`): the game said by `--over`, else the one the editor last had for that folder. With neither, another game's
+  mod, or `--over` beside what is no mod, the server does not start.
+- What the mod changes is looked at again before each tool, so a file the agent writes over one of the game's is seen.
+- **The game's own is told apart and never written**: `read_project` marks each file `of_the_game` and names the game as
+  `is_a_mod_of`, and what a deed changes in a file of the game is saved as changes in the mod, as the editor saves it.
+- `check_project` of the whole also tells what `check --over` would (`over_the_game`). `what_an_export_holds` is refused,
+  since a mod is packed.
 
 ## What is refused, and what is not said
 

@@ -180,7 +180,7 @@ fn run() -> error::Result<()> {
 
     match asked {
         Asked::Help => println!("{HELP}"),
-        Asked::Mcp { project } => mcp::served(messages, &project)?,
+        Asked::Mcp { project, over } => mcp::served(messages, &project, over.as_deref())?,
         Asked::Window { scene } => window::shown(messages, scene)?,
 
         Asked::Picture {

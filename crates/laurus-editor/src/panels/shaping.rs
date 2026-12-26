@@ -232,9 +232,13 @@ impl Brushes {
                     && let Some(met) = met
                     && !bench.keeps_the_chosen_still()
                 {
-                    let begun = Stroking::begun(bench, sight.stage, land, &shaping, met);
+                    if let Some(path) = land.of_the_game() {
+                        bench.asks_to_hold_whole(path);
+                    } else {
+                        let begun = Stroking::begun(bench, sight.stage, land, &shaping, met);
 
-                    self.stroking = bench.tried(begun).flatten();
+                        self.stroking = bench.tried(begun).flatten();
+                    }
                 }
 
                 if let Some((_, led)) = led

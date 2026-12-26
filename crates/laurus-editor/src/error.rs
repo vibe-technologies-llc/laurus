@@ -80,6 +80,22 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error(
+        "a mod brings no code for the card, and the game was cooked with no such surface of \
+         nodes, so it would be drawn as one whose code is missing; make a material of plain values \
+         and pictures, or one made after a material of the game, which keeps its surface and takes \
+         values of its own"
+    )]
+    SurfaceOfAModsOwn,
+    #[error(
+        "the folder of a mod does not say where its game is, and the editor has not opened this \
+         mod over one on this machine: say it with --over <game>"
+    )]
+    WhereTheGameOfTheModIs,
+    #[error("--over lays the folder of a mod over its game, and this is no mod's folder")]
+    NoModToLayOverAGame,
+    #[error("the mod is made for {game}, and the game there is another")]
+    ModOfAnotherGame { game: String },
     #[error("{} could not be saved into the mod", path.display())]
     SavingIntoAMod {
         path: PathBuf,

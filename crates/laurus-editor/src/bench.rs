@@ -171,6 +171,7 @@ pub enum Ask {
     NewMod,
     TryTheMod,
     HoldWhole(String),
+    AsksToHoldWhole(String),
     Export,
     Film(Id),
     Paste,
@@ -657,6 +658,14 @@ impl Bench {
         self.project
             .as_ref()
             .is_some_and(|project| is_made_over_a_game(&project.folder))
+    }
+
+    pub fn asks_to_hold_whole(&mut self, path: &Path) {
+        if let Ok(shelves) = self.shelves() {
+            let file = shelves.name_in_the_project(path);
+
+            self.asks.push(Ask::AsksToHoldWhole(file));
+        }
     }
 
     pub fn holds_whole(&mut self, file: &str) -> Result<Option<PathBuf>> {
@@ -1454,7 +1463,9 @@ impl Bench {
             None => material.leaves_a_value_unsaid(name),
         }
 
-        document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
+        let said = document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
+
+        self.tried(said);
     }
 
     pub fn makes_a_code_file_beside(&mut self, material: &str, text: &str) -> Option<String> {
@@ -1542,7 +1553,9 @@ impl Bench {
             None => material.leaves_unsaid(field),
         }
 
-        document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
+        let said = document.has_a_material_say(CHANGES_A_MATERIAL, hand, file, &material);
+
+        self.tried(said);
     }
 
     pub fn makes_a_material(&mut self, into: Option<&str>, like: &str, says: &MaterialFile) {

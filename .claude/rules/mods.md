@@ -118,5 +118,13 @@ own. Names are compared as `words_of` makes them, so case and spaces do not matt
 - **What is the game's is not moved, renamed or deleted** (`Refused::OfTheGame`), and a file of changes stays beside the name
   it changes. *Change it whole* (`holds_whole`) copies the file as it now stands into the mod; a script or a picture of the
   game can only be changed so.
+- **A brush over a picture of the game asks first** (terrain heights, holes and what is painted): its ring is drawn as ever,
+  its first press changes nothing and asks to change the file whole (`Dialog::HoldWholeToShape`), and once that is said the
+  brush goes on, each stroke one deed. A picture that a stroke begins is the mod's own and asks nothing.
+- **No surface of nodes is made in a mod** that the game was not cooked with, since it would be drawn as one whose code is
+  missing. Every material deed refuses it (`brings_a_surface`, `Error::SurfaceOfAModsOwn`), comparing the Slang the nodes
+  come to with what the material and the game's file of that name come to, and so does beginning a material of nodes.
+  Moving nodes, changing what is read from the material's row and going back are let in, as are a material of plain values
+  and one made after a material of the game.
 - **Packing refuses the game's folder.** *Try it in the game* packs into the settings' `tried/` and starts the game's own
   program with `--mod`; the pack goes when the game ends, and an ending that failed is said.

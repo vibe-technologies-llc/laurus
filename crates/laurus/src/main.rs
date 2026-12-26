@@ -32,6 +32,7 @@ mod here {
     use std::{
         cell::RefCell,
         env,
+        ffi::OsStr,
         os::unix::process::CommandExt as _,
         path::{self, Path, PathBuf},
         process::Command,
@@ -67,6 +68,7 @@ mod here {
 
     const EDITOR: &str = "laurus-editor";
     const AS_ANSWERING: &str = "--mcp";
+    const AS_OVER: &str = "--over";
     const HALF_OF_THEM: f64 = 0.5;
     const ALL_BUT_THE_LATEST: f64 = 0.95;
 
@@ -107,7 +109,7 @@ mod here {
         Ok(scene.as_deref().map(scene_asked_for).transpose()?)
     }
 
-    fn becomes_the_editor_that_answers(project: &Path) -> Result<()> {
+    fn becomes_the_editor_that_answers(project: &Path, over: Option<&Path>) -> Result<()> {
         let path = env::current_exe()
             .map_err(|source| Error::NotKnown { source })?
             .with_file_name(EDITOR);
@@ -116,7 +118,14 @@ mod here {
             return Err(Error::NoEditor { path });
         }
 
-        let source = Command::new(&path).arg(AS_ANSWERING).arg(project).exec();
+        let over = over
+            .into_iter()
+            .flat_map(|game| [OsStr::new(AS_OVER), game.as_os_str()]);
+        let source = Command::new(&path)
+            .arg(AS_ANSWERING)
+            .arg(project)
+            .args(over)
+            .exec();
 
         Err(Error::EditorNotStarted { path, source })
     }
@@ -465,7 +474,10 @@ mod here {
                 threads,
                 json,
             } => tested(&words, reached.as_ref(), threads, json.as_ref())?,
-            Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
+
+            Asked::Mcp { project, over } => {
+                becomes_the_editor_that_answers(&project, over.as_deref())?;
+            }
 
             Asked::Pack { folder, name, into } => {
                 let made = pack_made(

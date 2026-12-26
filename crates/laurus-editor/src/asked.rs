@@ -21,6 +21,7 @@ const HERE: &str = ".";
 const HELD_WITH: char = '+';
 const AT: char = '@';
 const MCP: &str = "--mcp";
+const OVER: &str = "--over";
 const SIZE_OF_A_PICTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
 const SCALES: RangeInclusive<f32> = 0.5..=4.0;
@@ -32,7 +33,7 @@ laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--plays] [--joined count] [--project] [--language code] [--voices code]
               [--hub] [--crashed] [--pad name] [--clicks X,Y] [--holds X,Y] [--points X,Y]
               [--menus X,Y] [--presses key] [--types text] [--carries file@X,Y] [--drops file@X,Y]
-laurus-editor --mcp [project]
+laurus-editor --mcp [project] [--over game]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -78,6 +79,8 @@ Control+KeyS or Control+Shift+KeyZ, and --types types a text.
 With --mcp no window is opened either: a program that starts it, such as an AI agent, works on
 the project as a person does here, over standard input and output in the Model Context Protocol.
 The project is its folder, or the one it is started in. Its log goes to standard error.
+The folder of a mod is worked on over its game, which --over says by the folder of an export or
+of a project; without it, it is where the editor last opened this mod from.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -123,6 +126,7 @@ pub enum Asked {
 
     Mcp {
         project: PathBuf,
+        over: Option<PathBuf>,
     },
 
     Window {
@@ -201,18 +205,29 @@ fn scene(word: &str) -> PathBuf {
 
 impl Asked {
     fn spoken_to(mut words: impl Iterator<Item = String>) -> Result<Self> {
-        let project = words.next().unwrap_or_else(|| HERE.to_owned());
+        let mut project = None;
+        let mut over = None;
 
-        if project.starts_with('-') {
-            return Err(Error::UnknownOption { option: project });
+        while let Some(word) = words.next() {
+            if word == OVER {
+                let game = words
+                    .next()
+                    .ok_or(Error::WithoutItsValue { option: word })?;
+
+                over = Some(PathBuf::from(game));
+            } else if project.is_some() {
+                return Err(Error::OneWordTooMany { word });
+            } else if word.starts_with('-') {
+                return Err(Error::UnknownOption { option: word });
+            } else {
+                project = Some(PathBuf::from(word));
+            }
         }
 
-        match words.next() {
-            Some(word) => Err(Error::OneWordTooMany { word }),
-            None => Ok(Self::Mcp {
-                project: PathBuf::from(project),
-            }),
-        }
+        Ok(Self::Mcp {
+            project: project.unwrap_or_else(|| PathBuf::from(HERE)),
+            over,
+        })
     }
 
     pub fn by(words: impl IntoIterator<Item = String>) -> Result<Self> {
@@ -431,10 +446,27 @@ mod tests {
     fn a_program_works_on_the_project_it_names_or_the_one_it_stands_in() {
         let mcp = |project: &str| Asked::Mcp {
             project: PathBuf::from(project),
+            over: None,
+        };
+        let over = |project: &str, game: &str| Asked::Mcp {
+            project: PathBuf::from(project),
+            over: Some(PathBuf::from(game)),
         };
 
         assert_eq!(asked("--mcp").unwrap(), mcp("."));
         assert_eq!(asked("--mcp games/orchard").unwrap(), mcp("games/orchard"));
+        assert_eq!(
+            asked("--mcp camp --over games/walk").unwrap(),
+            over("camp", "games/walk")
+        );
+        assert_eq!(
+            asked("--mcp --over games/walk").unwrap(),
+            over(".", "games/walk")
+        );
+        assert!(matches!(
+            asked("--mcp camp --over"),
+            Err(Error::WithoutItsValue { option }) if option == "--over"
+        ));
         assert!(matches!(
             asked("--mcp orchard --plays"),
             Err(Error::OneWordTooMany { word }) if word == "--plays"

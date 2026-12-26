@@ -24,6 +24,7 @@ use crate::{
     bench::{Ask, Bench, CODE},
     bringing::{Goes, NotTaken, refused},
     document::Hand,
+    error::Error,
     files::{Found, Kind},
     filing,
     panels::canvas::{adding::Search, wired::End},
@@ -528,9 +529,10 @@ impl Bench {
         };
 
         becomes(&mut material);
-        document.has_a_material_say(named, hand, file, &material);
 
-        true
+        let said = document.has_a_material_say(named, hand, file, &material);
+
+        self.tried(said).is_some()
     }
 
     fn has_the_nodes<Done>(
@@ -553,9 +555,9 @@ impl Bench {
 
         match done {
             Ok(done) => {
-                document.is_made_of_nodes((named, hand), making, &file, nodes);
+                let made = document.is_made_of_nodes((named, hand), making, &file, nodes);
 
-                Some(done)
+                self.tried(made).map(|()| done)
             }
 
             Err(why) => {
@@ -950,6 +952,12 @@ impl Bench {
     }
 
     pub fn makes_a_material_of_nodes(&mut self, into: Option<&str>) {
+        if self.is_of_a_mod() {
+            self.messages.complain(&Error::SurfaceOfAModsOwn);
+
+            return;
+        }
+
         let mut says = MaterialFile::default();
 
         says.is_made_of(Some(Nodes::begun_from(&Material::default())));
@@ -1005,8 +1013,8 @@ impl Bench {
         self.asks.push(Ask::OpenScript(named));
     }
 
-    pub fn goes_back_to_its_nodes(&mut self, file: &str) {
-        self.has_the_material_become((GOES_BACK, None), file, showing::goes_by_its_nodes);
+    pub fn goes_back_to_its_nodes(&mut self, file: &str) -> bool {
+        self.has_the_material_become((GOES_BACK, None), file, showing::goes_by_its_nodes)
     }
 
     pub fn shows_it_as_nodes(&mut self, file: &str) -> Option<Shown> {
@@ -1033,7 +1041,7 @@ impl Bench {
             });
 
         match read {
-            Ok(read) => Some(self.takes_on_as_nodes(file, read)),
+            Ok(read) => self.takes_on_as_nodes(file, read),
 
             Err(why) => {
                 self.messages
@@ -1050,28 +1058,33 @@ impl Bench {
         }
     }
 
-    fn takes_on_as_nodes(&mut self, file: &str, read: Read) -> Shown {
+    fn takes_on_as_nodes(&mut self, file: &str, read: Read) -> Option<Shown> {
         let Some(material) = self
             .document
             .as_ref()
             .and_then(|document| document.material(file))
         else {
-            return Shown::WentBack;
+            return Some(Shown::WentBack);
         };
 
         if read.is_what_its_nodes_tell(material) {
-            self.goes_back_to_its_nodes(file);
+            if !self.goes_back_to_its_nodes(file) {
+                return None;
+            }
+
             self.messages.say(
                 Level::INFO,
                 "The text is what its nodes tell, so it goes by them again".to_owned(),
             );
 
-            return Shown::WentBack;
+            return Some(Shown::WentBack);
         }
 
-        self.has_the_material_become((SHOWS_AS_NODES, None), file, |material| {
+        if !self.has_the_material_become((SHOWS_AS_NODES, None), file, |material| {
             read.writes_into(material);
-        });
+        }) {
+            return None;
+        }
 
         let ReadAsNodes { nodes, report, .. } = read.read;
 
@@ -1087,7 +1100,7 @@ impl Bench {
             false,
         );
 
-        Shown::Anew
+        Some(Shown::Anew)
     }
 
     pub fn brings_among_the_nodes(&mut self, files: Vec<PathBuf>, at: [f32; 2]) {

@@ -2,9 +2,10 @@ use std::{
     collections::BTreeSet,
     env,
     f64::consts::SQRT_2,
+    ffi::OsStr,
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::fs::symlink,
+    os::unix::fs::{PermissionsExt as _, symlink},
     path::{Path, PathBuf},
     process::{self, Child, ChildStdin, Command, Stdio},
     sync::{
@@ -18,7 +19,7 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use glam::DVec3;
 use laurus_asset::Plain;
-use laurus_runtime::{WordTables, hills_into};
+use laurus_runtime::{Folders, GameToMod, WordTables, exported, hills_into};
 use laurus_scene::{Id, Lamp, MaterialFile, Model, Place, Registry, Scene};
 use serde_json::{Value, json};
 
@@ -174,20 +175,51 @@ impl Scratch {
     }
 
     pub fn client(&self) -> Client {
-        self.client_in(&[])
+        self.client_in(&[self.project().as_os_str()], &[])
+    }
+
+    fn folders(&self) -> Folders {
+        Folders {
+            sources: self.0.join("sources"),
+            library: self.0.join("library"),
+            settings: self.0.join("settings"),
+            saves: self.0.join("saves"),
+            upscalers: self.0.join("data"),
+            packs: self.0.join("packs"),
+        }
+    }
+
+    fn exports_a_game_that_takes_mods(&self) -> PathBuf {
+        let program = self.0.join("program");
+        let game = self.0.join("game");
+
+        fs::write(
+            self.project().join("project.toml"),
+            "laurus = \"project\"\nversion = 1\nname = \"Street\"\nopens = \"scenes/street.toml\"\nrelease = \"1.0\"\ntakes_mods = true\n",
+        )
+        .expect("a project");
+        fs::write(&program, "#!/bin/sh\n").expect("a program");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755))
+            .expect("a program that runs");
+        exported(&self.project(), &game, &self.folders(), &program).expect("an export");
+
+        game
     }
 
     pub fn client_without_a_card(&self) -> Client {
-        self.client_in(&[
-            ("VK_DRIVER_FILES", "/dev/null"),
-            ("VK_ICD_FILENAMES", "/dev/null"),
-        ])
+        self.client_in(
+            &[self.project().as_os_str()],
+            &[
+                ("VK_DRIVER_FILES", "/dev/null"),
+                ("VK_ICD_FILENAMES", "/dev/null"),
+            ],
+        )
     }
 
-    fn client_in(&self, surroundings: &[(&str, &str)]) -> Client {
+    fn client_in(&self, asked: &[&OsStr], surroundings: &[(&str, &str)]) -> Client {
         let mut program = Command::new(PROGRAM)
             .arg("--mcp")
-            .arg(self.project())
+            .args(asked)
             .current_dir(&self.0)
             .env("HOME", &self.0)
             .env("XDG_DATA_HOME", self.0.join("data"))
@@ -2852,4 +2884,76 @@ fn what_an_export_holds_is_planned_without_writing_anything() {
     );
 
     client.ends_well();
+}
+
+#[test]
+fn an_agent_works_on_a_mod_over_its_game_and_writes_nothing_of_the_games() {
+    let scratch = Scratch::made();
+
+    let game = scratch.exports_a_game_that_takes_mods();
+    let camp = scratch.0.join("camp");
+
+    GameToMod::at(&game)
+        .and_then(|found| found.begins_a_mod(&camp, "Camp"))
+        .expect("a mod");
+
+    let as_it_was = fs::read(game.join("game.laurus")).expect("the game");
+    let mut client = scratch.client_in(
+        &[camp.as_os_str(), OsStr::new("--over"), game.as_os_str()],
+        &[],
+    );
+    let of_the_street = |client: &mut Client| {
+        let told = client.does("read_project", json!({ "contains": "street" }));
+
+        assert_eq!(told["is_a_mod_of"], "Street", "{told}");
+
+        told["files"]
+            .as_array()
+            .and_then(|files| files.iter().find(|row| row["file"] == STREET))
+            .expect("the street")["of_the_game"]
+            .clone()
+    };
+
+    assert_eq!(of_the_street(&mut client), "as_it_is");
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "set", "entities": ["lamp"], "parts": { "lamp": { "lumens": 40 } } },
+        ] }),
+    );
+    client.does("save_scene", json!({ "scene": STREET }));
+
+    assert!(camp.join("scenes/street.changes.toml").is_file());
+    assert!(!camp.join(STREET).exists());
+    assert_eq!(of_the_street(&mut client), "changed_by_the_mod");
+
+    let checked = client.does("check_project", json!({}));
+    let why = client.is_refused("what_an_export_holds", json!({}));
+
+    assert_eq!(checked["over_the_game"]["broken"], 0, "{checked}");
+    assert_eq!(checked["how_many_are_broken"], 0, "{checked}");
+    assert!(why.contains("packed and not exported"), "{why}");
+
+    fs::remove_file(camp.join("scenes/street.changes.toml")).expect("taken back by hand");
+    fs::write(camp.join("wet.slang"), "").expect("code for the card");
+
+    assert_eq!(of_the_street(&mut client), "as_it_is");
+
+    let checked = client.does("check_project", json!({}));
+    let over = &checked["over_the_game"]["findings"];
+
+    assert!(
+        over.as_array().is_some_and(|found| found
+            .iter()
+            .any(|found| found["kind"] == "brings_code_for_the_card")),
+        "{checked}"
+    );
+
+    client.ends_well();
+
+    assert_eq!(
+        fs::read(game.join("game.laurus")).expect("the game"),
+        as_it_was
+    );
 }

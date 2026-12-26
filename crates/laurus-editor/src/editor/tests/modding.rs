@@ -7,24 +7,26 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::files as asset_files;
+use laurus_asset::{Heights, files as asset_files};
 use laurus_fuzz::Scratch;
 use laurus_runtime::{
     Folders, Game, Opened, PrefabFiles, Scenario, exported, lets_go_of_the_game, manifest_of,
 };
-use laurus_scene::{Known, Lamp, Value};
+use laurus_scene::{Known, Lamp, MaterialFile, Value};
 use tracing::Level;
 
 use super::{Driven, SCENE, id};
 use crate::{
     bench::Ask,
     dialog::{Answer, Dialog, Sought, ToMod},
-    document::Document,
+    document::{Document, Stands},
     dragging::Refused,
     editor::Editor,
+    error::{Error, Result},
     files::{Files, OfTheGame},
     hub::MAKES_A_MOD,
     log::Messages,
+    shaping::{Cannot, Sculpt, drawn_into},
 };
 
 const PROJECT: &str = "laurus = \"project\"\nversion = 1\nname = \"Walk\"\nopens = \"first.toml\"\nrelease = \"1.5\"\ntakes_mods = true\n";
@@ -47,6 +49,65 @@ version = 1
 place.at = [0.0, 0.5, 0.0]
 lamp = { lumens = 7.0, kelvin = 1800.0 }
 "#;
+const HILL: &str = r#"laurus = "scene"
+version = 1
+
+[entities.hill]
+place.at = [0.0, 0.0, 0.0]
+terrain = { heights = "terrain/hills.png", across = 64.0, rises = 8.0 }
+
+[entities.grass]
+parent = "hill"
+ground = { over = 0.0 }
+
+[entities.rock]
+parent = "hill"
+ground = { over = 1.0, painted = "terrain/rock.png" }
+
+[entities.moss]
+parent = "hill"
+ground = { over = 2.0 }
+"#;
+const HEIGHTS_OF_THE_HILL: &str = "terrain/hills.png";
+const WHERE_THE_ROCK_LIES: &str = "terrain/rock.png";
+const SAMPLES_OF_THE_HILL: u32 = 65;
+const PAINTED: &str = r#"laurus = "material"
+version = 1
+
+[nodes.paint]
+is = "colour"
+usual = [0.02, 0.13, 0.17]
+
+[nodes.look]
+is = "surface"
+colour = "paint"
+
+[nodes.end]
+is = "end"
+surface = "look"
+"#;
+const PLAIN_CLAY: &str = "laurus = \"material\"\nversion = 1\n\nroughness = 0.3\n";
+const PATCHED: &str = r#"laurus = "material"
+version = 1
+
+[nodes.paint]
+is = "colour"
+usual = [0.02, 0.13, 0.17]
+
+[nodes.patches]
+is = "noise"
+
+[nodes.look]
+is = "surface"
+colour = "paint"
+roughness = "patches"
+
+[nodes.end]
+is = "end"
+surface = "look"
+"#;
+const PAINTED_FILE: &str = "materials/painted.toml";
+const CLAY_FILE: &str = "materials/clay.toml";
 const WORDS: &str = "laurus = \"words\"\nversion = 1\n\n[greet]\nhello = \"Hello\"\n";
 const PROGRAM: &str = "#!/bin/sh\necho \"$1\" > ../asked\ncp \"$2\" ../tried.laurus\n";
 const MAY_BE_RUN: u32 = 0o755;
@@ -88,9 +149,24 @@ fn exports(root: &Path, project: &str) {
             ("walk/first.toml", FIRST),
             ("walk/hut.toml", HUT),
             ("walk/words/en.toml", WORDS),
+            ("walk/materials/painted.toml", PAINTED),
+            ("walk/materials/clay.toml", PLAIN_CLAY),
+            ("walk/hill.toml", HILL),
             ("program", PROGRAM),
         ],
     );
+
+    let hills = Heights::of_hills(SAMPLES_OF_THE_HILL, 1);
+
+    fs::create_dir_all(root.join("walk/terrain")).expect("a folder");
+
+    for (file, picture) in [
+        (HEIGHTS_OF_THE_HILL, hills.as_png()),
+        (WHERE_THE_ROCK_LIES, hills.filled_like(0.0).as_png()),
+    ] {
+        fs::write(root.join("walk").join(file), picture).expect("a picture");
+    }
+
     fs::set_permissions(root.join("program"), fs::Permissions::from_mode(MAY_BE_RUN))
         .expect("a program that runs");
     exported(
@@ -181,6 +257,37 @@ impl Modding {
 
     fn document(&mut self) -> &mut Document {
         self.editor.bench.document.as_mut().expect("a document")
+    }
+
+    fn takes_in_a_material(&mut self, file: &str) -> MaterialFile {
+        let stands = Stands {
+            file: file.to_owned(),
+            path: self.camp().join(file),
+        };
+
+        self.document()
+            .takes_in_a_material(&stands)
+            .expect("a material");
+
+        self.document().material(file).cloned().expect("it is held")
+    }
+
+    fn has_the_material_say(&mut self, file: &str, material: &MaterialFile) -> Result<()> {
+        self.document()
+            .has_a_material_say("change a material", None, file, material)
+    }
+
+    fn would_draw_into(
+        &mut self,
+        entity: &str,
+        sculpt: Sculpt,
+    ) -> std::result::Result<Option<PathBuf>, Cannot> {
+        let camp = self.camp();
+
+        self.editor.bench.foremost = Some(id(entity));
+
+        drawn_into(&self.editor.bench, |file| Some(camp.join(file)), sculpt)
+            .map(|drawn| drawn.of_the_game)
     }
 
     fn brightens(&mut self, lumens: f64) {
@@ -359,6 +466,95 @@ fn the_files_of_the_game_are_told_from_those_of_the_mod_and_one_is_held_whole_wh
 
     assert_eq!(files.is_of_the_game("hut.toml"), None);
     assert!(modding.has("hut.toml"));
+}
+
+#[test]
+fn a_brush_over_ground_of_the_game_asks_to_change_the_picture_whole_before_it_draws() {
+    let mut modding = Modding::begun();
+
+    modding.opens("hill.toml");
+
+    let heights = modding.camp().join(HEIGHTS_OF_THE_HILL);
+    let rock = modding.camp().join(WHERE_THE_ROCK_LIES);
+
+    assert_eq!(
+        modding.would_draw_into("hill", Sculpt::Raise),
+        Ok(Some(heights.clone()))
+    );
+    assert_eq!(
+        modding.would_draw_into("rock", Sculpt::Paint),
+        Ok(Some(rock))
+    );
+    assert_eq!(modding.would_draw_into("moss", Sculpt::Paint), Ok(None));
+    assert_eq!(modding.would_draw_into("hill", Sculpt::Pierce), Ok(None));
+
+    modding.editor.bench.asks.clear();
+    modding.editor.bench.asks_to_hold_whole(&heights);
+
+    assert!(matches!(
+        modding.editor.bench.asks.as_slice(),
+        [Ask::AsksToHoldWhole(file)] if file == HEIGHTS_OF_THE_HILL
+    ));
+    assert!(!modding.has(HEIGHTS_OF_THE_HILL));
+
+    modding
+        .editor
+        .answered(Answer::HoldsWhole(HEIGHTS_OF_THE_HILL.to_owned()));
+
+    assert!(modding.has(HEIGHTS_OF_THE_HILL));
+    assert_eq!(modding.would_draw_into("hill", Sculpt::Raise), Ok(None));
+}
+
+#[test]
+fn a_mod_makes_no_surface_of_nodes_that_the_game_was_not_cooked_with() {
+    let mut modding = Modding::begun();
+
+    let painted = modding.takes_in_a_material(PAINTED_FILE);
+    let clay = modding.takes_in_a_material(CLAY_FILE);
+    let patched = MaterialFile::read(PATCHED).expect("a material of nodes");
+
+    let mut moved = painted.clone();
+
+    let mut nodes = moved.nodes().expect("nodes").clone();
+
+    nodes.each.get_mut(&id("paint")).expect("the paint").lies = Some([-400.0, 96.0]);
+    moved.is_made_of(Some(nodes));
+
+    let repainted = MaterialFile::read(&PAINTED.replace("0.17", "0.9")).expect("another colour");
+
+    for over in [&painted, &clay] {
+        let file = if over == &painted {
+            PAINTED_FILE
+        } else {
+            CLAY_FILE
+        };
+
+        assert!(matches!(
+            modding.has_the_material_say(file, &patched),
+            Err(Error::SurfaceOfAModsOwn)
+        ));
+        assert_eq!(modding.document().material(file), Some(over));
+    }
+
+    assert_eq!(modding.document().can_undo(), None);
+
+    modding
+        .has_the_material_say(PAINTED_FILE, &moved)
+        .expect("a node only moves");
+    modding
+        .has_the_material_say(PAINTED_FILE, &repainted)
+        .expect("a number that is read as the material is worn");
+    modding
+        .has_the_material_say(CLAY_FILE, &MaterialFile::after(PAINTED_FILE))
+        .expect("one made after a material of the game");
+
+    modding.editor.bench.makes_a_material_of_nodes(None);
+
+    let (level, said) = modding.last_said();
+
+    assert_eq!(level, Level::ERROR);
+    assert_eq!(said, Error::SurfaceOfAModsOwn.to_string());
+    assert!(!modding.camp().join("materials").join("nodes.toml").exists());
 }
 
 #[test]

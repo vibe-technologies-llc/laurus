@@ -8,7 +8,10 @@ use std::{
 
 use egui::Key;
 use glam::{DVec3, Vec2, Vec3};
-use laurus_asset::{Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Stroke, files};
+use laurus_asset::{
+    Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Stroke,
+    files::{self, Lies},
+};
 use laurus_runtime::Stage;
 use laurus_scene::{Ground as Cover, Id, MOST_TILES, Part, Standing, Strewn, Terrain, Written};
 
@@ -145,10 +148,16 @@ struct Dressing {
 pub struct Land {
     pub ground: Arc<Ground>,
     pub standing: Standing,
+    drawn: DrawnInto,
+}
+
+pub struct DrawnInto {
+    of: Id,
     heights: String,
     path: PathBuf,
     drawn_in: String,
     begins: Option<Dressing>,
+    pub of_the_game: Option<PathBuf>,
 }
 
 pub struct Trodden<'a> {
@@ -630,7 +639,11 @@ impl fmt::Display for Cannot {
 
 impl Land {
     pub const fn begins(&self) -> bool {
-        self.begins.is_some()
+        self.drawn.begins.is_some()
+    }
+
+    pub fn of_the_game(&self) -> Option<&Path> {
+        self.drawn.of_the_game.as_deref()
     }
 
     pub fn under(&self, ray: Ray) -> Option<Vec3> {
@@ -735,27 +748,38 @@ fn over_it(
     }
 }
 
-fn to_be_written(file: &str, path: PathBuf) -> std::result::Result<PathBuf, Cannot> {
-    if files::pack_around(&path).is_some() {
+fn to_be_written(file: &str, path: &Path) -> std::result::Result<Option<PathBuf>, Cannot> {
+    if files::lies(path) == Some(Lies::Beneath) {
+        return Ok(Some(path.to_owned()));
+    }
+
+    if files::pack_around(path).is_some() {
         return Err(Cannot::IsInAPack {
             file: file.to_owned(),
         });
     }
 
-    Ok(path)
+    Ok(None)
 }
 
-fn found(document: &Document, stage: &Stage, file: &str) -> std::result::Result<PathBuf, Cannot> {
+fn found(
+    document: &Document,
+    finds: &impl Fn(&str) -> Option<PathBuf>,
+    file: &str,
+) -> std::result::Result<PathBuf, Cannot> {
     let held = document.path_of_a_picture(file).map(Path::to_owned);
-    let path = held.or_else(|| stage.found(file).ok());
 
-    path.ok_or_else(|| Cannot::IsNotThere {
-        file: file.to_owned(),
-    })
-    .and_then(|path| to_be_written(file, path))
+    held.or_else(|| finds(file))
+        .ok_or_else(|| Cannot::IsNotThere {
+            file: file.to_owned(),
+        })
 }
 
-pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Result<Land, Cannot> {
+pub fn drawn_into(
+    bench: &Bench,
+    finds: impl Fn(&str) -> Option<PathBuf>,
+    sculpt: Sculpt,
+) -> std::result::Result<DrawnInto, Cannot> {
     let (Some(document), Some(id)) = (&bench.document, &bench.foremost) else {
         return Err(Cannot::NothingIsChosen);
     };
@@ -777,9 +801,10 @@ pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Res
         return Err(Cannot::HasNoHeights);
     }
 
-    let heights_at = found(document, stage, &terrain.heights)?;
+    let heights_at = found(document, &finds, &terrain.heights)?;
+    let heights_of_the_game = to_be_written(&terrain.heights, &heights_at)?;
 
-    let (drawn_in, begins, path) = if sculpt.cuts() {
+    let (drawn_in, begins, path, of_the_game) = if sculpt.cuts() {
         match terrain.holes.as_str() {
             "" if sculpt == Sculpt::Mend => return Err(Cannot::HasNoHoles),
 
@@ -790,13 +815,14 @@ pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Res
                     field: HOLES,
                 };
 
-                (String::new(), Some(dressing), heights_at)
+                (String::new(), Some(dressing), heights_at, None)
             }
 
             holes => {
-                let path = found(document, stage, holes)?;
+                let path = found(document, &finds, holes)?;
+                let of_the_game = to_be_written(holes, &path)?;
 
-                (terrain.holes.clone(), None, path)
+                (terrain.holes.clone(), None, path, of_the_game)
             }
         }
     } else if sculpt.paints() {
@@ -809,26 +835,43 @@ pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Res
                 field: PAINTED,
             };
 
-            (painted, Some(dressing), heights_at)
+            (painted, Some(dressing), heights_at, None)
         } else {
-            let path = found(document, stage, &painted)?;
+            let path = found(document, &finds, &painted)?;
+            let of_the_game = to_be_written(&painted, &path)?;
 
-            (painted, None, path)
+            (painted, None, path, of_the_game)
         }
     } else if terrain.rises > 0.0 {
-        (terrain.heights.clone(), None, heights_at)
+        (
+            terrain.heights.clone(),
+            None,
+            heights_at,
+            heights_of_the_game,
+        )
     } else {
         return Err(Cannot::RisesByNothing);
     };
-    let (standing, ground) = stage.ground_of(of).ok_or(Cannot::IsNotHereYet)?;
 
-    Ok(Land {
-        ground,
-        standing,
+    Ok(DrawnInto {
+        of: of.clone(),
         heights: terrain.heights,
         path,
         drawn_in,
         begins,
+        of_the_game,
+    })
+}
+
+pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Result<Land, Cannot> {
+    let drawn = drawn_into(bench, |file| stage.found(file).ok(), sculpt)?;
+
+    let (standing, ground) = stage.ground_of(&drawn.of).ok_or(Cannot::IsNotHereYet)?;
+
+    Ok(Land {
+        ground,
+        standing,
+        drawn,
     })
 }
 
@@ -859,7 +902,7 @@ fn unused_beside(
     document: &Document,
     stage: &Stage,
 ) -> (String, PathBuf) {
-    let heights = called_after(&land.heights);
+    let heights = called_after(&land.drawn.heights);
     let whose = if dressing.field == HOLES {
         HOLES.to_owned()
     } else {
@@ -873,8 +916,8 @@ fn unused_beside(
         .chain(turns)
         .map(|named| {
             (
-                beside(&land.heights, &named),
-                land.path.with_file_name(named),
+                beside(&land.drawn.heights, &named),
+                land.drawn.path.with_file_name(named),
             )
         })
         .find(|(file, path)| {
@@ -900,7 +943,7 @@ impl Stroking {
             return Ok(None);
         };
 
-        let file = match &land.begins {
+        let file = match &land.drawn.begins {
             Some(dressing) => {
                 let (file, path) = unused_beside(land, dressing, document, stage);
                 let begins_as = if matches!(shaping.does, Sculpt::Paint | Sculpt::Pierce) {
@@ -916,15 +959,17 @@ impl Stroking {
             }
 
             None => {
-                document.takes_in_a_picture(&land.drawn_in, &land.path, || {
+                let drawn_in = &land.drawn.drawn_in;
+
+                document.takes_in_a_picture(drawn_in, &land.drawn.path, || {
                     stage
-                        .picture_of_a_ground(&land.drawn_in)
+                        .picture_of_a_ground(drawn_in)
                         .map_err(|source| Error::Runtime {
                             source: Box::new(source),
                         })
                 })?;
 
-                land.drawn_in.clone()
+                drawn_in.clone()
             }
         };
         let Some(heights) = document.picture(&file).cloned() else {
@@ -935,7 +980,7 @@ impl Stroking {
             heights
                 .fits_as_holes_in(land.ground.heights())
                 .map_err(|source| Error::NoHolesToDraw {
-                    path: land.path.clone(),
+                    path: land.drawn.path.clone(),
                     source,
                 })?;
         }
@@ -950,7 +995,7 @@ impl Stroking {
                 None => stroke,
             },
             file,
-            begins: land.begins.clone(),
+            begins: land.drawn.begins.clone(),
             sculpt: shaping.does,
             does: shaping.works(land, at),
             brush: Brush {
@@ -1034,12 +1079,12 @@ mod tests {
 
         fs::write(&pack, "").expect("a file");
 
-        let within = to_be_written("hills.png", pack.join("hills.png"));
+        let within = to_be_written("hills.png", &pack.join("hills.png"));
 
         fs::remove_file(&pack).ok();
 
         assert!(matches!(&within, Err(Cannot::IsInAPack { file }) if file == "hills.png"));
-        assert_eq!(to_be_written("hills.png", beside.clone()), Ok(beside));
+        assert_eq!(to_be_written("hills.png", &beside), Ok(None));
     }
 
     #[test]

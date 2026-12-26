@@ -1297,6 +1297,10 @@ impl Editor {
 
             Ask::HoldWhole(file) => self.holds_whole(&file),
 
+            Ask::AsksToHoldWhole(file) => {
+                self.dialog = Some(Dialog::HoldWholeToShape { file });
+            }
+
             Ask::CopySample(sample) => {
                 if self.unless_unsaved(Ask::CopySample(sample)) {
                     self.goes_to_a_copy_of(sample);
@@ -2993,6 +2997,7 @@ impl Editor {
             }
 
             Answer::ReplacesInAll(replacing) => self.replaces_in_all(&replacing),
+            Answer::HoldsWhole(file) => self.holds_whole(&file),
 
             Answer::FollowsElsewhere { follows, then } => {
                 self.follows_elsewhere(&follows);

@@ -37,7 +37,9 @@ fn says(document: &mut Document, field: &str, share: f64, hand: Option<Hand>) {
     material
         .set(field, &Value::Number(share))
         .expect("it may be said");
-    document.has_a_material_say("change a material", hand, OAK, &material);
+    document
+        .has_a_material_say("change a material", hand, OAK, &material)
+        .unwrap();
 }
 
 fn said_in(document: &Document, field: &str) -> Option<Value> {

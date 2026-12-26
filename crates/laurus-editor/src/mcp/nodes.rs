@@ -356,7 +356,7 @@ impl Held {
         }
 
         open.document
-            .has_a_material_say(SHOWS_AS_NODES, None, &name, &material);
+            .has_a_material_say(SHOWS_AS_NODES, None, &name, &material)?;
 
         let ReadAsNodes { report, .. } = read.read;
         let mut told = if goes_back {

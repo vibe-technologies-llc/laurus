@@ -1,10 +1,10 @@
-use std::{fmt::Write as _, time::Duration};
+use std::{fmt::Write as _, slice, time::Duration};
 
 use laurus_platform::Size;
 use laurus_render::Aspect;
 use laurus_runtime::{
-    Game, NetworkConditions, OnShow, OneCooked, Rehearsal, TestsChosen, Uses, WordTables,
-    cooked_ahead, planned_export,
+    Game, NetworkConditions, OnShow, OneCooked, Opened, Rehearsal, TestsChosen, Uses, WordTables,
+    cooked_ahead, mods_checked_over, planned_export,
 };
 use laurus_script::{Hook, OF_TOOLS, a_tool_begun, faults_of, files_used_by, hook_written};
 use parking_lot::Mutex;
@@ -1176,13 +1176,29 @@ fn check_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer>
 
     let mut told = match asked_of {
         Some((file, _)) => telling::who_names(&uses, &file, &page(given)),
-        None => telling::found_by(&uses, &page(given)),
+
+        None => {
+            let mut told = telling::found_by(&uses, &page(given));
+
+            if let Some(game) = &held.modded {
+                told["over_the_game"] = checked_over_the_game(held, game)?;
+            }
+
+            told
+        }
     };
 
     says_what_is_unsaved(held, &mut told);
     says_what_was_saved(&mut told, saved);
 
     Ok(told.into())
+}
+
+fn checked_over_the_game(held: &Held, game: &Opened) -> Result<Value> {
+    let folder = slice::from_ref(&held.project.folder);
+    let document = mods_checked_over(folder, game, &held.registry).document()?;
+
+    serde_json::from_str(document.text()).map_err(|source| Refusal::ReportUnreadable { source })
 }
 
 fn says_what_was_saved(told: &mut Value, saved: Option<Vec<String>>) {
@@ -1206,6 +1222,10 @@ fn what_words_lack(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answe
 }
 
 fn what_an_export_holds(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    if held.modded.is_some() {
+        return Err(Refusal::AModIsPacked);
+    }
+
     let planned = planned_export(&held.project.folder, &held.folders)?;
     let mut told = telling::planned(&planned, &page(given));
 

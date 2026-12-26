@@ -68,6 +68,7 @@ use crate::{
     deleting::Deletion,
     error::{Error, Result},
     filing::{Moving, Respelled, replaces_in},
+    over_a_game::brings_a_surface,
     versions::refuses_what_wants_a_lock,
 };
 
@@ -655,12 +656,12 @@ impl Document {
         making: Making,
         file: &str,
         nodes: Nodes,
-    ) {
+    ) -> Result<()> {
         match making {
             Making::Material => {
                 if let Some(mut material) = self.material(file).cloned() {
                     material.is_made_of(Some(nodes));
-                    self.has_a_material_say(named, hand, file, &material);
+                    self.has_a_material_say(named, hand, file, &material)?;
                 }
             }
 
@@ -668,6 +669,8 @@ impl Document {
                 self.has_an_effect_say(named, hand, file, &EffectFile::of(nodes));
             }
         }
+
+        Ok(())
     }
 
     pub fn materials(&self) -> impl Iterator<Item = Stands> + '_ {
@@ -867,10 +870,21 @@ impl Document {
         hand: Option<Hand>,
         file: &str,
         material: &MaterialFile,
-    ) {
+    ) -> Result<()> {
+        let is_refused = self
+            .materials()
+            .find(|stands| stands.file == file)
+            .is_some_and(|stands| brings_a_surface(&stands.path, self.material(file), material));
+
+        if is_refused {
+            return Err(Error::SurfaceOfAModsOwn);
+        }
+
         self.edit(named, hand, |editing| {
             editing.has_a_material_say(file, material);
         });
+
+        Ok(())
     }
 
     pub fn has_an_effect_say(

@@ -35,6 +35,11 @@ pub struct AllOf(pub Vec<String>);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
+    #[error(
+        "this is the folder of a mod, which is packed and not exported: `laurus pack` makes the \
+         file of it, and check_project says what comes of it over the game"
+    )]
+    AModIsPacked,
     #[error("{argument} is needed: {says}")]
     NoArgument {
         argument: String,

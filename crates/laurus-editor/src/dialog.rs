@@ -31,6 +31,7 @@ use crate::{
     memory::Standpoint,
     one_for_another::{ToReplace, names_it_too, said_of_what_changes},
     panels::{
+        files::HOLDS_IT_WHOLE,
         findings::Row,
         free::sized,
         git::{name_of, track_of},
@@ -179,6 +180,9 @@ pub enum Dialog {
         then: Ask,
     },
     ReplaceInAll(Box<Replacing>),
+    HoldWholeToShape {
+        file: String,
+    },
     OneFileForAnother(Box<ToReplace>),
     Left(Left),
     NamedElsewhere {
@@ -291,6 +295,7 @@ pub enum Answer {
         then: Ask,
     },
     ReplacesInAll(Box<Replacing>),
+    HoldsWhole(String),
     ReplacesAFile {
         of: String,
         by: String,
@@ -543,6 +548,7 @@ impl Dialog {
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::ReplaceInAll(replacing) => replaces_in_all(ui, replacing),
+                    Self::HoldWholeToShape { file } => holds_whole_to_shape(ui, file),
                     Self::OneFileForAnother(asked) => one_for_another(ui, asked),
                     Self::Left(left) => not_saved_before(ui, left),
 
@@ -1527,6 +1533,23 @@ fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer>
                 files: files.to_vec(),
                 then: then.clone(),
             });
+        }
+
+        cancels(ui)
+    })
+}
+
+fn holds_whole_to_shape(ui: &mut Ui, file: &str) -> Option<Answer> {
+    headed(
+        ui,
+        &format!("Change {file} whole?"),
+        "It is the game's. The mod holds a whole copy of it, and what you shape or paint from \
+         then on is written there.",
+    );
+
+    answered(ui, |ui| {
+        if confirm(ui, HOLDS_IT_WHOLE, true) {
+            return Some(Answer::HoldsWhole(file.to_owned()));
         }
 
         cancels(ui)

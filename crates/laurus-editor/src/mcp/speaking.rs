@@ -183,6 +183,8 @@ impl Speaking {
             Some(_) => return Err(wrong_params("arguments is an object")),
         };
 
+        self.held.looks_again();
+
         Ok(match tool.is_used(&mut self.held, arguments, halt) {
             Ok(mut answer) => {
                 self.held.discreet(&mut answer.told);

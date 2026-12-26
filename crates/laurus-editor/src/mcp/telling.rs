@@ -24,7 +24,7 @@ use super::{
 };
 use crate::{
     document::{PARTS_OF_THE_WHOLE, WhatDiffers},
-    files::Kind,
+    files::{Kind, OfTheGame},
     log::Message,
 };
 
@@ -663,12 +663,23 @@ pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
 
     matching.sort_by(|one, other| one.0.cmp(&other.0));
 
-    let mut told = paged(
-        page,
-        matching.into_iter(),
-        |file, kind| json!({ "file": file, "kind": word_of(kind) }),
-    )
+    let mut told = paged(page, matching.into_iter(), |file, kind| {
+        let mut row = json!({ "file": file, "kind": word_of(kind) });
+
+        if let Some(is) = files.is_of_the_game(file) {
+            row["of_the_game"] = Value::from(match is {
+                OfTheGame::AsItIs => "as_it_is",
+                OfTheGame::Changed => "changed_by_the_mod",
+            });
+        }
+
+        row
+    })
     .told("files");
+
+    if let Some(game) = &held.modded {
+        told["is_a_mod_of"] = Value::from(game.project.name.as_str());
+    }
 
     told["project"] = Value::from(held.project.project.name.as_str());
     told["opens"] = Value::from(held.project.project.opens.clone());

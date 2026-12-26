@@ -7,6 +7,7 @@ mod ground;
 mod hands;
 mod held;
 mod lowering;
+mod modding;
 mod nodes;
 mod refusal;
 mod running;
@@ -193,12 +194,12 @@ fn output_kept_for_answers() -> Result<File> {
     Ok(File::from(ours))
 }
 
-pub fn served(messages: Messages, project: &Path) -> Result<()> {
+pub fn served(messages: Messages, project: &Path, over: Option<&Path>) -> Result<()> {
     let to = output_kept_for_answers()?;
     let folders = Folders::of_this_person().map_err(|source| Error::Runtime {
         source: Box::new(source),
     })?;
-    let mut speaking = Speaking::over(Held::over(project, folders, messages)?);
+    let mut speaking = Speaking::over(Held::over(project, over, folders, messages)?);
 
     let halts = Halts::default();
     let (tell, asked) = sync_channel(MOST_WAITING);

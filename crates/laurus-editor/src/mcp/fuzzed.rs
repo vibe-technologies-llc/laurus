@@ -297,8 +297,8 @@ fn what_any_message_changes_can_be_written_read_back_and_undone() {
     let scratch = Scratch::made();
     let project = a_project(&scratch);
 
-    let held =
-        Held::over(&project, folders(&scratch), Messages::default()).expect("a project to work on");
+    let held = Held::over(&project, None, folders(&scratch), Messages::default())
+        .expect("a project to work on");
     let project = held.project.folder.clone();
     let speaking = RefCell::new(Speaking::over(held));
     let words = WORDS

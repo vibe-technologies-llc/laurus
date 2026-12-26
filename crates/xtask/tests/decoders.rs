@@ -438,6 +438,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(MESSAGES_OF_AN_AGENT),
     ),
     ("laurus-editor/src/memory.rs", TriedBy(EDITOR_MEMORY)),
+    ("laurus-editor/src/over_a_game.rs", TriedBy(MATERIALS)),
     (
         "laurus-editor/src/panels/nodes/pictured.rs",
         TriedBy(PICTURES),
