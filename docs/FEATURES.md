@@ -373,8 +373,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Letters on the screen for the rest** (`interface.md`, *Alphabets*): Arabic, Hebrew, Devanagari and Thai come only where a project names a font for them, and one that lacks some of a script's letters shows boxes; Chinese, Japanese and Korean have
   Latin alone, wanting an input method; the zero-width non-joiner of Persian, the vowel marks of Arabic and the geresh of Hebrew are not typed.
 - [S] **Letters on the screen, looked at** (`interface.md`, *Alphabets*): made with no card at hand. Left: rows of twelve keys, the many forms of an a and larger words seen in a window, and a letter held on a real pad.
-- [S] **Buttons and lists by pointer, further** (`interface.md`): the bar of a list is not dragged, a button hears no second button of the mouse and no double press, and what scrolls in a panel with round corners stands out of them.
-- [S] **Words, told to an agent in full** (`mcp.md`, `interface.md`): `what_words_lack` says neither which keys nothing asks for nor which letters no font draws, as `laurus words --json` does; and a key only a plugin in Rust asks for is said to be asked for by nothing.
+- [S] **Buttons and lists by pointer, looked at** (`interface.md`, *Buttons*): made with no card at hand. Left: a list with round corners and its bar dragged seen in a window; a corner that is cut away still takes a press; and a double press and one by the second button are not on a tape written down (`game-tests.md`).
 
 ## Editor
 
