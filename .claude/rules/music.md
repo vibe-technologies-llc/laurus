@@ -97,8 +97,8 @@ and how loud (`Playing`); the mixer (`sound.md`) alone picks the sample.
 
 ## What it costs
 
-`what_a_piece_of_eight_layers_costs`: eight stereo layers cost 0.4% of a core at 48 kHz, 1.7% at 44.1; a streamed
-layer's reader takes 0.05% more.
+`what_a_piece_of_eight_layers_costs`: in the `quick` profile eight stereo layers cost 1.0% of a core at 48 kHz and 9.8% at
+44.1 read whole, 1.2% and 5.2% streamed, 0.26% silent (`docs/COST.md`).
 
 ## The sample
 

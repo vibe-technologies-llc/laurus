@@ -479,10 +479,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **The sample for several, looked at** (`scene.md`, *Samples*): `plates` was made with no card at hand, so it has no picture in the hub: `laurus samples plates` on a card, then out of `WAITS_FOR_A_PICTURE`. The menu and settings of outages and an agent's pictures through the eyes of who joined were seen by nobody either.
 - [S] **Seeks and fades of sounds listened to** (`sound.md`): both are tested by the samples the mixer gives, and nobody has heard them on a device. Left: listening to a seek in a clip and in a reel, a fade and a bound on many at once.
 - [S] **Sounds that face a way, and sounds along a river, listened to** (`sound.md`): held to numbers alone. Left: a loudspeaker walked round in a room and a river walked along, heard on speakers and headphones; the fields greyed where a sound is `everywhere`; a mind that hears less behind one; and a film and a game joined with them.
+- [S] **Music that goes round a range and changes its tempo, listened to** (`music.md`): held to the samples alone. Left: a sample whose piece has a
+  beginning and a change of tempo, and somebody hearing it.
 - [S] **One voice as over a radio, listened to** (`sound.md`, *Groups of a project's own*): held to numbers with no sound at hand. Left: a sample with a `project.toml` that names a group of its own and treats it beside voices that are not, heard.
 - [S] **Ears on an entity, sounds that stop carrying and rings that are said, listened to** (`sound.md`): held to numbers alone. Left: both falls and the fade at their edge, ears that go with a player seen from above on speakers and headphones, a `ring` walked into and out of, a sample that has each, voices
   between machines where the ears are far from the player, and the lines of `--shows sounds` that end at them.
-- [M] **Music with a beginning, and with more than one beat** (`music.md`): a piece loops from its start and has one `tempo` and one count of beats throughout. Left: from where to where it loops, and where tempo and beats change.
 
 ## Platform
 

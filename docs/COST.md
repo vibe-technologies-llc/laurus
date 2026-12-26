@@ -19,3 +19,9 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
   things share one stretch of memory (`render.md`). A stretch for buffers alone takes most of it back for 288 MB more there. Why
   is not known, and it was measured on one card.
 - [S] **A very long curve planned off the frame** (`along.md`): dragging a point of a wall of ten kilometres costs about 10 ms in each frame, a millisecond a kilometre.
+
+## Sound
+
+- [S] **Music at 44.1 kHz as cheap as it was** (`music.md`): eight stereo layers take 9.8% of a core read whole and 5.2 streamed, where
+  1.7 was once measured; at 48 kHz it is 1.0, for 0.4. It was so before pieces had a range to go round. Why is not known, nor why what
+  is read whole costs more than what is streamed.
