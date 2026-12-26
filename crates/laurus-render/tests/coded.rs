@@ -1,4 +1,4 @@
-use std::{f64::consts::TAU, fs, iter::repeat_n, path::Path};
+use std::{f64::consts::TAU, iter::repeat_n, path::Path};
 
 use glam::{DVec3, Mat3, Vec3};
 use laurus_core::{Besides, Coding, Corner, Grid};
@@ -71,10 +71,8 @@ pub(crate) fn code_of(text: &str) -> SurfaceCode {
         worked: VOCABULARY.worked,
     };
 
-    let worked = worked_out(&Desk::new(vocabulary, &scratch), &sources)
+    let worked = worked_out(&Desk::new(vocabulary, scratch.folder()), &sources)
         .unwrap_or_else(|why| panic!("{why}: {why:?}"));
-
-    fs::remove_dir_all(&scratch).ok();
 
     SurfaceCode::read(&worked.words).expect("code that may be taken")
 }

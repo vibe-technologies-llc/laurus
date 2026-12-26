@@ -3744,6 +3744,7 @@ dependencies = [
 name = "laurus"
 version = "0.1.0"
 dependencies = [
+ "laurus-fuzz",
  "laurus-runtime",
  "serde_json",
  "signal-hook",
@@ -3793,6 +3794,7 @@ dependencies = [
  "accesskit",
  "accesskit_unix",
  "laurus-core",
+ "laurus-fuzz",
  "laurus-platform",
  "parking_lot 0.13.0",
  "serde_json",
@@ -4011,6 +4013,7 @@ version = "0.1.0"
 dependencies = [
  "glam 0.34.4",
  "laurus-audio",
+ "laurus-fuzz",
  "parking_lot 0.13.0",
  "pipewire",
  "rtrb",
@@ -4035,6 +4038,7 @@ dependencies = [
  "glam 0.34.4",
  "laurus-color",
  "laurus-core",
+ "laurus-fuzz",
  "laurus-platform",
  "laurus-shader",
  "laurus-vk",

@@ -27,6 +27,7 @@ lz4_flex.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+laurus-fuzz.workspace = true
 laurus-shader.workspace = true
 
 [[test]]

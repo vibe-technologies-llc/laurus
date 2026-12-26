@@ -1,7 +1,8 @@
-use std::{collections::BTreeSet, f64::consts::TAU, sync::atomic::AtomicU32};
+use std::{collections::BTreeSet, f64::consts::TAU};
 
 use glam::{DVec3, Vec2, Vec3};
 use laurus_core::{BYTES_OF_A_CORNER, spot_of_a_corner};
+use laurus_fuzz::Scratch;
 
 use super::{
     Drawn, Knot, MOST_IN_A_ROW, Outline, Skin, Spacing, Stands, Strip, Track, Way, row_along,
@@ -512,13 +513,8 @@ fn a_profile_that_crosses_itself_is_drawn_as_it_says() {
 
 #[test]
 fn a_part_is_made_once_and_read_ever_after() {
-    static COUNTER: AtomicU32 = AtomicU32::new(0);
-
-    let number = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/tmp")
-        .join(format!("along-{}-{number}", std::process::id()));
-    let library = Library::in_folder(&folder);
+    let scratch = Scratch::named("laurus-along");
+    let library = Library::in_folder(scratch.folder());
 
     let drawn = Drawn::of(through(&WINDS), wall(0.0, 1.0));
     let part = &drawn.parts[0];
@@ -530,8 +526,6 @@ fn a_part_is_made_once_and_read_ever_after() {
     assert_eq!(again.made, Made::Before);
     assert_eq!(first.it.model, again.it.model);
     assert_eq!(first.it.model.meshes[0].material, 0);
-
-    std::fs::remove_dir_all(folder).expect("a folder to take away");
 }
 
 #[test]

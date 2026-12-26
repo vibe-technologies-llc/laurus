@@ -217,11 +217,12 @@ impl Library {
 pub mod tests {
     use std::{
         convert::Infallible,
-        env, fs,
+        fs,
         io::{Read as _, Write as _},
         path::PathBuf,
-        process,
     };
+
+    use laurus_fuzz::Scratch;
 
     use super::{SoundCut, SoundKept, name_of_a_sound};
     use crate::{
@@ -291,8 +292,9 @@ pub mod tests {
 
     #[test]
     fn a_sound_is_cooked_once_and_read_from_after_what_was_cut_of_it() {
-        let folder = env::temp_dir().join(format!("laurus-sounds-{}", process::id()));
-        let path = kept_in(&folder);
+        let scratch = Scratch::named("laurus-sounds");
+        let folder = scratch.folder();
+        let path = kept_in(folder);
         let mut kept = SoundKept::at(&path).expect("a sound");
         let mut sound = String::new();
 
@@ -316,15 +318,13 @@ pub mod tests {
         let source = SoundKept::at(&folder.join("wind.wav")).expect("a file");
 
         assert_eq!((source.begins_at, source.cut), (0, None));
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn what_could_not_be_cooked_leaves_nothing_behind() {
-        let folder = env::temp_dir().join(format!("laurus-no-sound-{}", process::id()));
+        let scratch = Scratch::named("laurus-no-sound");
+        let folder = scratch.folder();
 
-        fs::create_dir_all(&folder).expect("a folder");
         fs::write(folder.join("wind.wav"), "a sound").expect("a file");
 
         let refused = Library::in_folder(folder.join("library")).sound(
@@ -336,7 +336,5 @@ pub mod tests {
 
         assert!(matches!(refused, Err(super::Uncooked::Sound("no sound"))));
         assert_eq!(left.count(), 0);
-
-        fs::remove_dir_all(&folder).ok();
     }
 }

@@ -274,7 +274,7 @@ pub fn over_the_two_triangles(corners: [[f32; 2]; 2], right: f32, down: f32) -> 
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use laurus_fuzz::Scratch;
 
     use super::Heights;
     use crate::error::Error;
@@ -334,17 +334,9 @@ mod tests {
 
     #[test]
     fn a_stamp_is_refused_when_it_is_broken_or_too_large() {
-        let folder = env::temp_dir().join(format!("laurus-stamps-{}", process::id()));
-        let written = |name: &str, bytes: &[u8]| {
-            let path = folder.join(name);
-
-            fs::write(&path, bytes).expect("a file");
-
-            Heights::stamp(&path)
-        };
+        let scratch = Scratch::named("laurus-stamps");
+        let written = |name: &str, bytes: &[u8]| Heights::stamp(&scratch.write(name, bytes));
         let small = Heights::made(9, 9, |x, _| x as f32 / 9.0);
-
-        fs::create_dir_all(&folder).expect("a folder");
 
         assert_eq!(
             written("small.png", &small.as_png()).expect("a stamp"),
@@ -356,8 +348,6 @@ mod tests {
         ));
         assert!(written("torn.png", &small.as_png()[..20]).is_err());
         assert!(written("words.png", b"not a picture").is_err());
-
-        fs::remove_dir_all(&folder).ok();
     }
 
     #[test]

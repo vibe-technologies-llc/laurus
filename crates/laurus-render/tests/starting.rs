@@ -1,12 +1,12 @@
 use std::{
     fs,
     iter::repeat_n,
-    path::{Path, PathBuf},
-    process,
+    path::Path,
     time::{Duration, SystemTime},
 };
 
 use laurus_color::ImageDescription;
+use laurus_fuzz::Scratch;
 use laurus_platform::Size;
 use laurus_render::{Area, Aspect, Cover, Effort, Outlines, Reveal, Scene, Shot, Spot, Validation};
 
@@ -26,15 +26,18 @@ const COLOUR_OF_THE_SURFACES: Spot = Spot {
     through: "diffuse",
 };
 
-struct Library(PathBuf);
+struct Library(Scratch);
 
 impl Library {
     fn new() -> Self {
-        Self(Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("starting-{}", process::id())))
+        Self(Scratch::under(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            "starting",
+        ))
     }
 
     fn kept(&self) -> (u64, SystemTime) {
-        let files: Vec<_> = fs::read_dir(self.0.join("pipelines"))
+        let files: Vec<_> = fs::read_dir(self.0.path("pipelines"))
             .expect("a folder of pipelines")
             .map(|entry| entry.expect("a file kept").metadata().expect("its size"))
             .collect();
@@ -46,15 +49,9 @@ impl Library {
     }
 }
 
-impl Drop for Library {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
-    }
-}
-
 fn played_from(library: &Library, effort: Effort, peeks_at: Option<Spot>, shows: Option<Aspect>) {
     let gpu = gpu_checked_as(Validation::Required)
-        .compiling_beside(&library.0)
+        .compiling_beside(library.0.folder())
         .expect("a place for pipelines");
 
     let mut lit = Lit::of_on(gpu, &[floor(0.5)]);

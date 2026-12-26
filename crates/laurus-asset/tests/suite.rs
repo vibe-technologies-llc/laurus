@@ -21,12 +21,7 @@ mod textures;
 mod updating;
 mod varying;
 
-use std::{
-    fs,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::path::{Path, PathBuf};
 
 use laurus_asset::{Model, Texture};
 use laurus_core::{Coding, Hierarchy};
@@ -48,39 +43,22 @@ pub const BYTES_OF_NO_PIECES: usize = 4;
 pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_SINCE_EDGES;
 pub const BYTES_SINCE_ANYTHING_STOOD_BESIDE: usize = 4 + 4 + BYTES_SINCE_HIERARCHIES;
 
-pub struct Scratch(PathBuf);
+pub struct Scratch(laurus_fuzz::Scratch);
 
 impl Scratch {
     pub fn made() -> Self {
-        static MADE: AtomicUsize = AtomicUsize::new(0);
-
-        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "asset-{}-{}",
-            process::id(),
-            MADE.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        fs::create_dir_all(&folder).expect("a scratch folder");
-
-        Self(folder)
+        Self(laurus_fuzz::Scratch::under(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            "asset",
+        ))
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.0.path(name)
     }
 
     pub fn write(&self, name: &str, bytes: &[u8]) -> PathBuf {
-        let path = self.path(name);
-
-        fs::write(&path, bytes).expect("a scratch file");
-
-        path
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        self.0.write(name, bytes)
     }
 }
 

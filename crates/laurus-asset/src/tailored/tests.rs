@@ -1,9 +1,7 @@
 use std::{
     collections::BTreeSet,
-    env, fs,
+    fs,
     path::{Path, PathBuf},
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use super::{Amiss, Around, BROUGHT, Field, Pattern, Rules, Tailored};
@@ -33,20 +31,14 @@ leaves_out = ["Helper", "LOD*"]
 clips_a_second = 30
 "#;
 
-static FOLDERS: AtomicUsize = AtomicUsize::new(0);
-
-struct Scratch(PathBuf);
+struct Scratch(laurus_fuzz::Scratch);
 
 impl Scratch {
     fn holding(files: &[(&str, &str)]) -> Self {
-        let folder = Self(env::temp_dir().join(format!(
-            "laurus-tailored-{}-{}",
-            process::id(),
-            FOLDERS.fetch_add(1, Ordering::Relaxed)
-        )));
+        let folder = Self(laurus_fuzz::Scratch::named("laurus-tailored"));
 
         for (file, text) in files {
-            let path = folder.0.join(file);
+            let path = folder.0.path(file);
 
             fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
             fs::write(path, text).expect("a file");
@@ -56,13 +48,7 @@ impl Scratch {
     }
 
     fn says_of(&self, file: &str) -> Tailored {
-        Tailored::of(&self.0.join(file))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        Tailored::of(&self.0.path(file))
     }
 }
 
@@ -165,14 +151,14 @@ fn the_nearest_folder_holds_for_each_thing_it_says_and_the_project_is_where_it_e
     );
 
     let by: Vec<PathBuf> = Around::default()
-        .said_of(&folder.0.join("game/near/wind.wav"))
+        .said_of(&folder.0.path("game/near/wind.wav"))
         .into_iter()
         .map(|by| by.file)
         .collect();
 
     assert_eq!(
         by,
-        ["game/near/brought.toml", "game/brought.toml"].map(|file| folder.0.join(file))
+        ["game/near/brought.toml", "game/brought.toml"].map(|file| folder.0.path(file))
     );
 }
 
@@ -362,12 +348,12 @@ fn what_is_said_instead_of_a_file_holds_before_it_is_written() {
     ]);
     let says =
         Rules::read(&rules("[[files]]\nnamed = \"wind.wav\"\nmono = false\n")).expect("rules");
-    let near = folder.0.join("near").join(BROUGHT);
+    let near = folder.0.path("near").join(BROUGHT);
     let mut around = Around::default();
 
     around.says_instead(&near, &says);
 
-    let said = around.said_of(&folder.0.join("near/wind.wav"));
+    let said = around.said_of(&folder.0.path("near/wind.wav"));
 
     assert_eq!(
         said.iter().map(|by| by.says.mono).collect::<Vec<_>>(),

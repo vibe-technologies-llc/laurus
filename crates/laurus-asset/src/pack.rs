@@ -719,8 +719,9 @@ impl Seek for PackedFile {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use std::fs;
 
+    use laurus_fuzz::Scratch;
     use lz4_flex::block::compress;
 
     use super::{
@@ -785,16 +786,14 @@ mod tests {
 
     #[test]
     fn an_export_that_stops_half_way_leaves_the_last_one_whole() {
-        let folder = env::temp_dir().join(format!("laurus-pack-stopped-{}", process::id()));
-        let path = folder.join("game.laurus");
-        let source = folder.join("file.bin");
+        let scratch = Scratch::named("laurus-pack-stopped");
+        let path = scratch.path("game.laurus");
+        let source = scratch.write("file.bin", b"the first");
         let packed = [Packing {
             name: "file.bin".to_owned(),
             from: source.clone(),
         }];
 
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(&source, b"the first").expect("a file");
         Pack::written_after(&path, &packed, Layout::Kept).expect("the first export");
 
         let whole = fs::read(&path).expect("a pack");
@@ -810,8 +809,6 @@ mod tests {
             Err(Error::Writing { .. })
         ));
         assert_eq!(fs::read(&path).expect("a pack"), whole);
-        assert_eq!(fs::read_dir(&folder).expect("a folder").count(), 2);
-
-        fs::remove_dir_all(&folder).ok();
+        assert_eq!(fs::read_dir(scratch.folder()).expect("a folder").count(), 2);
     }
 }

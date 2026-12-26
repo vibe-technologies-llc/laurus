@@ -66,14 +66,10 @@ mod wires;
 mod withholding;
 mod worn;
 
-use std::{
-    env, fs,
-    path::PathBuf,
-    process,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{env, path::Path};
 
 use laurus_color::ImageDescription;
+use laurus_fuzz::Scratch;
 use laurus_platform::Size;
 use laurus_render::{
     display_for, pattern_into,
@@ -164,16 +160,6 @@ impl Bench {
     }
 }
 
-pub fn scratch() -> PathBuf {
-    static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
-
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "render-{}-{}",
-        process::id(),
-        SCRATCHES.fetch_add(1, Ordering::Relaxed)
-    ));
-
-    fs::create_dir_all(&folder).expect("a scratch folder");
-
-    folder
+pub fn scratch() -> Scratch {
+    Scratch::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "render")
 }
