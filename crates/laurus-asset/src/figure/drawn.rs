@@ -31,6 +31,7 @@ use crate::{
     picture::{Picture, as_png, decoded, size_of_a_picture},
     rig::{PictureOfAPiece, Piece, from_the_back},
     stored::read_whole,
+    tailored::Tailored,
     tidied::Tidied,
 };
 
@@ -325,12 +326,7 @@ impl Sourced for FigureSourced {
             .collect()
     }
 
-    fn made(
-        self,
-        path: &Path,
-        _says: &crate::tailored::Tailored,
-        library: &Library,
-    ) -> Result<(Model, Tidied)> {
+    fn made(self, path: &Path, _says: &Tailored, library: &Library) -> Result<(Model, Tidied)> {
         self.figure
             .made(path.parent().unwrap_or(Path::new("")), path, library)
     }
@@ -461,8 +457,7 @@ impl Figure {
 
         self.tells(&mut told, shape, (&joints, &rows, &stands), material);
 
-        let (mut model, tidied) =
-            told.made(path, &crate::tailored::Tailored::default(), library)?;
+        let (mut model, tidied) = told.made(path, &Tailored::default(), library)?;
 
         let pieces = pieces
             .into_iter()
