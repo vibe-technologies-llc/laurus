@@ -372,7 +372,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **A panel drawn by a project's Slang** (`interface.md`, `materials.md`): dials, sweeps and what dissolves are pictures today. As materials of code are, with the panel's size, its own values and the time.
 - [M] **Letters on the screen in every language** (`interface.md`, *Letters on the screen*): the keyboard for a pad has the letters of English alone, so who writes Arabic, Greek, Russian or an é cannot give their name.
 - [S] **Buttons and lists by pointer, further** (`interface.md`): the bar of a list is not dragged, a button hears no second button of the mouse and no double press, and what scrolls in a panel with round corners stands out of them.
-- [S] **Words, further** (`interface.md`): `laurus words` does not say which keys nothing asks for, nor which letters of a table no font of the project has, which is logged only as one is shown; and words written into a scene are not gathered into a table.
+- [S] **Words, told to an agent in full** (`mcp.md`, `interface.md`): `what_words_lack` says neither which keys nothing asks for nor which letters no font draws, as `laurus words --json` does; and a key only a plugin in Rust asks for is said to be asked for by nothing.
 
 ## Editor
 
