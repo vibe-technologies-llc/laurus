@@ -320,6 +320,15 @@ Floating numbers are prefabs brought and let go (`brought.rs`, `scenes/scripts/h
 - A button that comes to be stood on calls `stands_on(what, button)` on it and its ancestors, once a change, whether or not it
   `tells` anything (`take_what_is_newly_stood_on`). One `Interface` has one stood-on button, so whose menu it is shows by where
   the script sits.
+- **A double press and the second button of the mouse are told by a third thing `told` is handed**, `how`:
+  - `"double"` for the second press in a row of the pointer on one button, within `PRESSED_AGAIN_WITHIN` and
+    `PRESSED_AGAIN_AS_NEAR_AS` as a word is chosen in a field. The first press is told at once, never held back, and a third
+    is a single one again. A script whose `told` takes two hears it as any press.
+  - `"second"` for the second button pressed over a button, which does nothing else: nothing is chosen, ticked, typed in or
+    stood on. A script whose `told` takes two hears nothing of it (`ToldOfAPress`, `HowPressed`). It is read off the events
+    (`has_pressed_second` of `Pointing`, so replays hold it) and not bound, and the game's own bindings hear it as ever.
+  - **Whoever has one button, keys or a pad reaches neither, so a game offers the same another way**: a button of its own,
+    or a list opened from the one stood on.
 - A held way repeats (0.4 s, then 0.09 s; `Going`) by `Clock::passed_outside`, as menus run paused.
 - Nearest the way is by gap beside and ahead, not centres. In `wraps` and `grid` the rows win first: left and right stay in
   the row, up and down take the next row that has a button, however much straighter a farther one stands.
@@ -424,6 +433,14 @@ A field with `lines` over one (secrets have one):
 ## Lists
 
 - A `scrolls` panel clips its inside by arithmetic on corners.
+- **What scrolls is cut by the round corners of its list**, and of the lists that one scrolls in: the triangles are cut
+  against the outline as they are drawn (`is_rounded_by`), faded over a pixel at the arc, with no shader and nothing done
+  where corners are square or nothing reaches one. What is cut away there still answers the pointer.
+- **The bar of a list is dragged by the pointer, and a press beside it goes a page toward it** (`presses_a_bar`); keys and
+  pad go through the list as ever. The platform seam has no touch.
+  - It takes a press over `WIDE_TO_BE_PRESSED_AT_LEAST` (24) across where no button lies under the pointer. Where one does,
+    the button has it, but under the bar as it is drawn, so rows that reach the edge lose nothing that was seen to be theirs.
+  - A bar that is not seen (`opacity` 0 of a list not gone through) takes none. One dragged is drawn wider and whole.
 - The wheel moves the innermost list; button traversal scrolls; **list buttons come before those beside it**; only seen ones are
   pointable.
 - A list without buttons is focused and read to its end; where no button shows it takes keys only with `takes_the_keys`, or a log

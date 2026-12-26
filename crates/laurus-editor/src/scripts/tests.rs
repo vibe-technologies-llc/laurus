@@ -127,7 +127,7 @@ fn at_the_top_hooks_and_verbs_are_offered_and_a_hook_already_written_is_not() {
 
     assert_eq!(
         labels(&scripting, &after_fn, caret),
-        ["told", "touches", "touches"]
+        ["told", "told", "touches", "touches"]
     );
 
     let (inside, caret) = written_into(DOOR, after(DOOR, "swings(opens_by);"), "\n    fin");

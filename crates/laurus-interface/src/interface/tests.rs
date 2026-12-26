@@ -1,5 +1,6 @@
 mod again;
 mod anew;
+mod barred;
 mod kept;
 mod keys;
 mod laying;

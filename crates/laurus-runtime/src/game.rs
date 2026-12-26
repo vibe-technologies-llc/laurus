@@ -1387,6 +1387,7 @@ impl Game {
         PointerHeldBy::release_if_gone(&mut self.world);
         self.world.resource_mut::<Pointing>().has_moved = false;
         self.world.resource_mut::<Pointing>().has_pressed = false;
+        self.world.resource_mut::<Pointing>().has_pressed_second = false;
 
         let strokes = self.world.resource_mut::<Strokes>().take_what_was_made();
         let gestures = self.world.get_resource_or_init::<Gestures>().take();

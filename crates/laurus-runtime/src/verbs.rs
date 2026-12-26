@@ -15,8 +15,9 @@ use laurus_physics::{
 use laurus_platform::Rumble;
 use laurus_scene::{Id, Part, Place, Standing, Value, truly_standing};
 use laurus_script::{
-    Allowance, Call, Gives, Hook, MOST_IN_A_LIST, Refusal, Refuses, Said, Takes, Telling, Told,
-    Verb, any_script_hears_all_of, running_file, script_hears_all_of, scripts_answer_each,
+    Allowance, Call, Gives, Hook, HowPressed, MOST_IN_A_LIST, Refusal, Refuses, Said, Takes,
+    Telling, Told, ToldOfAPress, Verb, any_script_hears_all_of, running_file, script_hears_all_of,
+    scripts_answer_each,
 };
 
 use crate::{
@@ -1235,6 +1236,25 @@ pub fn tells(world: &mut World, to: Entity, what: &str, with_it: Entity) {
             what: what.to_owned(),
             with_it: Said::Entity(with_it),
         });
+    }
+}
+
+pub fn tells_a_press_and_all_above(world: &mut World, entity: Entity, what: &str, how: HowPressed) {
+    if what.is_empty() {
+        return;
+    }
+
+    let mut to = Some(entity);
+
+    while let Some(one) = to {
+        let telling = Telling {
+            to: one,
+            what: what.to_owned(),
+            with_it: Said::Entity(entity),
+        };
+
+        world.resource_mut::<ToldOfAPress>().0.push((telling, how));
+        to = world.get::<ChildOf>(one).map(ChildOf::parent);
     }
 }
 

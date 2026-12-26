@@ -1,3 +1,4 @@
+mod bars;
 mod beside;
 mod carried;
 mod choosing;
@@ -29,6 +30,7 @@ use bevy_ecs::{
 use laurus_scene::{EvenAtRest, Id, Part, Parts};
 
 use self::{
+    bars::Barred,
     beside::{Hung, Raised, Rests},
     carried::Carried,
     choosing::Offered,
@@ -152,6 +154,7 @@ pub struct Interface {
     over: Option<Entity>,
     typing: Option<Typing>,
     dragging: Option<Entity>,
+    barred: Option<Barred>,
     pressed: Option<Pressed>,
     held: Option<Held>,
     kept: Vec<Kept>,
@@ -272,6 +275,7 @@ struct Within {
     cut: Option<Rect>,
     list: Option<usize>,
     above: Option<usize>,
+    rounded_by: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -958,7 +962,7 @@ impl Interface {
     }
 
     pub const fn is_dragged(&self) -> bool {
-        self.dragging.is_some() || self.carried.is_some()
+        self.dragging.is_some() || self.barred.is_some() || self.carried.is_some()
     }
 
     pub const fn over(&self) -> Option<Entity> {
@@ -1091,6 +1095,7 @@ impl Interface {
                         over: self.over,
                         held: self.held.map(|held| held.of),
                         typing: self.typing.as_ref(),
+                        barred: self.barred.map(|barred| barred.of),
                         takes,
                     },
                     ink,
@@ -1134,6 +1139,7 @@ struct Hands<'a> {
     over: Option<Entity>,
     held: Option<Entity>,
     typing: Option<&'a Typing>,
+    barred: Option<Entity>,
     takes: Option<bool>,
 }
 
@@ -1390,6 +1396,14 @@ impl Laid {
             || rect.at[1] + rect.size[1] + highest_it_writes < cut.at[1]
     }
 
+    fn outlines_from(&self, list: Option<usize>) -> impl Iterator<Item = (Rect, f32)> {
+        std::iter::successors(list, |list| self.within[*list].rounded_by).map(|list| {
+            let round = self.scales[list].pixels(self.shown[list].panel.round);
+
+            (self.rects[list], round)
+        })
+    }
+
     fn lacks_a_ground(&self, block: usize) -> bool {
         let is_seen_through: f32 = self
             .itself_and_above(block)
@@ -1532,6 +1546,7 @@ impl Pen {
 
             into.stands(under.ahead);
             into.is_cut_to(laid.within[*block].cut);
+            into.is_rounded_by(laid.outlines_from(laid.within[*block].rounded_by));
 
             if !*closes {
                 self.casts_a_shadow(&shown.panel, (rect, scale), ink, into)?;
@@ -1542,7 +1557,9 @@ impl Pen {
             }
 
             if *closes {
-                self.draws_how_far(laid, *block, Some(shown.of) == over, ink, into)?;
+                let is_gone_through = [over, hands.barred].contains(&Some(shown.of));
+
+                self.draws_how_far(laid, *block, is_gone_through, ink, into)?;
 
                 continue;
             }
@@ -1714,53 +1731,20 @@ impl Pen {
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        let Some((scrolled, scrolls)) = laid
-            .scrolled
-            .get(&block)
-            .filter(|scrolled| scrolled.most > 0.0)
+        let thick = laid.thick_of_a_bar(block, is_gone_through);
+        let Some((bar, scrolls)) = laid
+            .thumb_of(block, thick)
             .zip(laid.shown[block].scrolls.as_ref())
         else {
             return Ok(());
         };
-
-        let Scrolled {
-            inside,
-            along,
-            at,
-            most,
-        } = *scrolled;
-        let across = 1 - along;
-        let (wide, opacity) = if is_gone_through {
-            (WIDTH_OF_A_BAR * WIDER_WHERE_IT_IS_GONE_THROUGH, 1.0)
+        let opacity = if is_gone_through {
+            1.0
         } else {
-            (WIDTH_OF_A_BAR, scrolls.opacity)
-        };
-        let thick = laid.scales[block].pixels(wide).max(1.0);
-        let outer = &laid.rects[block];
-
-        let room = inside.size[along];
-        let long = (room * room / (room + most)).max(thick).min(room);
-
-        let mut bar = Rect::default();
-
-        let gone = if along == 0 && laid.mirrors[block] {
-            1.0 - at / most
-        } else {
-            at / most
+            scrolls.opacity
         };
 
-        bar.at[along] = inside.at[along] + (room - long) * gone;
-
-        let stands_at_its_start = across == 0 && laid.mirrors[block];
-
-        bar.at[across] = if stands_at_its_start {
-            outer.at[across]
-        } else {
-            outer.at[across] + outer.size[across] - thick
-        };
-        bar.size[along] = long;
-        bar.size[across] = thick;
-
+        into.is_rounded_by(laid.outlines_from(Some(block)));
         into.rounded(
             &bar,
             thick / 2.0,

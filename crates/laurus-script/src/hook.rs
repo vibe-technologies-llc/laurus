@@ -29,6 +29,12 @@ const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
 const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const OTHER_AND_BLOW: &[(&str, Takes)] = &[("other", Takes::Entity), ("blow", Takes::Table)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
+const WHAT_AND_WITH_IT: &[(&str, Takes)] = &[("what", Takes::Text), ("with_it", Takes::Anything)];
+const WHAT_WITH_IT_AND_HOW: &[(&str, Takes)] = &[
+    ("what", Takes::Text),
+    ("with_it", Takes::Anything),
+    ("how", Takes::Anything),
+];
 
 impl Hook {
     pub const ALL: [Self; 21] = [
@@ -88,7 +94,7 @@ impl Hook {
             Self::Leads => &[("player", Takes::Number), ("seconds", Takes::Number)],
             Self::Touches => OTHER_AND_BLOW,
             Self::LetsGo => OTHER,
-            Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
+            Self::Told => WHAT_WITH_IT_AND_HOW,
             Self::Joins | Self::Leaves => PLAYER,
             Self::Ends => &[("what", Takes::Entity)],
             Self::TurnsTo => &[("state", Takes::Text)],
@@ -110,6 +116,7 @@ impl Hook {
     pub fn shapes(self) -> Vec<&'static [(&'static str, Takes)]> {
         match self {
             Self::Touches => vec![OTHER, OTHER_AND_BLOW],
+            Self::Told => vec![WHAT_AND_WITH_IT, WHAT_WITH_IT_AND_HOW],
             _ => vec![self.takes()],
         }
     }
@@ -152,7 +159,7 @@ impl Hook {
             Self::LetsGo => "Called when a solid of the entity stops touching another's.",
 
             Self::Told => {
-                "Called with what tell or after said, and what came with it, or () when nothing did."
+                "Called with what tell, after or a button said, and what came with it, or () when nothing did; one that also takes how is handed \"double\" for a button pressed twice in a row by the pointer and \"second\" for the second button of the mouse pressed on one, which is told to no other, and () otherwise."
             }
 
             Self::Joins => {
@@ -231,7 +238,7 @@ impl Hook {
             Self::LetsGo => "fn lets_go(other) {\n    print(`no longer on ${other.id}`);\n}",
 
             Self::Told => {
-                "fn told(what, with_it) {\n    if what == \"open\" {\n        me.place.bearing = 90.0;\n    }\n}"
+                "fn told(what, with_it, how) {\n    if how == \"second\" {\n        print(`more about ${what}`);\n    } else if what == \"open\" {\n        me.place.bearing = 90.0;\n    }\n}"
             }
 
             Self::Joins => "fn joins(player) {\n    print(`player ${player} joins`);\n}",

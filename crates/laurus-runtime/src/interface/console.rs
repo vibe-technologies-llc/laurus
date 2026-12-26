@@ -583,6 +583,7 @@ impl Console {
 
             pointing.words_are_larger_by = larger;
             pointing.has_moved = false;
+            pointing.has_pressed_second = false;
             pointing.hears(events, world_in);
         }
 
@@ -677,6 +678,7 @@ impl Console {
                     world,
                     interface: &mut interface,
                     chosen: Vec::new(),
+                    pressed_twice: None,
                 };
 
                 hearing.the_pointer(&asked, &pointing);

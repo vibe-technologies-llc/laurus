@@ -99,6 +99,7 @@ impl GoesBy {
             opened: _,
             rests: _,
             dragging: _,
+            barred: _,
 
             backs_its_words: _,
             stands: _,
@@ -609,7 +610,10 @@ impl Interface {
             opened: &self.opened,
             looked_at: &self.looked_at,
             rests: self.rests.while_nothing_is_done(
-                self.carried.is_some() || self.dragging.is_some() || self.typing.is_some(),
+                self.carried.is_some()
+                    || self.dragging.is_some()
+                    || self.barred.is_some()
+                    || self.typing.is_some(),
             ),
         }
         .raised(
@@ -1167,6 +1171,7 @@ fn within(
         if lifted == Some(*block) {
             within[*block].cut = None;
             within[*block].list = None;
+            within[*block].rounded_by = None;
         }
 
         let own = within[*block];
@@ -1176,11 +1181,13 @@ fn within(
                 cut: Some(scrolled.inside.cut_to(own.cut.as_ref())),
                 list: Some(*block),
                 above: Some(*block),
+                rounded_by: Some(*block),
             },
             None if raised.contains(block) => Within {
                 cut: Some(rects[*block]),
                 list: None,
                 above: Some(*block),
+                rounded_by: None,
             },
             None => Within {
                 above: Some(*block),

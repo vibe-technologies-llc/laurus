@@ -27,6 +27,7 @@ use crate::{
 
 mod letters;
 mod menus;
+mod pointing;
 
 const WORLD_IN: Area = Area {
     at: [0, 0],

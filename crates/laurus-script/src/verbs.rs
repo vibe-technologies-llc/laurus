@@ -329,6 +329,24 @@ pub struct Telling {
 #[derive(Debug, Default, Resource)]
 pub struct Told(pub Vec<Telling>);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HowPressed {
+    Twice,
+    BySecondButton,
+}
+
+impl HowPressed {
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Twice => "double",
+            Self::BySecondButton => "second",
+        }
+    }
+}
+
+#[derive(Debug, Default, Resource)]
+pub struct ToldOfAPress(pub Vec<(Telling, HowPressed)>);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Waiting {
     pub when: f64,

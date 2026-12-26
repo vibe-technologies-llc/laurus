@@ -1510,6 +1510,7 @@ impl Menu {
     ) -> bool {
         self.follows_who_talks(stage);
         self.pointing.has_moved = false;
+        self.pointing.has_pressed_second = false;
         self.pointing.hears(events, area);
 
         if self.naming.is_some() {
@@ -1567,6 +1568,7 @@ impl Menu {
                         world,
                         interface: &mut interface,
                         chosen: Vec::new(),
+                        pressed_twice: None,
                     };
 
                     hearing.the_pointer(&asked, &self.pointing);

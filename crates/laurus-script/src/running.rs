@@ -39,7 +39,7 @@ use crate::{
         Handle, Host, Shared, Taken, counts_operations, engine, given, is_halted_by, said, weight,
     },
     verb::Verb,
-    verbs::{Dice, Later, Told, VERBS, Waiting},
+    verbs::{Dice, HowPressed, Later, Telling, Told, ToldOfAPress, VERBS, Waiting},
 };
 
 const MOST_BYTES_KEPT: usize = 1 << 18;
@@ -1133,6 +1133,10 @@ fn what_waits_at_rest_waits_longer(world: &mut World) {
     });
 }
 
+fn heard_as(telling: Telling, how: Said) -> Vec<Said> {
+    vec![Said::Text(telling.what), telling.with_it, how]
+}
+
 pub fn scripts_hear(world: &mut World) {
     what_waits_at_rest_waits_longer(world);
 
@@ -1154,12 +1158,26 @@ pub fn scripts_hear(world: &mut World) {
     world.resource_mut::<Later>().waiting.extend(again);
 
     let told = mem::take(&mut world.resource_mut::<Told>().0);
-    let all = due
+    let presses = mem::take(&mut world.resource_mut::<ToldOfAPress>().0);
+
+    let mut all: Vec<(Entity, Vec<Said>)> = due
         .into_iter()
         .map(|waiting| waiting.telling)
         .chain(told)
-        .map(|telling| (telling.to, vec![Said::Text(telling.what), telling.with_it]))
+        .map(|telling| (telling.to, heard_as(telling, Said::Nothing)))
         .collect();
+
+    for (telling, how) in presses {
+        if how == HowPressed::BySecondButton && !script_hears_all_of(world, telling.to, Hook::Told)
+        {
+            continue;
+        }
+
+        all.push((
+            telling.to,
+            heard_as(telling, Said::Text(how.said().to_owned())),
+        ));
+    }
 
     answers(world, Hook::Told, all);
 }
@@ -1168,6 +1186,7 @@ pub fn scripts_are_known(world: &mut World) {
     world.init_resource::<Scripts>();
     world.init_resource::<Faults>();
     world.init_resource::<Told>();
+    world.init_resource::<ToldOfAPress>();
     world.init_resource::<Later>();
     world.init_resource::<Dice>();
 }

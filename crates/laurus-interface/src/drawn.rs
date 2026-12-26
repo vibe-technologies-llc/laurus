@@ -1,3 +1,5 @@
+use std::f32::consts::FRAC_PI_2;
+
 use bevy_ecs::entity::Entity;
 
 use crate::{
@@ -37,6 +39,14 @@ pub struct Drawn {
     pub runs: Vec<Run>,
     ahead: Option<f32>,
     cut: Option<Rect>,
+    rounded_by: Vec<Rounding>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rounding {
+    from: [f32; 2],
+    to: [f32; 2],
+    radius: f32,
 }
 
 const TURNED_OVER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [true, true]];
@@ -48,10 +58,20 @@ impl Drawn {
         self.runs.clear();
         self.ahead = None;
         self.cut = None;
+        self.rounded_by.clear();
     }
 
     pub const fn is_cut_to(&mut self, cut: Option<Rect>) {
         self.cut = cut;
+    }
+
+    pub fn is_rounded_by(&mut self, outlines: impl IntoIterator<Item = (Rect, f32)>) {
+        self.rounded_by.clear();
+        self.rounded_by.extend(
+            outlines
+                .into_iter()
+                .filter_map(|(rect, round)| Rounding::of(&rect, round)),
+        );
     }
 
     pub const fn stands(&mut self, ahead: Option<f32>) {
@@ -107,6 +127,30 @@ impl Drawn {
     }
 
     fn fan(&mut self, from: Source, around: &[Pinned]) {
+        if !self
+            .rounded_by
+            .iter()
+            .any(|rounding| rounding.has_a_corner_under(around))
+        {
+            return self.fan_as_it_is(from, around);
+        }
+
+        let pieces = self
+            .rounded_by
+            .iter()
+            .fold(vec![around.to_vec()], |pieces, rounding| {
+                pieces
+                    .into_iter()
+                    .flat_map(|piece| rounding.cuts(piece))
+                    .collect()
+            });
+
+        for piece in pieces {
+            self.fan_as_it_is(from, &piece);
+        }
+    }
+
+    fn fan_as_it_is(&mut self, from: Source, around: &[Pinned]) {
         let triangles = around.len().saturating_sub(2) as u32;
 
         if triangles == 0 {
@@ -268,6 +312,20 @@ impl Drawn {
         let Some((at, within)) = cut_to(self.cut.as_ref(), at, within) else {
             return;
         };
+
+        let around = [[0, 0], [1, 0], [1, 1], [0, 1]].map(|[x, y]: [usize; 2]| Pinned {
+            at: [at[x][0], at[y][1]],
+            within: [within[x][0], within[y][1]],
+            colour,
+        });
+
+        if self
+            .rounded_by
+            .iter()
+            .any(|rounding| rounding.has_a_corner_under(&around))
+        {
+            return self.fan(from, &around);
+        }
 
         self.run(from).indices += 6;
 
@@ -558,6 +616,10 @@ type Ends = [[f32; 2]; 2];
 
 const CLEAR: [f32; 4] = [0.0; 4];
 const HALF_A_PIXEL: f32 = 0.5;
+const PIXELS_A_STEP_OF_A_CORNER: f32 = 4.0;
+const FEWEST_STEPS_OF_A_CORNER: usize = 2;
+const MOST_STEPS_OF_A_CORNER: usize = 32;
+const LEAST_AREA_DRAWN_TWICE_OVER: f32 = 1e-3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pinned {
@@ -614,6 +676,146 @@ fn around_cut_to(cut: Option<&Rect>, around: Vec<Pinned>) -> Vec<Pinned> {
     sides.fold(around, |around, (axis, sign, least)| {
         kept_where(around, |pinned| pinned.at[axis] * sign - least)
     })
+}
+
+impl Rounding {
+    fn of(rect: &Rect, round: f32) -> Option<Self> {
+        let from = rect.at.map(f32::round);
+        let to = [0, 1].map(|axis| (rect.at[axis] + rect.size[axis]).round());
+
+        let radius = corner_radius(round, [0, 1].map(|axis| to[axis] - from[axis]));
+
+        (radius >= 1.0).then_some(Self { from, to, radius })
+    }
+
+    fn has_a_corner_under(&self, around: &[Pinned]) -> bool {
+        let reach = self.radius;
+        let [least, most] = [f32::min, f32::max].map(|farther| {
+            around
+                .iter()
+                .map(|pinned| pinned.at)
+                .reduce(|one, other| [0, 1].map(|axis| farther(one[axis], other[axis])))
+                .unwrap_or_default()
+        });
+
+        let reaches_an_end = |axis: usize| {
+            least[axis] < self.from[axis] + reach || most[axis] > self.to[axis] - reach
+        };
+
+        reaches_an_end(0) && reaches_an_end(1)
+    }
+
+    fn cuts(&self, piece: Vec<Pinned>) -> Vec<Vec<Pinned>> {
+        if !self.has_a_corner_under(&piece) {
+            return vec![piece];
+        }
+
+        let low = [0, 1].map(|axis| self.from[axis] + self.radius);
+        let high = [0, 1].map(|axis| self.to[axis] - self.radius);
+
+        let between = |piece: Vec<Pinned>, axis: usize| {
+            let past_the_first = kept_where(piece, |pinned| pinned.at[axis] - low[axis]);
+
+            kept_where(past_the_first, |pinned| high[axis] - pinned.at[axis])
+        };
+        let mut pieces = vec![
+            between(piece.clone(), 0),
+            between(kept_where(piece.clone(), |pinned| low[0] - pinned.at[0]), 1),
+            between(
+                kept_where(piece.clone(), |pinned| pinned.at[0] - high[0]),
+                1,
+            ),
+        ];
+
+        let corners = [
+            ([low[0], low[1]], [-1.0, -1.0]),
+            ([high[0], low[1]], [1.0, -1.0]),
+            ([high[0], high[1]], [1.0, 1.0]),
+            ([low[0], high[1]], [-1.0, 1.0]),
+        ];
+
+        for (middle, outward) in corners {
+            let beyond = [0, 1].into_iter().fold(piece.clone(), |piece, axis| {
+                kept_where(piece, |pinned| {
+                    (pinned.at[axis] - middle[axis]) * outward[axis]
+                })
+            });
+
+            if covers_nothing(&beyond) {
+                continue;
+            }
+
+            self.cuts_a_corner(&beyond, (middle, outward), &mut pieces);
+        }
+
+        pieces.retain(|piece| !covers_nothing(piece));
+        pieces
+    }
+
+    fn cuts_a_corner(
+        &self,
+        beyond: &[Pinned],
+        (middle, outward): ([f32; 2], [f32; 2]),
+        into: &mut Vec<Vec<Pinned>>,
+    ) {
+        let steps = ((FRAC_PI_2 * self.radius / PIXELS_A_STEP_OF_A_CORNER).ceil() as usize)
+            .clamp(FEWEST_STEPS_OF_A_CORNER, MOST_STEPS_OF_A_CORNER);
+        let turn = FRAC_PI_2 / steps as f32;
+
+        let toward = |angle: f32| {
+            let (down, across) = angle.sin_cos();
+
+            [across * outward[0], down * outward[1]]
+        };
+        let at = |step: usize, reach: f32| {
+            let way = toward(turn * step as f32);
+
+            [0, 1].map(|axis| middle[axis] + way[axis] * reach)
+        };
+        let [inner, outer] = [self.radius - HALF_A_PIXEL, self.radius + HALF_A_PIXEL];
+
+        let core: Vec<[f32; 2]> = std::iter::once(middle)
+            .chain((0..=steps).map(|step| at(step, inner)))
+            .collect();
+
+        into.push(kept_within(beyond.to_vec(), &core));
+
+        for step in 0..steps {
+            let edge = [
+                at(step, inner),
+                at(step, outer),
+                at(step + 1, outer),
+                at(step + 1, inner),
+            ];
+            let way = toward(turn * (step as f32 + 0.5));
+            let shortened = (turn / 2.0).cos();
+
+            let covered = |at: [f32; 2]| {
+                let out = (at[0] - middle[0]) * way[0] + (at[1] - middle[1]) * way[1];
+
+                (outer - out / shortened).clamp(0.0, 1.0)
+            };
+            let faded = kept_within(beyond.to_vec(), &edge)
+                .into_iter()
+                .map(|pinned| Pinned {
+                    colour: pinned.colour.map(|part| part * covered(pinned.at)),
+                    ..pinned
+                })
+                .collect();
+
+            into.push(faded);
+        }
+    }
+}
+
+fn covers_nothing(around: &[Pinned]) -> bool {
+    let doubled: f32 = around
+        .iter()
+        .zip(around.iter().cycle().skip(1))
+        .map(|(one, next)| one.at[0] * next.at[1] - next.at[0] * one.at[1])
+        .sum();
+
+    around.len() < 3 || doubled.abs() < LEAST_AREA_DRAWN_TWICE_OVER
 }
 
 fn kept_within(around: Vec<Pinned>, region: &[[f32; 2]]) -> Vec<Pinned> {
@@ -707,6 +909,8 @@ fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::PI;
+
     use super::{Drawn, Source, cut_to};
     use crate::{
         laid::Rect,
@@ -817,6 +1021,75 @@ mod tests {
         }));
 
         assert!(nothing.indices.is_empty() && nothing.runs.is_empty());
+    }
+
+    fn a_panel_cut_by_round_corners(round: f32) -> Drawn {
+        let mut sheet = Sheet::default();
+        let mut drawn = Drawn::default();
+        let outline = Rect {
+            at: [10.0, 20.0],
+            size: [100.0, 60.0],
+        };
+
+        drawn.is_rounded_by([(outline, round)]);
+        drawn
+            .rounded(&outline, 0.0, [1.0; 4], &mut sheet)
+            .expect("room");
+
+        drawn
+    }
+
+    #[test]
+    fn what_is_cut_by_round_corners_lies_within_them_and_covers_them_once() {
+        let round = 24.0;
+        let drawn = a_panel_cut_by_round_corners(round);
+
+        let beyond_the_middle_of_a_corner = |at: [f32; 2]| {
+            let [x, y] = [0, 1].map(|axis| {
+                let [from, to] = [[10.0, 20.0], [110.0, 80.0]].map(|end: [f32; 2]| end[axis]);
+
+                (from + round - at[axis])
+                    .max(at[axis] - (to - round))
+                    .max(0.0)
+            });
+
+            x.hypot(y)
+        };
+
+        for corner in &drawn.corners {
+            let far = beyond_the_middle_of_a_corner(corner.at);
+
+            assert!(far <= round + 0.501, "{far}");
+            assert!(corner.colour[3] == 1.0 || far >= round - 0.6, "{far}");
+        }
+
+        let covered: f32 = drawn
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|triangle| {
+                let [one, two, three] = triangle.map(|index| drawn.corners[index as usize]);
+
+                let [ahead, aside] =
+                    [two, three].map(|to| [0, 1].map(|axis| to.at[axis] - one.at[axis]));
+
+                let area = (ahead[0] * aside[1] - ahead[1] * aside[0]).abs() / 2.0;
+
+                area * (one.colour[3] + two.colour[3] + three.colour[3]) / 3.0
+            })
+            .sum();
+        let exactly = 6000.0 - (4.0 - PI) * round * round;
+
+        assert!((covered - exactly).abs() < 10.0, "{covered} of {exactly}");
+    }
+
+    #[test]
+    fn square_corners_cut_nothing() {
+        let drawn = a_panel_cut_by_round_corners(0.0);
+
+        assert_eq!(drawn.corners.len(), 4);
+        assert_eq!(drawn.indices.len(), 6);
     }
 
     #[test]

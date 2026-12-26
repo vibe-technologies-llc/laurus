@@ -21,6 +21,8 @@ fn each_frame(seconds) { if pressed("open") { me.place.bearing = opens_by; } }
   `sets_down`, `would_take`, `finishes`; `laurus scripting` prints them). `would_take` is asked of the nearest script that has it (`script_is_asked`); the
   others are called on all (`scripts_answer_each`). A hook with the wrong arity is an error, not silence, as rhai finds by name
   and arity.
+- **`told` is written `(what, with_it)` or `(what, with_it, how)`** (`Hook::shapes`), `how` being `()` but for a button
+  pressed twice or by the second button of the mouse (`interface.md`, *Buttons*).
 - **`touches` is written `(other)` or `(other, blow)`** (`Hook::shapes`); with both, the fuller alone is called. `blow` is a table of
   `at`, `made_of` (what `other` sounds like there), `facing` (out of `other` toward `me`), `speed` and `push`, each left out where
   there is none: a sensor says `at` and `made_of` alone.

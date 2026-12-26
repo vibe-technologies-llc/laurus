@@ -334,7 +334,7 @@ impl Interface {
         }
     }
 
-    fn scrolls_by(&self, world: &mut World, list: usize, pixels: f32) -> bool {
+    pub(super) fn scrolls_by(&self, world: &mut World, list: usize, pixels: f32) -> bool {
         let Some(scrolled) = self.laid.scrolled.get(&list) else {
             return false;
         };
@@ -515,6 +515,23 @@ impl Interface {
         None
     }
 
+    pub fn is_pressed_twice(&self, of: Entity) -> bool {
+        self.pressed
+            .is_some_and(|pressed| pressed.of == of && pressed.times == 2)
+    }
+
+    pub fn presses_by_the_second_button(&self, at: [f32; 2]) -> Option<Entity> {
+        if self.carried.is_some() {
+            return None;
+        }
+
+        self.buttons
+            .iter()
+            .rev()
+            .find(|button| button.is_at(at))
+            .map(|button| button.of)
+    }
+
     pub(super) fn page(&mut self, world: &World, of: Entity) -> Option<Page> {
         let block = self.reachable(of)?.block;
         let field = world.get::<Field>(of)?;
@@ -629,6 +646,12 @@ impl Interface {
     }
 
     pub fn drags(&mut self, world: &mut World, at: [f32; 2]) -> Option<Entity> {
+        if self.barred.is_some() {
+            self.drags_the_bar(world, at);
+
+            return None;
+        }
+
         if self.carried.is_some() {
             self.points_at(Some(at));
 
@@ -685,6 +708,10 @@ impl Interface {
 
     pub fn lets_go(&mut self, world: &mut World) -> Option<Entity> {
         self.held = self.held.filter(|held| held.by_the_keys);
+
+        if self.barred.take().is_some() {
+            return None;
+        }
 
         if self.is_carried_by_a_held_pointer() {
             self.is_set_down(self.over);

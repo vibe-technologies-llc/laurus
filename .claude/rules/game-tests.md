@@ -109,8 +109,8 @@ fn the_gate_opens() {
 - `plays` runs one through; `begin_tape` returns at once, waits cut at its moments.
 - `--tape <file>` records from a window (`Deck`), ending where the first scene is left.
 - `laurus film --tape` draws one as a film (`filming.md`). An agent's `play` makes one of its hands (`mcp.md`).
-- Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, other
-  players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
+- Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, the
+  second button of the mouse, that a press was a double one, other players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
 
 ## Beside one another
 
