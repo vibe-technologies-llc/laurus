@@ -100,12 +100,26 @@ impl Piece {
         }
     }
 
-    pub(crate) fn strand(&self, from: u64, turns: (u64, bool), gain: f32) -> Option<Strand> {
+    pub(crate) fn strand(
+        &self,
+        from: u64,
+        turns: (u64, bool, u64, u64),
+        gain: f32,
+    ) -> Option<Strand> {
         let Form { rate, channels } = self.form();
 
         let holds = match self {
             Self::Clip(clip) => Holds::Clip(clip.clone()),
-            Self::Reel(reel) => Holds::Poured(reel.pours(from, turns)?),
+
+            Self::Reel(reel) => {
+                let turns_for_reader = if turns.2 == 0 && turns.3 == turns.0 {
+                    (turns.0, turns.1, 0, 0)
+                } else {
+                    turns
+                };
+
+                Holds::Poured(reel.pours(from, turns_for_reader)?)
+            }
         };
 
         Some(Strand::of(holds, (rate, channels), turns, gain))

@@ -44,6 +44,8 @@ pub struct Strand {
     channels: usize,
     turns_at: u64,
     loops: bool,
+    loop_from: u64,
+    loop_to: u64,
     gain: f32,
     wanted: f32,
     by_a_frame: f32,
@@ -142,7 +144,7 @@ impl Strand {
     pub const fn of(
         holds: Holds,
         (rate, channels): (u32, usize),
-        (turns_at, loops): (u64, bool),
+        (turns_at, loops, loop_from, loop_to): (u64, bool, u64, u64),
         gain: f32,
     ) -> Self {
         Self {
@@ -151,6 +153,8 @@ impl Strand {
             channels,
             turns_at,
             loops,
+            loop_from,
+            loop_to,
             gain,
             wanted: gain,
             by_a_frame: LEAST_FADE_A_FRAME,
@@ -204,7 +208,11 @@ impl Strand {
             return [0.0; 2];
         };
         let frame = if self.loops {
-            frame % self.turns_at
+            if self.loop_to > self.loop_from && frame >= self.loop_to {
+                self.loop_from + (frame - self.loop_to) % (self.loop_to - self.loop_from)
+            } else {
+                frame % self.turns_at
+            }
         } else {
             frame
         };

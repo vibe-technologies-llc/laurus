@@ -47,6 +47,7 @@ pub struct Flow {
     from: f64,
     passed: u64,
     wraps_at: Option<f64>,
+    wraps_from: Option<f64>,
     has_begun: bool,
     past_the_end: usize,
     live: Option<Eased>,
@@ -62,6 +63,8 @@ struct Flowing {
     form: Form,
     loops: bool,
     turns_at: Option<u64>,
+    loop_from: Option<f64>,
+    loop_to: Option<f64>,
     into: Producer<f32>,
 }
 
@@ -121,9 +124,21 @@ impl Reel {
         (self.lasts.as_secs_f64() * f64::from(self.form.rate)).round() as u64
     }
 
-    pub(crate) fn pours(&self, from: u64, (turns_at, loops): (u64, bool)) -> Option<Poured> {
+    pub(crate) fn pours(
+        &self,
+        from: u64,
+        (turns_at, loops, loop_from, loop_to): (u64, bool, u64, u64),
+    ) -> Option<Poured> {
         let seconds = from as f64 / f64::from(self.form.rate);
-        let (samples, has_ended) = self.read_ahead(seconds, loops, Some(turns_at))?;
+        let (samples, has_ended) = self.read_ahead(
+            seconds,
+            loops,
+            Some(turns_at),
+            (loop_from < loop_to).then_some((
+                loop_from as f64 / f64::from(self.form.rate),
+                loop_to as f64 / f64::from(self.form.rate),
+            )),
+        )?;
 
         Some(Poured::from_frame(
             from,
@@ -138,6 +153,7 @@ impl Reel {
         from: f64,
         loops: bool,
         turns_at: Option<u64>,
+        loop_bounds: Option<(f64, f64)>,
     ) -> Option<(Consumer<f32>, Arc<AtomicBool>)> {
         let Form { rate, channels } = self.form;
 
@@ -155,6 +171,8 @@ impl Reel {
                     form,
                     loops,
                     turns_at,
+                    loop_from: loop_bounds.map(|(from, _)| from),
+                    loop_to: loop_bounds.map(|(_, to)| to),
                     into,
                 }
                 .from(from)
@@ -177,7 +195,7 @@ impl Reel {
     }
 
     pub(crate) fn flows(&self, from: f64, loops: bool) -> Option<Flow> {
-        let (samples, has_ended) = self.read_ahead(from, loops, None)?;
+        let (samples, has_ended) = self.read_ahead(from, loops, None, None)?;
 
         Some(Flow {
             samples,
@@ -188,6 +206,7 @@ impl Reel {
             from: from.max(0.0),
             passed: 0,
             wraps_at: loops.then_some(self.lasts.as_secs_f64()),
+            wraps_from: loops.then_some(0.0),
             has_begun: false,
             past_the_end: 0,
             live: None,
@@ -233,9 +252,17 @@ impl Flowing {
     }
 
     fn left_of(&self, seconds: f64) -> u64 {
-        self.turns_at.map_or(u64::MAX, |turns_at| {
-            turns_at.saturating_sub((seconds * f64::from(self.form.rate)).round() as u64)
-        })
+        self.loop_to.map_or_else(
+            || {
+                self.turns_at.map_or(u64::MAX, |turns_at| {
+                    turns_at.saturating_sub((seconds * f64::from(self.form.rate)).round() as u64)
+                })
+            },
+            |loop_to| {
+                ((loop_to * f64::from(self.form.rate)).round() as u64)
+                    .saturating_sub((seconds * f64::from(self.form.rate)).round() as u64)
+            },
+        )
     }
 
     fn gives_silence(&mut self, frames: u64) -> bool {
@@ -290,7 +317,7 @@ impl Flowing {
                 has_given |= frames > 0;
             }
 
-            if self.turns_at.is_some() && !self.gives_silence(left) {
+            if self.turns_at.is_some() && self.loop_to.is_none() && !self.gives_silence(left) {
                 return Ok(());
             }
 
@@ -298,7 +325,7 @@ impl Flowing {
                 return Ok(());
             }
 
-            from = 0.0;
+            from = self.loop_from.unwrap_or(0.0);
             self.decoding.seek(from)?;
         }
     }
@@ -318,6 +345,7 @@ impl Flow {
             from: 0.0,
             passed: 0,
             wraps_at: None,
+            wraps_from: None,
             has_begun: false,
             past_the_end: 0,
             live: Some(Eased {
@@ -346,8 +374,12 @@ impl Flow {
     pub fn seconds(&self) -> Option<f64> {
         let seconds = self.from + (self.passed as f64 + self.share) / f64::from(self.form.rate);
 
-        self.has_begun
-            .then(|| self.wraps_at.map_or(seconds, |lasts| seconds % lasts))
+        self.has_begun.then(|| {
+            self.wraps_at.map_or(seconds, |lasts| {
+                self.wraps_from.unwrap_or(0.0)
+                    + (seconds - self.wraps_from.unwrap_or(0.0)).rem_euclid(lasts)
+            })
+        })
     }
 
     pub fn has_read_enough(&self) -> bool {

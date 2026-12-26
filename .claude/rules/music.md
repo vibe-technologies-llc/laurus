@@ -24,6 +24,12 @@ and how loud (`Playing`); the mixer (`sound.md`) alone picks the sample.
   `gives_way` while it sounds and is not leaving.
 - A layer may be sung in a language (`sound.md`, *In the language that is spoken*); its length must match within 20 ms
   or it is left out.
+- **`loops_from` and `loops_to` are seconds**: zero means the beginning or the end of the longest layer. A looping piece
+  plays its beginning once, then goes round between those sample boundaries. Layers use the same boundary, including
+  streamed layers. A range shorter than 0.1 seconds, backwards, or past the end is replaced by the whole piece and said once.
+- **A `meter` part hangs from the music** with `bar` counted from 1, `tempo` and `beats`. The music holds until its first
+  part. Parts are ordered by bar and entity id, bounded by `MOST_METER_CHANGES`, and are copied before a score reaches the
+  sound thread.
 - An edited world is silent.
 
 ## Into the next scene
@@ -37,6 +43,8 @@ and how loud (`Playing`); the mixer (`sound.md`) alone picks the sample.
 ## In step
 
 - **All layers of a `Score` are read at one `Place` and summed in integers**, so none drifts.
+- A score keeps its fixed meter map and loop sample bounds in the performed value. The sound callback changes a place at a
+  loop boundary without allocating, freeing or waiting.
 - A piece is as long as its longest layer. Another rate is `Error::OutOfStep`, past `MOST_LAYERS`
   `Error::TooManyLayers`; said once, the rest play.
 - **A late layer is silent and never holds the others**: it fades out, drops what it missed and fades back in step.

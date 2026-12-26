@@ -53,7 +53,7 @@ pub use crate::{
         Bands, Bent, Ears, Heard, Losses, MOST_REFLECTIONS, Mirrored, Parted, Reflection,
         SOUND_GOES, SOUND_GOES_IN_WATER, Sounding,
     },
-    meter::{Beat, Meter, When},
+    meter::{Beat, MOST_METER_CHANGES, Meter, MeterChange, When},
     mixer::{HeardThrough, Mixer},
     mouth::{LiveMouthing, Mouth, Mouthing},
     score::{Enters, From, MOST_LAYERS, Score},

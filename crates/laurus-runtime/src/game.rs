@@ -525,6 +525,7 @@ impl Default for Game {
                 .with::<Engine>()
                 .with::<Music>()
                 .with::<Layer>()
+                .with::<music::MeterChangePart>()
                 .with::<Storm>()
                 .with::<Video>()
                 .with::<Motion>()

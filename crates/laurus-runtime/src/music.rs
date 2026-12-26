@@ -4,8 +4,10 @@ mod unheard;
 
 use std::{collections::BTreeMap, mem, time::Duration};
 
-use bevy_ecs::{entity::Entity, query::Without, resource::Resource, world::World};
-use laurus_audio::{Beat, Meter, When};
+use bevy_ecs::{
+    entity::Entity, hierarchy::Children, query::Without, resource::Resource, world::World,
+};
+use laurus_audio::{Beat, Meter as AudioMeter, MeterChange, When};
 use laurus_scene::{Clock, EvenAtRest, Id, Kind, Part, Value, is_out_of_play};
 use laurus_script::{
     Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, a_script_wrote, scripts_answer,
@@ -40,6 +42,8 @@ laurus_scene::part! {
         loops: bool = true, Kind::Flag, "Whether it begins again when it ends.";
         tempo: f32 = 120.0, Kind::number(1.0, 1000.0, "bpm"), "How many beats there are in a minute; the first falls where its files begin.";
         beats: u32 = 4, Kind::number(1.0, 64.0, ""), "How many beats there are in a bar.";
+        loops_from: f64 = 0.0, Kind::number(0.0, LONGEST, "s"), "Where the loop begins; 0 is the beginning.";
+        loops_to: f64 = 0.0, Kind::number(0.0, LONGEST, "s"), "Where the loop ends; 0 is the end of the piece.";
         decibels: f32 = 0.0, DECIBELS, "How loud all of it is; 0 is as it was recorded.";
         comes: String = BAR.to_owned(), Kind::OneOf(&WHENS), "When it comes in where another piece plays: now, on that one's next beat, on its next bar or at its end.";
         over: f32 = 0.0, FADES_OVER, "How many seconds it comes in over as the one before it goes, and goes over once it is stopped; 0 changes at once.";
@@ -59,6 +63,8 @@ laurus_scene::part! {
         "Beat" [
             tempo in 40.0 .. 240.0,
             beats as "Beats a bar",
+            loops_from as "Loop from" in 0.0 .. 600.0,
+            loops_to as "Loop to" in 0.0 .. 600.0,
         ]
         "Coming in" [
             comes as "Comes in on",
@@ -67,6 +73,21 @@ laurus_scene::part! {
         ]
         "Loudness" [
             decibels as "Volume" in -60.0 .. 20.0,
+        ]
+    }
+}
+
+laurus_scene::part! {
+    "meter" => MeterChangePart says "A change of the music's tempo and beats from the bar it hangs on." {
+        bar: u32 = 1, Kind::number(1.0, LONGEST, ""), "The bar from which this tempo and count of beats hold, counted from 1.";
+        tempo: f32 = 120.0, Kind::number(1.0, 1000.0, "bpm"), "How many beats there are in a minute from this bar.";
+        beats: u32 = 4, Kind::number(1.0, 64.0, ""), "How many beats there are in a bar from this bar.";
+    },
+    shown: {
+        "" [
+            bar as "From bar",
+            tempo,
+            beats as "Beats a bar",
         ]
     }
 }
@@ -116,9 +137,38 @@ const IS_OVER: Stands = Stands {
 pub struct HeardOfMusic {
     pub leads: Option<Entity>,
     pub stands: BTreeMap<Entity, Stands>,
+    pub meters: BTreeMap<Entity, AudioMeter>,
     pub over: Vec<Entity>,
     pub struck: Vec<Struck>,
     unheard_for: Duration,
+}
+
+pub(crate) fn meter_of(world: &World, of: Entity, music: &Music) -> AudioMeter {
+    let mut changes = [MeterChange::default(); laurus_audio::MOST_METER_CHANGES];
+    let mut changes_are = 0;
+
+    if let Some(children) = world.get::<Children>(of) {
+        for child in children {
+            if changes_are == changes.len() {
+                break;
+            }
+
+            let Some(change) = world.get::<MeterChangePart>(*child) else {
+                continue;
+            };
+
+            changes[changes_are] = MeterChange {
+                bar: u64::from(change.bar),
+                tempo: f64::from(change.tempo),
+                beats: change.beats,
+            };
+            changes_are += 1;
+        }
+    }
+
+    changes[..changes_are].sort_by_key(|change| change.bar);
+
+    AudioMeter::of(f64::from(music.tempo), music.beats).with_changes(&changes[..changes_are])
 }
 
 const PIECE: (&str, Takes) = ("music", Takes::Entity);
@@ -145,16 +195,22 @@ pub const VERBS: &[Verb] = &[
         says: "Which bar a piece of music is in and which beat of it, both from 1, and how far into that beat it is, from 0 to 1; () while it does not play.",
         example: "let song = make();\n\nsong.music = #{};\n\nlet at = beat_of(song);\n\nif at != () && at.into < 0.2 {\n    print(`on beat ${at.beat} of bar ${at.bar}`);\n}",
         does: |world, call| {
-            let music = the_music(world, call)?;
+            let entity = the_music(world, call)?;
             let music = world
-                .get::<Music>(music)
+                .get::<Music>(entity)
                 .ok_or(Refusal::Without { part: Music::NAME })?;
 
             if !music.plays {
                 return Ok(Said::Nothing);
             }
 
-            let Beat { bar, beat, into } = music.meter().beat_at(music.seconds);
+            let meter = world
+                .resource::<HeardOfMusic>()
+                .meters
+                .get(&entity)
+                .copied()
+                .unwrap_or_else(|| music.meter());
+            let Beat { bar, beat, into } = meter.beat_at(music.seconds);
 
             Ok(Said::Table(
                 [
@@ -183,8 +239,8 @@ fn when_of(comes: &str) -> When {
 }
 
 impl Music {
-    pub fn meter(&self) -> Meter {
-        Meter::of(f64::from(self.tempo), self.beats)
+    pub fn meter(&self) -> AudioMeter {
+        AudioMeter::of(f64::from(self.tempo), self.beats)
     }
 
     fn when(&self) -> When {
@@ -248,7 +304,33 @@ fn go_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::Nothing)
 }
 
-fn beats_between(meter: Meter, lasts: f64, after: f64, until: f64) -> Vec<Beat> {
+fn beats_between(meter: AudioMeter, lasts: f64, after: f64, until: f64) -> Vec<Beat> {
+    if !meter.has_changes() && meter.loop_to() <= 0.0 {
+        return old_beats_between(meter, lasts, after, until);
+    }
+
+    let mut struck = Vec::new();
+    let mut at = after.max(0.0);
+
+    if after < 0.0 && until >= 0.0 {
+        struck.push(meter.beat_at(0.0));
+    }
+
+    while struck.len() < MOST_BEATS_TOLD_AT_ONCE {
+        let next = meter.next_elapsed(When::OnTheBeat, at, lasts);
+
+        if next > until || next <= at {
+            break;
+        }
+
+        struck.push(meter.beat_at(next));
+        at = next;
+    }
+
+    struck
+}
+
+fn old_beats_between(meter: AudioMeter, lasts: f64, after: f64, until: f64) -> Vec<Beat> {
     let mut struck = Vec::new();
     let mut pass = (after.max(0.0) / lasts).floor();
 
@@ -332,6 +414,7 @@ pub(crate) fn is_as_on_the_tape(world: &mut World, taped: &HeardOfMusic) {
 
     world.insert_resource(HeardOfMusic {
         stands: BTreeMap::new(),
+        meters: BTreeMap::new(),
         over: Vec::new(),
         ..taped.clone()
     });
@@ -423,11 +506,12 @@ pub fn music_goes_on_unheard(world: &mut World) {
     } else {
         music.seconds
     };
+    let meter = meter_of(world, of, &music);
 
     if !clock.is_paused {
         world
             .resource_mut::<HeardOfMusic>()
-            .strikes(of, beats_between(music.meter(), f64::MAX, after, until));
+            .strikes(of, beats_between(meter, f64::MAX, after, until));
     }
 
     stands_at(

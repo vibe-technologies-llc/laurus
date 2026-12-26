@@ -355,6 +355,34 @@ fn bars_are_counted_anew_from_each_piece_so_a_third_comes_in_on_the_bar_of_the_s
 }
 
 #[test]
+fn a_piece_plays_its_beginning_once_then_loops_between_the_sample_bounds() {
+    let frames = RATE as usize;
+    let samples: Vec<i16> = (0..frames)
+        .map(|frame| ((frame / (RATE as usize / 10)) as i16 + 1) * 4_000)
+        .collect();
+    let mut score = scored(four_at(120.0), true, [read_whole(RATE, &samples)]);
+
+    score = score.loops_between(0.2, 0.4);
+
+    let mut heard = Heard::new();
+
+    heard.performs(&score, &[1.0], enters(When::AtOnce));
+
+    let all = heard.left(RATE as usize);
+    let near = |at: usize| all[at + LATER_BY_THE_LIMITER];
+
+    assert!(
+        near(0).abs() > 0.05,
+        "{} {} {}",
+        near(0),
+        near(9_600),
+        near(19_200)
+    );
+    assert!((near(9_600) - near(19_200)).abs() < 0.01);
+    assert!((near(14_400) - near(24_000)).abs() < 0.01);
+}
+
+#[test]
 fn a_cross_fade_is_as_long_as_said_and_as_loud_all_through_for_pieces_that_have_nothing_in_common()
 {
     let of = |level| scored(four_at(120.0), true, [steady(48_000, 8.0, level)]);
