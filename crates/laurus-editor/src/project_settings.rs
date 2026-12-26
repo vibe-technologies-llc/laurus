@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     error::Error,
     fs::{self, Permissions},
     iter, mem,
@@ -15,7 +15,8 @@ use laurus_runtime::{
     is_runnable, manifest_of_a_package, may_be_shipped, seen_as_an_icon, seen_as_shared_values,
 };
 use laurus_scene::{
-    Lighting, PackageRefused, Project, Release, Windowed, refusal_of_a_package, staying_within,
+    Lighting, PackageRefused, Project, Release, Windowed, key_in_code, refusal_of_a_package,
+    staying_within,
 };
 
 use crate::{
@@ -44,6 +45,7 @@ pub const MAKING_AIDS: &str = "Making aids";
 pub const PROGRAM: &str = "Program";
 pub const PACKAGE: &str = "Package to build";
 pub const ADDS_A_GROUP: &str = "Add a group";
+pub const ADDS_A_KEY: &str = "Add a key";
 
 pub const AS_THE_GAME_STARTS: &str = "From the next time the game starts";
 pub const AS_A_SCENE_OPENS: &str = "From the next scene opened";
@@ -79,6 +81,10 @@ enum Wrong {
     Group(GroupLeftOut),
     #[error("another group is called this")]
     NamedTwice,
+    #[error("a key, or a beginning of keys ending in *, such as hud.*")]
+    NoKey,
+    #[error("this key is listed already")]
+    ListedTwice,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -125,6 +131,7 @@ pub struct Drafted {
     release: String,
     groups: Vec<GroupRow>,
     groups_before: BTreeMap<String, String>,
+    keys: Vec<String>,
     files_before: BTreeMap<Of, String>,
     choices: Choices,
     seen: BTreeMap<Of, Seen>,
@@ -333,6 +340,7 @@ impl Drafted {
                 })
                 .collect(),
             groups_before: project.sound.groups.clone(),
+            keys: project.keys_in_code.clone(),
             files_before: [
                 (Of::Icon, &project.icon),
                 (Of::Waiting, &project.waiting),
@@ -380,6 +388,7 @@ impl Drafted {
         self.files(ui, project);
         self.export(ui, project);
         self.sound_groups(ui, project);
+        self.keys_in_code(ui, project);
     }
 
     fn window(&mut self, ui: &mut Ui, project: &mut Project) {
@@ -746,6 +755,65 @@ impl Drafted {
         }
     }
 
+    fn keys_in_code(&mut self, ui: &mut Ui, project: &mut Project) {
+        heading(ui, "Words the game's code asks for", None);
+
+        let mut is_edited = false;
+        let mut taken_away = None;
+
+        for at in 0..self.keys.len() {
+            let (edited, is_removed) = key_row(ui, at, &mut self.keys[at]);
+
+            is_edited |= edited;
+
+            if is_removed {
+                taken_away = Some(at);
+            }
+
+            if let Some(wrong) = self.wrong_with_key(at) {
+                self.is_held = true;
+                said_under(ui, &wrong);
+            }
+        }
+
+        if let Some(at) = taken_away {
+            self.keys.remove(at);
+            is_edited = true;
+        }
+
+        if self.keys.is_empty() {
+            ui.label(RichText::new("None: only what scenes and scripts ask for").color(look::DIM));
+        }
+
+        if ui.button(ADDS_A_KEY).clicked() {
+            self.keys.push(String::new());
+        }
+
+        if is_edited {
+            project.keys_in_code = self.keys_said();
+        }
+    }
+
+    fn keys_said(&self) -> Vec<String> {
+        let mut said = BTreeSet::new();
+
+        self.keys
+            .iter()
+            .filter(|key| key_in_code(key).is_some() && said.insert(key.as_str()))
+            .cloned()
+            .collect()
+    }
+
+    fn wrong_with_key(&self, at: usize) -> Option<Wrong> {
+        let key = &self.keys[at];
+
+        if key_in_code(key).is_none() {
+            return Some(Wrong::NoKey);
+        }
+
+        self.keys[..at].contains(key).then_some(Wrong::ListedTwice)
+    }
+
     fn is_changed_among_groups(&self, at: usize) -> bool {
         let row = &self.groups[at];
         let is_named_twice = self.groups[..at].iter().any(|other| other.name == row.name);
@@ -813,6 +881,31 @@ fn group_row(ui: &mut Ui, at: usize, row: &mut GroupRow) -> (bool, bool) {
         });
 
         let named = format!("Remove group {number}");
+
+        is_removed = look::icon_button(ui, Icon::Remove, &named)
+            .on_hover_text(named)
+            .clicked();
+    });
+
+    (is_edited, is_removed)
+}
+
+fn key_row(ui: &mut Ui, at: usize, key: &mut String) -> (bool, bool) {
+    let number = at + 1;
+    let mut is_edited = false;
+    let mut is_removed = false;
+
+    labelled(ui, &format!("Key {number}"), |ui| {
+        is_edited = typed_in(
+            ui,
+            &format!("Key asked for {number}"),
+            "hud.score or quest.*",
+            key,
+            2.0 * look::CONTROL,
+        )
+        .changed();
+
+        let named = format!("Remove key {number}");
 
         is_removed = look::icon_button(ui, Icon::Remove, &named)
             .on_hover_text(named)

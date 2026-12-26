@@ -14,10 +14,8 @@ struct Worded<'a> {
     languages: Vec<String>,
     findings: Vec<Entry>,
     not_looked_at: &'a [String],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    unasked: Option<Vec<AskedByNothing>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    unlettered: Option<Vec<WithoutAFont>>,
+    unasked: Vec<AskedByNothing>,
+    unlettered: Vec<WithoutAFont>,
 }
 
 #[derive(Serialize)]
@@ -123,25 +121,6 @@ fn entry_of_the_unlettered(unlettered: &Unlettered) -> WithoutAFont {
 }
 
 impl WordTables {
-    fn worded<'a>(&self, lacking: &[Lacking], not_looked_at: &'a [String]) -> Worded<'a> {
-        Worded {
-            lacking: lacking.len(),
-            languages: self
-                .languages()
-                .into_iter()
-                .map(|language| language.to_string())
-                .collect(),
-            findings: lacking.iter().map(entry_of).collect(),
-            not_looked_at,
-            unasked: None,
-            unlettered: None,
-        }
-    }
-
-    pub fn document(&self, lacking: &[Lacking], not_looked_at: &[String]) -> Result<Document> {
-        Document::of(self.worded(lacking, not_looked_at))
-    }
-
     pub fn document_of(&self, found: &LookedThrough) -> Result<Document> {
         let LookedThrough {
             lacking,
@@ -151,9 +130,16 @@ impl WordTables {
         } = found;
 
         Document::of(Worded {
-            unasked: Some(unasked.iter().map(entry_of_the_unasked).collect()),
-            unlettered: Some(unlettered.iter().map(entry_of_the_unlettered).collect()),
-            ..self.worded(lacking, not_looked_at)
+            lacking: lacking.len(),
+            languages: self
+                .languages()
+                .into_iter()
+                .map(|language| language.to_string())
+                .collect(),
+            findings: lacking.iter().map(entry_of).collect(),
+            not_looked_at,
+            unasked: unasked.iter().map(entry_of_the_unasked).collect(),
+            unlettered: unlettered.iter().map(entry_of_the_unlettered).collect(),
         })
     }
 }

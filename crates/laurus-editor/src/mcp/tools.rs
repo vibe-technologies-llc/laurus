@@ -589,7 +589,7 @@ pub const TOOLS: [Tool; 21] = [
     Tool {
         name: "what_words_lack",
         title: "Say what words lack",
-        says: "Reads the project's tables of words as they are saved, and says which keys, forms and values each language lacks, with the table and the key, as laurus words --json does. With nothing lacking, findings is empty.",
+        says: "Reads the project's tables of words as they are saved and gives the report of laurus words --json: which keys, forms and values each language lacks, with the table and the key (findings), which keys nothing asks for (unasked) and which letters no font draws (unlettered). The last two fail nothing. Keys a game's own code asks for are listed in keys_in_code of project.toml. With nothing lacking, findings is empty. left_out says how many of each list the limit left out.",
         takes: &[THE_CONTAINED, THE_LIMIT],
         effect: Effect::Reads,
         does: what_words_lack,
@@ -1193,9 +1193,9 @@ fn says_what_was_saved(told: &mut Value, saved: Option<Vec<String>>) {
 
 fn what_words_lack(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     let tables = WordTables::there(&held.project.folder)?;
-    let lacking = tables.lacking();
+    let found = tables.looked_through()?;
 
-    let document = tables.document(&lacking, &tables.heard_only_elsewhere())?;
+    let document = tables.document_of(&found)?;
     let told: Value = serde_json::from_str(document.text())
         .map_err(|source| Refusal::ReportUnreadable { source })?;
     let mut told = telling::words_lacking(told, &page(given));

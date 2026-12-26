@@ -39,6 +39,8 @@ const LIGHTING: &str = "lighting";
 const LANGUAGE: &str = "language";
 const FONTS: &str = "fonts";
 const SUBTITLE_FONT: &str = "subtitle_font";
+const KEYS_IN_CODE: &str = "keys_in_code";
+const ANY_ENDING: char = '*';
 const SOUND: &str = "sound";
 const GROUPS: &str = "groups";
 const LONGEST_NAME_OF_A_GROUP: usize = 32;
@@ -51,6 +53,12 @@ const STEPS: &[Step] = &[lit_as_it_was_made];
 pub enum Lighting {
     Traced,
     Rasterized,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyInCode<'a> {
+    Whole(&'a str),
+    Beginning(&'a str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +92,7 @@ pub struct Project {
     pub language: Option<String>,
     pub fonts: BTreeMap<String, String>,
     pub subtitle_font: Option<String>,
+    pub keys_in_code: Vec<String>,
     besides: Table,
 }
 
@@ -126,6 +135,7 @@ impl Default for Project {
             language: None,
             fonts: BTreeMap::new(),
             subtitle_font: None,
+            keys_in_code: Vec::new(),
             besides: Table::new(),
         }
     }
@@ -147,6 +157,23 @@ pub fn is_a_group_name(word: &str) -> bool {
             .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'_')
 }
 
+pub fn key_in_code(said: &str) -> Option<KeyInCode<'_>> {
+    let (key, is_a_beginning) = match said.strip_suffix(ANY_ENDING) {
+        Some(beginning) => (beginning, true),
+        None => (said, false),
+    };
+
+    if key.is_empty() || key.contains(ANY_ENDING) {
+        return None;
+    }
+
+    Some(if is_a_beginning {
+        KeyInCode::Beginning(key)
+    } else {
+        KeyInCode::Whole(key)
+    })
+}
+
 fn taken<T: PartialEq>(held: &mut T, before: &T, after: T) {
     if *before != after {
         *held = after;
@@ -155,6 +182,10 @@ fn taken<T: PartialEq>(held: &mut T, before: &T, after: T) {
 
 fn packs(said: Value) -> Option<Vec<String>> {
     each_once(said, is_a_pack_name)
+}
+
+fn keys_in_code(said: Value) -> Option<Vec<String>> {
+    each_once(said, |key| key_in_code(key).is_some())
 }
 
 fn languages(said: Value) -> Option<Vec<String>> {
@@ -404,6 +435,7 @@ impl Project {
             language,
             fonts,
             subtitle_font,
+            keys_in_code,
             besides: _,
         } = after;
         let said_of = |release: &Option<Release>| release.as_ref().map(ToString::to_string);
@@ -455,6 +487,7 @@ impl Project {
             &before.subtitle_font,
             subtitle_font,
         );
+        taken(&mut self.keys_in_code, &before.keys_in_code, keys_in_code);
     }
 
     pub fn read(written: &str) -> Result<Self> {
@@ -509,6 +542,7 @@ impl Project {
             language: said(&mut says, LANGUAGE, text)?,
             fonts,
             subtitle_font,
+            keys_in_code: said(&mut says, KEYS_IN_CODE, keys_in_code)?.unwrap_or_default(),
             besides: says,
         })
     }
@@ -566,7 +600,11 @@ impl Project {
             says.insert(MEMORY_FOR_REGIONS.to_owned(), i64::from(megabytes).into());
         }
 
-        for (key, listed) in [(PACKS, &self.packs), (VOICES, &self.voices)] {
+        for (key, listed) in [
+            (PACKS, &self.packs),
+            (VOICES, &self.voices),
+            (KEYS_IN_CODE, &self.keys_in_code),
+        ] {
             if !listed.is_empty() {
                 says.insert(
                     key.to_owned(),
@@ -594,7 +632,8 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::{
-        Lighting, PackageRefused, Project, is_a_group_name, is_a_pack_name, refusal_of_a_package,
+        KeyInCode, Lighting, PackageRefused, Project, is_a_group_name, is_a_pack_name, key_in_code,
+        refusal_of_a_package,
     };
     use crate::{error::Error, release::Release};
 
@@ -636,6 +675,42 @@ mod tests {
         ] {
             assert!(
                 matches!(read(wrong), Err(Error::LeadsOut { .. })),
+                "{wrong}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_keys_a_games_code_asks_for_are_read_as_whole_keys_or_beginnings_and_nothing_else() {
+        let older = "laurus = \"project\"\nversion = 2\nname = \"Walk\"\n";
+        let read = |more: &str| Project::read(&format!("{older}{more}"));
+
+        let listed = read("keys_in_code = [\"hud.score\", \"quest.*\"]\n").expect("two keys");
+        let none = read("").expect("none");
+
+        assert_eq!(listed.keys_in_code, ["hud.score", "quest.*"]);
+        assert_eq!(Project::read(&listed.written()).expect("a project"), listed);
+        assert!(!none.written().contains("keys_in_code"));
+        assert_eq!(
+            key_in_code("hud.score"),
+            Some(KeyInCode::Whole("hud.score"))
+        );
+        assert_eq!(key_in_code("quest.*"), Some(KeyInCode::Beginning("quest.")));
+
+        for wrong in [
+            "[\"\"]",
+            "[\"*\"]",
+            "[\"a.*.b\"]",
+            "[\"a**\"]",
+            "[\"a\", \"a\"]",
+            "[1]",
+            "\"a\"",
+        ] {
+            assert!(
+                matches!(
+                    read(&format!("keys_in_code = {wrong}\n")),
+                    Err(Error::SaysWrong { .. })
+                ),
                 "{wrong}"
             );
         }

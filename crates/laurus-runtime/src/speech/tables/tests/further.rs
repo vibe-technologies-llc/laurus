@@ -124,6 +124,28 @@ fn a_key_is_told_only_where_no_part_story_script_or_dotted_beginning_asks_for_it
 }
 
 #[test]
+fn a_key_the_project_says_its_code_asks_for_is_not_told_whole_or_by_its_beginning() {
+    let scratch = Scratch::new("asked-by-code");
+    let table = "[hud]\nscore = \"Score\"\nlives = \"Lives\"\n\n[quest]\nfirst = \"First\"\nsecond = \"Second\"\n";
+
+    scratch.says("project.toml", PROJECT);
+    scratch.table("words/en.toml", table);
+    a_scene(&scratch, "scenes/first.toml", "");
+
+    assert_eq!(
+        unasked(&scratch.0),
+        ["hud.lives", "hud.score", "quest.first", "quest.second"]
+    );
+
+    scratch.says(
+        "project.toml",
+        &format!("{PROJECT}keys_in_code = [\"hud.score\", \"quest.*\", \"hud\"]\n"),
+    );
+
+    assert_eq!(unasked(&scratch.0), ["hud.lives"]);
+}
+
+#[test]
 fn a_letter_is_told_until_a_font_of_the_project_draws_it() {
     let scratch = a_stall("letters");
     let font = scratch.0.join("fonts/arabic.ttf");

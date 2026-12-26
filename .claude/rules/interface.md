@@ -224,6 +224,9 @@ A panel with `eye = { of = "above", every = 2 }` shows the world from another en
     another TOML file but a table of words, and any text of a script. A script's text that ends in a dot or is joined to
     something asks for all that begins with it, since what it becomes is not known. Keys under `engine.`, those a pack says
     too and all of a mod's are not told.
+  - **What a game's Rust asks for is said by the project**, as the engine cannot read it and a plugin registers no words:
+    `keys_in_code` of `project.toml`, a key or a beginning ending in `*` (`key_in_code`; `*` alone and one inside are
+    refused), with rows in *Project settings*.
   - Letters are those of the tables, values and marks left out, asked of the same faces the game draws with (`Lettering`:
     the built-in ones, `fonts`, `words.font`, `subtitle_font`), told once a language and script of writing.
 - **`--gather <scene|folder>` moves words written in scenes into the table of the game's own language** (`gathered`,

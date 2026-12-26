@@ -18,7 +18,7 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use glam::DVec3;
 use laurus_asset::Plain;
-use laurus_runtime::hills_into;
+use laurus_runtime::{WordTables, hills_into};
 use laurus_scene::{Id, Lamp, MaterialFile, Model, Place, Registry, Scene};
 use serde_json::{Value, json};
 
@@ -2755,6 +2755,56 @@ fn what_each_language_lacks_is_told_by_table_and_key() {
     assert_eq!(lacking["findings"][0]["key"], "bye");
     assert_eq!(lacking["findings"][0]["language"], "de");
     assert_eq!(sought["findings"], json!([]));
+
+    client.ends_well();
+}
+
+#[test]
+fn what_words_lack_is_the_report_of_the_command_with_what_nothing_asks_for_and_no_font_draws() {
+    let scratch = Scratch::made();
+    let words = scratch.project().join("words");
+
+    fs::create_dir_all(&words).expect("a folder of words");
+    fs::write(
+        words.join("en.toml"),
+        "laurus = \"words\"\nversion = 1\nhello = \"Hello\"\nleave = \"Leave\"\nodd = \"字\"\n",
+    )
+    .expect("a table");
+    fs::write(
+        words.join("de.toml"),
+        "laurus = \"words\"\nversion = 1\nhello = \"Hallo\"\n",
+    )
+    .expect("a table");
+    fs::write(
+        scratch.project().join("asks.rhai"),
+        "fn begins() { words_of(\"hello\"); }\n",
+    )
+    .expect("a script");
+
+    let mut client = scratch.client();
+
+    let told = client.does("what_words_lack", json!({}));
+    let bounded = client.does("what_words_lack", json!({ "limit": 1 }));
+    let tables = WordTables::of(&scratch.project()).expect("tables");
+    let found = tables.looked_through().expect("looked through");
+
+    let of_the_command: serde_json::Value =
+        serde_json::from_str(tables.document_of(&found).expect("a document").text()).expect("JSON");
+
+    for (name, value) in of_the_command.as_object().expect("an object") {
+        assert_eq!(&told[name], value, "{name}");
+    }
+
+    assert_eq!(told["unasked"].as_array().map(Vec::len), Some(2), "{told}");
+    assert_eq!(told["unlettered"][0]["script"], "Han", "{told}");
+    assert_eq!(
+        told["left_out"],
+        json!({ "findings": 0, "unasked": 0, "unlettered": 0 })
+    );
+    assert_eq!(bounded["unasked"].as_array().map(Vec::len), Some(1));
+    assert_eq!(bounded["findings"].as_array().map(Vec::len), Some(1));
+    assert_eq!(bounded["left_out"]["unasked"], 1, "{bounded}");
+    assert_eq!(bounded["left_out"]["findings"], 1, "{bounded}");
 
     client.ends_well();
 }

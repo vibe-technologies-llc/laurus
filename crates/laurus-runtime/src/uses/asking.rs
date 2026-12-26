@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use laurus_scene::{Keyed, Keys, Registry, Scene, Written};
+use laurus_scene::{KeyInCode, Keyed, Keys, Registry, Scene, Written, key_in_code};
 use rayon::prelude::*;
 use toml::{Table, Value};
 
@@ -138,6 +138,15 @@ impl Asking {
             .entities
             .values()
             .for_each(|written| self.takes_an_entity(written));
+    }
+
+    pub fn takes_what_the_code_asks_for(&mut self, said: &[String]) {
+        for key in said.iter().filter_map(|said| key_in_code(said)) {
+            match key {
+                KeyInCode::Whole(key) => self.keys.insert(key.to_owned()),
+                KeyInCode::Beginning(beginning) => self.beginnings.insert(beginning.to_owned()),
+            };
+        }
     }
 
     pub fn of(files: &BTreeMap<String, PathBuf>, (registry, folder): (&Registry, &Path)) -> Self {

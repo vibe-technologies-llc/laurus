@@ -96,7 +96,13 @@ impl WordTables {
         let files = scenes_and_scripts_of(&self.folder, self.opened.as_ref())?;
         let registry = Game::default().registry().clone();
 
-        Ok(Asking::of(&files, (&registry, Path::new(&self.folder))))
+        let mut asking = Asking::of(&files, (&registry, Path::new(&self.folder)));
+
+        if let Some(opened) = &self.opened {
+            asking.takes_what_the_code_asks_for(&opened.project.keys_in_code);
+        }
+
+        Ok(asking)
     }
 
     fn unasked(&self, asking: &Asking) -> Vec<Unasked> {

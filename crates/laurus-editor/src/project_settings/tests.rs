@@ -17,9 +17,9 @@ use laurus_runtime::{Opened, as_png};
 use laurus_scene::{Lighting, Project, Release};
 
 use super::{
-    ADDS_A_GROUP, ALLOW_FLIGHT, Drafted, FOLDER_OF_TESTS, FRAME_RATE_LIMIT, FULL_SCREEN, ICON,
-    LIGHTING, MAKING_AIDS, MEMORY_FOR_REGIONS, NAME, PACKAGE, PROGRAM, RELEASE, SHARED_VALUES,
-    TAKES_MODS, WAITING_PANEL, WINDOW_SIZE, saved,
+    ADDS_A_GROUP, ADDS_A_KEY, ALLOW_FLIGHT, Drafted, FOLDER_OF_TESTS, FRAME_RATE_LIMIT,
+    FULL_SCREEN, ICON, LIGHTING, MAKING_AIDS, MEMORY_FOR_REGIONS, NAME, PACKAGE, PROGRAM, RELEASE,
+    SHARED_VALUES, TAKES_MODS, WAITING_PANEL, WINDOW_SIZE, saved,
 };
 use crate::{
     aloud::is_read_from_now,
@@ -40,7 +40,7 @@ const SHORT: f32 = 700.0;
 const SETTLES_IN: usize = 4;
 const MOST_STOPS: usize = 1000;
 
-const SAID_HERE: [(&str, &str); 21] = [
+const SAID_HERE: [(&str, &str); 22] = [
     ("name", NAME),
     ("release", RELEASE),
     ("takes_mods", TAKES_MODS),
@@ -62,6 +62,7 @@ const SAID_HERE: [(&str, &str); 21] = [
     ("subtitle_font", SUBTITLE_FONT),
     ("voices", VOICES),
     ("bindings", "Keys"),
+    ("keys_in_code", ADDS_A_KEY),
 ];
 const SAID_ELSEWHERE: [&str; 2] = ["opens", "packs"];
 
@@ -629,6 +630,40 @@ fn a_project_with_as_many_groups_as_it_may_have_is_offered_no_more() {
     let (_, adds) = shown.node(ADDS_A_GROUP, |node| node.role() == Role::Button);
 
     assert!(adds.is_disabled());
+}
+
+#[test]
+fn the_keys_the_code_asks_for_are_listed_written_taken_out_again_and_held_where_wrong() {
+    let mut shown = Shown::of("");
+
+    shown.clicks(ADDS_A_KEY);
+
+    assert!(shown.is_save_held());
+
+    shown.types("Key asked for 1", "quest.*");
+    shown.clicks(ADDS_A_KEY);
+    shown.types("Key asked for 2", "a.*.b");
+
+    assert!(shown.is_save_held(), "{:?}", labels(shown.told()));
+
+    shown.types("Key asked for 2", "quest.*");
+
+    assert!(shown.is_told("this key is listed already"));
+    assert!(shown.is_save_held());
+
+    shown.types("Key asked for 2", "hud.score");
+
+    assert!(!shown.is_save_held(), "{:?}", labels(shown.told()));
+    assert_eq!(shown.saves().keys_in_code, ["quest.*", "hud.score"]);
+
+    shown.clicks("Remove key 1");
+
+    assert_eq!(shown.saves().keys_in_code, ["hud.score"]);
+
+    shown.clicks("Remove key 1");
+
+    assert!(shown.saves().keys_in_code.is_empty());
+    assert!(!shown.file().contains("keys_in_code"));
 }
 
 #[test]

@@ -39,6 +39,8 @@ const MOST_VIEWS: usize = 50;
 const MOST_CASES_TOLD: usize = 200;
 const MOST_LINES_SAID_BY_A_CASE: usize = 20;
 const MOST_MESSAGES: usize = 200;
+const FINDINGS: &str = "findings";
+const LISTS_OF_A_WORDS_REPORT: [&str; 3] = [FINDINGS, "unasked", "unlettered"];
 
 #[derive(Clone, Debug, Default)]
 pub struct Page<'a> {
@@ -53,28 +55,40 @@ struct Paged<T> {
     next: Option<String>,
 }
 
-pub fn words_lacking(mut told: Value, page: &Page<'_>) -> Value {
-    let findings = told["findings"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
-        .filter(|finding| {
-            page.contains.is_none_or(|sought| {
-                finding["said"]
-                    .as_str()
-                    .is_some_and(|said| said.to_lowercase().contains(&sought.to_lowercase()))
-                    || finding["table"]
-                        .as_str()
-                        .is_some_and(|table| table.contains(sought))
-            })
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let how_many = findings.len();
+fn is_sought(row: &Value, page: &Page<'_>) -> bool {
+    page.contains.is_none_or(|sought| {
+        row["said"]
+            .as_str()
+            .is_some_and(|said| said.to_lowercase().contains(&sought.to_lowercase()))
+            || row["table"]
+                .as_str()
+                .is_some_and(|table| table.contains(sought))
+    })
+}
 
-    told["findings"] = findings.into_iter().take(page.limit).collect();
-    told["how_many_match"] = how_many.into();
+pub fn words_lacking(mut told: Value, page: &Page<'_>) -> Value {
+    let mut left_out = Map::new();
+
+    for list in LISTS_OF_A_WORDS_REPORT {
+        let sought: Vec<Value> = told[list]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter(|row| is_sought(row, page))
+            .cloned()
+            .collect();
+        let found = sought.len();
+
+        if list == FINDINGS {
+            told["how_many_match"] = found.into();
+        }
+
+        left_out.insert(list.to_owned(), found.saturating_sub(page.limit).into());
+        told[list] = sought.into_iter().take(page.limit).collect();
+    }
+
+    told["left_out"] = left_out.into();
     told
 }
 

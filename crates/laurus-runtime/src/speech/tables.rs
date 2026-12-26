@@ -309,7 +309,7 @@ impl WordTables {
         wrong.chain(gaps).collect()
     }
 
-    pub fn heard_only_elsewhere(&self) -> Vec<String> {
+    fn heard_only_elsewhere(&self) -> Vec<String> {
         let heard: BTreeSet<String> = self
             .tables
             .iter()

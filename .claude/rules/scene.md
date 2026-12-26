@@ -191,7 +191,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - `icon` is any picture inside the folder; unreadable is logged and the engine's used.
 - Other keys, each with a row in the editor's *Project settings* (`editor.md`): `waiting` (panel shown while opening,
   *Staging*), `values` (`materials.md`), `making_aids` (keeps maker's aids in an export, `making.md`), `language`, `fonts`,
-  `subtitle_font` (`interface.md`, `video.md`), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder,
+  `subtitle_font` and `keys_in_code` (`interface.md`, `video.md`), `voices` (for export alone, unsaid all, `sound.md`), `tests` (folder,
   `tests` unsaid, `game-tests.md`).
 - **`laurus new` and the editor begin one alike** (`Opened::begun`) from a `Template` (`Walk`, taken by `new`, or `Empty`), with
   `models/` and `definitions/` (`script.md`). What is there is never written over (`AlreadyThere`).
