@@ -1441,6 +1441,68 @@ fn a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at
 }
 
 #[test]
+fn the_slots_of_a_model_that_is_brought_in_are_told_with_what_each_wears() {
+    let scratch = Scratch::made();
+    let models = scratch.project().join("models");
+
+    fs::create_dir_all(&models).expect("a folder");
+    fs::write(models.join("box.glb"), Plain::Box.as_glb()).expect("a model");
+
+    let mut client = scratch.client();
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "set", "entities": ["post"], "parts": { "model": { "file": "models/box.glb" } } },
+        ] }),
+    );
+
+    let reads = json!({ "scene": STREET, "ids": ["post"] });
+    let before = client.does("read_entities", reads.clone());
+    let captured = client.calls(
+        "capture",
+        json!({ "scene": STREET, "width": 64, "height": 64 }),
+    );
+    let plain = client.does("read_entities", reads.clone());
+
+    let name = plain["entities"][0]["slots"][0]["name"]
+        .as_str()
+        .expect("a slot")
+        .to_owned();
+    let mut wearing = |wears: String| {
+        client.does(
+            "change_scene",
+            json!({ "scene": STREET, "changes": [
+                { "do": "set", "entities": ["post"], "parts": { "model": { "wears": wears } } },
+            ] }),
+        );
+
+        client.does("read_entities", reads.clone())["entities"][0]["slots"].clone()
+    };
+
+    let dressed = wearing(format!("{name}: materials/red.toml"));
+    let outside = wearing(format!("{name}: /somewhere/else.toml"));
+
+    assert_eq!(captured["isError"], false, "{captured}");
+    assert!(before["entities"][0]["slots"].is_null(), "{before}");
+
+    let own = json!({ "name": "material 2" });
+
+    assert_eq!(name, "plain");
+    assert_eq!(
+        plain["entities"][0]["slots"],
+        json!([{ "name": name }, own])
+    );
+    assert_eq!(
+        dressed,
+        json!([{ "name": name, "wears": "materials/red.toml" }, own])
+    );
+    assert_eq!(outside, json!([{ "name": name }, own]));
+
+    client.ends_well();
+}
+
+#[test]
 fn a_project_is_checked_as_it_is_saved_and_who_names_a_file_is_told_without_where_it_lies() {
     const BROKEN: &str = "laurus = \"scene\"
 version = 1

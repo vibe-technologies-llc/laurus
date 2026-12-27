@@ -19,7 +19,7 @@ use std::{
     sync::Arc,
 };
 
-use laurus_asset::{Library, files, size_of_a_picture};
+use laurus_asset::{Library, files, size_of_a_picture, slots_once_cooked};
 use laurus_audio::RATE;
 use laurus_core::{is_named_as_a_model, span};
 use laurus_interface::{NamedColours, Saying, marks_not_understood};
@@ -834,6 +834,19 @@ pub fn who_names_a_part(
     who_names(at_hand, (folders, registry), |over, around, clips| {
         naming_the_part_in(over, around, clips, (figure_file, part))
     })
+}
+
+pub fn slots_of_a_model(scene: &Path, folders: &Folders, file: &str) -> Option<Vec<String>> {
+    let scene = path::absolute(scene).unwrap_or_else(|_| scene.to_owned());
+    let opened = Opened::around(&scene);
+
+    let model = Roots::of(&scene, opened.as_ref(), &folders.sources)
+        .found(file)
+        .ok()?;
+
+    slots_once_cooked(&model, &Library::in_folder(&folders.library))
+        .ok()
+        .flatten()
 }
 
 fn who_names(

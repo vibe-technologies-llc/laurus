@@ -21,7 +21,7 @@ use crate::{
     library::{Cooked, Library, shelf::MODELS},
     model::{
         BYTES_OF_A_NAME, Model,
-        pages::{Begun, HowFar},
+        pages::{Begun, HowFar, Paged},
     },
     obj::{self, ObjSourced},
     plain::Plain,
@@ -191,7 +191,7 @@ pub fn clips_of(path: &Path) -> Result<Option<Vec<String>>> {
     }
 }
 
-pub fn rig_once_cooked(path: &Path, library: &Library) -> Result<Option<Arc<Rig>>> {
+fn once_cooked(path: &Path, library: &Library) -> Result<Option<Paged>> {
     let cooked = if files::pack_around(path).is_some() {
         path.to_owned()
     } else {
@@ -202,7 +202,21 @@ pub fn rig_once_cooked(path: &Path, library: &Library) -> Result<Option<Arc<Rig>
         return Ok(None);
     }
 
-    Ok(Some(Arc::clone(&MODELS.in_pages(&cooked)?.head.rig)))
+    Ok(Some(MODELS.in_pages(&cooked)?))
+}
+
+pub fn rig_once_cooked(path: &Path, library: &Library) -> Result<Option<Arc<Rig>>> {
+    Ok(once_cooked(path, library)?.map(|paged| Arc::clone(&paged.head.rig)))
+}
+
+pub fn slots_once_cooked(path: &Path, library: &Library) -> Result<Option<Vec<String>>> {
+    Ok(once_cooked(path, library)?.map(|paged| {
+        paged
+            .head
+            .slots_of_its_own()
+            .map(|number| paged.head.slot(number))
+            .collect()
+    }))
 }
 
 pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {

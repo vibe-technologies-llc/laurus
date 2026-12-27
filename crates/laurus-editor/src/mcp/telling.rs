@@ -1,14 +1,16 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
+    path::{Component, Path},
 };
 
 use laurus_runtime::{
-    Came, Found, OwnTools, Planned, PlannedFile, Rehearsed, ToolFile, Uses, Where,
+    Came, Folders, Found, OwnTools, Planned, PlannedFile, Rehearsed, ToolFile, Uses, Where,
+    slots_of_a_model,
 };
 use laurus_scene::{
     Differs, Field, Id, Material, MaterialFile, Part as _, Parts, Place, Registered, Registry,
-    Said, Scene, Standing, View, Written,
+    Said, Scene, Standing, View, Wears, Written,
 };
 use laurus_script::{Kind as Takes, Row, Said as Kept};
 use serde_json::{Map, Value, json};
@@ -39,6 +41,10 @@ const MOST_VIEWS: usize = 50;
 const MOST_CASES_TOLD: usize = 200;
 const MOST_LINES_SAID_BY_A_CASE: usize = 20;
 const MOST_MESSAGES: usize = 200;
+const MOST_SLOTS: usize = 64;
+const MODEL: &str = "model";
+const FILE: &str = "file";
+const WEARS: &str = "wears";
 const FINDINGS: &str = "findings";
 const LISTS_OF_A_WORDS_REPORT: [&str; 3] = [FINDINGS, "unasked", "unlettered"];
 
@@ -464,7 +470,46 @@ fn of_its_prefab(open: &Open, id: &Id) -> Result<Option<(&'static str, Value)>> 
         .map(|differs| (THE_PREFAB_SAYS_INSTEAD, said_by_the_prefab(differs))))
 }
 
-pub fn entities(open: &Open, ids: &BTreeSet<Id>, is_whole: bool) -> Result<Vec<Value>> {
+fn is_of_the_project(file: &str) -> bool {
+    Path::new(file)
+        .components()
+        .all(|step| matches!(step, Component::Normal(_) | Component::CurDir))
+}
+
+fn slots_worn(written: &Written, slots: &[String]) -> (Vec<Value>, usize) {
+    let wears = Wears::read(
+        written
+            .parts
+            .get(MODEL)
+            .and_then(|model| model.get(WEARS)?.as_str())
+            .unwrap_or_default(),
+    );
+
+    let told = slots
+        .iter()
+        .take(MOST_SLOTS)
+        .map(|name| {
+            let mut slot = json!({ "name": name });
+
+            if let Some(file) = wears.on(name).filter(|file| is_of_the_project(file)) {
+                slot["wears"] = Value::from(file);
+            }
+
+            slot
+        })
+        .collect();
+
+    (told, slots.len().saturating_sub(MOST_SLOTS))
+}
+
+pub fn entities(
+    open: &Open,
+    folders: &Folders,
+    ids: &BTreeSet<Id>,
+    is_whole: bool,
+) -> Result<Vec<Value>> {
+    let mut known: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
+
     ids.iter()
         .map(|id| {
             let written = entity_in(&open.scene, &open.document, id)?;
@@ -476,6 +521,28 @@ pub fn entities(open: &Open, ids: &BTreeSet<Id>, is_whole: bool) -> Result<Vec<V
 
             if let Some((key, differs)) = of_its_prefab(open, id)? {
                 told[key] = differs;
+            }
+
+            let model = written
+                .parts
+                .get(MODEL)
+                .and_then(|model| model.get(FILE)?.as_str())
+                .filter(|file| is_of_the_project(file));
+            let slots = model.and_then(|file| {
+                known
+                    .entry(file.to_owned())
+                    .or_insert_with(|| slots_of_a_model(open.document.path(), folders, file))
+                    .as_deref()
+            });
+
+            if let Some(slots) = slots {
+                let (slots, left_out) = slots_worn(written, slots);
+
+                told["slots"] = Value::from(slots);
+
+                if left_out > 0 {
+                    told["slots_left_out"] = Value::from(left_out);
+                }
             }
 
             Ok(told)

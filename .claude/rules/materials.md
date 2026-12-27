@@ -70,6 +70,9 @@ in it (`asset.md`).
 - New ones are made plain, from a picture, or after another; the file is written then and undo leaves it. A moved material or
   picture is renamed in the scene, `wears` and descendants in the move's deed.
 - What a model wears is a row for all and one per slot (`panels/inspector/wears.rs`, `Stage::slots_of`).
+- **An agent is told them by `read_entities`** (`slots`, each a name and the file it wears, `slots_of_a_model`), read
+  from the head of the model the library has cooked, with no card: a model not brought in yet tells none, and no file
+  outside the project is said.
 - **Dropped on the view it is worn by the slot under the pointer, Shift by all** (`Viewport::would_dress`, `Pointed`); a tree
   row wears all. *Wear a material* and *Put it on what is selected* cover selections and keys (`editor-aloud.md`).
 - A dropped outside material or picture is copied in; a material comes alone and names what is missing. Fetched ones get a file

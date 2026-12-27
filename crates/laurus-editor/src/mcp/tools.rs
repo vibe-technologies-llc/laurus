@@ -265,7 +265,7 @@ pub const TOOLS: [Tool; 21] = [
     Tool {
         name: "read_entities",
         title: "Read entities",
-        says: "Reads entities whole: every part and the fields written in it. A field that is not written is at the value describe_parts says. A place is relative to what the entity hangs from; stands_in_the_scene is where it is in the world. For one from a prefab: differs_from_its_prefab, on the one that places it, lists what is otherwise inside it and what was added; its_prefab_says_instead, on one inside, gives the prefab's value of each thing that differs, null where it says nothing.",
+        says: "Reads entities whole: every part and the fields written in it. A field that is not written is at the value describe_parts says. A place is relative to what the entity hangs from; stands_in_the_scene is where it is in the world. For one from a prefab: differs_from_its_prefab, on the one that places it, lists what is otherwise inside it and what was added; its_prefab_says_instead, on one inside, gives the prefab's value of each thing that differs, null where it says nothing. For an entity with a model that has been brought in: slots, each with its name and, as wears, the file of the material put on it, none where it has its own.",
         takes: &[
             THE_SCENE,
             Takes::needed(
@@ -735,8 +735,8 @@ fn list_entities(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer>
 fn read_entities(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
     let ids = given.ids(IDS)?;
 
-    with_the_scene(held, given, |_, open| {
-        let entities = telling::entities(open, &ids, given.flag(WHOLE_TEXTS))?;
+    with_the_scene(held, given, |held, open| {
+        let entities = telling::entities(open, &held.folders, &ids, given.flag(WHOLE_TEXTS))?;
 
         Ok(json!({ "entities": entities }).into())
     })

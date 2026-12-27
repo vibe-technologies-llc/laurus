@@ -451,7 +451,7 @@ pub use crate::{
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
     uses::{
         Finding, Found, NamedPart, Namer, Said, SaidIn, SceneAtHand, Tie, Unread, Uses, Where,
-        who_names_a_clip, who_names_a_part,
+        slots_of_a_model, who_names_a_clip, who_names_a_part,
     },
     voices::{HeardIn, VoicedIn, beside_each},
     workshop::{CodeDrafts, Looked, Texts, Worked, Workshop, drafts_by_nodes},

@@ -50,7 +50,7 @@ pub use crate::{
     breaking::{Cutout, Cutting, FlatChip, Uncut},
     brought::{
         begun, clips_of, drafted_figure, imported, links_of, name_of_a_model, nodes_of,
-        plain_cooked, rig_once_cooked,
+        plain_cooked, rig_once_cooked, slots_once_cooked,
     },
     cells::{Cells, Laid, ReadAs, Tags},
     cube::{Garbled, grading_table},
