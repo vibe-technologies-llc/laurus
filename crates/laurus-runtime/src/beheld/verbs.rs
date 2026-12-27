@@ -3,6 +3,8 @@ use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use super::{Beheld, Wished};
 
+pub const WHAT_IS_HEARD: &str = "what_is_heard";
+
 const ONLY_OF_WHAT_IS_THERE: &[Refuses] = &[Refuses::Gone];
 
 fn is_wished(world: &mut World, wished: Wished) -> Result<Said, Refusal> {
@@ -41,7 +43,7 @@ fn what_is_heard(world: &mut World, _call: &Call<'_>) -> Result<Said, Refusal> {
 
 pub const VERBS: &[Verb] = &[
     Verb {
-        name: "what_is_heard",
+        name: WHAT_IS_HEARD,
         takes: &[],
         gives: Gives::Nothing,
         refuses: &[],

@@ -72,7 +72,7 @@ pub use crate::{
         Asks, Case, Claimed, Joiner, Missed, OnScreenAsked, Outcome, Plays, Trials, Tried,
         VERBS_OF_TESTS, line_at,
     },
-    used::{Used, used_in},
+    used::{Used, calls, used_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Unpressed, Verb},
     verbs::{
         Allowance, Dice, HowPressed, Later, MOST_MADE, THAT_ONLY_ASK, Telling, Told, ToldOfAPress,

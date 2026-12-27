@@ -40,9 +40,22 @@ pub fn used_in(source: &str) -> Vec<Used> {
         .collect()
 }
 
+pub fn calls(source: &str, verb: &str) -> bool {
+    let code: Vec<_> = tokens_in(source)
+        .into_iter()
+        .filter(|token| token.sort != Sort::Remark)
+        .collect();
+
+    code.windows(2).any(|pair| {
+        pair[0].sort != Sort::Text
+            && &source[pair[0].span.clone()] == verb
+            && source[pair[1].span.clone()].starts_with('(')
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::used_in;
+    use super::{calls, used_in};
     use crate::files_used_by;
 
     const BROKEN: &str = "use \"helps.rhai\";
@@ -61,5 +74,14 @@ use 4; use \"\"; use \"a\\\\b\"; use \"never closed";
         assert_eq!(files, ["helps.rhai", "more/steps.rhai"]);
         assert_eq!(spans, ["\"helps.rhai\"", "`more/steps.rhai`"]);
         assert!(files_used_by(BROKEN).is_empty());
+    }
+
+    #[test]
+    fn a_call_is_told_from_a_name_in_a_remark_or_a_text() {
+        let heard = "fn begins() { what_is_heard /* now */ (); }";
+        let unheard = "// what_is_heard();\nlet said = \"what_is_heard()\"; let what_is_heard = 1;";
+
+        assert!(calls(heard, "what_is_heard"));
+        assert!(!calls(unheard, "what_is_heard"));
     }
 }

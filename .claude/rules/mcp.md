@@ -48,8 +48,10 @@ signals reach it. No window, and nothing sent but down the pipe.
   and are given the difference before use (`follows`), prefabs included.
 - `aspect` takes what `--shows` does (`OnShow`); over a playing scene, after 2.5 s. A capture is 64 frames and says the
   grain left (`grain_left_in_steps_of_255`), so grain is not taken for a fault. `sounds` plays at least 0.5 s.
-- `what_is_heard()` in a `play` script reaches its log only where the game is on a stage: with no `looks` and nothing
-  else needing a device no sound is followed and it answers nothing.
+- **Sounds are followed only on a stage**, so a `play` whose scripts call `what_is_heard()` (`asks_what_is_heard`: the
+  script given, those the scene and its prefabs wear and what each `use`s) is played on one with no `looks` asked for,
+  and with no card says so (`what_is_heard_not_answered`). A script only a script brings in while playing is not looked
+  into.
 - **Played without a device unless something needs one** (`needs_a_stage`, `Scenario::of_what_is_edited`); without a
   device those are left out and said. A game asking to leave or restart ends there; nothing is saved.
 - `play` takes `changes` midway, tried and taken back (`tried`), so the scene stays. It goes by a tape's steps

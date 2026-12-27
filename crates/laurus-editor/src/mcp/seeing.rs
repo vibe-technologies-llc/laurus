@@ -10,7 +10,8 @@ use laurus_render::{Gpu, View};
 use laurus_runtime::{
     Census, Changed, EffectAlone, EffectPictured, Folders, FramesOf, Game, MeasuredOn, Metering,
     Net, NetworkConditions, OnShow, Player, Roots, Scenario, SeenAlone, Stage, Tape, Validation,
-    Wish, Wished, Wound, an_effect_pictured, settled_picture, without_a_window_beside,
+    Wish, Wished, Wound, an_effect_pictured, asks_what_is_heard, settled_picture,
+    without_a_window_beside,
 };
 use laurus_scene::{
     Id, Known, Registry, Scene, Standing, Unled, Written,
@@ -634,6 +635,7 @@ struct Course<'a> {
     changes_at: Option<(u32, &'a Tried)>,
     taken: Option<(&'a Tried, Vec<Unled>)>,
     pictures: Vec<Vec<u8>>,
+    is_unheard: bool,
 }
 
 impl<'a> Course<'a> {
@@ -659,6 +661,7 @@ impl<'a> Course<'a> {
             changes_at,
             taken: None,
             pictures: Vec::new(),
+            is_unheard: false,
         }
     }
 
@@ -899,6 +902,11 @@ fn told_of(
         told["pictures_not_taken"] = Value::from("there is no graphics card to draw them with");
     }
 
+    if course.is_unheard {
+        told["what_is_heard_not_answered"] =
+            Value::from("there is no graphics card to follow the sounds with");
+    }
+
     course.controls.tells(&mut told, played);
 
     if !course.company.is_empty() {
@@ -1093,12 +1101,27 @@ impl Seeing {
         let without_one = if is_shaped_by_models {
             "no graphics card brings models and grounds in, so nothing stands on them"
         } else {
-            "no graphics card draws what is looked at"
+            "no graphics card draws what is looked at or follows what is heard"
         };
         let is_looked_at =
             !play.looks.is_empty() || play.others.iter().any(|other| !other.looks.is_empty());
 
-        let needs_a_device = is_shaped_by_models || play.costs || is_looked_at;
+        let prefabs = open.document.prefabs();
+        let is_listened_to = [
+            Some((&scene, play.script)),
+            play.changes.map(|(tried, _)| (&tried.scene, None)),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|(scene, given)| {
+            asks_what_is_heard(
+                open.document.path(),
+                (folders, registry),
+                (scene, prefabs),
+                given,
+            )
+        });
+        let needs_a_device = is_shaped_by_models || play.costs || is_looked_at || is_listened_to;
 
         if needs_a_device && self.has_a_device(folders, without_one) {
             let (gpu, stage) = self.stage_of(
@@ -1134,7 +1157,10 @@ impl Seeing {
         told_of(
             &mut Playing::Alone(&mut scenario),
             registry,
-            Course::of(play, None, halt, company),
+            Course {
+                is_unheard: is_listened_to,
+                ..Course::of(play, None, halt, company)
+            },
         )
     }
 

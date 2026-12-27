@@ -24,6 +24,7 @@ use laurus_audio::RATE;
 use laurus_core::{is_named_as_a_model, span};
 use laurus_interface::{NamedColours, Saying, marks_not_understood};
 use laurus_scene::{Id, Registry, Scene, altered_by, folder_of_the_clips_of, name_of_a_made_clip};
+use laurus_script::{Script, calls, used_in};
 use rayon::prelude::*;
 
 pub(crate) use self::{
@@ -46,6 +47,7 @@ pub use self::{
     placed::{NamedPart, Said},
 };
 use crate::{
+    beheld::WHAT_IS_HEARD,
     error::{Error, Result},
     game::Game,
     gathered::{files_in, is_of_a_test, named_within},
@@ -847,6 +849,53 @@ pub fn slots_of_a_model(scene: &Path, folders: &Folders, file: &str) -> Option<V
     slots_once_cooked(&model, &Library::in_folder(&folders.library))
         .ok()
         .flatten()
+}
+
+pub fn asks_what_is_heard(
+    path: &Path,
+    (folders, registry): (&Folders, &Registry),
+    (scene, prefabs): (&Scene, &PrefabFiles),
+    given: Option<&str>,
+) -> bool {
+    let path = path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    let opened = Opened::around(&path);
+
+    let roots = Roots::of(&path, opened.as_ref(), &folders.sources);
+    let Ok(unfolded) = prefabs.to_play(scene, registry) else {
+        return false;
+    };
+
+    let mut files: Vec<String> = unfolded
+        .scene
+        .entities
+        .values()
+        .filter_map(|written| Some(written.part::<Script>()?.file))
+        .collect();
+    let mut texts: Vec<String> = given.map(str::to_owned).into_iter().collect();
+    let mut read = BTreeSet::new();
+
+    loop {
+        for text in texts.drain(..) {
+            if calls(&text, WHAT_IS_HEARD) {
+                return true;
+            }
+
+            files.extend(used_in(&text).into_iter().map(|used| used.file));
+        }
+
+        let Some(file) = files.pop() else {
+            return false;
+        };
+
+        if read.insert(file.clone()) {
+            texts.extend(
+                roots
+                    .found(&file)
+                    .ok()
+                    .and_then(|found| files::read_to_string(&found).ok()),
+            );
+        }
+    }
 }
 
 fn who_names(

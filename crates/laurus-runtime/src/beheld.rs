@@ -17,7 +17,7 @@ pub use self::{
     solids::{Ink, MOST_SOLID_LINES, SolidLines, solid_lines_of},
     sounds::{Ears, said_of_sounds},
     told::How,
-    verbs::VERBS,
+    verbs::{VERBS, WHAT_IS_HEARD},
 };
 use crate::game::Game;
 

@@ -1084,7 +1084,34 @@ fn a_capture_shows_the_sounds_of_a_played_game_and_a_script_there_is_told_of_the
     assert_eq!(lasted, 0.5);
     assert!(played["log"].to_string().contains("hums"), "{played}");
 
+    let asked = json!({
+        "scene": STREET,
+        "seconds": 1,
+        "script": "fn begins() { what_is_heard(); }",
+    });
+    let unlooked = client.does("play", asked.clone());
+
+    assert!(unlooked["log"].to_string().contains("hums"), "{unlooked}");
+    assert!(
+        unlooked["what_is_heard_not_answered"].is_null(),
+        "{unlooked}"
+    );
+
+    client.does("save_scene", json!({ "scene": STREET }));
     client.ends_well();
+
+    let mut unheard = scratch.client_without_a_card();
+
+    let told = unheard.does("play", asked);
+
+    assert!(
+        told["what_is_heard_not_answered"]
+            .as_str()
+            .is_some_and(|why| why.contains("no graphics card")),
+        "{told}"
+    );
+
+    unheard.ends_well();
 }
 
 #[test]
