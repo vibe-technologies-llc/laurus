@@ -93,7 +93,11 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, asks: &Asks<'_>, worded: Worded<'_>)
     }
 
     let can_be_kept = key.is_empty() && !says.is_empty();
-    let (typed, is_asked) = key_row(ui, bench, asks, key, can_be_kept);
+    let (typed, is_asked) = ui
+        .push_id((asks.salt, "key"), |ui| {
+            key_row(ui, bench, asks, key, can_be_kept)
+        })
+        .inner;
 
     if let Some(typed) = typed {
         typed.trim().clone_into(key);
