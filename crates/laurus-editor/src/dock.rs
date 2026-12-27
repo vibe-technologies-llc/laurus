@@ -278,9 +278,19 @@ pub enum Room {
     IconsAndWords,
     Words,
     Icons,
+    Crowded,
 }
 
-fn tab_width(ui: &Ui, name: Option<&str>, with_an_icon: bool) -> f32 {
+impl Room {
+    const fn inset_of_an_icon_alone(self) -> f32 {
+        match self {
+            Self::Crowded => 0.0,
+            Self::IconsAndWords | Self::Words | Self::Icons => TAB_INSET,
+        }
+    }
+}
+
+fn tab_width(ui: &Ui, name: Option<&str>, with_an_icon: bool, inset: f32) -> f32 {
     let title = name.map_or(0.0, |name| {
         ui.painter()
             .layout_no_wrap(
@@ -297,7 +307,7 @@ fn tab_width(ui: &Ui, name: Option<&str>, with_an_icon: bool) -> f32 {
         (false, _) => 0.0,
     };
 
-    2.0 * (TAB_INSET + look::TIGHT) + icon + title
+    2.0 * (inset + look::TIGHT) + icon + title
 }
 
 fn around(sheet: Rect) -> [Rect; 4] {
@@ -353,7 +363,7 @@ impl Shown<'_, '_> {
                 .iter()
                 .filter(|child| tiles.is_visible(**child))
                 .filter_map(|child| tiles.get_pane(child))
-                .map(|pane| tab_width(ui, Some(pane.title()), has_icons))
+                .map(|pane| tab_width(ui, Some(pane.title()), has_icons, TAB_INSET))
                 .sum();
 
             wanted + look::CONTROL + 2.0 * look::PAD
@@ -364,9 +374,27 @@ impl Shown<'_, '_> {
             Room::IconsAndWords
         } else if wide(false) <= room {
             Room::Words
-        } else {
+        } else if Self::wide_as_icons(tiles, ui, tabs) <= room {
             Room::Icons
+        } else {
+            Room::Crowded
         }
+    }
+
+    fn wide_as_icons(tiles: &Tiles<Pane>, ui: &Ui, tabs: &Tabs) -> f32 {
+        let wanted: f32 = tabs
+            .children
+            .iter()
+            .filter(|child| tiles.is_visible(**child))
+            .filter_map(|child| Some((*child, tiles.get_pane(child)?)))
+            .map(|(child, pane)| {
+                let name = (tabs.active == Some(child)).then_some(pane.title());
+
+                tab_width(ui, name, true, TAB_INSET)
+            })
+            .sum();
+
+        wanted + look::CONTROL + 2.0 * look::PAD
     }
 
     fn shows_a_pane(&mut self, ui: &mut Ui, pane: Pane) {
@@ -604,10 +632,21 @@ impl Behavior<Pane> for Shown<'_, '_> {
     ) -> Response {
         let pane = tiles.get_pane(&tile).copied();
         let (name, icon) = pane.map_or(("Group", None), |pane| (pane.title(), Some(pane.icon())));
-        let icon = icon.filter(|_| self.room != Room::Words);
+        let icon = icon.filter(|_| match self.room {
+            Room::Words => false,
+            Room::Crowded => !state.active,
+            Room::IconsAndWords | Room::Icons => true,
+        });
 
-        let says_its_name = self.room != Room::Icons || state.active || icon.is_none();
+        let says_its_name = matches!(self.room, Room::IconsAndWords | Room::Words)
+            || state.active
+            || icon.is_none();
         let said = says_its_name.then_some(name);
+        let inset = if said.is_none() {
+            self.room.inset_of_an_icon_alone()
+        } else {
+            TAB_INSET
+        };
         let is_alone = tiles
             .parent_of(tile)
             .and_then(|around| tiles.get(around))
@@ -615,7 +654,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
             .is_some_and(|tabs| tabs.children.len() < 2);
 
         let (_, rect) = ui.allocate_space(vec2(
-            tab_width(ui, said, icon.is_some()),
+            tab_width(ui, said, icon.is_some(), inset),
             ui.available_height(),
         ));
         let response = look::grabs(ui.interact(rect, id, Sense::click_and_drag()));
@@ -625,7 +664,14 @@ impl Behavior<Pane> for Shown<'_, '_> {
         });
 
         if !state.is_being_dragged {
-            paint_a_tab(ui, rect, &response, (said, icon), state.active, is_alone);
+            paint_a_tab(
+                ui,
+                rect,
+                &response,
+                (said, icon, inset),
+                state.active,
+                is_alone,
+            );
         }
 
         let response = if said.is_none() {
@@ -655,7 +701,7 @@ fn paint_a_tab(
     ui: &Ui,
     rect: Rect,
     response: &Response,
-    (name, icon): (Option<&str>, Option<Icon>),
+    (name, icon, inset): (Option<&str>, Option<Icon>, f32),
     is_active: bool,
     is_alone: bool,
 ) {
@@ -676,7 +722,7 @@ fn paint_a_tab(
     } else {
         look::medium()
     };
-    let mut words = pill.shrink2(vec2(TAB_INSET, 0.0));
+    let mut words = pill.shrink2(vec2(inset, 0.0));
 
     paint.rect_filled(pill, look::ROUND, fill);
 
