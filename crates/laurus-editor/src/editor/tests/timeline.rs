@@ -1021,7 +1021,7 @@ fn a_lane_shown_as_curves_is_bent_smoothed_and_keyed_each_in_one_step() {
 
     driven.press_with_control(Key::KeyZ);
 
-    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n8 100\n");
+    assert_eq!(driven.laid::<Lane>("dims").keys, "0 800\n8 100");
 
     driven.asks_of("Value at 0.00 s", Action::Click);
     driven.press_with(SHIFT, Key::ArrowRight);
