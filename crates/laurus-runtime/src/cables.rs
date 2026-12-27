@@ -59,7 +59,7 @@ scene::part! {
         "Contact" [
             meets_solids as "Meets solids",
             meets_itself as "Meets itself",
-            meets_cables as "Meets cables and cloths",
+            meets_cables as "Meets others",
             stiff as "Stiffness",
             friction in 0.0 .. 2.0,
             passes as "Goes through",

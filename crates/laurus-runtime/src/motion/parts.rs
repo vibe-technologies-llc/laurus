@@ -272,7 +272,7 @@ laurus_scene::part! {
             begins_at as "Begins at mark",
             ends_at as "Ends at mark",
         ]
-        "Way" [climbs, through as "Goes through solids", most as "Farthest" in 0.0 .. 10.0, leaves]
+        "Way" [climbs, through as "Ignores solids", most as "Farthest" in 0.0 .. 10.0, leaves]
     }
 }
 

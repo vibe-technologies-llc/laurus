@@ -115,9 +115,9 @@ laurus_scene::part! {
             rows_stand as "Short rows",
             gap in 0.0 .. 100.0,
             within as "Padding" in 0.0 .. 100.0,
-            within_across as "Padding across" in 0.0 .. 100.0,
+            within_across as "Side padding" in 0.0 .. 100.0,
             apart as "Margin" in 0.0 .. 100.0,
-            apart_across as "Margin across" in 0.0 .. 100.0,
+            apart_across as "Side margin" in 0.0 .. 100.0,
         ]
         "Size" [
             wide as "Width",

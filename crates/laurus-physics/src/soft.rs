@@ -27,7 +27,7 @@ laurus_scene::part! {
     },
     shown: {
         "" [stiff as "Stiffness", weighs as "Weight" in 0.0 .. 2000.0, settles as "Settles", fine as "Cells across" in 1.0 .. 12.0]
-        "Contact" [friction in 0.0 .. 2.0, layer, passes as "Goes through", meets_soft as "Meets other soft ones"]
+        "Contact" [friction in 0.0 .. 2.0, layer, passes as "Goes through", meets_soft as "Meets soft ones"]
     }
 }
 
