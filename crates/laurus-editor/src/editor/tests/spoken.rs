@@ -1,6 +1,6 @@
 use std::fs;
 
-use laurus_platform::Key;
+use laurus_platform::{Key, Size};
 use laurus_runtime::Opened;
 use tracing::subscriber::with_default;
 use tracing_subscriber::{layer::SubscriberExt as _, registry};
@@ -61,6 +61,10 @@ stall.title = \"فاكهة\"
 stall.leave = \"مغادرة\"
 coins = { zero = \"لا عملات\", one = \"عملة\", two = \"عملتان\", few = \"{coins} عملات\", many = \"{coins} عملة\", other = \"{coins} عملة\" }
 ";
+const TALL_ENOUGH_FOR_THE_WHOLE_INSPECTOR: Size = Size {
+    width: 1600,
+    height: 2000,
+};
 const FEW_ARABIC: &[u8] =
     include_bytes!("../../../../laurus-interface/src/speech/fonts/few-arabic.ttf");
 
@@ -88,10 +92,14 @@ impl Driven {
         self.editor.bench.choose(&id(word), false);
 
         for _ in 0..3 {
-            self.frame(&[]);
+            self.frame_at(&[], TALL_ENOUGH_FOR_THE_WHOLE_INSPECTOR, 1.0);
         }
 
-        self.said().into_iter().map(str::to_owned).collect()
+        let said = self.said().into_iter().map(str::to_owned).collect();
+
+        self.frame(&[]);
+
+        said
     }
 
     fn key_of(&self, word: &str) -> Option<String> {
