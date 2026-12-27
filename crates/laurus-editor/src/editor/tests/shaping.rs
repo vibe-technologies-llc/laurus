@@ -1112,7 +1112,15 @@ fn every_brush_of_the_bar_and_what_a_stamp_asks_are_named_to_a_screen_reader() {
     let names: Vec<&str> = told
         .nodes
         .iter()
-        .filter_map(|(_, node)| node.label())
+        .flat_map(|(_, node)| {
+            let labelled = node.labelled_by().iter().filter_map(|by| {
+                let (_, by) = told.nodes.iter().find(|(id, _)| id == by)?;
+
+                by.label().or_else(|| by.value())
+            });
+
+            node.label().into_iter().chain(labelled)
+        })
         .collect();
 
     for name in Sculpt::ALL
