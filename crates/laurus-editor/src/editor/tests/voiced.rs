@@ -143,7 +143,7 @@ fn an_export_warns_once_for_each_language_some_voices_lack() {
     let folders = driven.editor.bench.folders.clone();
     let shipping = Shipping {
         layout: Layout::Kept,
-        anyway: false,
+        anyway: true,
         one_file: false,
     };
 
