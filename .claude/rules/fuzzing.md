@@ -17,6 +17,9 @@ Whatever reads a file, socket, clipboard or script is a target of `laurus-fuzz`,
   crate's `src/fuzzed.rs`.
 - The test runs itself as a child: memory limited (`limits.rs`), panics caught (`trial.rs`), input written down before
   tried, startup allowed `STARTS_WITHIN`.
+- **A watched child asks for no core dump** (`asks_for_no_core_dump`, by making itself not dumpable): a crash on
+  purpose would otherwise wait for the system's dump service. A limit of nothing does not hold back a core
+  pattern that is piped to a program. One played by hand (`--play`) is dumped as any program.
 - **Time is processor time** (`clocks.rs`), never more than the wall's, so a busy machine fails nothing; what sleeps is
   caught by the wall (`waits_for_what_sleeps`). Without `/proc`, wall only.
 - **Every seed must be taken**, or it tests only the refusal. New acceptances and refusal reasons join the seeds.

@@ -132,6 +132,10 @@ impl<'a> Fuzzer<'a> {
             .expect("nextest gives each test a thread named as it is")
             .to_owned();
 
+        if env::var_os(WITHIN).is_some() {
+            limits::asks_for_no_core_dump();
+        }
+
         if let Some(path) = env::var_os(INPUT) {
             let kept = env::var_os(WITHIN).map(|folder| Kept::at(folder.into()));
 

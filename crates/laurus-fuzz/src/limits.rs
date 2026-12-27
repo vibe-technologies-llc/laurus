@@ -1,4 +1,15 @@
 #[cfg(target_os = "linux")]
+pub fn asks_for_no_core_dump() {
+    use rustix::process::{DumpableBehavior, set_dumpable_behavior};
+
+    set_dumpable_behavior(DumpableBehavior::NotDumpable)
+        .expect("a process may refuse to be dumped");
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn asks_for_no_core_dump() {}
+
+#[cfg(target_os = "linux")]
 pub fn hold_memory_to(more: u64) {
     use rustix::process::{Resource, getrlimit, setrlimit};
 

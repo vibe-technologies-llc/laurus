@@ -53,6 +53,21 @@ fn a_panic_is_found_shrunk_and_left_behind() {
     assert!(found.said.contains("a byte too high"), "{}", found.said);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_child_that_is_watched_asks_for_no_core_dump() {
+    use rustix::process::{DumpableBehavior, dumpable_behavior};
+
+    Fuzzer::of_bytes([b"seed"]).each(|_| {
+        assert_eq!(
+            dumpable_behavior().expect("its own state"),
+            DumpableBehavior::NotDumpable
+        );
+
+        Verdict::Taken
+    });
+}
+
 #[test]
 fn an_index_past_a_list_is_found_in_text() {
     let found = found_by(|| {
