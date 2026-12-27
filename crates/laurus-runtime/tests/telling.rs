@@ -179,7 +179,7 @@ fn a_session_tells_each_frame_by_its_spans_and_the_card_by_the_frame_that_asked_
     }
 
     assert!(watching.told.is_empty());
-    assert!(!are_spans_recorded());
+    assert!(are_spans_recorded());
 }
 
 pub fn a_hum(samples: u32) -> Vec<u8> {
