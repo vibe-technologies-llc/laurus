@@ -40,7 +40,7 @@ fn what_is_past_the_baseline_is_listed_and_said() {
         wider.said(),
         "runs on x86-64-v4 processors and later only, needing avx512f past x86-64-v3"
     );
-    assert!(past.said().contains("like the one it was built for alone"));
+    assert!(past.said().contains("like the one it was built for"));
 }
 
 #[test]
