@@ -49,4 +49,4 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S · deferred: a release of `accesskit_unix` on zbus 6.9] **One message can cut the screen reader's line off** (`accessibility.md`): `cargo audit` refuses zbus 5.19 (RUSTSEC-2026-0724), whose connection
   stops reading at a header field it does not know, and `accesskit_unix` 0.24.2 and `atspi` ask for zbus 5. Another program of the same session has to send it, and it costs the reader until a restart. Our own
-  use, asking the file manager, goes to 6.9 with it, so that two are not built. The gate's audit fails until then.
+  use, asking the file manager, goes to 6.9 with it, so that two are not built. Until then the gate passes it over by `ignore` in `.cargo/audit.toml`, which goes with this entry.
