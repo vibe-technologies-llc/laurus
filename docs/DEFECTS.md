@@ -39,3 +39,9 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 
 - [S] **What of motion still goes by the frame** (`motion.md`, *Still by the frame*): `seconds`, `pace` or `plays` written without a clip, `plays` of a `state` and `clip` of a `gait` rewritten under a figure, acts of cutscenes, and the walk of a walker that no landing leads or whose clips fade or blend, so when each begins or how far it goes differs
   a little between frame rates.
+
+## Dependencies
+
+- [S · deferred: a release of `accesskit_unix` on zbus 6.9] **One message can cut the screen reader's line off** (`accessibility.md`): `cargo audit` refuses zbus 5.19 (RUSTSEC-2026-0724), whose connection
+  stops reading at a header field it does not know, and `accesskit_unix` 0.24.2 and `atspi` ask for zbus 5. Another program of the same session has to send it, and it costs the reader until a restart. Our own
+  use, asking the file manager, goes to 6.9 with it, so that two are not built. The gate's audit fails until then.
