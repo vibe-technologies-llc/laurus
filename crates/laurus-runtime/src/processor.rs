@@ -64,7 +64,7 @@ impl Processors {
 
         match self.level {
             Level::Alone => format!(
-                "runs on processors like the one it was built for alone, needing {past} past {baseline}"
+                "runs only on processors like the one it was built for, needing {past} past {baseline}"
             ),
 
             level if self.is_past_the_baseline() => format!(
