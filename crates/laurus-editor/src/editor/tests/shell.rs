@@ -378,11 +378,16 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
 
     for dialog in dialogs {
         let said = format!("{dialog:?}");
+        let is_a_report = matches!(dialog, Dialog::Exported { .. });
 
         driven.editor.dialog = Some(dialog);
         driven.cuts_nothing_short(&said);
 
-        assert!(driven.finds("Cancel").is_some(), "{said}");
+        if is_a_report {
+            assert!(driven.places_of("Close").len() > 1, "{said}");
+        } else {
+            assert!(driven.finds("Cancel").is_some(), "{said}");
+        }
     }
 }
 
