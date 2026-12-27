@@ -195,6 +195,7 @@ fn a_project_begun_from_each_template_on_the_hub_opens() {
     for (template, name, ..) in TEMPLATES {
         let called = format!("A {name}");
 
+        driven.scrolls_between(["Begin a project", "Begin a project"], name);
         driven.click_on(name);
 
         let Some(Dialog::NewProject {
