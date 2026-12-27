@@ -227,5 +227,5 @@ script.file = "scripts/swings.rhai"
 
 [entities.gap]
 name = "The gap"
-place = { at = [20.0, 4.2, 14.0], pitch = -3.0 }
+place = { at = [24.5, 4.2, 13.5], bearing = -25.0, pitch = -3.0 }
 view.rank = 2
