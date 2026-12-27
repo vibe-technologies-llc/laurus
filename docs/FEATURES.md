@@ -149,7 +149,6 @@ and holds what comes next.
 - [S] **Lamps that light less of the air, or throw no shadow** (`render.md`): a beam that shows in fog lights the wall as strongly, and a lamp set to fill a room throws shadows. To decide: whether a lamp may be untrue at all.
 - [S] **One sky going over into another** (`color.md`, `render.md`): a sky has one `picture`, so a change from dusk to night by pictures jumps. Left: a second and how far it has come, or the reckoned sky for it.
 - [M] **An eye half under water** (`water.md`, *An eye under it*): the whole picture is above or below by the place of the eye, and jumps as a wave passes. Left: a line across the picture where the sheet cuts it.
-- [M] **Particles that go with what gives them off** (`particles.md`, `effects.md`): each stays in the world where it was born, so a glow about a sword or a ship trails behind. Left: a flag by which they are carried by their emitter, and are told so to the upscalers.
 - [M] **More than five covers on one terrain** (`terrain.md`): `MOST_COVERS` counts roads and beds too. Left: five a tile and more in all, and four tables of colours (`MOST_TABLES`) looked at beside it.
 
 ## World and scale
