@@ -12,7 +12,7 @@ const CACHES: &str = "XDG_CACHE_HOME";
 const HOME: &str = "HOME";
 const BARE: &str = "laurus = \"scene\"\nversion = 1\n";
 const SIZE: &str = "1100x700";
-const ON_THE_FIRST_SAMPLE: &str = "156,480";
+const ON_THE_FIRST_SAMPLE: &str = "156,615";
 
 struct Scratch(FuzzScratch);
 
