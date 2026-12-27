@@ -155,7 +155,7 @@ pub const SAMPLES: &[Sample] = &[
         "Soft things",
         "A jelly, a crate on a cushion and a tyre that rolls, with a ball to throw at them by G",
     )
-    .after(2.5),
+    .after(1.7),
     Sample::of(
         "cables",
         "Ropes and wires",

@@ -15,7 +15,7 @@ use crate::{
 const LEFT_OUT: [&str; 8] = [
     "boat", "car", "lantern", "looks", "menu", "point", "struck", "touches",
 ];
-const WAITS_FOR_A_PICTURE: [&str; 4] = ["court", "plates", "puppet", "soft"];
+const WAITS_FOR_A_PICTURE: [&str; 0] = [];
 const WITH_MODELS_OF_THE_PERSON: [&str; 8] = [
     "bistro",
     "bistro-day",
