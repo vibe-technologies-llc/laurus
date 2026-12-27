@@ -24,6 +24,8 @@ const SHARE_OF_WHY_IT_IS_REFUSED: f32 = 0.6;
 const NARROWEST_FOR_BOTH_ACROSS: f32 = 440.0;
 const LOWEST_FOR_ONE_OVER_THE_OTHER: f32 = ROW * 7.0;
 const SHARE_OF_THE_CALLS: f32 = 0.4;
+const MOST_SHARE_OF_THE_CALLS: f32 = 0.55;
+const NARROWEST_CALLS: f32 = 132.0;
 const SHARE_OF_A_NAME: f32 = 0.4;
 const MOST_CALLS_AT_ONCE: usize = 4;
 const GOES_ON_BY: [(Command, Onward); 4] = [
@@ -508,7 +510,10 @@ impl Standing {
             || whole.height() < LOWEST_FOR_ONE_OVER_THE_OTHER;
 
         let (calls_in, held_in) = if is_wide {
-            let calls_in = whole.with_max_x(whole.left() + whole.width() * SHARE_OF_THE_CALLS);
+            let wide = (whole.width() * SHARE_OF_THE_CALLS)
+                .max(NARROWEST_CALLS)
+                .min(whole.width() * MOST_SHARE_OF_THE_CALLS);
+            let calls_in = whole.with_max_x(whole.left() + wide);
 
             (calls_in, whole.with_min_x(calls_in.right() + hair))
         } else {
