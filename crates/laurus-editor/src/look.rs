@@ -460,10 +460,16 @@ pub fn named_as(ui: &Ui, response: &Response, role: Role, name: &str) {
 
 #[cfg(test)]
 fn keeps_the_name(ui: &Ui, name: &str, rect: Rect) {
+    let seen = rect.intersect(ui.clip_rect());
+
+    if !seen.is_positive() {
+        return;
+    }
+
     ui.data_mut(|data| {
         data.get_temp_mut_or_default::<Named>(egui::Id::NULL)
             .0
-            .push((name.to_owned(), rect));
+            .push((name.to_owned(), seen));
     });
 }
 
