@@ -83,5 +83,5 @@ motion = { clip = "stand", carries = "hips", blends_over = 0.2 }
 script = { file = "scripts/touches.rhai", walker = "boarder", to = "deck" }
 
 [entities.eye]
-place = { at = [0.0, 1.9, 5.2], bearing = 0.0, pitch = -11.0 }
+place = { at = [0.1, 1.75, 4.3], bearing = 0.0, pitch = -11.0 }
 view.field = 50.0

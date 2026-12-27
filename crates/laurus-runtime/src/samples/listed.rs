@@ -305,6 +305,12 @@ pub const SAMPLES: &[Sample] = &[
     )
     .after(1.0),
     Sample::of(
+        "touches",
+        "Where the feet come down",
+        "Clips bent so that a step, a vault and a hop end on their marks, one of which moves",
+    )
+    .after(1.2),
+    Sample::of(
         "figure",
         "A figure that moves",
         "A graph of motion: gaits blended by pace, turned to by their conditions",
