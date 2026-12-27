@@ -456,7 +456,7 @@ pub const TOOLS: [Tool; 21] = [
     Tool {
         name: "play",
         title: "Play a scene",
-        says: "Plays the scene as it is now, saved or not, for some seconds with no window, and hands back what was logged when, what scripts printed, which of them failed and where the one played stands and looks. hands does what someone at the controls would, by the names of actions; looks hands back pictures. Nothing of it stays: the scene is as it was after. Without a graphics card models, and the grounds and solids made of them, are not there. what_is_heard() in a script writes the sounds into the log, with no looks asked for, but with no card to follow them it says so instead.",
+        says: "Plays the scene as it is now, saved or not, for some seconds with no window, and hands back what was logged when, what scripts printed, which of them failed and where the one played stands and looks. said lists each line of a story or cutscene as it was shown, with the second it began, who says it and the words in the language played. hands does what someone at the controls would, by the names of actions; looks hands back pictures. Nothing of it stays: the scene is as it was after. Without a graphics card models, and the grounds and solids made of them, are not there. what_is_heard() in a script writes the sounds into the log, with no looks asked for, but with no card to follow them it says so instead.",
         takes: &[
             THE_SCENE,
             Takes::needed(

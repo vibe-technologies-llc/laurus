@@ -37,6 +37,7 @@ use self::{
 };
 use crate::{
     game::{Bound, pace_within_bounds},
+    lines_shown::{LineAt, LineShown},
     net::rolls::ToldRolls,
     speech::engine::EngineWords,
     stage::watched,
@@ -466,6 +467,38 @@ pub fn lines_said(world: &World) -> Vec<SaidIn> {
         .playing
         .iter()
         .flat_map(|cutscene| lines_at(world, *cutscene, shown_at(world, *cutscene)))
+        .collect()
+}
+
+pub(crate) fn lines_shown(world: &World) -> Vec<LineShown> {
+    let (Some(rollings), Some(speech)) = (
+        world.get_resource::<Rollings>(),
+        world.get_resource::<Speech>(),
+    ) else {
+        return Vec::new();
+    };
+
+    rollings
+        .playing
+        .iter()
+        .flat_map(|cutscene| {
+            let seconds = shown_at(world, *cutscene);
+            let roll = rollings
+                .each
+                .get(cutscene)
+                .map_or(0, |rolling| rolling.roll);
+
+            Laid::on(world, *cutscene)
+                .lines
+                .into_iter()
+                .filter(move |(_, line)| line.is_shown_at(seconds))
+                .map(move |(entity, line)| LineShown {
+                    at: LineAt::OfACutscene { line: entity, roll },
+                    who: String::new(),
+                    says: said_in(speech, &line),
+                })
+        })
+        .filter(|shown| !shown.says.is_empty())
         .collect()
 }
 

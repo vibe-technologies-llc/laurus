@@ -196,7 +196,7 @@ fn holds(text: &str, sought: &str) -> bool {
     text.to_lowercase().contains(&sought.to_lowercase())
 }
 
-fn text(text: &str, is_whole: bool) -> Value {
+pub fn text(text: &str, is_whole: bool) -> Value {
     let cut = text
         .char_indices()
         .nth(MOST_LETTERS_OF_A_TEXT)

@@ -100,6 +100,7 @@ mod lamps;
 mod lenses;
 #[cfg(target_os = "linux")]
 mod lights;
+mod lines_shown;
 #[cfg(target_os = "linux")]
 mod lips;
 #[cfg(target_os = "linux")]
@@ -329,6 +330,7 @@ pub use crate::{
     interface::{Chosen, Gesture, Gestures, Pointing, Strokes, Unseen},
     late::{Blame, Late, MOST_LATE_KEPT, Sort as LateSort},
     latency::{Lags, Latency},
+    lines_shown::{LineAt, LineShown},
     lips::is_a_voice,
     making::{block_into, hills_into, plain_into, plant_into},
     materials::{MaterialDrafts, material_among, pictures_of_a_material},

@@ -1161,6 +1161,66 @@ fn what_is_played_hands_back_its_log_its_faults_and_what_became_of_an_entity() {
 }
 
 #[test]
+fn what_a_story_and_a_cutscene_say_is_told_in_the_answer_of_a_play() {
+    let scratch = Scratch::made();
+
+    for (file, text) in [
+        (
+            "talk/people.toml",
+            "laurus = \"cast\"\nversion = 1\n[people.watchman]\nname = \"Watchman\"\n",
+        ),
+        (
+            "talk/halt.toml",
+            "laurus = \"story\"\nversion = 1\ncast = \"talk/people.toml\"\nbegins = \"greets\"\n\n\
+             [nodes.greets]\nis = \"talk\"\nx = 0.0\ny = 0.0\nlines = [\n    \
+             { who = \"watchman\", says = \"Halt.\", seconds = 0.5, goes_on = true },\n    \
+             { says = \"The gate is shut.\", seconds = 5.0, goes_on = true },\n]\n",
+        ),
+        (
+            "scenes/talk.toml",
+            "laurus = \"scene\"\nversion = 1\n\n\
+             [entities.talk]\nstory = { file = \"talk/halt.toml\", plays = true }\n\n\
+             [entities.film]\ncutscene = { plays = true, lasts = 3.0 }\n\n\
+             [entities.words]\nparent = \"film\"\n\
+             line = { begins = 1.0, lasts = 0.5, says = \"Night fell.\" }\n",
+        ),
+    ] {
+        let path = scratch.project().join(file);
+
+        fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        fs::write(path, text).expect("a file");
+    }
+
+    let mut client = scratch.client();
+
+    let played = client.does("play", json!({ "scene": "scenes/talk.toml", "seconds": 2 }));
+    let silent = client.does("play", json!({ "scene": STREET, "seconds": 1 }));
+
+    let said = played["said"].as_array().expect("lines");
+    let told: Vec<_> = said
+        .iter()
+        .map(|line| (line["who"].as_str(), line["says"].as_str()))
+        .collect();
+    let at: Vec<f64> = said.iter().filter_map(|line| line["at"].as_f64()).collect();
+
+    assert_eq!(
+        told,
+        [
+            (Some("Watchman"), Some("Halt.")),
+            (None, Some("The gate is shut.")),
+            (None, Some("Night fell.")),
+        ],
+        "{played}"
+    );
+    assert!(at[0] < 0.1, "{at:?}");
+    assert!((0.4..0.7).contains(&at[1]), "{at:?}");
+    assert!((0.9..1.2).contains(&at[2]), "{at:?}");
+    assert!(silent["said"].is_null(), "{silent}");
+
+    client.ends_well();
+}
+
+#[test]
 fn a_game_that_is_played_takes_changes_by_the_field_and_the_scene_is_left_as_it_was() {
     let scratch = Scratch::made();
     let mut client = scratch.client();

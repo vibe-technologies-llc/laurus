@@ -22,6 +22,7 @@ use super::{
 use crate::{
     cutscenes::SaidIn,
     interface::Wishes,
+    lines_shown::{LineAt, LineShown},
     net::{Net, files::FilesPlayed},
 };
 
@@ -476,6 +477,38 @@ fn lines_of(world: &mut World, playing: &[(Entity, Story)]) -> Vec<SaidIn> {
             Some(SaidIn {
                 says: subtitled(world, &name, &words),
                 always: spoken.voice.is_empty(),
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn lines_shown(world: &mut World) -> Vec<LineShown> {
+    if !world.contains_resource::<StoryFiles>() {
+        return Vec::new();
+    }
+
+    playing(world)
+        .into_iter()
+        .filter(|(_, story)| [IN_A_BOX, IN_SUBTITLES].contains(&story.shown_as.as_str()))
+        .filter_map(|(entity, story)| {
+            let (spoken, _) = spoken_now(world, &story)?;
+            let words = Worded::of(&spoken.key, &spoken.says);
+
+            if words.is_nothing() {
+                return None;
+            }
+
+            let (name, _) = who_speaks(world, &story, &spoken);
+
+            Some(LineShown {
+                at: LineAt::OfAStory {
+                    story: entity,
+                    node: story.node,
+                    line: story.line,
+                    question: story.questions,
+                },
+                who: name.read(world),
+                says: words.read(world),
             })
         })
         .collect()

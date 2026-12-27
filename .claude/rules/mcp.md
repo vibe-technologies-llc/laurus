@@ -67,6 +67,10 @@ signals reach it. No window, and nothing sent but down the pipe.
   which is kept out of the play's own log (`Messages::is_by`), and why it left. A play is then at most `LONGEST_PLAYED`
   over how many play, and `MOST_LOOKS` counts all their pictures. Rendezvous, voices and marks of who joined are not
   had here. With no `others` no network is made.
+- **`said` is the lines of stories and cutscenes as they were shown** (`Game::lines_shown`, asked after every step, a
+  line told as it appears): a story's while in a box or subtitles, whether or not subtitles are turned off, who says it
+  where the cast or nothing names them, the words in the language played. A cutscene's line names nobody. The last 200
+  are told (`said_earlier_left_out`), each as long as any text told. Those who joined are not asked.
 - **`looks` are pictures on the way** (`LookAt`, at most `MOST_LOOKS`). With no device the play goes on and it is said.
 - What is logged is stamped with the second of the game (`Messages::is_at`). Where the one played is, is told as
   simulated, as a script's `place.at` says it; `stands_in_the_scene` is as drawn, between two steps.

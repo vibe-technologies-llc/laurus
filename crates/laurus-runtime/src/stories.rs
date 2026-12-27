@@ -26,6 +26,6 @@ pub use self::{
 };
 pub(crate) use self::{
     picked::{Picked, Picks},
-    shown::{Chooses, Pressed, ShownOfAStory, is_shown_as_it_stands, lines_said},
+    shown::{Chooses, Pressed, ShownOfAStory, is_shown_as_it_stands, lines_said, lines_shown},
     voiced::heard_as_it_stands,
 };

@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, VecDeque},
     mem,
     time::{Duration, Instant},
 };
@@ -8,9 +8,9 @@ use glam::{DVec3, Vec3};
 use laurus_platform::Size;
 use laurus_render::{Gpu, View};
 use laurus_runtime::{
-    Census, Changed, EffectAlone, EffectPictured, Folders, FramesOf, Game, MeasuredOn, Metering,
-    Net, NetworkConditions, OnShow, Player, Roots, Scenario, SeenAlone, Stage, Tape, Validation,
-    Wish, Wished, Wound, an_effect_pictured, asks_what_is_heard, settled_picture,
+    Census, Changed, EffectAlone, EffectPictured, Folders, FramesOf, Game, LineAt, MeasuredOn,
+    Metering, Net, NetworkConditions, OnShow, Player, Roots, Scenario, SeenAlone, Stage, Tape,
+    Validation, Wish, Wished, Wound, an_effect_pictured, asks_what_is_heard, settled_picture,
     without_a_window_beside,
 };
 use laurus_scene::{
@@ -32,6 +32,7 @@ use crate::{document::Document, log::Messages};
 
 mod company;
 
+const MOST_LINES_SAID: usize = 200;
 const AHEAD_OF_THE_FIRST_STEP: Duration = Duration::from_micros(100);
 const FRAMES_OF_A_PICTURE: u32 = 64;
 const LONGEST_WAITED: Duration = Duration::from_secs(300);
@@ -381,6 +382,10 @@ fn in_hundredths(value: f32) -> f64 {
     (f64::from(value) * 100.0).round() / 100.0
 }
 
+fn in_thousandths(seconds: f64) -> f64 {
+    (seconds * 1000.0).round() / 1000.0
+}
+
 fn pictured(
     gpu: &Gpu,
     stage: &mut Stage,
@@ -483,6 +488,49 @@ fn said_at(step: u32) -> String {
     format!("{:.2}s", seconds_at(step))
 }
 
+#[derive(Default)]
+struct Lines {
+    shown: BTreeSet<LineAt>,
+    said: VecDeque<Value>,
+    left_out: usize,
+}
+
+impl Lines {
+    fn hears(&mut self, game: &mut Game, seconds: f64) {
+        let shown = game.lines_shown();
+
+        for line in shown.iter().filter(|line| !self.shown.contains(&line.at)) {
+            let mut said = json!({
+                "at": in_thousandths(seconds),
+                "says": telling::text(&line.says, false),
+            });
+
+            if !line.who.is_empty() {
+                said["who"] = telling::text(&line.who, false);
+            }
+
+            if self.said.len() == MOST_LINES_SAID {
+                self.said.pop_front();
+                self.left_out += 1;
+            }
+
+            self.said.push_back(said);
+        }
+
+        self.shown = shown.into_iter().map(|line| line.at).collect();
+    }
+
+    fn tells(&mut self, told: &mut Value) {
+        if !self.said.is_empty() {
+            told["said"] = Value::from(Vec::from(mem::take(&mut self.said)));
+        }
+
+        if self.left_out > 0 {
+            told["said_earlier_left_out"] = Value::from(self.left_out);
+        }
+    }
+}
+
 struct Controls<'a> {
     hands: &'a Hands,
     looks: &'a [LookAt<'a>],
@@ -490,6 +538,7 @@ struct Controls<'a> {
     choosing: Vec<(Entity, &'a Id)>,
     not_chosen: Vec<String>,
     seen: Vec<Value>,
+    lines: Lines,
 }
 
 #[derive(Clone, Copy)]
@@ -508,6 +557,7 @@ impl<'a> Controls<'a> {
             choosing: Vec::new(),
             not_chosen: Vec::new(),
             seen: Vec::new(),
+            lines: Lines::default(),
         }
     }
 
@@ -555,9 +605,10 @@ impl<'a> Controls<'a> {
         for look in self.looks.iter().filter(|look| look.step == step) {
             let mut told = playing.where_one_is();
 
-            let at = (seconds_at(look.step) * 1000.0).round() / 1000.0;
-
-            told.insert("at".to_owned(), json!(at));
+            told.insert(
+                "at".to_owned(),
+                json!(in_thousandths(seconds_at(look.step))),
+            );
 
             if let (Some(gpu), Playing::OnAStage(stage)) = (looking.gpu, &mut *playing) {
                 let shot = Shot {
@@ -618,6 +669,8 @@ impl<'a> Controls<'a> {
                 told[key] = Value::from(all);
             }
         }
+
+        self.lines.tells(told);
 
         if !self.seen.is_empty() {
             told["looks"] = Value::from(mem::take(&mut self.seen));
@@ -691,6 +744,10 @@ impl<'a> Course<'a> {
             self.taken = Some((tried, playing.takes_what_is_changed(tried)?));
         }
 
+        if step == 0 {
+            self.controls.lines.hears(playing.game(), 0.0);
+        }
+
         self.controls
             .looks_at(playing, step, looking, &mut self.pictures)?;
 
@@ -713,6 +770,9 @@ impl<'a> Course<'a> {
             .map(|(_, tried)| tried);
 
         self.controls.hears_what_was_chosen(playing.game(), step);
+        self.controls
+            .lines
+            .hears(playing.game(), seconds_at(step + 1));
 
         for one in &mut self.company {
             self.play.messages.is_by(Some(one.number));
