@@ -617,7 +617,7 @@ impl Writing {
             ui.scope_builder(UiBuilder::new().max_rect(listed_in), |ui| {
                 ui.set_clip_rect(listed_in);
                 look::rule(ui);
-                self.every.show(ui, scripts, &mut bench.asks);
+                scripts.marks_are_worked_in = self.every.show(ui, scripts, &mut bench.asks);
             });
         }
 

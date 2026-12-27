@@ -3529,6 +3529,7 @@ impl Editor {
             bench.noding.is_worked_in = false;
             bench.storying.is_worked_in = false;
             bench.noding.stops_are_worked_on = false;
+            bench.scripts.marks_are_worked_in = false;
 
             bench
                 .dragging

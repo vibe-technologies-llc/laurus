@@ -86,7 +86,7 @@ impl Every {
         look::CONTROL + look::SMALL * 2.0 + rows as f32 * ROW
     }
 
-    pub fn show(&mut self, ui: &mut Ui, scripts: &Scripts, asks: &mut Vec<Ask>) {
+    pub fn show(&mut self, ui: &mut Ui, scripts: &Scripts, asks: &mut Vec<Ask>) -> bool {
         let marks = &scripts.listing.each;
 
         look::head(ui, |ui| {
@@ -105,7 +105,7 @@ impl Every {
         });
 
         if !self.is_open {
-            return;
+            return false;
         }
 
         let chosen = self.chosen.as_ref().and_then(|(path, line)| {
@@ -124,6 +124,7 @@ impl Every {
             })
             .collect();
         let mut let_go = None;
+        let mut is_worked_in = false;
 
         let heard = listed(
             ui,
@@ -156,8 +157,10 @@ impl Every {
                         (0..rows.len()).find(|row| cross_in(laid.at(*row)).contains(at))
                     });
 
+                is_worked_in = stop.has_focus();
+
                 if let_go.is_none()
-                    && stop.has_focus()
+                    && is_worked_in
                     && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Delete))
                 {
                     let_go = chosen;
@@ -185,5 +188,7 @@ impl Every {
                 line: mark.line,
             });
         }
+
+        is_worked_in
     }
 }

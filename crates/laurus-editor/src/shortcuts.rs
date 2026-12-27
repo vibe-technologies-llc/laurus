@@ -865,7 +865,8 @@ pub fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.asks.push(Ask::GoBack);
     }
 
-    if pressed(Modifiers::NONE, Pressed::Delete)
+    if !bench.scripts.marks_are_worked_in
+        && pressed(Modifiers::NONE, Pressed::Delete)
         && !removes_the_chosen_corner(bench)
         && !bench.removes_the_chosen_key()
     {

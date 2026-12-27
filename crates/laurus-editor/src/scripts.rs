@@ -89,6 +89,7 @@ pub struct Scripts {
     pub times_rewritten: u64,
     pub is_asked_what_first: bool,
     pub is_typed_anew: bool,
+    pub marks_are_worked_in: bool,
     pub stood: Option<Stood>,
     pub listing: Listing,
     pub elsewhere: Elsewhere,
