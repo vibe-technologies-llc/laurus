@@ -166,6 +166,7 @@ pub fn row(
 ) -> Option<Rowed> {
     let mut asked = None;
 
+    look::flatten(ui);
     label(ui, &title_of(binding), &binding.label(), is_changed);
 
     for (slot, source) in binding.sources.iter().enumerate() {
@@ -176,7 +177,7 @@ pub fn row(
         }
 
         let behind = ui.painter().add(Shape::Noop);
-        let replaces = look::flat(ui, |ui| ui.button(said)).on_hover_text("Replace binding");
+        let replaces = ui.button(said).on_hover_text("Replace binding");
 
         if replaces.clicked() {
             asked = Some(Rowed::Listens(slot));
@@ -205,7 +206,10 @@ pub fn row(
     }
 
     if let Some(hint) = resets
-        && gives_up(ui, "Reset", hint)
+        && ui
+            .button(RichText::new("Reset").color(look::QUIET))
+            .on_hover_text(hint)
+            .clicked()
     {
         asked = Some(Rowed::Resets);
     }
