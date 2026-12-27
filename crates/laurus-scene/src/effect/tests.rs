@@ -766,3 +766,15 @@ fn what_no_node_says_of_particles_is_told() {
     assert_eq!(EffectFile::leaves_unsaid(&passes), []);
     assert_eq!(flow_of(&passes).struck, None);
 }
+
+#[test]
+fn particles_that_are_carried_are_carried_as_an_effect_and_no_other_is() {
+    let carried = Particles {
+        carried: true,
+        ..throws()
+    };
+
+    assert!(flow_of(&carried).carried);
+    assert!(!flow_of(&throws()).carried);
+    assert_eq!(EffectFile::leaves_unsaid(&carried), []);
+}

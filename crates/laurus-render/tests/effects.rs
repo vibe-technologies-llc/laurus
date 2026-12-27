@@ -87,7 +87,7 @@ fn as_it_is(puffs: &Puffs) -> Course {
     woven.course(gives, puffs.life)
 }
 
-fn coursed(emitter: Emitter) -> Emitter {
+pub(crate) fn coursed(emitter: Emitter) -> Emitter {
     Emitter {
         course: Some(as_it_is(&emitter.puffs)),
         ..emitter

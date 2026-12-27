@@ -104,6 +104,7 @@ pub struct Puffs {
     pub aged: [Aged; MOMENTS],
     pub ragged: f32,
     pub pages: Option<Pages>,
+    pub carried: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -147,6 +148,7 @@ pub(crate) struct Berth {
     flights_held: u32,
     held: BTreeMap<u64, Held>,
     leaves_some_out: bool,
+    heeds_less_than_asked: bool,
 }
 
 struct Row<'a> {
@@ -183,6 +185,7 @@ pub(crate) struct Wafted {
     meetings: Option<Meetings>,
     held: BTreeMap<u64, Held>,
     fallen: Option<Fallen>,
+    asks_in_vain: bool,
 }
 
 pub(crate) struct Seen<'a> {
@@ -356,6 +359,14 @@ impl Emitter {
         self.chain().last().unwrap_or(self)
     }
 
+    fn is_carried(&self) -> bool {
+        self.meets.is_none() && self.root().puffs.carried
+    }
+
+    fn asks_in_vain_to_be_carried(&self) -> bool {
+        self.meets.is_some() && self.root().puffs.carried
+    }
+
     fn lasts(&self) -> f32 {
         self.puffs.life + self.meets.as_ref().map_or(0.0, Meets::splash_lasts)
     }
@@ -430,8 +441,14 @@ impl Emitter {
         let now = self.now()?;
         let puffs = &self.puffs;
 
+        let is_carried = self.is_carried();
+
         if self.meets.is_some() || self.course.is_some() {
-            let trail = &self.root().trail;
+            let trail = if is_carried {
+                std::slice::from_ref(now)
+            } else {
+                self.root().trail.as_slice()
+            };
             let [least, most] = trail.iter().fold([now.at; 2], |[least, most], knot| {
                 [least.min(knot.at), most.max(knot.at)]
             });
@@ -466,8 +483,10 @@ impl Emitter {
             fastest_air = now.lagging.length() * f64::from(puffs.drag);
         }
 
-        for knot in &self.trail {
-            born = [born[0].min(knot.at), born[1].max(knot.at)];
+        if !is_carried {
+            for knot in &self.trail {
+                born = [born[0].min(knot.at), born[1].max(knot.at)];
+            }
         }
 
         let [least, most] = [born[0] + carried[0], born[1] + carried[1]];
@@ -517,7 +536,7 @@ impl Emitter {
         &self,
         (first_puff, puffs): (u32, u32),
         first_knot: u32,
-        before: Option<&Self>,
+        (before, is_carried): (Option<&Self>, bool),
         (first, each): (u64, u64),
         seen: &Seen<'_>,
     ) -> Option<(Emitted, Vec<u8>)> {
@@ -528,7 +547,18 @@ impl Emitter {
         let written: Vec<u8> = self
             .trail
             .iter()
-            .flat_map(|knot| written(knot, now, eye, first).bytes())
+            .map(|knot| {
+                if is_carried {
+                    Knot {
+                        at: now.at,
+                        turned: now.turned,
+                        ..*knot
+                    }
+                } else {
+                    *knot
+                }
+            })
+            .flat_map(|knot| written(&knot, now, eye, first).bytes())
             .collect();
         let swirls_a_metre = self.puffs.swirls_a_metre();
         let swirled = |seconds: f64| {
@@ -585,6 +615,11 @@ impl Emitter {
             slot: 0,
             remembers: 0,
             course: NO_COURSE,
+            carried: is_carried.into(),
+            stood: (now.at - eye).as_vec3().to_array(),
+            stood_before: (before.at - eye).as_vec3().to_array(),
+            turned: now.turned.to_array(),
+            turned_before: before.turned.to_array(),
         };
 
         Some((emitted, written))
@@ -663,7 +698,7 @@ impl Rows {
     fn takes(
         &mut self,
         emitter: &Emitter,
-        was: Option<&Emitter>,
+        (was, is_carried): (Option<&Emitter>, bool),
         puffs: u32,
         (slot, remembers): (u32, bool),
         seen: &Seen<'_>,
@@ -673,7 +708,13 @@ impl Rows {
         let (first, roots) = emitter.roots_heeded_for(emitter.lasts());
 
         let first = first + roots.saturating_sub(u64::from(puffs) / each);
-        let mut one = self.tells(emitter, was, (first_puff, puffs), (first, each), seen)?;
+        let mut one = self.tells(
+            emitter,
+            (was, is_carried),
+            (first_puff, puffs),
+            (first, each),
+            seen,
+        )?;
 
         one.slot = slot;
         one.remembers = remembers.into();
@@ -688,12 +729,13 @@ impl Rows {
     fn tells(
         &mut self,
         emitter: &Emitter,
-        was: Option<&Emitter>,
+        (was, is_carried): (Option<&Emitter>, bool),
         puffs: (u32, u32),
         births: (u64, u64),
         seen: &Seen<'_>,
     ) -> Option<Emitted> {
-        let (one, trail) = emitter.emitted(puffs, self.knots_so_far, was, births, seen)?;
+        let (one, trail) =
+            emitter.emitted(puffs, self.knots_so_far, (was, is_carried), births, seen)?;
 
         self.knots.extend(trail);
         self.knots_so_far += emitter.trail.len() as u32;
@@ -716,7 +758,9 @@ impl Rows {
             };
 
             if deep > 0 {
-                emitted = self.tells(of, None, (0, 0), (first, 1), seen)?;
+                let is_carried = one.carried != 0;
+
+                emitted = self.tells(of, (None, is_carried), (0, 0), (first, 1), seen)?;
             }
 
             let has_a_parent = course.let_go.is_some() && deep + 1 < DEEPEST_CHAIN;
@@ -825,7 +869,7 @@ impl Berth {
             for row in flying_freely {
                 written.takes(
                     row.emitter,
-                    row.was,
+                    (row.was, row.emitter.is_carried()),
                     row.puffs,
                     slot_of(row.emitter.whose),
                     seen,
@@ -857,7 +901,7 @@ impl Berth {
             if written
                 .takes(
                     row.emitter,
-                    row.was,
+                    (row.was, false),
                     row.puffs,
                     slot_of(row.emitter.whose),
                     seen,
@@ -883,7 +927,13 @@ impl Berth {
             let number = written.emitters;
 
             if written
-                .takes(&splash.of, was, drops, slot_of(splash.of.whose), seen)
+                .takes(
+                    &splash.of,
+                    (was, false),
+                    drops,
+                    slot_of(splash.of.whose),
+                    seen,
+                )
                 .is_some()
             {
                 meetings.splashes(row, (number, meeting), splash.drops);
@@ -915,7 +965,12 @@ impl Berth {
 
         let coursed = mem::take(&mut written.coursing).finished(effecting);
 
+        let asks_in_vain = rows
+            .iter()
+            .any(|row| row.emitter.asks_in_vain_to_be_carried());
+
         (written.puffs > 0).then(|| Wafted {
+            asks_in_vain,
             coursed,
             emitted: Shared::of(&written.emitted),
             knots: Shared::of(&written.knots),
@@ -941,6 +996,16 @@ impl Berth {
         }
 
         self.leaves_some_out = leaves_some_out;
+
+        let asks_in_vain = wafted.as_ref().is_some_and(|wafted| wafted.asks_in_vain);
+
+        if asks_in_vain && !self.heeds_less_than_asked {
+            tracing::warn!(
+                "particles that meet what is around them are not carried by their emitter"
+            );
+        }
+
+        self.heeds_less_than_asked |= asks_in_vain;
 
         let (slots, held, flights) = wafted
             .map(|wafted| {

@@ -22,6 +22,7 @@ pub const COLUMNS: &str = "columns";
 pub const ROWS: &str = "rows";
 pub const SEED: &str = "seed";
 pub const ALREADY_GOING: &str = "already_going";
+pub const CARRIED: &str = "carried";
 
 const SHAPES: Setting = setting(
     SHAPE,
@@ -457,7 +458,11 @@ pub(super) static ABOUT: [About; 13] = [
         title: "Emitter",
         among: EMITTERS,
         says: "Lets particles go. An effect is all of its emitters together.",
-        settings: NOTHING_ELSE,
+        settings: &[setting(
+            CARRIED,
+            Holds::Flag(false),
+            "Whether what is aloft goes with its entity, as a glow about a sword, instead of staying where it was let go; one let go by another goes as that one does, and one that strikes is not carried.",
+        )],
         takes: &[
             whole_one(
                 "births",

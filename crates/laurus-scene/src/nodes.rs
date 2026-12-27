@@ -27,9 +27,9 @@ pub use self::{
     laid::{A_SOCKET, ACROSS_A_COLUMN, DOWN_A_ROW, HEAD},
     sorts::{
         A_BALL, A_BOX, A_POINT, A_RING, ALONG_ITS_WAY, ALREADY_GOING, AS_IT_STRIKES, AT_ITS_BIRTH,
-        AT_ITS_END, About, COLUMNS, Carries, DOES, EASED, FARTHEST, FILE, GIVES, HINT, HOLDS,
-        Holds, Making, OF, OFFERED, Output, READS, ROWS, SEED, SHAPE, STOPS, Setting, Socket, Sort,
-        TAKES, TEXT, USUAL, Unwired, VALUE, WAY, WHEN,
+        AT_ITS_END, About, CARRIED, COLUMNS, Carries, DOES, EASED, FARTHEST, FILE, GIVES, HINT,
+        HOLDS, Holds, Making, OF, OFFERED, Output, READS, ROWS, SEED, SHAPE, STOPS, Setting,
+        Socket, Sort, TAKES, TEXT, USUAL, Unwired, VALUE, WAY, WHEN,
     },
     told::{As, MOST_WORDS_HELD, Told, is_held},
     untold::{Kept as KeptAsCode, Lines, NotUntold, ReadAsNodes, Report, Why, Written},

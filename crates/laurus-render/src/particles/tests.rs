@@ -64,6 +64,7 @@ fn steady(whose: u64, at: DVec3) -> Emitter {
             aged: [aged; 3],
             ragged: 0.0,
             pages: None,
+            carried: false,
         },
         trail: vec![knot(-f64::from(LIVES), 0.0), knot(0.0, 10.0)],
         meets: None,
@@ -131,4 +132,24 @@ fn no_more_emitters_are_drawn_than_there_may_be_and_each_keeps_its_slot() {
             .iter()
             .all(|(whose, slot)| held.get(whose).is_none_or(|held| held == slot))
     );
+}
+
+#[test]
+fn a_carried_emitter_is_culled_by_where_it_is_and_not_by_where_it_has_been() {
+    let [then, now] = [DVec3::ZERO, DVec3::new(100.0, 0.0, 0.0)];
+    let mut moved = steady(1, then);
+
+    moved.trail.last_mut().expect("a knot").at = now;
+
+    let mut carried = moved.clone();
+
+    carried.puffs.carried = true;
+
+    let (left_behind, reaching_back) = moved.ball().expect("a ball");
+    let (with_it, about_it) = carried.ball().expect("a ball");
+
+    assert_eq!(left_behind, then.lerp(now, 0.5));
+    assert_eq!(with_it, now);
+    assert!(about_it < 5.0, "{about_it}");
+    assert!(reaching_back > 50.0, "{reaching_back}");
 }

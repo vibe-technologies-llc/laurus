@@ -999,6 +999,7 @@ crate::part! {
         swirls: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far the air stirs them from their way over their life, in metres.";
         spin: f32 = 0.0, Kind::number(0.0, 3600.0, "°/s"), "How fast the fastest of them turn, in degrees a second.";
         streaks: f32 = 0.0, Kind::number(0.0, 10.0, "s"), "How many seconds of its way each is drawn out over.";
+        carried: bool = false, Kind::Flag, "Whether what is aloft goes with its entity, as a glow about a sword, instead of staying where it was let go.";
         strikes: String = PASSES.to_owned(), Kind::OneOf(&[PASSES, BOUNCES, SLIDES, STAYS, GOES]), "What one does where it strikes a wall, the ground, water or anything else that is seen: passes through, bounces, slides along it, stays there lying flat, or goes; in a flat scene all pass.";
         keeps_along: f32 = 0.7, SHARE, "How much of its speed along a surface one keeps as it strikes, from 0 to 1; one that slides keeps as much of it with every second.";
         keeps_against: f32 = 0.4, SHARE, "How much of its speed against a surface one springs back with, from 0 to 1.";
@@ -1046,6 +1047,7 @@ crate::part! {
             swirls as "Swirl" in 0.0 .. 5.0,
             spin in 0.0 .. 720.0,
             streaks as "Stretch" in 0.0 .. 1.0,
+            carried as "Carried along",
         ]
         "Where it strikes" [
             strikes as "On striking",

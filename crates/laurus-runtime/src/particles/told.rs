@@ -213,6 +213,7 @@ impl Told {
             aged: [aged; 3],
             ragged: flow.ragged,
             pages,
+            carried: flow.carried,
         }
     }
 
@@ -252,12 +253,18 @@ impl Told {
                     When::AsItStrikes => None,
                 };
 
-                when.map(|when| LetGo {
-                    by: Box::new(self.emitter(of, played, knots, pages)),
-                    when,
-                    how_many,
-                    keeps_speed,
-                    is_heeded: flow.heeds_what_let_it_go,
+                when.map(|when| {
+                    let mut by = self.emitter(of, played, knots, pages);
+
+                    by.puffs.carried &= played.is_flat || self.flows[of].struck.is_none();
+
+                    LetGo {
+                        by: Box::new(by),
+                        when,
+                        how_many,
+                        keeps_speed,
+                        is_heeded: flow.heeds_what_let_it_go,
+                    }
                 })
             }
 

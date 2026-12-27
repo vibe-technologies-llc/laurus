@@ -69,6 +69,11 @@ public struct Emitted
     public uint slot;
     public uint remembers;
     public uint course;
+    public uint carried;
+    public float3 stood;
+    public float3 stoodBefore;
+    public float4 turned;
+    public float4 turnedBefore;
 };
 
 public struct Puff

@@ -1,12 +1,15 @@
-use std::iter::repeat_n;
+use std::{iter::repeat_n, time::Duration};
 
 use glam::{DVec3, Quat, Vec3};
+use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Aged, Begins, Effort, Emitter, Fog, Knot, Lamp, Lit as LitBy, MOST_PARTICLES, Puffs, Sky, View,
+    Aged, Area, Begins, Cover, Effort, Emitter, Fog, Knot, Lamp, Lit as LitBy, MOST_PARTICLES,
+    Outlines, Puffs, Scene, Shot, Sky, Spot, View,
 };
 
 use crate::{
+    effects::coursed,
     gpu_is_skipped,
     lighting::{Lit, NIGHT, NO_STOPS, Square, floor, held, mean_nits},
 };
@@ -50,6 +53,7 @@ pub(crate) fn alike(aged: Aged) -> Puffs {
         aged: [aged; 3],
         ragged: 0.0,
         pages: None,
+        carried: false,
     }
 }
 
@@ -483,6 +487,207 @@ fn no_particle_is_ever_outside_the_ball_an_emitter_is_culled_by() {
         assert!(
             farthest > f64::from(radius) * 0.35,
             "{farthest} of {radius}"
+        );
+    }
+
+    lit.heard_nothing();
+}
+
+fn glowing_spot(half: f32) -> Aged {
+    Aged {
+        half,
+        colour: Vec3::ONE,
+        opacity: 1.0,
+        nits: 100.0,
+    }
+}
+
+fn let_go_once_at(at: DVec3, turned: Quat, puffs: Puffs) -> Emitter {
+    let mut emitter = one_at(1, at, puffs, 1.0);
+
+    for knot in &mut emitter.trail {
+        knot.turned = turned;
+    }
+
+    emitter
+}
+
+fn apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
+    one.iter()
+        .flatten()
+        .zip(other.iter().flatten())
+        .map(|(one, other)| (one - other).abs())
+        .fold(0.0, f32::max)
+}
+
+fn moved_since_it_let_go(
+    (from, turned_then): (DVec3, Quat),
+    (to, turned_now): (DVec3, Quat),
+    puffs: Puffs,
+) -> Emitter {
+    let mut emitter = let_go_once_at(from, turned_then, puffs);
+
+    let last = emitter.trail.last_mut().expect("a knot");
+
+    last.at = to;
+    last.turned = turned_now;
+
+    emitter
+}
+
+#[test]
+fn what_a_carried_emitter_let_go_is_about_where_it_is_and_the_way_it_is_turned_now() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let flung = Puffs {
+        speed: 0.2,
+        ..alike(glowing_spot(0.05))
+    };
+    let carried = Puffs {
+        carried: true,
+        ..flung
+    };
+    let then = (
+        DVec3::new(-0.3, 1.0, 0.0),
+        Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2),
+    );
+    let now = (
+        DVec3::new(0.2, 1.0, 0.0),
+        Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+    );
+    let mut lit = Lit::of(&[floor(0.0)]).seen_at(A_PICTURE);
+
+    let mut seen = |emitter: Emitter| {
+        lit.emitters = vec![vec![emitter]];
+
+        lit.filmed(&[], NIGHT, RASTERIZED, repeat_n(from_above(), 2))
+    };
+
+    let stayed = seen(moved_since_it_let_go(then, now, flung));
+    let went_along = seen(moved_since_it_let_go(then, now, carried));
+    let where_it_was = seen(let_go_once_at(then.0, then.1, flung));
+    let where_it_is = seen(let_go_once_at(now.0, now.1, flung));
+
+    assert!(where_it_is.iter().any(|light| light[1] > 1.0));
+    assert!(apart(&where_it_was, &where_it_is) > 0.5);
+    assert!(apart(&stayed, &where_it_was) < 0.01);
+    assert!(apart(&went_along, &where_it_is) < 0.01);
+
+    lit.heard_nothing();
+}
+
+fn motion_written(lit: &mut Lit, frames: [(View, Emitter); 2]) -> Vec<[f32; 4]> {
+    let cover = Cover {
+        world_in: Area {
+            at: [0, 0],
+            size: A_PICTURE,
+        },
+        overlays: &[],
+        outlines: Outlines::default(),
+        helped: None,
+        glances: &[],
+    };
+    let emitters = frames.each_ref().map(|(_, emitter)| vec![emitter.clone()]);
+    let shots = frames
+        .iter()
+        .zip(&emitters)
+        .map(|((view, _), emitters)| Shot {
+            scene: Scene {
+                placings: &lit.placings,
+                emitters,
+                sky: NIGHT,
+                ..Scene::default()
+            },
+            view: *view,
+            effort: Effort::LIVE,
+            size: A_PICTURE,
+            since_the_last: Duration::from_millis(16),
+            reveals: None,
+        });
+
+    lit.studio.peeks_at(Some(Spot {
+        pass: "mingled",
+        nth: 0,
+        through: "motion_now",
+    }));
+
+    let filmed = lit
+        .studio
+        .filmed_under(
+            &lit.world,
+            shots,
+            &ImageDescription::UNDESCRIBED,
+            Some((&cover, A_PICTURE)),
+        )
+        .expect("frames that ran");
+
+    filmed.developed
+}
+
+#[test]
+fn the_motion_written_for_a_carried_particle_is_that_of_its_emitter() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let still = alike(glowing_spot(0.2));
+    let carried = Puffs {
+        carried: true,
+        ..still
+    };
+    let [from, to] = [0.0, 0.1].map(|x| DVec3::new(x, 1.0, 0.0));
+    let stood = |at: DVec3, puffs: Puffs| let_go_once_at(at, Quat::IDENTITY, puffs);
+
+    let moved =
+        |puffs: Puffs| moved_since_it_let_go((from, Quat::IDENTITY), (to, Quat::IDENTITY), puffs);
+    let eye_at = |x: f64| View {
+        position: DVec3::new(x, 12.0, 0.0),
+        ..from_above()
+    };
+    let middle = |developed: &[[f32; 4]]| {
+        developed[(A_PICTURE.height / 2 * A_PICTURE.width + A_PICTURE.width / 2) as usize]
+    };
+    let mut lit = Lit::of(&[]).seen_at(A_PICTURE);
+
+    for by_steps in [false, true] {
+        let told_as = |emitter: Emitter| {
+            if by_steps { coursed(emitter) } else { emitter }
+        };
+
+        let went_along = motion_written(
+            &mut lit,
+            [
+                (eye_at(0.0), told_as(stood(from, carried))),
+                (eye_at(0.0), told_as(stood(to, carried))),
+            ],
+        );
+        let was_passed_by = motion_written(
+            &mut lit,
+            [
+                (eye_at(0.1), told_as(stood(to, still))),
+                (eye_at(0.0), told_as(stood(to, still))),
+            ],
+        );
+        let stayed = motion_written(
+            &mut lit,
+            [
+                (eye_at(0.0), told_as(stood(from, still))),
+                (eye_at(0.0), told_as(moved(still))),
+            ],
+        );
+
+        let [went_along, was_passed_by, stayed] =
+            [went_along, was_passed_by, stayed].map(|developed| [middle(&developed)]);
+
+        assert!(
+            apart(&went_along, &was_passed_by) < 0.01,
+            "{went_along:?} against {was_passed_by:?}, by steps: {by_steps}"
+        );
+        assert!(
+            apart(&went_along, &stayed) > 0.05,
+            "{went_along:?} against {stayed:?}, by steps: {by_steps}"
         );
     }
 

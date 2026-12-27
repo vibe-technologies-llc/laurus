@@ -7,8 +7,8 @@ use super::{EffectFile, Gives};
 use crate::{
     id::Id,
     nodes::{
-        A_BALL, A_BOX, A_POINT, ALREADY_GOING, COLUMNS, DOES, FILE, MOST_STOPS, Node, Nodes, ROWS,
-        SHAPE, STOPS, Said, Sort, Wire,
+        A_BALL, A_BOX, A_POINT, ALREADY_GOING, CARRIED, COLUMNS, DOES, FILE, MOST_STOPS, Node,
+        Nodes, ROWS, SHAPE, STOPS, Said, Sort, Wire,
     },
     parts::{OnStriking, Particles},
     value::as_it_is_said,
@@ -469,6 +469,11 @@ impl EffectFile {
             })
             .saying("life", as_it_is_said(particles.life))
             .saying("varies", as_it_is_said(particles.varies));
+        let emitter = if particles.carried {
+            emitter.saying(CARRIED, true)
+        } else {
+            emitter
+        };
 
         made.puts(EMITTER, emitter);
 

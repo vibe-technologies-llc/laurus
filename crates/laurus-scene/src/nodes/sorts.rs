@@ -4,7 +4,7 @@ use std::{borrow::Cow, fmt};
 
 pub use self::of_effects::{
     A_BALL, A_BOX, A_POINT, A_RING, ALONG_ITS_WAY, ALREADY_GOING, AS_IT_STRIKES, AT_ITS_BIRTH,
-    AT_ITS_END, COLUMNS, DOES, ROWS, SEED, SHAPE, WHEN,
+    AT_ITS_END, CARRIED, COLUMNS, DOES, ROWS, SEED, SHAPE, WHEN,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

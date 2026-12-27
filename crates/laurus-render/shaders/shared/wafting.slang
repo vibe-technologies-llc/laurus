@@ -62,6 +62,25 @@ public float3 turnedBy(float4 turn, float3 along)
     return along + half * turn.w + cross(turn.xyz, half);
 }
 
+public float3 turnedBackBy(float4 turn, float3 along)
+{
+    return turnedBy(float4(-turn.xyz, turn.w), along);
+}
+
+public Born carriedBack(Emitted emitter, Born born)
+{
+    if (emitter.carried == 0)
+    {
+        return born;
+    }
+
+    born.at = emitter.stoodBefore
+        + turnedBy(emitter.turnedBefore, turnedBackBy(emitter.turned, born.at - emitter.stood));
+    born.along = turnedBy(emitter.turnedBefore, turnedBackBy(emitter.turned, born.along));
+
+    return born;
+}
+
 public float3 anywhereIn(Emitted emitter, inout Chance chance)
 {
     float2 two = chance.two();
@@ -186,6 +205,22 @@ public float3 swirlAbout(float3 at)
     return found;
 }
 
+public float3 stirredAt(Emitted emitter, float3 place, float swirled, bool isBefore)
+{
+    if (emitter.carried == 0)
+    {
+        float3 at = place * emitter.swirlsPerMetre + emitter.swirlsFrom - float3(0.0, swirled, 0.0);
+
+        return swirlAbout(at);
+    }
+
+    float3 stood = isBefore ? emitter.stoodBefore : emitter.stood;
+    float4 turned = isBefore ? emitter.turnedBefore : emitter.turned;
+    float3 own = turnedBackBy(turned, place - stood) * emitter.swirlsPerMetre;
+
+    return turnedBy(turned, swirlAbout(own - float3(0.0, swirled, 0.0)));
+}
+
 public float3 placeAt(Emitted emitter, Born born, float speed, float life, float age, float ago, bool isBefore)
 {
     Slowed slowed = Slowed.by(emitter.drag, age);
@@ -203,9 +238,7 @@ public float3 placeAt(Emitted emitter, Born born, float speed, float life, float
     if (emitter.swirls > 0.0)
     {
         float swirled = isBefore ? emitter.swirledBefore : emitter.swirled;
-        float3 at = place * emitter.swirlsPerMetre + emitter.swirlsFrom - float3(0.0, swirled, 0.0);
-
-        place += swirlAbout(at) * (emitter.swirls * age / life);
+        place += stirredAt(emitter, place, swirled, isBefore) * (emitter.swirls * age / life);
     }
 
     return place;

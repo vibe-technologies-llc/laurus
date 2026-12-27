@@ -291,6 +291,7 @@ fn puffs(particles: &Particles, scale: f32, pages: Option<Pages>) -> Puffs {
         ],
         ragged: particles.ragged,
         pages,
+        carried: particles.carried,
     }
 }
 

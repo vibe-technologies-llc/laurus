@@ -59,6 +59,20 @@ frame rate gives the same place and the place a frame before is exact. What depe
 - **A burst is a count that only rises** (`let_go`), so saves and the network carry it. A loaded save begins its
   trails anew.
 
+## Carried by their emitter
+
+`carried` makes what is aloft go with its entity, as a glow about a sword. Still nothing is kept of a particle.
+
+- **The processor writes every knot with the emitter's place and turn of now** (`written`), births, ages and the wind's
+  sums unchanged, so a birth is found as ever. Weight and wind still act in the directions of the world.
+- **The emitter of a frame before is told beside it** (`Emitted`), and a birth is taken back to it (`carriedBack`) to
+  find where one was: the motion written is the emitter's. One not seen a frame before is taken to have stood still.
+- Swirls are asked in the emitter's own place (`stirredAt`), so they do not boil as it moves.
+- The culling ball is about where the emitter is now alone.
+- **Not heeded where one `strikes`**: a strike is met by launches kept on the card. The log says so once; a flat scene,
+  which passes all, heeds it. Drops of a splash are never carried.
+- One that is not carried is the same to the bit.
+
 ## Meeting what is around them
 
 `strikes`: `passes` (default), `bounces`, `slides`, `stays` or `goes`. One that does not ask is the same to the bit

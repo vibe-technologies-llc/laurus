@@ -67,7 +67,8 @@ uint waftedInto(uint number)
     float ageBefore = max(age - emitter.since, 0.0);
 
     puff.place = placeAt(emitter, born, speed, life, age, 0.0, false);
-    puff.placeBefore = placeAt(emitter, born, speed, life, ageBefore, age - ageBefore, true) + frame.movedBy;
+    puff.placeBefore = placeAt(emitter, carriedBack(emitter, born), speed, life, ageBefore, age - ageBefore, true)
+        + frame.movedBy;
     puff.half = moment.half * smaller;
     puff.opacity = moment.opacity;
     puff.colour = moment.colour;

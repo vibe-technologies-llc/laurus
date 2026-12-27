@@ -11,8 +11,8 @@ use super::{
 use crate::{
     id::Id,
     nodes::{
-        A_BOX, A_POINT, A_RING, ALONG_ITS_WAY, ALREADY_GOING, AS_IT_STRIKES, AT_ITS_BIRTH, COLUMNS,
-        DOES, FILE, Fault, Making, Node, Nodes, ROWS, SEED, SHAPE, Sort, WHEN, What,
+        A_BOX, A_POINT, A_RING, ALONG_ITS_WAY, ALREADY_GOING, AS_IT_STRIKES, AT_ITS_BIRTH, CARRIED,
+        COLUMNS, DOES, FILE, Fault, Making, Node, Nodes, ROWS, SEED, SHAPE, Sort, WHEN, What,
     },
 };
 
@@ -114,6 +114,7 @@ pub struct Flow {
     pub drag: f32,
     pub ragged: f32,
     pub streaks: f32,
+    pub carried: bool,
     pub drawn: Drawn,
     pub struck: Option<Struck>,
     pub steps: Steps,
@@ -644,6 +645,7 @@ impl<'a> Gathering<'a> {
             drag,
             ragged,
             streaks,
+            carried: node.flag(CARRIED),
             drawn: Drawn {
                 picture: looks.2.text(FILE),
                 columns: looks.2.number(COLUMNS) as u32,

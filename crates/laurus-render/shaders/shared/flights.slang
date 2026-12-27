@@ -216,7 +216,7 @@ Air airAt(Emitted emitter, float ago)
     return air;
 }
 
-public float3 placeOf(Emitted emitter, Born from, float life, float ago)
+float3 placeAsOf(Emitted emitter, Born from, float life, float ago, bool isBefore)
 {
     float age = max(from.ago - ago, 0.0);
     Slowed slowed = Slowed.by(emitter.drag, age);
@@ -232,12 +232,15 @@ public float3 placeOf(Emitted emitter, Born from, float life, float ago)
     if (emitter.swirls > 0.0)
     {
         float swirled = emitter.swirled - ago / emitter.life;
-        float3 at = place * emitter.swirlsPerMetre + emitter.swirlsFrom - float3(0.0, swirled, 0.0);
-
-        place += swirlAbout(at) * (emitter.swirls * age / life);
+        place += stirredAt(emitter, place, swirled, isBefore) * (emitter.swirls * age / life);
     }
 
     return place;
+}
+
+public float3 placeOf(Emitted emitter, Born from, float life, float ago)
+{
+    return placeAsOf(emitter, from, life, ago, false);
 }
 
 public float3 velocityOf(Emitted emitter, Born from, float ago)
@@ -646,7 +649,7 @@ public Shown shownFlying(Emitted emitter, Born from, float life)
     Shown shown = {};
 
     shown.place = placeOf(emitter, from, life, 0.0);
-    shown.placeBefore = placeOf(emitter, from, life, min(emitter.since, from.ago));
+    shown.placeBefore = placeAsOf(emitter, carriedBack(emitter, from), life, min(emitter.since, from.ago), true);
     shown.streak = emitter.streaks > 0.0
         ? shown.place - placeOf(emitter, from, life, min(emitter.streaks, from.ago))
         : float3(0.0);

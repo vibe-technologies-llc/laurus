@@ -76,6 +76,9 @@ A `let-go` node takes the place of `births`. It hands on place, speed by `keeps_
 - **At birth, along the way and at the end nothing is kept**: the one's number says which let it go, so it is alike at
   any frame rate.
 - At a strike it is the splash of `particles.md`, bounded as one.
+- **`carried` is the one that goes by itself's to say** (the `emitter` node's setting, the part's field of the same
+  name): all it lets go goes as it does, whatever theirs say, since where they were let go follows from its own place.
+  One that strikes is not carried, nor is what it lets go.
 - A chain is at most `DEEPEST_CHAIN` long, a ring is refused, and each emitter has at most `MOST_EACH` alive, as numbers
   multiply.
 - Its culling ball has room for the way of what lets it go.
