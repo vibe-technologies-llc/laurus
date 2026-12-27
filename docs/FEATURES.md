@@ -355,7 +355,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the queue offers it would hand such a film to rav1d.
 - [S] **Subtitles, further** (`video.md`): a project's own leaning and heavy faces, or the weights of a variable font, for
   emphasised words, which are slanted and thickened out of one font now.
-- [M] **Videos, further** (`video.md`): faster and slower, one that can be seen through, and a verb that says whether one is being opened, plays, is over or failed.
+- [M] **Videos, further** (`video.md`): faster and slower, and one that can be seen through.
 
 ## Interface
 

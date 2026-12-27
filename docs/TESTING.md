@@ -41,8 +41,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
   more; the rest, the editor's among them, have had the gate's second and whatever they were written with. Run all for ten minutes,
   on a machine nothing else is building or drawing on, since they take every core.
-- [S] **A crash on purpose waits for the system** (`fuzzing.md`): `a_stack_that_overflows_is_found_though_the_process_ends` was once asleep for its whole 20 s beside other work, where it takes half a second. Each of its crashes is handed to the system's
-  service for core dumps, which is likely what it waited for; a process that asks for no core dump would tell.
 - [M] **Benchmarks against a machine-local baseline**, timed on Wayland through presentation
   feedback rather than by leaving it.
 - [S · deferred: an NVIDIA card] **Reflex, tried** (`render.md`, *Latency*). It is built from the registry and held by
@@ -56,7 +54,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   certificate checked against the system's roots and a credential helper asked, they have not been tried.
 - [S] **A film with super-resolution among the fixtures** (`video.md`): there is none, since rav1d ended the process on one in a
   debug build, by a check that is now off (`build.md`).
-- [S] **A test of a paused film that counts its sleeps** (`video.md`): `films::tests::a_paused_video_holds_its_place_and_its_sound_and_one_played_out_is_over` waits for the decoder's thread a fixed number of times and failed once on a loaded machine.
 - [S] **What a film playing costs a frame** (`video.md`): stills a second and the processor's share were measured, the frame time of
   a game beside a film decoded on the card was not.
 - [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,
