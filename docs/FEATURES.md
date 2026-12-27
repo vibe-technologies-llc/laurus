@@ -269,6 +269,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Liquid that pours** (`water.md`, `particles.md`): what runs out of a bucket or a tap, over a ledge and down a slope, splashes and gathers in a vessel, for small amounts near the eye, over what fills and floods. To be weighed: particles
   joined into a face on the card, for looks alone, against a liquid the game feels, which has to be the same at every frame rate.
 - [S] **Lifts and things that move, further** (`navigation.md`): made with no display at hand. Left: a sample with a lift, and porters who step round a cart seen; one who comes to a led thing that has stood still in the way for more than a second, which is walked against; what lifts cost among many; and a car's turn foreseen.
+- [S] **Passages, further** (`navigation.md`, *Passages*): made with no picture looked at. Left: a sample with one; the frame a walker arrives in with a shutter open, which may smear; hair and cloth on who goes through, and one seen by who joined, which no test holds; and one whose ends are both farther than 48 m from a walker, which finds no way through it.
 - [S] **Walkers who take turns, looked at** (`navigation.md`): how they wait and back out was seen by nobody. Taking turns costs 26 walkers among planks about a third more to lead.
 - [M] **Soft bodies, further** (`physics.md`): wheels do not press into one, wind and water leave them be, one does not meet itself, and who joined does not push them; no test has anyone join a scene with one.
 - [S] **Hiding and resting, looked at** (`scene.md`, *Hidden, and at rest*): made with no card at hand. Left: that what comes back smears nothing, that no ray, mirror or other view keeps it, and the marks of the tree; and films, voices of a story, cloths, cables, vehicles, boats and broken pieces at rest tried each by a test of its own.
@@ -322,7 +323,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Limp in part, and limp with strength** (`physics.md`, `motion.md`): a figure lies limp whole or not at all. Left: an arm that gives to a blow while the legs run on, and joints that pull toward the pose with a strength, for stumbles and wrestling.
 - [S] **Minds that watch for many and go rounds, looked at** (`minds.md`): made with no card at hand. Left: a guard on its rounds watched in a window and shown by a sample, the rows *Watches all*, *Round of*, *Goes round* and *Waits* of the Mind pane seen and worked by keys, and tests of a point that moves, a rerun and
   one who joins in the middle of a round.
-- [L] **Ways through the air and the water** (`navigation.md`): walkers have ways over ground alone, so what flies or swims has none and steps round nothing. Left: that, and by itself a crossing that sets a walker down elsewhere at once [S].
+- [L] **Ways through the air and the water** (`navigation.md`): walkers have ways over ground alone, so what flies or swims has none and steps round nothing.
 
 ## Cutscenes and video
 
