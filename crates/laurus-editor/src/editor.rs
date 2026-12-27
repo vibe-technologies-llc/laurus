@@ -3321,7 +3321,8 @@ impl Editor {
                 Event::Key {
                     key: Key::Escape,
                     press: Press::Pressed,
-                } if self.bench.scripts.is_asked_what_first => {}
+                } if self.bench.scripts.is_asked_what_first || self.bench.scripts.is_typed_anew => {
+                }
 
                 Event::Key {
                     key: Key::Escape,
@@ -4234,6 +4235,7 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
 
     shown.bench.scripts.is_open |= brings_up == Some(Pane::Scripts);
     shown.bench.scripts.is_typed_in = false;
+    shown.bench.scripts.is_typed_anew = false;
 
     if let Some(asked) = brings_up {
         docks.brings_up(asked, size);

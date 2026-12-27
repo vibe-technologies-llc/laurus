@@ -762,11 +762,13 @@ impl Writing {
             shows_the_reference,
             marks_here,
             is_asked_what_first,
+            is_typed_anew,
             stood,
             ..
         } = scripts;
 
         *is_asked_what_first = false;
+        *is_typed_anew = false;
 
         if let Some(stood) = stood {
             Standing::head(ui, stood, asks);
@@ -890,6 +892,8 @@ impl Writing {
                 if let Some(said) = self.standing.show(ui, stood, asks) {
                     self.says = Some(said);
                 }
+
+                *is_typed_anew = self.standing.is_typed_anew();
             });
         }
 

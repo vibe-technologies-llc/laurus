@@ -49,6 +49,12 @@ struct Edit {
     takes_the_focus: bool,
 }
 
+impl Standing {
+    pub const fn is_typed_anew(&self) -> bool {
+        self.edit.is_some()
+    }
+}
+
 enum Edited {
     Stays,
     LeftAsItWas,
