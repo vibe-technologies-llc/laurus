@@ -18,7 +18,7 @@ mod touch;
 mod tried;
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashSet},
     env, iter, mem,
     path::{self, Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
@@ -112,6 +112,7 @@ use crate::{
     motion::{HeldAt, HeldClip, Posture, Rigs, a_posture_is_lacking},
     music::{self, Layer, Music},
     navigation::{Footing, Grounds, a_still_world_is_surveyed},
+    outline::{self, Outlining},
     overseer::Pointed,
     pace::A_SIXTIETH,
     packs::PACKS,
@@ -335,7 +336,7 @@ pub struct PointedOut {
 #[derive(Default)]
 struct Shown {
     outlined: Vec<Outlined>,
-    colours: Vec<[u8; 4]>,
+    outlining: Outlining,
     placed: Placed,
     lamps: Vec<Lamp>,
     sky: Sky,
@@ -353,28 +354,6 @@ struct Shown {
     wind: Option<Wind>,
     grain: f32,
     since: f64,
-}
-
-fn all_that_hangs_from(world: &Everything, pointed_out: &PointedOut) -> HashMap<Entity, u32> {
-    let known = world.resource::<Known>();
-    let chosen: Vec<(Entity, u32)> = (0..)
-        .zip(&pointed_out.of)
-        .filter_map(|(outline, (id, _))| Some((known.entity(id)?, outline)))
-        .collect();
-
-    let mut outlines: HashMap<Entity, u32> = chosen.iter().copied().collect();
-    let mut left = chosen;
-
-    while let Some((entity, outline)) = left.pop() {
-        for child in world.get::<Children>(entity).into_iter().flatten() {
-            if let Entry::Vacant(vacant) = outlines.entry(*child) {
-                vacant.insert(outline);
-                left.push((*child, outline));
-            }
-        }
-    }
-
-    outlines
 }
 
 fn toward(height: f32, bearing: f32) -> Vec3 {
@@ -2741,10 +2720,6 @@ impl Stage {
         shown.crowds.clear();
         shown.trod.clear();
         shown.outlined.clear();
-        shown.colours.clear();
-        shown
-            .colours
-            .extend(pointed_out.of.iter().map(|(_, colour)| *colour));
 
         let mut standing_screens =
             world.query_filtered::<(Entity, &Standing), (With<Video>, Without<OutOfSight>)>();
@@ -2784,7 +2759,9 @@ impl Stage {
                 .copied(),
         );
 
-        for (entity, outline) in all_that_hangs_from(world, pointed_out) {
+        shown.outlining.follow(world, &pointed_out.of);
+
+        for (&entity, &outline) in &shown.outlining.of {
             shown.outlined.extend(
                 shown
                     .placed
@@ -3120,11 +3097,17 @@ impl Stage {
         self.pointed_out = pointed_out;
     }
 
-    pub(crate) fn outlines(&self) -> Outlines<'_> {
+    pub(crate) fn outlines(&self, pixels_high: u32) -> Outlines<'_> {
+        let wide = if self.pointed_out.of.is_empty() {
+            outline::wide_at(pixels_high)
+        } else {
+            self.pointed_out.wide
+        };
+
         Outlines {
-            colours: &self.shown.colours,
+            lines: &self.shown.outlining.lines,
             of: &self.shown.outlined,
-            wide: self.pointed_out.wide,
+            wide,
         }
     }
 

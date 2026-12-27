@@ -270,7 +270,8 @@ control comes from `look.rs`.
   a side becomes a corner once dragged. A click chooses a corner (`ChosenCorner` on the bench), and Delete then means it, never
   leaving fewer than three, and Escape lets it go first. The menu's Delete still means the entity. Unreadable points show none.
 - A flat scene is seen straight on, never flown (*In the editor* in `2d.md`).
-- Chosen things are outlined with their children (`PointedOut`), not in play; overlay lines carry depth by the cut rectangle
+- Chosen things are outlined with their children (`PointedOut`), not in play, and what is chosen wins over a thing's own
+  `outline` (`scene.md`), which shows while editing as every part does; overlay lines carry depth by the cut rectangle
   (`stands_in_the_world`) and are dim behind walls. A mark is forgiven half a metre.
 - **F frames all chosen with children** (`around`); with nothing sized, a point, unwidened by unsized children.
 - A chosen entity's solid and joint are lines (`Stage::touch_of`, *What is told without a step* in `physics.md`, `solid_lines.rs` of the runtime, shared with what

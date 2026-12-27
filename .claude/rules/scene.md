@@ -98,6 +98,12 @@ spot = { inner = 20.0, outer = 45.0 }
 - **Fog is written by how far one sees in it** (`visibility` in metres), `level` the height it is full up to, `thins_over` the
   metres over which it thins above. A `murk` is fog in an entity's own `box` or `ball`, thinning at its edges.
 - **`particles`** (`particles.md`), `effect` (`effects.md`) and `decal` (`decals.md`) are parts too.
+- **An `outline` (`Outline`) draws a line around an entity and all that hangs from it**, played or edited, captured and
+  filmed. A nearer one below takes over for what hangs from it, also with `shown = false`, which a script switches
+  (`thing.outline.shown`). Its `behind` is how much shows where something hides it, and `means` colours it as a `sprite`'s
+  does. The width is `wide_at` for all, two pixels at 1080 lines and never under one; while the editor points something
+  out, the editor's width holds for every line. What the editor has chosen wins (`Outlining`). What is out of sight has
+  no placing and so no line. It is told to who joined as any part is.
 - **A `lamp` has `kelvin` and a `tint`, a gel** (`light_through`), linear BT.709, brought back to the unfiltered luminance, so
   `lumens` stay true. A tint says colour and no brightness (divided by its strongest channel; grey is the plain temperature to
   the bit; black gives none at once, so fade by `lumens`). No channel passes sixteen times the luminance, so nothing caps it.

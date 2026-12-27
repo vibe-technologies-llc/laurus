@@ -1,6 +1,12 @@
 import shared.covering;
 import shared.hiding;
 
+public struct OutlineInk
+{
+    public uint colour;
+    public float behind;
+};
+
 public struct Outlining
 {
     public uint2 worldAt;
@@ -10,12 +16,10 @@ public struct Outlining
 
 [[vk::binding(0, 0)]] Texture2D<uint2> silhouettes;
 [[vk::binding(1, 0)]] Texture2D<float> away;
-[[vk::binding(2, 0)]] StructuredBuffer<uint> colours;
+[[vk::binding(2, 0)]] StructuredBuffer<OutlineInk> lines;
 [[vk::push_constant]] Outlining outlining;
 
-static const float SHARE_SEEN_THROUGH_THE_WORLD = 0.3;
-
-float shareOfWhatStandsAt(int2 at, float ahead)
+float shareOfWhatStandsAt(int2 at, float ahead, float behind)
 {
     uint2 size;
 
@@ -37,7 +41,7 @@ float shareOfWhatStandsAt(int2 at, float ahead)
         }
     }
 
-    return SHARE_SEEN_THROUGH_THE_WORLD;
+    return behind;
 }
 
 [shader("vertex")]
@@ -91,8 +95,9 @@ float4 fragmentMain(Varying varying) : SV_Target
     }
 
     uint2 rim = silhouettes[at];
-    uint4 parts = (colours[rim.x - 1] >> uint4(0, 8, 16, 24)) & 0xff;
-    float share = saturate(farthest - nearest) * shareOfWhatStandsAt(at, asfloat(rim.y));
+    OutlineInk line = lines[rim.x - 1];
+    uint4 parts = (line.colour >> uint4(0, 8, 16, 24)) & 0xff;
+    float share = saturate(farthest - nearest) * shareOfWhatStandsAt(at, asfloat(rim.y), line.behind);
 
     return float4(parts) / 255.0 * share;
 }

@@ -124,6 +124,7 @@ mod navigation;
 mod net;
 #[cfg(target_os = "linux")]
 mod on_show;
+mod outline;
 mod overseer;
 #[cfg(target_os = "linux")]
 mod own_tools;

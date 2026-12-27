@@ -5,8 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Coding, Edge, Edges};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Cover, Cut, Effort, Lamp, Loader, Material, Outlined, Outlines, Scene, Shot, Texels,
-    TextureId, Textured, View,
+    Area, Cover, Cut, Effort, Lamp, Lined, Loader, Material, Outlined, Outlines, Scene, Shot,
+    Texels, TextureId, Textured, View,
 };
 
 use crate::{
@@ -272,7 +272,10 @@ fn the_outline_of_what_is_cut_past_the_edge_of_its_texture_goes_round_what_is_le
             world_in: Area::whole(WHOLE),
             overlays: &[],
             outlines: Outlines {
-                colours: &[[0, 255, 0, 255]],
+                lines: &[Lined {
+                    colour: [0, 255, 0, 255],
+                    behind: 0.3,
+                }],
                 of: &[Outlined {
                     placing: 0,
                     outline: 0,

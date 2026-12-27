@@ -471,7 +471,7 @@ fn encoded_under(
     let cover = Cover {
         world_in,
         overlays: &overlays,
-        outlines: stage.outlines(),
+        outlines: stage.outlines(world_in.size.height),
         helped: None,
         glances: &glances,
     };

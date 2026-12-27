@@ -885,7 +885,7 @@ impl Painter {
         let outlined: BTreeMap<u32, u32> = outlines
             .of
             .iter()
-            .filter(|one| (one.outline as usize) < outlines.colours.len())
+            .filter(|one| (one.outline as usize) < outlines.lines.len())
             .map(|one| (one.placing, one.outline))
             .collect();
 

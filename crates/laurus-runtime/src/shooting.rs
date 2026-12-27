@@ -384,7 +384,7 @@ impl<'a> Set<'a> {
         let cover = Cover {
             world_in: whole,
             overlays: &overlays,
-            outlines: self.stage.outlines(),
+            outlines: self.stage.outlines(size.height),
             helped: None,
             glances: &glances,
         };

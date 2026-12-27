@@ -3,9 +3,9 @@ use std::{iter::repeat_n, time::Duration};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_render::{
-    Area, CodeId, ColoursIn, Cover, Cut, Effort, Eye, Finish, Lamp, Loader, Material, MaterialId,
-    Met, Outlined, Outlines, ParcelId, PictureHolds, Placing, Plumb, Plumbs, Reflects, Reworded,
-    Scene, Shot, Sky, Stillness, TextureId, Textured, Value, View, Works,
+    Area, CodeId, ColoursIn, Cover, Cut, Effort, Eye, Finish, Lamp, Lined, Loader, Material,
+    MaterialId, Met, Outlined, Outlines, ParcelId, PictureHolds, Placing, Plumb, Plumbs, Reflects,
+    Reworded, Scene, Shot, Sky, Stillness, TextureId, Textured, Value, View, Works,
 };
 
 use crate::{
@@ -347,7 +347,10 @@ fn a_line_let_down_and_the_line_drawn_around_a_thing_go_by_the_holes_its_code_cu
             world_in: Area::whole(SIZE),
             overlays: &[],
             outlines: Outlines {
-                colours: &[[0, 255, 0, 255]],
+                lines: &[Lined {
+                    colour: [0, 255, 0, 255],
+                    behind: 0.3,
+                }],
                 of: &[Outlined {
                     placing: 0,
                     outline: 0,

@@ -4,9 +4,9 @@ use glam::{DVec3, Vec3};
 use laurus_color::{Dichromacy, ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Grading, Helped, Lens, Outlined, Outlines,
-    Overlay, Piece, Placings, Scene, SheetId, Sheets, Shot, Shows, Shutter, Sky, Standing, Studio,
-    Validation, View, World,
+    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Grading, Helped, Lens, Lined, Outlined,
+    Outlines, Overlay, Piece, Placings, Scene, SheetId, Sheets, Shot, Shows, Shutter, Sky,
+    Standing, Studio, Validation, View, World,
 };
 
 use crate::{
@@ -625,12 +625,12 @@ fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hi
         since_the_last: Duration::MAX,
         reveals: None,
     };
-    let mut lined = |of: &[Outlined], colours: &[[u8; 4]]| {
+    let mut lined = |of: &[Outlined], lines: &[Lined]| {
         let cover = Cover {
             world_in: Area::whole(WHOLE),
             overlays: &[],
             outlines: Outlines {
-                colours,
+                lines,
                 of,
                 wide: 1.0,
             },
@@ -653,7 +653,12 @@ fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hi
         placing: 0,
         outline: 0,
     };
-    let alone = lined(&[first], &[[0, 255, 0, 255]]);
+    let green = |behind| Lined {
+        colour: [0, 255, 0, 255],
+        behind,
+    };
+
+    let alone = lined(&[first], &[green(0.3)]);
     let lines = along_the_middle(&alone);
     let [left, right] = [lines[0], lines[lines.len() - 1]];
 
@@ -673,16 +678,21 @@ fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hi
             placing: 7,
             outline: 0,
         }],
-        &[[0, 255, 0, 255]],
+        &[green(0.3)],
     );
     let of_no_colour = lined(
         &[Outlined {
             placing: 0,
             outline: 3,
         }],
-        &[[0, 255, 0, 255]],
+        &[green(0.3)],
     );
+    let unseen_behind = lined(&[first], &[green(0.0)]);
+    let whole_behind = lined(&[first], &[green(1.0)]);
 
+    assert!(near(pixel(&unseen_behind, left, 16), [0.0, 0.5, 0.0]));
+    assert!(near(pixel(&unseen_behind, right, 16), [0.0; 3]));
+    assert!(near(pixel(&whole_behind, right, 16), [0.0, 0.5, 0.0]));
     assert!(along_the_middle(&nothing).is_empty());
     assert!(along_the_middle(&of_no_colour).is_empty());
 

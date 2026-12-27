@@ -1616,8 +1616,9 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   the wall's inside (`what_falls_is_measured_from_its_own_underside_and_rises_where_it_is_sunk`). With nothing asked nothing of it runs.
 - **What is outlined is drawn again, alone, at the size the picture is shown at** and through a view
   that is not jittered (`silhouettes`), so its line neither shimmers nor has the steps of a picture traced
-  smaller, and is whole where something hides it, fainter there. The line lies outside of it and is made
-  of how far the nearest pixel of it is (`outlined.slang`). With nothing outlined nothing of this runs
+  smaller, and is whole where something hides it. Each line (`Lined`) says its colour and how much of it
+  shows where hidden. The line lies outside of it and is made of how far the nearest pixel of it is
+  (`outlined.slang`). One width holds for all lines of a frame. With nothing outlined nothing of this runs
   (`what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hidden`).
 - **A video over the whole screen is `Showing::Footage`** (`video.md`): a `Footage` holds its last still, four halves in
   the working space, and `screened.slang` draws it with bars into the working picture the pattern is drawn into, so it is

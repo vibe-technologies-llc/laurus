@@ -125,6 +125,7 @@ use crate::{
         what_is_told_is_shown,
         with_others::{self, WithOthers},
     },
+    outline::Outline,
     panning::{self, Pans, views_go_where_whom_they_follow_jumped, views_pan},
     parallax::{Layers, layers_come_back},
     particles::{
@@ -514,6 +515,7 @@ impl Default for Game {
                 .with::<Carried>()
                 .with::<Pans>()
                 .with::<Heads>()
+                .with::<Outline>()
                 .with::<Ragdoll>()
                 .with::<Bone>()
                 .with::<Script>()

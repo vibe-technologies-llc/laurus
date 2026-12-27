@@ -19,7 +19,7 @@ use laurus_interface::{
 };
 use laurus_scene::{Decal, EvenAtRest, FlatShape, Id, Known, Lamp, Part, Sprite};
 
-use crate::interface::Pointing;
+use crate::{interface::Pointing, outline::Outline};
 
 pub trait Coloured: Component<Mutability = Mutable> + Clone + Part {
     fn means(&self) -> &str;
@@ -38,6 +38,7 @@ type ChangedParts = Or<(
     Changed<FlatShape>,
     Changed<Decal>,
     Changed<Lamp>,
+    Changed<Outline>,
 )>;
 
 type ChangedStyles = (
@@ -87,6 +88,7 @@ coloured!(Sprite, tint);
 coloured!(FlatShape, colour);
 coloured!(Decal, tint);
 coloured!(Lamp, tint);
+coloured!(Outline, colour);
 
 pub fn as_meant<'a, P: Coloured>(world: &World, entity: Entity, part: &'a P) -> Cow<'a, P> {
     match world.get::<Meant<P>>(entity) {
@@ -167,7 +169,13 @@ impl Meanings {
 fn every_coloured(world: &mut World) -> Vec<Entity> {
     world
         .query_filtered::<Entity, (
-            Or<(With<Sprite>, With<FlatShape>, With<Decal>, With<Lamp>)>,
+            Or<(
+                With<Sprite>,
+                With<FlatShape>,
+                With<Decal>,
+                With<Lamp>,
+                With<Outline>,
+            )>,
             EvenAtRest,
         )>()
         .iter(world)
@@ -212,6 +220,7 @@ pub fn colours_by_meaning(world: &mut World) {
             meanings.colours::<FlatShape>(world, entity);
             meanings.colours::<Decal>(world, entity);
             meanings.colours::<Lamp>(world, entity);
+            meanings.colours::<Outline>(world, entity);
         }
     });
 }

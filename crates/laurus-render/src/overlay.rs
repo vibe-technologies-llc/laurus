@@ -12,8 +12,8 @@ use crate::{
     eyes::{EyeId, Eyes, Glance},
     gpu::Gpu,
     shaders::{
-        Display, LaidOver, Outlining, Overlaid, OverlaidCorner, OverlaidPiece, laid, outlined,
-        overlaid,
+        Display, LaidOver, OutlineInk, Outlining, Overlaid, OverlaidCorner, OverlaidPiece, laid,
+        outlined, overlaid,
     },
 };
 
@@ -79,9 +79,15 @@ pub struct Outlined {
     pub outline: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lined {
+    pub colour: [u8; 4],
+    pub behind: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Outlines<'a> {
-    pub colours: &'a [[u8; 4]],
+    pub lines: &'a [Lined],
     pub of: &'a [Outlined],
     pub wide: f32,
 }
@@ -376,7 +382,22 @@ impl Layer {
         ink: Picture,
     ) -> Option<Picture> {
         let (silhouettes, away) = under.silhouettes.zip(under.away)?;
-        let colours: Vec<u8> = cover.outlines.colours.as_flattened().to_vec();
+        let lines: Vec<u8> = cover
+            .outlines
+            .lines
+            .iter()
+            .flat_map(|line| {
+                OutlineInk {
+                    colour: line
+                        .colour
+                        .iter()
+                        .rev()
+                        .fold(0, |packed, part| packed << u8::BITS | u32::from(*part)),
+                    behind: line.behind,
+                }
+                .bytes()
+            })
+            .collect();
 
         let pushed = Outlining {
             world_at: cover.world_in.at,
@@ -389,7 +410,7 @@ impl Layer {
                 .fill(ink, &self.outlined, &pushed.bytes())
                 .reads(outlined::bound::SILHOUETTES, silhouettes)
                 .reads(outlined::bound::AWAY, away)
-                .is_given(outlined::bound::COLOURS, &colours)
+                .is_given(outlined::bound::LINES, &lines)
                 .picture(),
         )
     }

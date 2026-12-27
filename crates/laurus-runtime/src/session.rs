@@ -2297,7 +2297,7 @@ impl Session {
                 overlays.extend(playing.menu.as_ref().map(Menu::overlay));
                 microphone = stage.overlay_of_its_microphone();
 
-                outlines = stage.outlines();
+                outlines = stage.outlines(overseen.world_in.size.height);
                 glances = stage.glances(passed);
                 helped = stage.helps_to_see();
 

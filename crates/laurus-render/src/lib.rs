@@ -111,8 +111,8 @@ pub use crate::{
     likeness::{Likeness, LikenessId},
     murk::{Form, Murk},
     overlay::{
-        Area, Corner, Cover, Helped, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Shows,
-        Standing,
+        Area, Corner, Cover, Helped, Lined, Outlined, Outlines, Overlay, Piece, SheetId, Sheets,
+        Shows, Standing,
     },
     painter::Painter,
     particles::{
