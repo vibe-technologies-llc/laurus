@@ -660,6 +660,10 @@ impl Walking {
         }
     }
 
+    pub fn is_set_down(&mut self) {
+        self.sits();
+    }
+
     fn sits(&mut self) {
         *self = Self {
             stands: true,

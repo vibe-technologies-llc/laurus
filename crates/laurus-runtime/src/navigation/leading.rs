@@ -126,7 +126,7 @@ impl Led {
         let left = flat(self.link.to).distance(flat(feet));
 
         match self.link.by {
-            By::Walk | By::Door | By::Climb | By::Lift | By::Rope => leads.speed,
+            By::Walk | By::Door | By::Climb | By::Lift | By::Rope | By::Passage => leads.speed,
 
             By::Drop if walking.stands => leads.speed.min(FASTEST_OFF_AN_EDGE),
 

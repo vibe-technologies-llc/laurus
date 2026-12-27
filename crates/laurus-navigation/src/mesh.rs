@@ -62,11 +62,14 @@ struct Links {
     sought: BTreeMap<LinkId, Sought>,
     beside: BTreeMap<TileAt, BTreeSet<LinkId>>,
     held: BTreeMap<LinkId, [Spot; 2]>,
+    passages: BTreeSet<LinkId>,
     from: BTreeMap<Spot, Vec<Leads>>,
 }
 
 impl Links {
     fn lets_go(&mut self, id: LinkId) {
+        self.passages.remove(&id);
+
         for spot in self.held.remove(&id).into_iter().flatten() {
             if let Some(leads) = self.from.get_mut(&spot) {
                 leads.retain(|leads| leads.link.id != id);
@@ -80,6 +83,11 @@ impl Links {
 
     fn holds(&mut self, id: LinkId, [one, other]: [Spot; 2], link: Link, goes_back: bool) {
         self.held.insert(id, [one, other]);
+
+        if link.by == By::Passage {
+            self.passages.insert(id);
+        }
+
         self.from
             .entry(one)
             .or_default()
@@ -385,6 +393,19 @@ impl Mesh {
                 .flat_map(|spot| self.led_from(*spot))
                 .any(|leads| leads.link == *link)
         })
+    }
+
+    pub(crate) fn passages(&self) -> impl Iterator<Item = &Link> {
+        self.links
+            .passages
+            .iter()
+            .filter_map(|id| Some((*id, self.links.held.get(id)?)))
+            .flat_map(|(id, ends)| {
+                ends.iter()
+                    .flat_map(|spot| self.led_from(*spot))
+                    .map(|leads| &leads.link)
+                    .filter(move |link| link.id == id)
+            })
     }
 
     pub(crate) fn led_from(&self, spot: Spot) -> &[Leads] {

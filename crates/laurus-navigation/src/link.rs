@@ -12,6 +12,7 @@ const METRES_A_CLIMB_UP_A_ROPE_COSTS_FOR_EACH: f64 = 3.0;
 const METRES_MORE_FOR_A_ROPE: f64 = 4.0;
 const METRES_MORE_FOR_LEAVING_THE_GROUND: f64 = 1.0;
 const METRES_MORE_FOR_A_LEAP: f64 = 2.0;
+pub(crate) const METRES_A_PASSAGE_COSTS: f64 = 1.0;
 const SECONDS_A_LIFT_IS_USUALLY_WAITED_FOR: f64 = 10.0;
 const METRES_A_LIFT_USUALLY_GOES_IN_A_SECOND: f64 = 1.0;
 const METRES_WALKED_IN_A_SECOND_OF_IT: f64 = 1.4;
@@ -33,6 +34,7 @@ pub enum By {
     Vault,
     Lift,
     Rope,
+    Passage,
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -118,6 +120,7 @@ impl Link {
 
         let costs = match self.by {
             By::Walk => far,
+            By::Passage => METRES_A_PASSAGE_COSTS,
 
             By::Climb => {
                 self.along().length()
@@ -236,7 +239,7 @@ impl Able {
 
     pub fn crosses(&self, link: &Link) -> bool {
         let can = match link.by {
-            By::Walk | By::Door | By::Lift => true,
+            By::Walk | By::Door | By::Lift | By::Passage => true,
             By::Climb => self.climbs,
             By::Drop => self.drops > 0.0 && -link.rises() <= self.drops + FORGIVEN_OF_A_HEIGHT,
             By::Leap => self.pace_of_a_leap(link).is_some(),
@@ -284,6 +287,16 @@ mod tests {
 
                 assert!(link.costs >= link.from.distance(link.to), "{link:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_passage_costs_a_short_walk_however_far_it_leads() {
+        for to in [[1.0, 0.0, 0.0], [900.0, 30.0, -400.0]] {
+            let link = link(By::Passage, to).costing(2.0);
+
+            assert!((link.costs - 3.0).abs() < 1e-12, "{link:?}");
+            assert!(Able::default().crosses(&link));
         }
     }
 

@@ -55,6 +55,23 @@ ORCA crowds, all driving the walk's one wish (*The walk* in `physics.md`). `laur
 - **`crossing` authors the rest** (`to`, `by`, `goes_back`, `shut`, `serves`, `costs`, `within`).
 - **A door is a wall in the mesh** across its crossing, since a swinging leaf is a body.
 
+### Passages
+
+`navigation/passage.rs`; a `crossing` by `passage` (a portal, a hatch, a door into a room far off).
+
+- **Whoever comes to the near end as to a `walk` one is set down at the far end at once**, on the ground found there, facing from
+  `from` to `to` (kept where that is straight up), its speed gone, drawn from there (`Between`) and not swept between. What
+  sweeps nothing already for one set down elsewhere (cloth, swings, soft bodies) does so here.
+- **It waits while anyone stands there** (`Standers`, led or not), in the queue of the link, which serves both directions so
+  that two going opposite ways take turns, and gives up as at a door.
+- **It costs 1 m and `costs`, however long** (`METRES_A_PASSAGE_COSTS`), so the straight distance is no lower bound: while a passage
+  the walker can take is in the mesh the search guesses the lesser of it and the way to a near end, the metre and the least from
+  a far end to the goal.
+- **Tiles are laid about its far end while its near end is within reach of who `navigates`** (`lays_about_passages`), and on from
+  there, however far off; a goal beyond the reach of the far end is walked toward as any unlaid one. While neither end is near a
+  walker, it is not there, and a walker heads for the goal as if there were none.
+- Way points jump from one end to the other; who looks ahead along a way stops at the near end.
+
 ### Lifts
 
 - **A `crossing` by `lift` rides the first led body below it in the tree**, so no id is named and a prefab of one works. None: a warning,

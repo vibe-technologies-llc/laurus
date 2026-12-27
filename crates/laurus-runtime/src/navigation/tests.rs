@@ -25,6 +25,7 @@ mod leaves;
 mod lifts;
 mod links;
 mod narrow;
+mod passage;
 mod room;
 mod ropes;
 

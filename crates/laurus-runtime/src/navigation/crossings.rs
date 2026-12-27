@@ -20,6 +20,7 @@ pub const LEAP: &str = "leap";
 pub const VAULT: &str = "vault";
 pub const LIFT: &str = "lift";
 pub const ROPE: &str = "rope";
+pub const PASSAGE: &str = "passage";
 
 const GROUND_IS_BELOW_WITHIN: f64 = 1.0;
 const A_DOOR_IS_THICK: f64 = 0.2;
@@ -46,7 +47,7 @@ const CORNERS_OF_THE_FACES_OF_A_BOX: [[usize; 3]; 12] = [
 laurus_scene::part! {
     "crossing" => Crossing says "Leads walkers sent somewhere from where it stands to its other end, where the ground alone would not." {
         to: [f64; 3] = [0.0, 0.0, -2.0], Unit::Place, "Where its other end is, from its own place, in metres.";
-        by: String = WALK.to_owned(), Unit::OneOf(&[WALK, DOOR, CLIMB, DROP, LEAP, VAULT, LIFT]), "How one gets over it: walk, door, which keeps everyone else from its middle and is told of who comes and waited for, climb, drop, leap, vault or lift: the first led body below this in the tree, which a script moves between two floors with an end beside it on each, and which is waited for, ridden and told of who asks_to_pass.";
+        by: String = WALK.to_owned(), Unit::OneOf(&[WALK, DOOR, CLIMB, DROP, LEAP, VAULT, LIFT, PASSAGE]), "How one gets over it: walk, door, which keeps everyone else from its middle and is told of who comes and waited for, climb, drop, leap, vault or lift: the first led body below this in the tree, which a script moves between two floors with an end beside it on each, and which is waited for, ridden and told of who asks_to_pass, or passage: whoever comes to it is set down at once at its other end, however far off, facing the way it leads on, once nobody stands there.";
         goes_back: bool = true, Unit::Flag, "Whether it is crossed from its other end too, which a drop never is.";
         shut: bool = false, Unit::Flag, "Whether nobody is led over it now.";
         costs: f32 = 0.0, Unit::number(0.0, 10_000.0, "m"), "How much further than it is it counts as when ways are compared, in metres.";
@@ -86,6 +87,7 @@ pub(super) const fn said(by: By) -> &'static str {
         By::Vault => VAULT,
         By::Lift => LIFT,
         By::Rope => ROPE,
+        By::Passage => PASSAGE,
     }
 }
 
@@ -97,6 +99,7 @@ fn named(by: &str) -> By {
         LEAP => By::Leap,
         VAULT => By::Vault,
         LIFT => By::Lift,
+        PASSAGE => By::Passage,
         _ => By::Walk,
     }
 }
@@ -247,6 +250,22 @@ impl Placed {
             && (0..=parts)
                 .map(|part| from.lerp(to, f64::from(part) / f64::from(parts)))
                 .any(|at| off_the_side_of([least, most], &leaf, at) < kept_free)
+    }
+
+    pub fn passage_ways(&self) -> impl Iterator<Item = (DVec3, DVec3)> {
+        let Sought {
+            from,
+            to,
+            by,
+            goes_back,
+            ..
+        } = self.sought;
+
+        let is_open = by == By::Passage && !self.is_shut;
+        let forth = is_open.then_some((from.at, to.at));
+        let back = (is_open && goes_back).then_some((to.at, from.at));
+
+        forth.into_iter().chain(back)
     }
 
     pub fn is_for(&self, layer: &str) -> bool {

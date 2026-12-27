@@ -88,6 +88,7 @@ const fn colour_of(by: By) -> [f32; 4] {
         By::Vault => [0.3, 0.95, 0.3, 1.0],
         By::Lift => [0.2, 0.9, 0.9, 1.0],
         By::Rope => [1.0, 0.55, 0.1, 1.0],
+        By::Passage => [0.6, 0.4, 1.0, 1.0],
     }
 }
 
@@ -177,7 +178,7 @@ impl Survey<'_> {
         let colour = colour_of(link.by);
         let rises = match link.by {
             By::Leap | By::Vault | By::Drop => AN_ARC_RISES + link.over,
-            By::Walk | By::Door | By::Climb | By::Lift | By::Rope => 0.0,
+            By::Walk | By::Door | By::Climb | By::Lift | By::Rope | By::Passage => 0.0,
         };
 
         let raised = DVec3::Y * RAISED_OFF_THE_GROUND * 2.0;

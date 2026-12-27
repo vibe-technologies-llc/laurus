@@ -419,3 +419,97 @@ fn who_hangs_on_a_ladder_is_beside_its_climb_and_who_stands_at_its_foot_is_not()
     assert!(beside(0.02, 9.6).is_none());
     assert!(beside(1.5, 7.0).is_none());
 }
+
+fn a_passage(from: DVec3, to: DVec3, goes_back: bool) -> Sought {
+    let end = |at| End {
+        at,
+        across: 1.0,
+        below: 1.0,
+        above: 1.0,
+    };
+
+    Sought {
+        from: end(from),
+        to: end(to),
+        by: By::Passage,
+        over: 0.0,
+        costs: 0.0,
+        goes_back,
+        in_front_at: None,
+    }
+}
+
+#[test]
+fn a_passage_that_leads_away_from_the_goal_is_taken_where_it_makes_the_way_far_shorter() {
+    let mut mesh = laid(Stride::default(), &[floor(64.0)], &tiles(4));
+    let (start, goal) = (DVec3::new(24.0, 0.0, 24.0), DVec3::new(54.0, 0.0, 24.0));
+    let (near, far) = (DVec3::new(12.0, 0.0, 24.0), DVec3::new(53.0, 0.0, 24.0));
+
+    let walked = mesh.way(start, goal).expect("a way over the floor");
+
+    mesh.places(1, a_passage(near, far, false));
+
+    let way = mesh.way(start, goal).expect("a way by the passage");
+
+    assert!(walked.costs() > 29.0, "{}", walked.costs());
+    assert_eq!(crosses_by(&way), [By::Passage]);
+    assert!(way.costs() < 16.0, "{}", way.costs());
+    assert!(way.points[1].x < start.x, "{way:?}");
+
+    let back = mesh.way(goal, start).expect("a way back");
+
+    assert!(back.crossed.is_empty());
+
+    mesh.places(1, a_passage(near, far, true));
+
+    let back = mesh.way(goal, start).expect("a way back by the passage");
+
+    assert_eq!(crosses_by(&back), [By::Passage]);
+}
+
+#[test]
+fn a_passage_leads_between_floors_that_nothing_else_joins() {
+    let mut mesh = laid(
+        Stride::default(),
+        &[
+            boxed([-1.0, -1.0, -1.0], [15.0, 0.0, 15.0]),
+            boxed([33.0, -1.0, -1.0], [49.0, 0.0, 15.0]),
+        ],
+        &tiles(4),
+    );
+    let (start, goal) = (DVec3::new(4.0, 0.0, 4.0), DVec3::new(44.0, 0.0, 4.0));
+    let (near, far) = (DVec3::new(10.0, 0.0, 4.0), DVec3::new(36.0, 0.0, 4.0));
+
+    assert!(mesh.way(start, goal).is_err());
+
+    mesh.places(1, a_passage(near, far, false));
+
+    let way = mesh.way(start, goal).expect("a way by the passage");
+
+    assert_eq!(crosses_by(&way), [By::Passage]);
+    assert!(mesh.way(goal, start).is_err());
+
+    mesh.takes_away(1);
+
+    assert!(mesh.way(start, goal).is_err());
+}
+
+#[test]
+fn a_passage_that_is_dear_to_go_over_is_left_for_the_walk() {
+    let mut mesh = laid(Stride::default(), &[floor(64.0)], &tiles(4));
+    let (start, goal) = (DVec3::new(24.0, 0.0, 24.0), DVec3::new(54.0, 0.0, 24.0));
+    let dear = Sought {
+        costs: 100.0,
+        ..a_passage(
+            DVec3::new(20.0, 0.0, 24.0),
+            DVec3::new(53.0, 0.0, 24.0),
+            true,
+        )
+    };
+
+    mesh.places(1, dear);
+
+    let way = mesh.way(start, goal).expect("a way");
+
+    assert!(way.crossed.is_empty());
+}

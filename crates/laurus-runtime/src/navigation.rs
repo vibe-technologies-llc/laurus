@@ -6,6 +6,7 @@ mod crossings;
 mod footings;
 mod leading;
 mod lifts;
+mod passage;
 mod passing;
 mod promised;
 mod queues;

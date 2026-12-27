@@ -7,7 +7,7 @@ use glam::{DVec2, DVec3};
 
 use crate::{
     error::{Error, Result},
-    link::{Able, Link},
+    link::{Able, Link, METRES_A_PASSAGE_COSTS},
     mesh::{Leads, Mesh, Spot},
     seen::Seen,
     tile::TileAt,
@@ -63,9 +63,50 @@ struct Reached {
     from: Option<(Spot, Through)>,
 }
 
+#[derive(Debug)]
+struct Ahead {
+    to: DVec3,
+    least_times: f64,
+    passages_begin_at: Vec<DVec3>,
+    least_beyond_a_passage: f64,
+}
+
+impl Ahead {
+    fn of<'a>(to: DVec3, least_times: f64, passages: impl Iterator<Item = &'a Link>) -> Self {
+        let mut passages_begin_at = Vec::new();
+        let mut least_beyond_a_passage = f64::INFINITY;
+
+        for link in passages {
+            passages_begin_at.push(link.from);
+            least_beyond_a_passage = least_beyond_a_passage
+                .min(link.to.distance(to) * least_times + METRES_A_PASSAGE_COSTS);
+        }
+
+        Self {
+            to,
+            least_times,
+            passages_begin_at,
+            least_beyond_a_passage,
+        }
+    }
+
+    fn least_from(&self, at: DVec3) -> f64 {
+        let straight = at.distance(self.to) * self.least_times;
+
+        let by_a_passage = self
+            .passages_begin_at
+            .iter()
+            .map(|begins| at.distance(*begins) * self.least_times)
+            .fold(f64::INFINITY, f64::min)
+            + self.least_beyond_a_passage;
+
+        straight.min(by_a_passage)
+    }
+}
+
 impl Reached {
-    fn guess(&self, to: DVec3, least_times: f64) -> f64 {
-        self.gone + self.at.distance(to) * least_times
+    fn guess(&self, ahead: &Ahead) -> f64 {
+        self.gone + ahead.least_from(self.at)
     }
 }
 
@@ -454,6 +495,11 @@ impl Mesh {
 
         let least_times = able.tolls.least_of(|footing| self.has_laid(footing));
         let begins_allowed = self.is_allowed(able, start);
+        let ahead = Ahead::of(
+            to,
+            least_times,
+            self.passages().filter(|link| able.crosses(link)),
+        );
 
         let mut reached: BTreeMap<Spot, Reached> = BTreeMap::new();
         let mut open = BinaryHeap::new();
@@ -474,7 +520,7 @@ impl Mesh {
             },
         );
         open.push(Reverse(Open {
-            guess: from.distance(to) * least_times,
+            guess: ahead.least_from(from),
             spot: start,
         }));
 
@@ -486,7 +532,7 @@ impl Mesh {
                 continue;
             };
 
-            if guess > here.guess(to, least_times) + TOO_LITTLE_TO_MATTER {
+            if guess > here.guess(&ahead) + TOO_LITTLE_TO_MATTER {
                 continue;
             }
 
@@ -547,11 +593,12 @@ impl Mesh {
                 let gone = here.gone + far + to_the_end;
                 let at = if is_the_end { to } else { at };
 
-                let guess = gone + at.distance(to) * least_times;
+                let guess = gone + ahead.least_from(at);
 
-                if reached.get(&next).is_some_and(|before| {
-                    before.guess(to, least_times) <= guess + TOO_LITTLE_TO_MATTER
-                }) {
+                if reached
+                    .get(&next)
+                    .is_some_and(|before| before.guess(&ahead) <= guess + TOO_LITTLE_TO_MATTER)
+                {
                     continue;
                 }
 

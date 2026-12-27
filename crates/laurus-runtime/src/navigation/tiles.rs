@@ -18,7 +18,7 @@ use laurus_navigation::{
     Stride, Tile, TileAt,
 };
 use laurus_physics::{Body, Felt, Grove, Past, Physics, Stood, Walker};
-use laurus_scene::{Place, truly_standing};
+use laurus_scene::{Place, Standing, truly_standing};
 
 use super::{
     agents::Navigates,
@@ -26,6 +26,7 @@ use super::{
     crossings::{Crossings, Placed, ROPE, kept_from},
     footings::{Beneath, Footings, Numbers, Underfoot},
     lifts::Shafts,
+    passage::lays_about_passages,
     promised::Promised,
     resting::{RestingRopes, grip_of},
 };
@@ -714,6 +715,19 @@ impl Lineage<'_, '_> {
         })
     }
 
+    pub fn placed_at(&self, parent: Option<&ChildOf>, at: DVec3) -> [f64; 3] {
+        let Some(parent) = parent.map(ChildOf::parent) else {
+            return at.to_array();
+        };
+        let above = truly_standing(
+            parent,
+            |of| self.places.get(of).ok().cloned(),
+            |of| self.above.get(of).ok().map(ChildOf::parent),
+        );
+
+        above.place_of(&Standing { at, ..above }).at
+    }
+
     pub fn feet_of(&self, entity: Entity, place: &Place, parent: Option<&ChildOf>) -> DVec3 {
         if parent.is_none() {
             return DVec3::from(place.at);
@@ -811,7 +825,9 @@ pub fn tiles_are_laid(
         ..
     } = &mut *navigation;
 
-    for (kind, near) in near {
+    for (kind, mut near) in near {
+        lays_about_passages(&mut near, placed);
+
         let grown = grown
             .entry(kind.clone())
             .or_insert_with(|| Grown::new(kind.stride()));
