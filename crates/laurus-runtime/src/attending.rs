@@ -98,6 +98,7 @@ pub const THAT_ONLY_ASK: &[&str] = &[
     "value",
     "velocity",
     "video_at",
+    "video_state",
     "voice_languages",
     "voices_in",
     "volume",

@@ -116,6 +116,29 @@ fn ends(video) {
 }
 "#;
 
+const ASKS_HOW_IT_IS: &str = r#"
+let told = "";
+
+fn ends(video) {
+    told += video_state(video);
+    play_video(video);
+    told += " " + video_state(video);
+    stop_video(video);
+    told += " " + video_state(video);
+}
+"#;
+
+const ONE_FILM_AND_A_DIRECTOR: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.cutscene]
+video = { file = "cut.webm" }
+
+[entities.director]
+script = { file = "director.rhai" }
+"#;
+
 fn opened(path: &Path) -> std::io::Result<Box<dyn MediaSource>> {
     Ok(Box::new(File::open(path)?))
 }
@@ -582,6 +605,51 @@ fn stood_at(stage: &Stage, id: &str) -> f64 {
         .copied()
         .unwrap_or_default()
         .seconds
+}
+
+#[test]
+fn a_script_is_told_a_video_is_over_and_no_longer_once_it_plays_it_again() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    fs::write(scratch.path("cut.webm"), FILM).expect("a film");
+    fs::write(scratch.path("director.rhai"), ASKS_HOW_IT_IS).expect("a script");
+    fs::write(scratch.path("scene.toml"), ONE_FILM_AND_A_DIRECTOR).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let director = stage
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("director").expect("an id"))
+        .expect("a director");
+    let told = |stage: &Stage| script_keeps_the(&stage.game.world, director, "told");
+    let is_quiet = |stage: &Stage| told(stage) == Some(Said::Text(String::new()));
+
+    stage.play_for(A_STEP);
+
+    let asked = Instant::now();
+
+    while is_quiet(&stage) && asked.elapsed() < COMES_WITHIN {
+        sleep(A_TURN_OF_THE_DECODER);
+        stage.play_for(A_STEP);
+    }
+
+    assert_eq!(
+        told(&stage),
+        Some(Said::Text("over opening stopped".to_owned()))
+    );
 }
 
 #[test]

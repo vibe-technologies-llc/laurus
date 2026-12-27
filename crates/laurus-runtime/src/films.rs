@@ -103,6 +103,61 @@ impl Playhead {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reached {
+    Picture,
+    End,
+    Failure,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Component)]
+struct FilmReached {
+    file: String,
+    reached: Reached,
+}
+
+fn reached_by(entities: &Entities, entity: Entity, video: &Video) -> Option<Reached> {
+    entities
+        .get::<FilmReached>(entity)
+        .filter(|it| it.file == video.file)
+        .map(|it| it.reached)
+}
+
+fn has_reached(entities: &mut Entities, entity: Entity, file: &str, reached: Reached) {
+    if let Ok(mut entity) = entities.get_entity_mut(entity) {
+        let is_known = entity
+            .get::<FilmReached>()
+            .is_some_and(|it| it.reached == reached && it.file == file);
+
+        if !is_known {
+            entity.insert(FilmReached {
+                file: file.to_owned(),
+                reached,
+            });
+        }
+    }
+}
+
+fn has_reached_nothing(entities: &mut Entities, entity: Entity) {
+    if let Ok(mut entity) = entities.get_entity_mut(entity) {
+        entity.remove::<FilmReached>();
+    }
+}
+
+fn state_of(entities: &Entities, entity: Entity, video: &Video) -> &'static str {
+    let reached = reached_by(entities, entity, video);
+
+    match (video.plays, reached) {
+        (_, Some(Reached::Failure)) => "failed",
+        (true, _) if video.file.is_empty() => "failed",
+        (true, Some(Reached::Picture)) if video.paused => "paused",
+        (true, Some(Reached::Picture)) => "playing",
+        (true, Some(Reached::End) | None) => "opening",
+        (false, Some(Reached::End)) => "over",
+        (false, Some(Reached::Picture) | None) => "stopped",
+    }
+}
+
 #[derive(Clone)]
 struct Opened {
     film: Film,
@@ -205,6 +260,15 @@ pub const VERBS: &[Verb] = &[
         says: "Plays a video from where it stands, or goes on with it where it was paused.",
         example: "let screen = make();\n\nscreen.video = #{ plays: false };\nplay_video(screen);",
         does: |world, call| {
+            let entity = with_a_video(world, call)?;
+
+            if world
+                .get::<FilmReached>(entity)
+                .is_some_and(|it| it.reached == Reached::End)
+            {
+                has_reached_nothing(world, entity);
+            }
+
             changed(world, call, |video| {
                 video.plays = true;
                 video.paused = false;
@@ -267,6 +331,23 @@ pub const VERBS: &[Verb] = &[
             let playhead = world.get::<Playhead>(entity).copied().unwrap_or_default();
 
             Ok(Said::Number(playhead.stands_at()))
+        },
+    },
+    Verb {
+        name: "video_state",
+        takes: &[VIDEO],
+        gives: Gives::Text,
+        refuses: REFUSES,
+        says: "How a video is getting on: \"opening\" until its first picture has come, \"playing\", \"paused\", \"over\" once it has played to its end, \"stopped\" where it does not play and has not ended since it was last begun, or \"failed\" where its file is missing, cannot be read or cannot be decoded. A game that draws nothing, as under `laurus test`, opens no video, so one that plays stays \"opening\" there.",
+        example: "let screen = make();\n\nscreen.video = #{ plays: false };\nprint(video_state(screen));",
+        does: |world, call| {
+            let entity = with_a_video(world, call)?;
+
+            let state = world
+                .get::<Video>(entity)
+                .map_or("stopped", |video| state_of(world, entity, video));
+
+            Ok(Said::Text(state.to_owned()))
         },
     },
 ];
@@ -885,8 +966,15 @@ impl Films {
             }
 
             match shows {
-                Shows::AsTheWorldSays if is_out_of_play(entities, entity) => {}
-                Shows::AsTheWorldSays => ended.push(entity),
+                Shows::AsTheWorldSays if is_out_of_play(entities, entity) => {
+                    has_reached_nothing(entities, entity);
+                }
+
+                Shows::AsTheWorldSays => {
+                    has_reached_nothing(entities, entity);
+                    ended.push(entity);
+                }
+
                 Shows::AtAMoment(_) => self.darkens(entity, world),
             }
         }
@@ -907,6 +995,14 @@ impl Films {
 
         self.follows_the_surfaces(&wanted, world);
         self.shows(entities, world);
+
+        if let Shows::AsTheWorldSays = shows {
+            for (entity, playing) in &self.playing {
+                if playing.has_shown {
+                    has_reached(entities, *entity, &playing.file, Reached::Picture);
+                }
+            }
+        }
 
         for entity in ended {
             self.ends(entities, entity);
@@ -999,8 +1095,11 @@ impl Films {
             .unwrap_or_default();
 
         if !self.playing.contains_key(&one.entity) {
+            has_reached_nothing(entities, one.entity);
+
             let Some(opened) = self.opened(&one.video.file) else {
                 if matches!(self.held.get(&one.video.file), Some(Held::Missing)) {
+                    has_reached(entities, one.entity, &one.video.file, Reached::Failure);
                     stops(entities, one.entity, ended);
                 }
 
@@ -1018,6 +1117,7 @@ impl Films {
                         error = &error as &dyn std::error::Error,
                         "a video cannot be rolled"
                     );
+                    has_reached(entities, one.entity, &one.video.file, Reached::Failure);
                     stops(entities, one.entity, ended);
 
                     return;
@@ -1053,7 +1153,10 @@ impl Films {
         }
 
         if playing.has_ended() {
-            if let Some(error) = playing.rolling.take_failure() {
+            let failure = playing.rolling.take_failure();
+            let breaks_off = failure.is_some();
+
+            if let Some(error) = failure {
                 tracing::error!(
                     error = &error as &dyn std::error::Error,
                     "a video breaks off"
@@ -1072,6 +1175,14 @@ impl Films {
             } else {
                 self.leaving.extend(playing.voice.take());
                 self.playing.remove(&one.entity);
+
+                let reached = if breaks_off || one.video.loops {
+                    Reached::Failure
+                } else {
+                    Reached::End
+                };
+
+                has_reached(entities, one.entity, &one.video.file, reached);
                 stops(entities, one.entity, ended);
 
                 return;

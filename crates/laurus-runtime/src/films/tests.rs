@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::{sleep, spawn},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bevy_ecs::entity::Entity;
@@ -19,7 +19,7 @@ use laurus_render::{Gpu, Validation, World};
 use laurus_scene::{Clock, Model, Place, Standing};
 use laurus_video::{Film, Handover, Screen, Unfit};
 
-use super::{Developing, Films, LeftToTheProcessor, Playhead, Shows, Video};
+use super::{Developing, Films, LeftToTheProcessor, Playhead, Shows, Video, state_of};
 use crate::{
     game::Game,
     music::Playing,
@@ -44,7 +44,7 @@ const EARS: Ears = Ears {
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const A_FRAME_OF_THE_FILM: f64 = 1.0 / 24.0;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(5);
-const TURNS_TO_CATCH_UP: usize = 400;
+const WAITS_AT_MOST: Duration = Duration::from_secs(20);
 const IN_GERMAN: f64 = 700.0;
 const IN_FRENCH: f64 = 1500.0;
 const ROLLS_ON_FOR: Duration = Duration::from_millis(60);
@@ -99,7 +99,9 @@ impl Bench {
     }
 
     fn catches_up(&mut self) {
-        for _ in 0..TURNS_TO_CATCH_UP {
+        let began = Instant::now();
+
+        while began.elapsed() < WAITS_AT_MOST {
             self.follows(0.0);
 
             let seconds = self.playhead().seconds;
@@ -160,6 +162,30 @@ impl Bench {
 
     fn shown(&self) -> Option<f64> {
         self.films.playing.get(&self.video)?.rolling.shown()
+    }
+
+    fn state(&self) -> &'static str {
+        let video = self.game.world.get::<Video>(self.video).expect("a video");
+
+        state_of(&self.game.world, self.video, video)
+    }
+
+    fn follows_until_it_stops_playing(&mut self, a_step: f64) {
+        let began = Instant::now();
+
+        while self.video().plays && began.elapsed() < WAITS_AT_MOST {
+            self.follows(a_step);
+            self.hears(a_step);
+            sleep(A_TURN_OF_THE_DECODER);
+        }
+    }
+
+    fn follows_until_all_is_here(&mut self) {
+        self.films.follow_until_all_is_here(
+            &mut self.game.world,
+            &mut self.world,
+            Shows::AsTheWorldSays,
+        );
     }
 
     fn video(&mut self) -> bevy_ecs::world::Mut<'_, Video> {
@@ -270,17 +296,114 @@ fn a_paused_video_holds_its_place_and_its_sound_and_one_played_out_is_over() {
     let held = bench.playhead().seconds;
 
     bench.video().paused = false;
-
-    for _ in 0..30 {
-        bench.follows(0.05);
-        bench.hears(0.05);
-        sleep(A_TURN_OF_THE_DECODER);
-    }
+    bench.follows_until_it_stops_playing(0.05);
 
     assert!(is_within_a_block_of(held, 0.1), "{held}");
     assert!(!bench.video().plays);
     assert_eq!(bench.playhead(), Playhead::default());
     assert!(bench.films.on_screen().is_none());
+}
+
+#[test]
+fn a_video_says_it_is_opening_playing_paused_over_and_stopped() {
+    let Some(mut bench) = Bench::new("states") else {
+        return;
+    };
+
+    bench.video().plays = false;
+    bench.follows(0.0);
+
+    let never_started = bench.state();
+
+    bench.video().plays = true;
+
+    let asked = bench.state();
+
+    bench.follows_until_all_is_here();
+
+    let playing = bench.state();
+
+    bench.video().paused = true;
+    bench.follows(0.0);
+
+    let paused = bench.state();
+
+    bench.video().paused = false;
+    bench.video().plays = false;
+
+    let asked_to_stop = bench.state();
+
+    bench.follows(0.0);
+
+    let stopped = bench.state();
+
+    bench.video().plays = true;
+    bench.follows_until_all_is_here();
+    bench.follows_until_it_stops_playing(0.05);
+    bench.follows(0.0);
+
+    let over = bench.state();
+
+    assert_eq!(never_started, "stopped");
+    assert_eq!(asked, "opening");
+    assert_eq!(playing, "playing");
+    assert_eq!(paused, "paused");
+    assert_eq!(asked_to_stop, "stopped");
+    assert_eq!(stopped, "stopped");
+    assert_eq!(over, "over");
+}
+
+#[test]
+fn a_video_that_is_missing_or_cannot_be_read_says_it_failed() {
+    let Some(mut bench) = Bench::new("failed") else {
+        return;
+    };
+
+    fs::write(bench.folder.join("torn.webm"), &FILM[..64]).expect("a torn film");
+
+    for file in ["gone.webm", "torn.webm"] {
+        bench.video().file = file.to_owned();
+        bench.video().plays = true;
+
+        let asked = bench.state();
+
+        bench.follows_until_all_is_here();
+
+        assert_eq!(asked, "opening", "{file}");
+        assert_eq!(bench.state(), "failed", "{file}");
+        assert!(!bench.video().plays, "{file}");
+    }
+
+    bench.video().file = "cut.webm".to_owned();
+
+    assert_eq!(bench.state(), "stopped");
+}
+
+#[test]
+fn a_video_that_loops_is_never_over() {
+    let Some(mut bench) = Bench::new("looped") else {
+        return;
+    };
+
+    bench.video().loops = true;
+    bench.follows_until_all_is_here();
+
+    let began = Instant::now();
+    let mut said = vec![bench.state()];
+    let mut before = bench.playhead().seconds;
+    let mut has_begun_again = false;
+
+    while !has_begun_again && began.elapsed() < WAITS_AT_MOST {
+        bench.follows(0.05);
+        sleep(A_TURN_OF_THE_DECODER);
+        said.push(bench.state());
+
+        has_begun_again = bench.playhead().seconds < before;
+        before = bench.playhead().seconds;
+    }
+
+    assert!(has_begun_again);
+    assert!(said.iter().all(|state| *state == "playing"), "{said:?}");
 }
 
 #[test]
@@ -290,8 +413,7 @@ fn a_video_that_is_paused_is_told_to_be_and_one_that_plays_to_be_heard() {
     };
     let mut telling = Telling::default();
 
-    bench.follows(0.0);
-    bench.catches_up();
+    bench.follows_until_all_is_here();
     bench.hears(0.1);
 
     let mut tells = |bench: &mut Bench| {
@@ -388,17 +510,21 @@ fn a_video_stands_at_the_moment_it_is_cued_at_and_the_world_hears_nothing_of_it(
     let stands = |bench: &mut Bench, at: Option<f64>| {
         let cued = BTreeMap::from_iter(at.map(|seconds| (bench.video, seconds)));
 
-        for _ in 0..TURNS_TO_CATCH_UP {
+        let began = Instant::now();
+
+        while began.elapsed() < WAITS_AT_MOST {
             bench.films.follow_until_all_is_here(
                 &mut bench.game.world,
                 &mut bench.world,
                 Shows::AtAMoment(&cued),
             );
 
+            let lasts = bench.films.lasts_of("cut.webm");
             let has_come = at.is_none_or(|at| {
-                bench
-                    .shown()
-                    .is_some_and(|shown| (at - shown).abs() <= A_FRAME_OF_THE_FILM)
+                lasts.is_some_and(|lasts| at >= lasts)
+                    || bench
+                        .shown()
+                        .is_some_and(|shown| (at - shown).abs() <= A_FRAME_OF_THE_FILM)
             });
 
             if has_come {

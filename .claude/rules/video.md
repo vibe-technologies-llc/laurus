@@ -89,6 +89,11 @@ threads keeps up with 1280x720 at 24 and 960x540 at 60.
 - **An end, stop or removal calls `ends(video)`** once on every script that has it, among the scripts, so a script can
   stand still in it. One that loops begins again instead.
 - **Its sound moves the mouth of who it names** (`lips.md`, *A film's voice*).
+- **A script asks how a video is getting on** (`video_state`): opening, playing, paused, over, stopped or failed.
+  `Films` writes what a film came to (`FilmReached`: its first picture, its end, a failure, under the file's name) on
+  the entity, as verbs see only the world, and the verb reads it with `plays` and `paused`. It is not saved, so an ended
+  video says stopped after a load. `play_video` forgets an end at once. A game that draws nothing has no `Films`, so
+  one that plays stays opening there.
 - **A save keeps where each video stands**, or the place sought and not yet reached. A video a cutscene cues goes to
   its cue instead (`cutscenes.md`).
 - Waiting for what is coming moves no video on (`follow_until_all_is_here`), so a capture shows the world's clock.
