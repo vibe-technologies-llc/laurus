@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_asset::files;
-use laurus_script::faults_of;
+use laurus_script::{DEFINITIONS, faults_of};
 
 use crate::{bench::Bench, files::Kind, scripts::tab::MOST_BYTES};
 
@@ -54,7 +54,9 @@ fn stamp_of(path: &PathBuf) -> Option<Stamp> {
 }
 
 fn what_is_wrong_in(path: &Path, stamp: Stamp) -> Option<Unreadable> {
-    if stamp.length > MOST_BYTES {
+    let is_for_an_editor_to_read = path.file_name().is_some_and(|name| name == DEFINITIONS);
+
+    if is_for_an_editor_to_read || stamp.length > MOST_BYTES {
         return None;
     }
 
@@ -176,5 +178,30 @@ impl Bench {
                 .map(|path| crate::scripts::whole(&path))
                 .collect()
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use laurus_fuzz::Scratch;
+    use laurus_script::DEFINITIONS;
+
+    use super::{stamp_of, what_is_wrong_in};
+
+    #[test]
+    fn the_definitions_written_for_a_code_editor_are_not_read_as_a_script() {
+        let scratch = Scratch::named("laurus-editor-elsewhere");
+        let [definitions, script] = [DEFINITIONS, "cart.rhai"].map(|name| scratch.path(name));
+
+        for path in [&definitions, &script] {
+            fs::write(path, "module builtin;\n").expect("a file");
+        }
+
+        let wrong = [&definitions, &script]
+            .map(|path| what_is_wrong_in(path, stamp_of(path).expect("a stamp")).is_some());
+
+        assert_eq!(wrong, [false, true]);
     }
 }
