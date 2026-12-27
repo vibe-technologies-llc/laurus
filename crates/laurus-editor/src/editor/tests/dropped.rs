@@ -8,12 +8,19 @@ use std::{
 use egui::{Pos2, vec2};
 use glam::{DVec3, Vec3};
 use laurus_asset::Plain;
-use laurus_platform::{Event, Key, Position};
+use laurus_platform::{Event, Key, Modifiers, Position};
 use laurus_runtime::{Opened, Pointed, Template};
 use laurus_scene::Model;
 
 use super::{Driven, SCENE, id};
 use crate::document::Document;
+
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    control: false,
+    alt: false,
+    logo: false,
+};
 
 const LONGEST_WAIT: Duration = Duration::from_mins(1);
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
@@ -251,12 +258,21 @@ fn what_cannot_be_taken_is_told_and_leaves_the_scene_as_it_was() {
 
     assert!(driven.was_told("taken by the view"));
 
-    driven.press(Key::F5);
-    driven.frame(&[dropped(middle, &[&chair])]);
-
-    assert!(driven.was_told("once the game is stopped"));
     assert_eq!(driven.document().can_undo(), None);
     assert!(!driven.folder.join("game/models/chair.glb").exists());
+
+    driven.press(Key::F5);
+    driven.frame(&[dropped(middle, &[&chair])]);
+    driven.found = Some(None);
+    driven.until("a model in a game that plays", |driven| {
+        driven.document().can_undo().is_some()
+    });
+
+    assert!(driven.editor.bench.plays);
+    assert!(driven.folder.join("game/models/chair.glb").exists());
+
+    driven.press_with_control(Key::KeyZ);
+    driven.press_with(SHIFT, Key::F5);
 
     let alone = driven.folder.join("alone/scene.toml");
 
