@@ -126,6 +126,16 @@ impl Driven {
         }
     }
 
+    fn takes_the_stone_over_as_slang(&mut self) {
+        self.asks_of(SHOWS_THE_SLANG, Action::Click);
+        self.asks_of(TAKES_IT_OVER, Action::Click);
+
+        let goes_on = self.finds(TAKES_IT_OVER_NOW).expect("a button");
+
+        self.click(goes_on);
+        self.frame(&[]);
+    }
+
     fn stone(&self) -> &MaterialFile {
         self.document().material(STONE).expect("a material")
     }
@@ -670,12 +680,7 @@ fn slang_is_shown_as_nodes_in_one_deed_and_goes_back_to_nodes_it_was_told_from()
 
     let before = driven.stone().clone();
 
-    driven.asks_of(TAKES_IT_OVER, Action::Click);
-
-    let goes_on = driven.finds(TAKES_IT_OVER_NOW).expect("a button");
-
-    driven.click(goes_on);
-    driven.frame(&[]);
+    driven.takes_the_stone_over_as_slang();
 
     let code = driven.folder.join("game/materials/stone.slang");
 
@@ -691,8 +696,8 @@ fn slang_is_shown_as_nodes_in_one_deed_and_goes_back_to_nodes_it_was_told_from()
 
     fs::write(
         &code,
-        "import laurus;\n\nSurface surfaceAt(Place place)\n{\n    Surface surface = Surface(place);\n\n    \
-         surface.roughness = frac(place.spot.at.x);\n\n    return surface;\n}\n",
+        "import laurus;\n\nstruct Properties {};\n\nSurface surfaceAt(Place place, Properties my)\n{\n    \
+         Surface surface = Surface(place);\n\n    surface.roughness = frac(place.spot.at.x);\n\n    return surface;\n}\n",
     )
     .expect("a text");
     driven.editor.bench.asks_to_show_it_as_nodes(STONE);
@@ -724,18 +729,13 @@ fn slang_that_does_not_compile_is_not_shown_as_nodes_and_is_said() {
         return;
     };
 
-    driven.asks_of(TAKES_IT_OVER, Action::Click);
-
-    let goes_on = driven.finds(TAKES_IT_OVER_NOW).expect("a button");
-
-    driven.click(goes_on);
-    driven.frame(&[]);
+    driven.takes_the_stone_over_as_slang();
 
     let taken_over = driven.stone().clone();
 
     fs::write(
         driven.folder.join("game/materials/stone.slang"),
-        "Surface surfaceAt(Place place) { return nothing; }\n",
+        "import laurus;\nstruct Properties {};\nSurface surfaceAt(Place place, Properties my) { return nothing; }\n",
     )
     .expect("a text");
     driven.opens_the_nodes_of(STONE);
