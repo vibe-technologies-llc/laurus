@@ -1558,6 +1558,8 @@ impl Stage {
             edited.set_aside = Some(set_aside);
         }
 
+        self.begins_a_run(None);
+
         Ok(())
     }
 
