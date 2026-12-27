@@ -2282,6 +2282,8 @@ fn a_key_is_called_what_the_persons_board_writes_in_the_settings_of_a_project() 
             driven.frame(&[]);
         }
 
+        driven.scrolls_to(is_shown);
+
         assert!(driven.finds(is_shown).is_some(), "{is_shown}");
         assert_eq!(driven.finds("Q").is_some(), is_shown == "Q");
     }

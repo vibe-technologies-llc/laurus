@@ -325,6 +325,8 @@ fn a_language_and_a_font_a_project_cannot_have_are_shown_as_they_are_written() {
         "fonts/gone.ttf",
         "Not among the project's fonts",
     ] {
+        driven.scrolls_to(said);
+
         assert!(driven.finds(said).is_some(), "{said}: {:?}", driven.said());
     }
 }
