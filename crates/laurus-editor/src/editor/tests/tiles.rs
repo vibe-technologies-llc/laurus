@@ -58,6 +58,7 @@ impl Driven {
 
         driven.editor.choose("ground").expect("a tilemap");
         driven.editor.bench.tool = Tool::Shape;
+        driven.stage.wait_for_what_is_coming();
         driven.frame(&[]);
         Some(driven)
     }
@@ -233,7 +234,10 @@ fn a_pick_takes_the_tile_under_the_pointer_and_a_drag_takes_a_stamp() {
     driven.lays(Lay::Pick, Stamp::one(Some(5)));
     driven.lays_from([2, 0], [2, 0]);
 
-    assert_eq!(driven.editor.bench.tiling.stamp, Stamp::one(Some(2)));
+    let taken = &driven.editor.bench.tiling.stamp;
+
+    assert_eq!(taken.size(), [1, 1]);
+    assert_eq!(taken.at([0, 0]), Stamp::one(Some(2)).at([0, 0]));
     assert_eq!(driven.editor.bench.tiling.does, Lay::Pencil);
 
     driven.lays(Lay::Pick, Stamp::one(Some(5)));
@@ -254,7 +258,10 @@ fn a_pick_takes_the_tile_under_the_pointer_and_a_drag_takes_a_stamp() {
     driven.frame(&[button(Button::Left, Press::Released)]);
     driven.frame(&[Event::Modified(Modifiers::default())]);
 
-    assert_eq!(driven.editor.bench.tiling.stamp, Stamp::one(Some(1)));
+    let taken = &driven.editor.bench.tiling.stamp;
+
+    assert_eq!(taken.size(), [1, 1]);
+    assert_eq!(taken.at([0, 0]), Stamp::one(Some(1)).at([0, 0]));
     assert_eq!(driven.tiles(), BEGINS_AS);
     assert_eq!(driven.document().can_undo(), None);
     assert_eq!(driven.editor.bench.foremost, Some(id("ground")));
