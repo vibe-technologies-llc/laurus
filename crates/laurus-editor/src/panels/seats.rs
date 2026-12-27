@@ -18,6 +18,7 @@ use crate::{
 };
 
 const CAPTION: f32 = look::CONTROL + look::SMALL;
+const LEAST_CAPTION_ON_ONE_ROW: f32 = 232.0;
 pub const THE_NETWORK_BETWEEN_THEM: &str = "The network between them";
 const ON_ONE_MACHINE: &str = "Network";
 pub const GOES_DEAD_FOR_A_MOMENT: &str = "Goes dead for a moment";
@@ -103,8 +104,15 @@ fn caption(ui: &mut Ui, bench: &mut Bench, strip: Rect, seat: Option<&Seat>) {
 
     ui.painter().rect_filled(strip, 0.0, look::UNDER_ALL);
 
+    let of_the_name = (strip.height() > CAPTION).then(|| {
+        strip
+            .with_max_y(strip.top() + CAPTION)
+            .shrink2(vec2(look::PAD, 0.0))
+    });
+    let of_the_controls = strip.with_min_y(strip.bottom() - CAPTION);
+
     let within = UiBuilder::new()
-        .max_rect(strip.shrink2(vec2(look::PAD, 0.0)))
+        .max_rect(of_the_controls.shrink2(vec2(look::PAD, 0.0)))
         .id_salt(("the caption of", joined))
         .layout(Layout::right_to_left(Align::Center));
 
@@ -126,7 +134,7 @@ fn caption(ui: &mut Ui, bench: &mut Bench, strip: Rect, seat: Option<&Seat>) {
             microphone(ui, bench);
         }
 
-        let left = ui.available_rect_before_wrap();
+        let left = of_the_name.unwrap_or_else(|| ui.available_rect_before_wrap());
 
         names(ui, left, &named, &state_of(seat), has_the_keys);
     });
@@ -359,7 +367,15 @@ pub fn shares_the_view(ui: &mut Ui, bench: &mut Bench, whole: Rect) -> Rect {
         );
     }
 
-    let parted = |cell: Rect| cell.split_top_bottom_at_y(cell.top() + CAPTION);
+    let parted = |cell: Rect| {
+        let rows = if cell.width() < LEAST_CAPTION_ON_ONE_ROW {
+            2.0
+        } else {
+            1.0
+        };
+
+        cell.split_top_bottom_at_y(cell.top() + rows * CAPTION)
+    };
     let (of_the_host, own) = parted(cells[0]);
 
     caption(ui, bench, of_the_host, None);
