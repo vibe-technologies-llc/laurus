@@ -228,6 +228,11 @@ control comes from `look.rs`.
 - A `Workspace` is an arrangement of panes (Build, Animate, Script, Measure), by press or Ctrl+number, each keeping its own changes
   and reset alone. Any pane can stand in any; only the view cannot be closed. A pane asked for is shown in its workspace; nodes and
   findings in the one in front (`is_shown_once_asked_for`).
+- **A side pane is never narrower than in an editor opened fresh at this size** (`dock/sides.rs`, `widens`), while the window
+  keeps the panes' shares: the floor is laid over the shares for one frame and taken off again, so a window that grows gives the
+  width back, and what is in the middle gives way first. A side pane is one beside the view, or beside the scripts in the Script
+  workspace. One the person dragged narrower, by pointer or keys, is left so (`narrowed` in `editor.toml`) until dragged out.
+- A tab strip too narrow for its icons draws them bare and the pane in front by its name alone (`Room`).
 - **Every action is a `Command`** (`commands.rs`); menus, right presses and palette are made of them. A new action is a new
   `Command`.
 - Ctrl+P is the palette (`palette.rs`, `sought.rs`); it gathers on open and searches only as text changes. No letter is a shortcut

@@ -14,7 +14,7 @@ use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
-    dock::workspaces::Workspace,
+    dock::workspaces::{Docks, Workspace},
     error::{Error, Result},
     handles::{DEGREES_OFFERED, METRES_OFFERED, SCALES_OFFERED, Steps},
     layout::{
@@ -37,6 +37,7 @@ const AT: &str = "at";
 const TOWARD: &str = "toward";
 const PATH: &str = "path";
 const VIEWS: &str = "views";
+const NARROWED: &str = "narrowed";
 const VIEW: &str = "view";
 const FROM: &str = "from";
 const HIGH: &str = "high";
@@ -103,6 +104,7 @@ pub struct Arranged {
     pub workspaces: Table,
     pub now: Option<String>,
     pub views: Table,
+    pub narrowed: Table,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -496,6 +498,13 @@ impl Memory {
                 _ => None,
             })
             .unwrap_or_default();
+        let narrowed = table
+            .remove(NARROWED)
+            .and_then(|narrowed| match narrowed {
+                Value::Table(narrowed) => Some(narrowed),
+                _ => None,
+            })
+            .unwrap_or_default();
 
         let effects_play_over_the_canvas = table
             .remove(EFFECTS_OVER_THE_CANVAS)
@@ -515,6 +524,7 @@ impl Memory {
             workspaces,
             now,
             views,
+            narrowed,
         });
 
         Ok(Self {
@@ -603,8 +613,13 @@ impl Memory {
             workspaces,
             now,
             views,
+            narrowed,
         }) = &self.arranged
         {
+            if !narrowed.is_empty() {
+                table.insert(NARROWED.to_owned(), Value::Table(narrowed.clone()));
+            }
+
             if !views.is_empty() {
                 table.insert(VIEWS.to_owned(), Value::Table(views.clone()));
             }
@@ -709,11 +724,12 @@ impl Memory {
         self.arranged.as_ref()
     }
 
-    pub fn is_arranged(&mut self, workspaces: Table, now: Workspace, views: Table) {
+    pub fn is_arranged(&mut self, docks: &Docks) {
         self.arranged = Some(Arranged {
-            workspaces,
-            views,
-            now: Some(now.word().to_owned()),
+            workspaces: docks.written(),
+            views: docks.views_written(),
+            narrowed: docks.narrowed_written(),
+            now: Some(docks.now().word().to_owned()),
         });
     }
 
@@ -997,7 +1013,7 @@ shares = [1.5, 0.5]
 
         docks.turns_to(Workspace::Measure);
         docks.dock(egui::vec2(1280.0, 720.0));
-        memory.is_arranged(docks.written(), docks.now(), docks.views_written());
+        memory.is_arranged(&docks);
         memory.keep().expect("written");
 
         let again = Memory::within(settings).expect("a memory");
@@ -1161,13 +1177,14 @@ shares = [1.5, 0.5]
         docks.views().split = Split::Four;
         docks.views().worked_in = 3;
         memory.stands(Path::new("/"), (before.at, before.toward), views.clone());
-        memory.is_arranged(docks.written(), docks.now(), docks.views_written());
+        memory.is_arranged(&docks);
         memory.keep().expect("written");
 
         let again = Memory::within(settings).expect("a memory");
         let arranged = again.arranged().expect("an arrangement");
         let mut opened = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
-            .with_the_views(&arranged.views);
+            .with_the_views(&arranged.views)
+            .with_the_narrowed(&arranged.narrowed);
         let stood = again.stood_in(Path::new("/")).expect("a scene");
 
         assert_eq!((stood.at, stood.toward), (before.at, before.toward));

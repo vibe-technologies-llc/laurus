@@ -479,14 +479,22 @@ fn four_views_cut_nothing_they_say_short_and_stand_only_where_there_is_room_for_
         return;
     };
 
-    for (width, shown) in [(1280, 4), (1600, 4), (820, 1)] {
+    for (width, shown) in [(1280, 4), (1600, 4), (890, 1), (820, 2)] {
         let size = Size { width, height: 720 };
 
         for _ in 0..3 {
             driven.frame_at(&[], size, 1.0);
         }
 
-        assert_eq!(driven.views().len(), shown, "{width}");
+        let views = driven.views();
+
+        assert_eq!(views.len(), shown, "{width}");
+        assert!(
+            views
+                .iter()
+                .all(|(_, within)| within.width() >= 264.0 && within.height() >= 150.0),
+            "{views:?} at {width}"
+        );
         assert_eq!(driven.editor.face.cut_short, Vec::<String>::new());
     }
 }

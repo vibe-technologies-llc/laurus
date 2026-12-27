@@ -296,7 +296,8 @@ impl Editor {
 
         if let Some(arranged) = self.memory.arranged() {
             self.docks = Docks::read(Some(&arranged.workspaces), arranged.now.as_deref())
-                .with_the_views(&arranged.views);
+                .with_the_views(&arranged.views)
+                .with_the_narrowed(&arranged.narrowed);
         }
 
         self
@@ -337,11 +338,7 @@ impl Editor {
         self.memory.effects_play_over_the_canvas = self.panels.nodes.plays_over_the_canvas;
         self.memory.steps = self.bench.steps;
         self.memory.turns_to_surfaces = self.bench.turns_to_surfaces;
-        self.memory.is_arranged(
-            self.docks.written(),
-            self.docks.now(),
-            self.docks.views_written(),
-        );
+        self.memory.is_arranged(&self.docks);
 
         self.memory.is_marked(self.bench.scripts.marks_as_saved());
 
@@ -4258,9 +4255,12 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
     }
 
     let now = docks.now();
+
+    docks.dock(size).simplify(&simplified());
+
+    let widened = docks.widens_the_sides(size);
     let dock = docks.dock(size);
 
-    dock.simplify(&simplified());
     shown.sheets = sheets(dock);
     shown.alone = views_alone(dock);
     shown.absent = absent(dock);
@@ -4295,6 +4295,8 @@ fn docked(ui: &mut Ui, docks: &mut Docks, mut shown: Shown<'_, '_>, brings_up: O
         Some(Wanted::Carried { pane, by }) => docks.carries(pane, by),
         None => {}
     }
+
+    docks.gives_the_widths_back(widened);
 }
 
 #[cfg(test)]

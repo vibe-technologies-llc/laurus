@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use egui::Vec2;
 use egui_tiles::{
     Container, Linear, LinearDir, SimplificationOptions, Tabs, Tile, TileId, Tiles, Tree,
@@ -7,6 +9,7 @@ use toml::{Table, Value};
 use super::{
     Pane,
     carrying::{Carried, carries},
+    sides::{Widened, widens},
     writing::{WhereWritten, both},
 };
 use crate::{glyph::Icon, layout, look, views::Divided};
@@ -340,6 +343,7 @@ struct Laid {
     dock: Option<Tree<Pane>>,
     where_written: WhereWritten,
     views: Divided,
+    narrowed: BTreeSet<&'static str>,
 }
 
 #[derive(Default)]
@@ -373,6 +377,54 @@ impl Docks {
         }
 
         self
+    }
+
+    #[must_use]
+    pub fn with_the_narrowed(mut self, kept: &Table) -> Self {
+        for workspace in Workspace::ALL {
+            let written = kept.get(workspace.word()).and_then(Value::as_array);
+
+            self.laid[workspace as usize].narrowed = written
+                .into_iter()
+                .flatten()
+                .filter_map(|word| Some(Pane::named(word.as_str()?)?.word()))
+                .collect();
+        }
+
+        self
+    }
+
+    pub fn narrowed_written(&self) -> Table {
+        Workspace::ALL
+            .into_iter()
+            .map(|workspace| (workspace, &self.laid[workspace as usize].narrowed))
+            .filter(|(_, narrowed)| !narrowed.is_empty())
+            .map(|(workspace, narrowed)| {
+                let words = narrowed
+                    .iter()
+                    .map(|word| Value::String((*word).to_owned()))
+                    .collect();
+
+                (workspace.word().to_owned(), Value::Array(words))
+            })
+            .collect()
+    }
+
+    pub fn widens_the_sides(&mut self, size: Vec2) -> Widened {
+        let now = self.now;
+        let Laid { dock, narrowed, .. } = &mut self.laid[now as usize];
+
+        dock.as_mut()
+            .map(|dock| widens(now, dock, size, narrowed))
+            .unwrap_or_default()
+    }
+
+    pub fn gives_the_widths_back(&mut self, widened: Widened) {
+        let Laid { dock, narrowed, .. } = &mut self.laid[self.now as usize];
+
+        if let Some(dock) = dock {
+            widened.gives_back(dock, narrowed);
+        }
     }
 
     pub fn views_written(&self) -> Table {
