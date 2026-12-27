@@ -245,7 +245,8 @@ control comes from `look.rs`.
 - What is asked of the renderer (pick, drop surface) answers a frame or more later and is asked until answered.
 - The world hears nothing unless one flies (right button, `Walk`) or plays; keys held as flight ends are released.
 - F5 plays and stops; the stage gets the document's prefabs first (`mcp.md`). Escape closes the game console (`making.md`), then
-  releases the pointer, then stops; a click or Enter re-enters. The camera returns. F5 at a mark runs on.
+  releases the pointer, then stops; a click or Enter re-enters. The camera returns. F5 at a mark runs on. While a value is
+  typed anew where the game stands, Escape gives that up and nothing else.
 - **The document is edited while playing and the game takes each change**, undo and redo too (`scene.md`). What it cannot take is
   warned (`TAKEN_AS_IT_RUNS_ON`). The game's own doing changes no document.
 - With keys out of the game, tools ask the game's world where things are (`in_the_game.rs`) and still write to the document
