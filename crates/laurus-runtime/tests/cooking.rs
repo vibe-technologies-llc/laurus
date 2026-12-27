@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 
 use crate::{
     gpu_is_skipped,
-    staging::{GLOWING_SQUARE, Scratch, gpu, shown},
+    staging::{GLOWING_SQUARE, Scratch, exported_past_what_is_broken, gpu, shown},
 };
 
 const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -325,7 +325,7 @@ fn an_exported_ground_has_the_pictures_laid_on_it() {
     let into = scratch.path("export");
 
     fs::write(&program, "a program").expect("a program");
-    exported(&project, &into, &scratch.folders(), &program).expect("an export");
+    exported_past_what_is_broken(&project, &into, &scratch.folders(), &program).expect("an export");
 
     let elsewhere = Scratch::with_a_scene();
     let carried = elsewhere.path("game.laurus");
