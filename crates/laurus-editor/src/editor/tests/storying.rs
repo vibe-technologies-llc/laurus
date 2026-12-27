@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, fs};
 
 use egui::{Pos2, Rect, accesskit::Action, pos2, vec2};
-use laurus_platform::Key;
+use laurus_platform::{Event, Key, Scroll};
 use laurus_runtime::{Cutscene, Story};
 use laurus_scene::{
     Id, StoryFile, Written,
@@ -9,7 +9,7 @@ use laurus_scene::{
     story::{Answer, Branch, Does, Node, Way},
 };
 
-use super::{Driven, aloud::one_that_starts, id, timeline::a_wave};
+use super::{Driven, aloud::one_that_starts, id, moved, timeline::a_wave};
 use crate::{
     bench::Ask,
     document::{Among, OwnFile},
@@ -36,6 +36,8 @@ use crate::{
 const TALK: &str = "stories/story.toml";
 const GAP: f32 = 40.0;
 const MOST_STOPS: usize = 300;
+const MOST_SCROLLS: usize = 40;
+const LOWEST_IN_SIGHT: f32 = 560.0;
 
 impl Driven {
     fn with_a_story(named: &str) -> Option<Self> {
@@ -105,19 +107,45 @@ impl Driven {
         assert!(self.editor.bench.storying.is_worked_in);
     }
 
-    fn click_what_is_told(&mut self, starts: &str) {
+    fn middle_of_what_is_told(&mut self, starts: &str) -> Pos2 {
         let told = self.reads();
         let (_, node) = one_that_starts(&told, starts);
         let bounds = node.bounds().expect("bounds");
 
-        self.click(pos2(
+        pos2(
             (bounds.x0 + bounds.x1) as f32 * 0.5,
             (bounds.y0 + bounds.y1) as f32 * 0.5,
-        ));
+        )
+    }
+
+    fn click_what_is_told(&mut self, starts: &str) {
+        let at = self.middle_of_what_is_told(starts);
+
+        self.click(at);
         self.frame(&[]);
     }
 
+    fn scrolls_the_sidebar_until_in_sight(&mut self, starts: &str) {
+        for _ in 0..MOST_SCROLLS {
+            let at = self.middle_of_what_is_told(starts);
+
+            if at.y <= LOWEST_IN_SIGHT {
+                return;
+            }
+
+            self.frame(&[
+                moved(pos2(at.x, LOWEST_IN_SIGHT * 0.5)),
+                Event::Scrolled(Scroll {
+                    notches_down: 3.0,
+                    ..Scroll::default()
+                }),
+            ]);
+            self.settles();
+        }
+    }
+
     fn writes_with_the_pointer(&mut self, named: &str, text: &str) {
+        self.scrolls_the_sidebar_until_in_sight(named);
         self.click_what_is_told(named);
         self.press_with_control(Key::KeyA);
         self.types(text);
@@ -715,6 +743,8 @@ fn a_chance_is_added_wired_weighted_moved_and_cut_with_the_pointer_and_undone_to
     let before = driven.told_story().clone();
 
     driven.click_what_is_told(ADDS_A_NODE);
+    driven.types("Chance");
+    driven.frame(&[]);
     driven.click_what_is_told("Chance, Where it goes");
 
     assert_eq!(ways_of(&driven).len(), 2);
@@ -784,7 +814,7 @@ fn a_chance_and_an_answer_locked_and_given_once_are_made_by_keys_and_tried() {
         Some("You have asked.")
     );
 
-    driven.adds_by_keys("chance");
+    driven.stands_among_the_story_with("chance");
 
     assert_eq!(ways_of(&driven).len(), 2);
 
@@ -803,7 +833,7 @@ fn a_chance_and_an_answer_locked_and_given_once_are_made_by_keys_and_tried() {
     assert_eq!(ways_of(&driven).len(), 2);
     assert_eq!(ways_of(&driven)[1].weight, Some(2.0));
 
-    driven.picks_by_keys("way-2, it goes on to", "question, ");
+    driven.picks_by_keys("Where way 1 leads", "question, ");
     driven.asks_of(TRIES, Action::Click);
     driven.tabs_to("Ask.");
     driven.press(Key::Space);
