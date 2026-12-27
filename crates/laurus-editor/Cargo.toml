@@ -37,6 +37,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 laurus-fuzz.workspace = true
+rayon.workspace = true
 
 [[test]]
 name = "suite"

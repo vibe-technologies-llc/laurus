@@ -144,6 +144,8 @@ impl Driven {
     }
 
     fn standing_at_a_mark(named: &str, line: usize) -> Option<Self> {
+        starts_the_pool_of_workers_from_here();
+
         let mut driven = Self::with_two_carts(named)?;
 
         driven.editor.opens_a_script(CART).expect("a script");
@@ -153,6 +155,10 @@ impl Driven {
 
         Some(driven)
     }
+}
+
+fn starts_the_pool_of_workers_from_here() {
+    rayon::current_num_threads();
 }
 
 fn is_the_thread_there() -> bool {
