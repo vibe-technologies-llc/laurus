@@ -7,7 +7,7 @@ use std::{
 
 use laurus_runtime::{
     Came, Folders, Game, Opened, Rehearsal, Result, Session, Validation, packed_beside,
-    scene_asked_for, window_for,
+    refused_by_the_processor, scene_asked_for, window_for,
 };
 
 use crate::spins::Spinning;
@@ -51,6 +51,7 @@ fn tested(project: &Path) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+#[inline(never)]
 fn run() -> Result<ExitCode> {
     let mut words = env::args_os().skip(1).peekable();
 
@@ -77,6 +78,10 @@ fn run() -> Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
+    if let Some(refused) = refused_by_the_processor("game") {
+        return refused;
+    }
+
     tracing_subscriber::fmt::init();
 
     run().unwrap_or_else(|error| {

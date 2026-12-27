@@ -932,6 +932,7 @@ fn print_causes(error: &dyn Failure) {
     }
 }
 
+#[inline(never)]
 fn run() -> Result<()> {
     log::heard()?;
 
@@ -947,6 +948,10 @@ fn run() -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    if let Some(refused) = laurus_runtime::refused_by_the_processor("laurus") {
+        return refused;
+    }
+
     let Err(error) = run() else {
         return ExitCode::SUCCESS;
     };

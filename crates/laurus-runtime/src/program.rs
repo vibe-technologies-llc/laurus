@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     env,
     ffi::OsString,
     fs::{self, File},
@@ -10,11 +11,19 @@ use std::{
 
 use serde_json::Value;
 
+use crate::processor::{BASELINE, Processors};
+
 const STAMP_BEGINS: &[u8] = b"\x01laurus-engine ";
 const STAMP_ENDS: u8 = 2;
 const PROFILE_BEGINS: &[u8] = b"\x01laurus-built ";
 const PROFILES_WITHOUT_RELEASES_OPTIMISATION: [&str; 2] = ["debug", "quick"];
+const NEEDS_BEGINS: &[u8] = b"\x01laurus-needs ";
 const LONGEST_VERSION: usize = 32;
+const LONGEST_LIST_OF_FEATURES: usize = 1024;
+const WHAT_A_VERSION_MAY_HOLD: &[u8] = b".+-_";
+const WHAT_FEATURES_MAY_HOLD: &[u8] = b".+-_,";
+const FLAGS_OF_THE_PERSON: [&str; 2] = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"];
+const FLAGS_OF_A_BUILD: &str = "RUSTFLAGS";
 const BYTES_READ_AT_ONCE: usize = 1 << 20;
 const OURS: &str = env!("CARGO_PKG_VERSION");
 
@@ -23,6 +32,8 @@ pub(crate) const STAMP: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     "\x02\x01laurus-built ",
     env!("PROFILE_IT_IS_BUILT_WITH"),
+    "\x02\x01laurus-needs ",
+    env!("FEATURES_IT_IS_BUILT_WITH"),
     "\x02"
 );
 
@@ -137,6 +148,7 @@ pub(crate) fn unrunnable_by_its_header(header: &[u8]) -> Option<Unrunnable> {
 pub(crate) struct Stamps {
     pub(crate) engines: Vec<String>,
     pub(crate) profiles: Vec<String>,
+    pub(crate) features: Vec<String>,
 }
 
 impl Stamps {
@@ -150,13 +162,29 @@ impl Stamps {
 
         self.profiles.first().map(String::as_str)
     }
+
+    pub(crate) fn processors(&self) -> Option<Processors> {
+        let said = !self.features.is_empty();
+        let features = self
+            .features
+            .iter()
+            .flat_map(|list| list.split(','))
+            .filter(|name| !name.is_empty());
+
+        said.then(|| Processors::needing(features.collect::<BTreeSet<_>>()))
+    }
 }
 
-fn stamped_at<'a>(bytes: &'a [u8], begins: &[u8], first: fn(&u8) -> bool) -> Option<&'a str> {
+fn stamped_at<'a>(
+    bytes: &'a [u8],
+    begins: &[u8],
+    (longest, may_hold): (usize, &[u8]),
+    first: fn(&u8) -> bool,
+) -> Option<&'a str> {
     let rest = bytes.strip_prefix(begins)?;
     let length = rest
         .iter()
-        .take(LONGEST_VERSION + 1)
+        .take(longest + 1)
         .position(|byte| *byte == STAMP_ENDS)?;
 
     let said = &rest[..length];
@@ -164,7 +192,7 @@ fn stamped_at<'a>(bytes: &'a [u8], begins: &[u8], first: fn(&u8) -> bool) -> Opt
     let is_one = said.first().is_some_and(first)
         && said
             .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || b".+-_".contains(byte));
+            .all(|byte| byte.is_ascii_alphanumeric() || may_hold.contains(byte));
 
     std::str::from_utf8(said).ok().filter(|_| is_one)
 }
@@ -178,7 +206,7 @@ fn kept_once(found: &mut Vec<String>, said: Option<&str>) {
 }
 
 pub(crate) fn stamps_in(mut program: impl Read) -> io::Result<Stamps> {
-    let longest = STAMP_BEGINS.len() + LONGEST_VERSION + 1;
+    let longest = NEEDS_BEGINS.len() + LONGEST_LIST_OF_FEATURES + 1;
     let mut held: Vec<u8> = Vec::new();
     let mut found = Stamps::default();
 
@@ -203,11 +231,16 @@ pub(crate) fn stamps_in(mut program: impl Read) -> io::Result<Stamps> {
             }
 
             let from = &held[at..];
-            let engine = stamped_at(from, STAMP_BEGINS, u8::is_ascii_digit);
-            let profile = stamped_at(from, PROFILE_BEGINS, u8::is_ascii_lowercase);
+            let version = (LONGEST_VERSION, WHAT_A_VERSION_MAY_HOLD);
+            let list = (LONGEST_LIST_OF_FEATURES, WHAT_FEATURES_MAY_HOLD);
+
+            let engine = stamped_at(from, STAMP_BEGINS, version, u8::is_ascii_digit);
+            let profile = stamped_at(from, PROFILE_BEGINS, version, u8::is_ascii_lowercase);
+            let features = stamped_at(from, NEEDS_BEGINS, list, u8::is_ascii_lowercase);
 
             kept_once(&mut found.engines, engine);
             kept_once(&mut found.profiles, profile);
+            kept_once(&mut found.features, features);
         }
 
         if is_the_end {
@@ -335,6 +368,12 @@ pub fn manifest_of_a_package(package: &Path) -> Result<PathBuf, NotShipped> {
     })
 }
 
+fn flags_of_a_package(is_set: impl Fn(&str) -> bool) -> Option<String> {
+    let may_be_said = cfg!(target_arch = "x86_64") && !FLAGS_OF_THE_PERSON.into_iter().any(is_set);
+
+    may_be_said.then(|| format!("-C target-cpu={}", BASELINE.name()))
+}
+
 pub(crate) fn built(package: &Path, told: &mut dyn FnMut(&str)) -> Result<PathBuf, NotShipped> {
     let manifest = manifest_of_a_package(package)?;
     let reading = |source| NotShipped::ReadingTheBuild {
@@ -342,7 +381,13 @@ pub(crate) fn built(package: &Path, told: &mut dyn FnMut(&str)) -> Result<PathBu
         source,
     };
 
-    let mut child = Command::new(cargo())
+    let mut command = Command::new(cargo());
+
+    if let Some(flags) = flags_of_a_package(|name| env::var_os(name).is_some()) {
+        command.env(FLAGS_OF_A_BUILD, flags);
+    }
+
+    let mut child = command
         .args(["build", "--release", "--color", "never"])
         .args(["--message-format", "json-render-diagnostics"])
         .arg("--manifest-path")

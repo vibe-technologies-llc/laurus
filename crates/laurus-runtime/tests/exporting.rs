@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    env,
     fs::{self, File},
     io::BufReader,
     os::unix::fs::PermissionsExt as _,
@@ -8,7 +9,7 @@ use std::{
 
 use laurus_asset::{Heights, Library, Made, Pack, Plain, imported};
 use laurus_runtime::{
-    Content, Error, Exported, Game, LICENCES, Layout, NotShipped, Opened, Shipping, Since,
+    Content, Error, Exported, Game, LICENCES, Layout, Level, NotShipped, Opened, Shipping, Since,
     SpokenIn, Stage, Unrunnable, exported, exported_with, scene_asked_for,
 };
 
@@ -947,7 +948,7 @@ fn a_package_the_project_names_is_built_as_it_is_exported_and_not_as_it_is_opene
         &project.join("game"),
         "fn main() {}\n",
         Some(&format!(
-            "fn main() {{\n    std::fs::write({marker:?}, \"\").unwrap();\n}}\n"
+            "fn main() {{\n    let flags = std::env::var(\"CARGO_ENCODED_RUSTFLAGS\").unwrap();\n    std::fs::write({marker:?}, flags).unwrap();\n}}\n"
         )),
     );
 
@@ -960,7 +961,15 @@ fn a_package_the_project_names_is_built_as_it_is_exported_and_not_as_it_is_opene
     let made = made.expect("an export");
     let pack = Pack::opened(&made.folder.join("game.laurus")).expect("the pack");
 
-    assert!(marker.exists());
+    let flags = fs::read_to_string(&marker).expect("what it was built by");
+    let is_said_by_the_person = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"]
+        .iter()
+        .any(|name| env::var_os(name).is_some());
+
+    if cfg!(target_arch = "x86_64") && !is_said_by_the_person {
+        assert!(flags.contains("target-cpu=x86-64-v3"), "{flags:?}");
+    }
+
     assert!(!told.is_empty());
     assert!(!pack.names().any(|name| name.starts_with("game/")));
     assert_eq!(
@@ -1283,6 +1292,45 @@ fn the_engines_fonts_are_credited_in_an_export_of_a_project_that_takes_in_no_pac
     assert!(!licences.contains("JetBrains"));
     assert!(
         told.iter().any(|line| line.contains("which profile")),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn an_export_says_which_processors_its_program_runs_on_and_refuses_none() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let given = scratch.path("given");
+
+    let cases = [
+        ("sse,sse2,avx2,fma", Level::V3, Vec::<&str>::new()),
+        ("sse2,avx512f", Level::V4, vec!["avx512f"]),
+        ("sse2,sha,avx2", Level::Alone, vec!["sha"]),
+    ];
+
+    for (needs, level, past) in cases {
+        let mut bytes = a_stand_in("");
+
+        bytes.extend(format!("\x01laurus-needs {needs}\x02").into_bytes());
+        a_program(&given, &bytes, 0o755);
+
+        let (made, told) = exported_as(&scratch, &project, Some(&given));
+        let runs_on = made.expect("an export").runs_on.expect("what it needs");
+
+        assert_eq!(runs_on.level, level, "{needs}");
+        assert_eq!(runs_on.past_the_baseline, past, "{needs}");
+        assert!(
+            !told.iter().any(|line| line.contains("which processors")),
+            "{told:?}"
+        );
+    }
+
+    let (made, told) = exported_as(&scratch, &project, None);
+
+    assert_eq!(made.expect("an export").runs_on, None);
+    assert_eq!(
+        told.iter().any(|line| line.contains("which processors")),
+        cfg!(target_arch = "x86_64"),
         "{told:?}"
     );
 }

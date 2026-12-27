@@ -343,7 +343,10 @@ fn no_dialog_and_no_page_of_the_settings_cuts_what_it_says_short_in_any_window()
             program: Some("Packs the program bin/game".to_owned()),
             one_file: false,
         },
-        Dialog::Exported(Box::default()),
+        Dialog::Exported {
+            sizes: Box::default(),
+            runs_on: None,
+        },
         Dialog::NewBranch { typed: typed() },
         Dialog::Cut {
             across: 100.0,

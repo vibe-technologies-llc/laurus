@@ -19,6 +19,8 @@ from building.
 
 - `check` is the gate before a push: format check, audit, clippy with `-D warnings`, nextest. It never rewrites what
   it checks. `--changed` narrows `lint`, `test` and `check` (*Narrowing to a change*); the pre-push gate stays whole.
+- `ship` builds `laurus` and `laurus-editor` with `--release` into `target/ship`, for the processor what is shipped is
+  built for (*Profiles*), by `RUSTFLAGS` in the environment, which overrides `.cargo/config.toml`. It is no part of `check`.
 - `fuzz` runs the nextest profile `fuzz`, every module named `fuzzed` (`fuzzing.md`).
 - A step's output is kept under `target/xtask/`. A missing tool is named before any step (`Error::ToolMissing`).
 - The grammar is hand-written (`grammar.rs`) so the tool builds in a moment.
@@ -125,4 +127,13 @@ never stale. Removal costs a rebuild at worst.
 - **No path of the machine that built it is in a program handed on** (`trim-paths` of `release`, which `quick` and `profiling`
   inherit): an exported game is that very program, and a home folder names its person.
 - `profiling`: release with line tables.
-- `target-cpu=native` everywhere; packaging will set its own baseline.
+- **Work on the engine is `target-cpu=native`; what is handed on is built for `x86-64-v3`** (AVX2, BMI, FMA: Haswell
+  and Zen on): by `cargo xtask ship`, and by an export that builds a `program_package` (*Exporting* in `scene.md`). The
+  baseline is `BASELINE` in `laurus-runtime`, which a test of `xtask` holds to what `ship` is given.
+- **A program says for itself that a processor lacks what it was compiled for** (`refused_by_the_processor`, the first
+  thing each `main` does): the features rustc was given are compared with what `cpuid` says, never with
+  `is_x86_feature_detected!`, which is folded to true for them. It names what is missing and exits with a code of its own.
+  `run` is kept out of `main` (`inline(never)`) and the check does scalar work alone, because it is itself compiled for
+  what it asks about: `black_box` keeps its comparison from becoming BMI's `andn`. Nothing checks this; after a change
+  to it, its machine code built for the baseline is read for instructions the baseline brought. The state XSAVE keeps for AVX is asked only as far as `OSXSAVE`; `XCR0` is not read. On another
+  architecture than x86-64 it says nothing.

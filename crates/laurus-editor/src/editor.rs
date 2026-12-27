@@ -132,6 +132,16 @@ fn refused_export(
 fn said_of_what_is_handed_on(exported: &Exported) -> Vec<(Level, String)> {
     let mut said = Vec::new();
 
+    if let Some(processors) = &exported.runs_on {
+        let level = if processors.is_past_the_baseline() {
+            Level::WARN
+        } else {
+            Level::INFO
+        };
+
+        said.push((level, format!("Its program {}", processors.said())));
+    }
+
     if !exported.shop_lacks.is_empty() {
         let lacks: Vec<&str> = exported
             .shop_lacks
@@ -1292,7 +1302,10 @@ impl Editor {
         );
 
         if self.dialog.is_none() {
-            self.dialog = Some(Dialog::Exported(Box::new(exported.sizes)));
+            self.dialog = Some(Dialog::Exported {
+                sizes: Box::new(exported.sizes),
+                runs_on: exported.runs_on,
+            });
         }
     }
 

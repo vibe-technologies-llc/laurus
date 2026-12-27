@@ -13,6 +13,7 @@ tasks:
   lint                      cargo clippy over the workspace and every target, -D warnings
   test [-- <nextest args>]  cargo nextest run over the workspace; fuzz takes them too
   check                     fmt --check, audit, lint and test: the gate before a push
+  ship                      laurus and laurus-editor built to be handed on, for x86-64-v3, in target/ship
   fuzz [name]               broken input for every decoder, or for the targets a name is in
   sweep                     how large the target folders of the worktrees are, and what is stale
   help                      this
@@ -49,11 +50,12 @@ pub enum Task {
     Check,
     Fuzz,
     Sweep,
+    Ship,
     Help,
 }
 
 impl Task {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Format,
         Self::Audit,
         Self::Lint,
@@ -61,6 +63,7 @@ impl Task {
         Self::Check,
         Self::Fuzz,
         Self::Sweep,
+        Self::Ship,
         Self::Help,
     ];
 
@@ -73,6 +76,7 @@ impl Task {
             Self::Check => "check",
             Self::Fuzz => "fuzz",
             Self::Sweep => "sweep",
+            Self::Ship => "ship",
             Self::Help => "help",
         }
     }

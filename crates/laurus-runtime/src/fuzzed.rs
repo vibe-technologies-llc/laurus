@@ -2021,6 +2021,7 @@ fn a_program_of_any_bytes_is_judged_and_its_engine_found_or_neither() {
             engine.len() <= 32 && engine.starts_with(|first: char| first.is_ascii_digit())
         }));
         assert!(stamps.profiles.iter().all(|profile| profile.len() <= 32));
+        assert!(stamps.features.iter().all(|list| list.len() <= 1024));
 
         if unrunnable_by_its_header(bytes).is_none() {
             Verdict::Taken

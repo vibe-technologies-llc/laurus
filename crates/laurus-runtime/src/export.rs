@@ -23,6 +23,7 @@ use crate::{
     gathered::{Gathered, named_within},
     mods::is_a_mod,
     packs::{PACKS, manifest_of, manifests_beside_what_they_say, packs_in},
+    processor::Processors,
     program::{self, NotShipped, Stamps},
     project::Opened,
     settings::understood,
@@ -70,6 +71,7 @@ pub struct Exported {
     pub puts_itself_in_the_menu: Option<PathBuf>,
     pub one_file: Option<OneFile>,
     pub shop_lacks: Vec<Wanted>,
+    pub runs_on: Option<Processors>,
 }
 
 fn voicing_of(gathered: &mut Gathered, opened: &Opened) -> Voicing {
@@ -457,6 +459,13 @@ fn built_as_it_is_shipped(
         ));
     }
 
+    if cfg!(target_arch = "x86_64") && stamps.features.is_empty() {
+        told(&format!(
+            "{} does not say which processors it runs on, and is taken as it is",
+            program.display()
+        ));
+    }
+
     Ok(())
 }
 
@@ -724,5 +733,6 @@ pub fn exported_with(
         puts_itself_in_the_menu,
         one_file,
         shop_lacks: shop.lacks,
+        runs_on: stamps.processors(),
     })
 }

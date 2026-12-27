@@ -86,7 +86,11 @@ cargo run --release -p laurus -- words my-game     # what its tables of words la
 cargo run --release -p laurus -- test my-game      # play its tests with no window and say which claims do not hold
 cargo run --release -p laurus -- mcp my-game       # let an AI agent work on it
 cargo run --release -p laurus -- help
+cargo xtask ship                                   # build both programs to be handed on, in target/ship
 ```
+
+A build of the engine is for the processor of the machine that made it. `cargo xtask ship` builds for every x86-64
+processor from Haswell and Zen on (`x86-64-v3`) instead; export with that `laurus` what you give to others.
 
 The samples on the editor's hub are the quickest way to see what the engine does: each opens as a project
 of your own, copied to where your projects are, to play and take apart.

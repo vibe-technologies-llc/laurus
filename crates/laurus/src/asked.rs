@@ -129,7 +129,8 @@ licence in project.toml), an AppStream metainfo file is written too; it needs a 
 description, and the export says which of them is missing.
 The program is this one unless --program names another, anywhere, or the project.toml names one of
 its own as program, or a cargo package in its folder as program_package, which is then built in
-release as it is exported, and only then. Such a program is checked to be one this system can run
+release as it is exported, and only then, for x86-64-v3 processors unless RUSTFLAGS says otherwise.
+The export says which processors its program runs on. Such a program is checked to be one this system can run
 and not built against another version of laurus, by reading it and never by running it. At the end
 it says how large the whole is, by kind, and which files are largest; --sizes writes every file of
 it with its size and what it was made from.
@@ -2293,9 +2294,13 @@ mod tests {
         match program {
             "laurus" => Asked::by(rest).is_ok(),
             "laurus-editor" => rest.len() <= 1 && !rest.iter().any(|word| word.starts_with('-')),
-            "cargo" => rest
-                .first()
-                .is_some_and(|word| word == "build" || word == "run"),
+
+            "cargo" => {
+                rest.first()
+                    .is_some_and(|word| word == "build" || word == "run")
+                    || rest.join(" ") == "xtask ship"
+            }
+
             "cd" | "cp" | "ln" => true,
             exported if exported.starts_with("./") => Asked::by(rest).is_ok(),
             _ => false,

@@ -143,6 +143,7 @@ mod players;
 mod portrait;
 #[cfg(target_os = "linux")]
 mod prefabs;
+mod processor;
 #[cfg(target_os = "linux")]
 mod ragdolls;
 #[cfg(target_os = "linux")]
@@ -277,6 +278,7 @@ pub use laurus_render::{
 pub use laurus_scene::Lighting;
 pub use laurus_shader::{At, Message, Severity};
 pub use laurus_video::Rate;
+pub use processor::{Level, Processors, refused_by_the_processor};
 #[cfg(target_os = "linux")]
 pub use project_tables::{TableFault, table_at};
 

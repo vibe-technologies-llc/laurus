@@ -37,6 +37,10 @@ pub fn told_of_an_export(exported: &Exported) -> String {
         .ok();
     }
 
+    if let Some(processors) = &exported.runs_on {
+        writeln!(said, "its program {}", processors.said()).ok();
+    }
+
     if !exported.shop_lacks.is_empty() {
         writeln!(
             said,

@@ -219,7 +219,8 @@ Decided; do not propose again without new evidence.
   last lines; `--verbose` streams instead and `--keep-going` runs the rest after a failure.
   `cargo xtask fmt [--check]`, `audit`, `lint`, `test [-- <nextest args>]` and `help` are the
   rest, `fuzz [name] [--for 10m]` gives every decoder broken input for as long as one likes (`fuzzing.md`), `lint`, `test` and `check` take `--changed` to run only the crates a change reaches and
-  what depends on them, and `sweep [--remove] [--days n]` lists and frees the stale of every
+  what depends on them, `ship` builds `laurus` and `laurus-editor` to be handed on, for `x86-64-v3` processors and on
+  (`build.md`), and `sweep [--remove] [--days n]` lists and frees the stale of every
   worktree's `target` (`build.md`).
 - **CI runs what a hosted runner can**: `.github/workflows/check.yml` runs the format (where the
   repository's `RUST_FORMATTER_GIT` variable says where to install the formatter from), the

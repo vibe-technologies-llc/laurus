@@ -9,6 +9,8 @@ use crate::grammar::{Asked, Fuzzing, Task};
 
 const CHECKS: &str = "xtask";
 const FUZZED_FOR_UNLESS_SAID: &str = "1m";
+const PROCESSOR_SHIPPED_FOR: &str = "x86-64-v3";
+const BUILT_TO_BE_SHIPPED_IN: &str = "target/ship";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -68,6 +70,7 @@ pub fn of(asked: &Asked, reach: &Reach) -> Vec<Step> {
         Task::Help | Task::Sweep => Vec::new(),
         Task::Format => vec![format(asked.check)],
         Task::Audit => vec![audit()],
+        Task::Ship => vec![ship()],
         Task::Lint => lint(&reach.scope).into_iter().collect(),
         Task::Test => test(&reach.scope, &asked.passed_on).into_iter().collect(),
         Task::Fuzz => vec![fuzz(&asked.fuzzing, &asked.passed_on)],
@@ -95,6 +98,30 @@ fn format(check: bool) -> Step {
 
 fn audit() -> Step {
     Step::new("advisories", Program::Cargo, ["audit"]).needing(Tool::Audit)
+}
+
+fn ship() -> Step {
+    let mut step = Step::new(
+        "ship",
+        Program::Cargo,
+        [
+            "build",
+            "--release",
+            "-p",
+            "laurus",
+            "-p",
+            "laurus-editor",
+            "--target-dir",
+            BUILT_TO_BE_SHIPPED_IN,
+        ],
+    );
+
+    step.given.push((
+        "RUSTFLAGS",
+        format!("-C target-cpu={PROCESSOR_SHIPPED_FOR}").into(),
+    ));
+
+    step
 }
 
 fn is_the_checks_alone(names: &BTreeSet<String>) -> bool {
@@ -189,7 +216,7 @@ mod tests {
         changes::{Reach, Scope},
     };
 
-    use super::{Program, of};
+    use super::{PROCESSOR_SHIPPED_FOR, Program, of};
     use crate::{
         grammar::{Asked, Fuzzing, Task},
         run::Output,
@@ -307,6 +334,33 @@ mod tests {
                 Some(Tool::Nextest)
             ]
         );
+    }
+
+    #[test]
+    fn what_is_shipped_is_built_for_the_baseline_into_a_folder_of_its_own() {
+        let steps = of(&asked(Task::Ship), &Reach::whole());
+
+        assert_eq!(
+            lines(&asked(Task::Ship)),
+            ["cargo build --release -p laurus -p laurus-editor --target-dir target/ship"]
+        );
+        assert_eq!(
+            steps[0].given,
+            [("RUSTFLAGS", "-C target-cpu=x86-64-v3".into())]
+        );
+        assert!(
+            !lines(&asked(Task::Check))
+                .iter()
+                .any(|line| line.contains("build"))
+        );
+    }
+
+    #[test]
+    fn what_is_shipped_and_what_an_export_builds_are_for_the_same_processors() {
+        let runtime = include_str!("../../laurus-runtime/src/processor.rs");
+
+        assert!(runtime.contains("BASELINE: Level = Level::V3;"));
+        assert!(runtime.contains(&format!("Self::V3 => \"{PROCESSOR_SHIPPED_FOR}\"")));
     }
 
     #[test]

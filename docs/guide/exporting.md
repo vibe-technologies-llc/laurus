@@ -14,6 +14,16 @@ The first line of what `export` says is the folder, how many files it holds and 
 
 An export needs the programs built with `--release`, as at the start of this guide. It is refused where something in the project is broken, which `laurus check` tells you about.
 
+## For other people's machines
+
+The programs built at the start of this guide are for the processor of your machine, and may not start on an older or a different one. The export says which processors its program runs on. To give the game away, build the programs from the engine's source like this, and export with the `laurus` it makes:
+
+```sh
+cargo xtask ship
+```
+
+The programs are `target/ship/release/laurus` and `target/ship/release/laurus-editor`. They run on every x86-64 processor from Intel's Haswell and AMD's Zen on. A package in `program/` is built for the same processors by the export itself. A program started on a processor that lacks what it needs says what is missing and ends.
+
 ## One file
 
 ```sh

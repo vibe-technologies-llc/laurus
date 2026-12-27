@@ -169,6 +169,7 @@ mod views;
 mod window;
 
 #[cfg(target_os = "linux")]
+#[inline(never)]
 fn run() -> error::Result<()> {
     use crate::asked::{Asked, HELP};
 
@@ -198,6 +199,10 @@ fn run() -> error::Result<()> {
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
     use std::{error::Error as _, process::ExitCode};
+
+    if let Some(refused) = laurus_runtime::refused_by_the_processor("laurus-editor") {
+        return refused;
+    }
 
     let Err(error) = run() else {
         return ExitCode::SUCCESS;

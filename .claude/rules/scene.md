@@ -278,6 +278,13 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
   every program that makes a `Game` holds `laurus-engine` and the version of the runtime between two bytes no text has. A
   program with none is taken, and **two builds of one version are not told apart**. The plain program's header and version
   are not checked.
+- **An export says which processors its program runs on** (`Processors`, `Exported::runs_on`), from a third stamp of the
+  features it was compiled with (`FEATURES_IT_IS_BUILT_WITH`): `x86-64`, `-v2`, `-v3`, `-v4`, or that kind of processor
+  alone where it needs something past the levels, as `native` mostly does. What is past the baseline is listed; the
+  editor warns of it, and it never refuses. A program without the stamp is taken with a word. Nothing is said of it in
+  `--sizes`, which is of sizes. **A `program_package` is built for the baseline** unless the person set `RUSTFLAGS` or
+  `CARGO_ENCODED_RUSTFLAGS`; what `RUSTFLAGS` then says replaces the flags of the package's own config. The plain
+  program is built for it by `cargo xtask ship` (`build.md`).
 - **An export says what takes the room** (`Sizes`): every file it wrote, each entry of `game.laurus` as stored (compressed),
   its index, the program, icons, sums, metainfo and licences, by kind, adding up to the byte; the single file of
   `--one-file` is not counted. Files already in the folder that this

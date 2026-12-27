@@ -11,7 +11,7 @@ use egui::{
 };
 use laurus_git::{Heavy, Id as CommitId, Lock, Spare, Tracks};
 use laurus_platform::Event;
-use laurus_runtime::{Namer, Rate, Sizes, Template};
+use laurus_runtime::{Namer, Processors, Rate, Sizes, Template};
 use laurus_scene::{Id as EntityId, Project};
 
 use crate::{
@@ -115,7 +115,10 @@ pub enum Dialog {
         program: Option<String>,
         one_file: bool,
     },
-    Exported(Box<Sizes>),
+    Exported {
+        sizes: Box<Sizes>,
+        runs_on: Option<Processors>,
+    },
     ExportRefused(Box<RefusedExport>),
     Recording {
         typed: String,
@@ -454,7 +457,7 @@ impl Dialog {
                         one_file,
                     } => exports(ui, typed, program.as_deref(), one_file),
 
-                    Self::Exported(sizes) => shipped(ui, sizes),
+                    Self::Exported { sizes, runs_on } => shipped(ui, sizes, runs_on.as_ref()),
                     Self::ExportRefused(refused) => not_exported(ui, refused),
 
                     Self::Recording { typed } => named(
@@ -567,12 +570,19 @@ impl Dialog {
     }
 }
 
-fn shipped(ui: &mut Ui, sizes: &Sizes) -> Option<Answer> {
+fn shipped(ui: &mut Ui, sizes: &Sizes, runs_on: Option<&Processors>) -> Option<Answer> {
     headed(
         ui,
         &format!("The export is {}", sized(sizes.whole())),
         "What takes the room",
     );
+
+    if let Some(processors) = runs_on {
+        let said = format!("Its program {}", processors.said());
+
+        ui.add(egui::Label::new(RichText::new(said).color(look::QUIET)).wrap());
+        ui.add_space(look::SMALL);
+    }
 
     if let Some(since) = sizes.since() {
         ui.add(egui::Label::new(RichText::new(since.said()).color(look::QUIET)).wrap());

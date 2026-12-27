@@ -1,10 +1,10 @@
 use std::env;
 
 use super::{
-    BYTES_READ_AT_ONCE, OURS, PROFILE_BEGINS, STAMP, STAMP_BEGINS, Stamps, Unrunnable, stamps_in,
-    unrunnable_by_its_header,
+    BYTES_READ_AT_ONCE, NEEDS_BEGINS, OURS, PROFILE_BEGINS, STAMP, STAMP_BEGINS, Stamps,
+    Unrunnable, flags_of_a_package, stamps_in, unrunnable_by_its_header,
 };
-use crate::game::Game;
+use crate::{game::Game, processor::Level};
 
 fn header(kind: u16, machine: u16) -> Vec<u8> {
     let mut header = b"\x7fELF\x02\x01\x01\x00".to_vec();
@@ -83,7 +83,13 @@ fn a_program_that_holds_the_engine_says_which_version_it_is_of() {
     let game = Game::default();
     let this = std::fs::File::open(env::current_exe().expect("this program")).expect("read");
 
-    let Stamps { engines, profiles } = stamps_in(this).expect("read");
+    let stamps = stamps_in(this).expect("read");
+    let processors = stamps.processors();
+    let Stamps {
+        engines,
+        profiles,
+        features,
+    } = stamps;
 
     drop(game);
 
@@ -96,6 +102,62 @@ fn a_program_that_holds_the_engine_says_which_version_it_is_of() {
         "{profiles:?}"
     );
     assert!(STAMP.contains(OURS));
+
+    if cfg!(target_arch = "x86_64") {
+        assert!(
+            features
+                .iter()
+                .any(|list| list == env!("FEATURES_IT_IS_BUILT_WITH")),
+            "{features:?}"
+        );
+        assert!(processors.is_some());
+    }
+}
+
+#[test]
+fn what_a_program_says_it_needs_is_read_from_its_bytes_and_garbage_says_nothing() {
+    let said = |list: &[u8]| {
+        let program = [
+            b"\x00\x01lau".as_slice(),
+            &vec![3; BYTES_READ_AT_ONCE - 9],
+            NEEDS_BEGINS,
+            list,
+            b"\x02 and more",
+        ]
+        .concat();
+
+        stamps_in(program.as_slice()).expect("read").processors()
+    };
+    let level = |list: &[u8]| said(list).map(|processors| processors.level);
+
+    assert_eq!(level(b"sse,sse2"), Some(Level::V1));
+    assert_eq!(level(b"sse,sse4.2,popcnt"), Some(Level::V2));
+    assert_eq!(level(b"avx2,sse"), Some(Level::V3));
+    assert_eq!(level(&b"avx2,".repeat(150)), Some(Level::V3));
+    assert_eq!(level(&b"avx2,".repeat(300)), None);
+    assert_eq!(level(b"avx two"), None);
+    assert_eq!(level(b""), None);
+    assert_eq!(level(b",avx2"), None);
+    assert_eq!(
+        stamps_in(b"no stamp at all".as_slice())
+            .expect("read")
+            .processors(),
+        None
+    );
+}
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn a_package_is_built_for_the_baseline_unless_the_person_says_their_own_flags() {
+    assert_eq!(
+        flags_of_a_package(|_| false).as_deref(),
+        Some("-C target-cpu=x86-64-v3")
+    );
+    assert_eq!(flags_of_a_package(|name| name == "RUSTFLAGS"), None);
+    assert_eq!(
+        flags_of_a_package(|name| name == "CARGO_ENCODED_RUSTFLAGS"),
+        None
+    );
 }
 
 #[test]
