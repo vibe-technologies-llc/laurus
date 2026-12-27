@@ -104,6 +104,18 @@ pub fn as_meant<'a, P: Coloured>(world: &World, entity: Entity, part: &'a P) -> 
     }
 }
 
+pub fn colour_named(
+    world: &World,
+    asking: Option<&Id>,
+    named: &str,
+    sees: Sees,
+) -> Option<[f32; 3]> {
+    let id = Id::new(named)?;
+    let style = world.resource::<Known>().found_from(asking, &id)?;
+
+    colour_meant(world, style, sees)
+}
+
 impl Meanings {
     fn colour_of<P: Coloured>(&mut self, world: &World, entity: Entity) -> Option<[f32; 3]> {
         let named = world.get::<P>(entity)?.means();
@@ -112,13 +124,7 @@ impl Meanings {
             return None;
         }
 
-        let found = Id::new(named).and_then(|id| {
-            let style = world
-                .resource::<Known>()
-                .found_from(world.get::<Id>(entity), &id)?;
-
-            colour_meant(world, style, self.sees)
-        });
+        let found = colour_named(world, world.get::<Id>(entity), named, self.sees);
 
         if found.is_none() {
             let wearer = Wearer::of(world, entity);

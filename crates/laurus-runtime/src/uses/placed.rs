@@ -1,12 +1,14 @@
 use std::{
-    cell::RefCell,
+    cell::{OnceCell, RefCell},
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{self, Path, PathBuf},
     sync::Arc,
 };
 
+use bevy_ecs::world::World;
 use laurus_asset::{Library, clips_of, files, rig_once_cooked};
-use laurus_scene::{Amiss, Id, Kind, Parts, Scene, Written};
+use laurus_interface::Sees;
+use laurus_scene::{Amiss, Id, Kind, Known, Parts, Scene, Written};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use toml::{Table, Value};
@@ -17,7 +19,8 @@ use super::{
     hung::{Hung, is_a_written_figure},
 };
 use crate::{
-    gathered::named_within, models::made::FilesOfClips, prefabs::PrefabFiles, roots::Roots,
+    gathered::named_within, meanings::colour_named, models::made::FilesOfClips,
+    prefabs::PrefabFiles, roots::Roots,
 };
 
 const HIGHEST: usize = 256;
@@ -32,6 +35,7 @@ const OF: &str = "of";
 const CLIP: &str = "clip";
 const KNOWN_AS: &str = "known_as";
 const NAMES: &str = "names";
+const MEANS: &str = "means";
 const NAME: &str = "name";
 const MIND: &str = "mind";
 const WATCHES_ALL: &str = "watches_all";
@@ -193,6 +197,7 @@ struct Around<'a> {
     scene: &'a Scene,
     played_by_name: BTreeSet<&'a str>,
     uncooked: RefCell<BTreeSet<String>>,
+    spawned: OnceCell<Option<World>>,
 }
 
 fn text<'a>(parts: &'a Parts, (part, field): (&str, &str)) -> Option<&'a str> {
@@ -291,6 +296,23 @@ impl<'a> Around<'a> {
             .find(|id| self.scene.entities.contains_key(id) || self.scene.strays.contains_key(id))
     }
 
+    fn says_no_colour(&self, asking: Option<&Id>, found: &Id, named: &str) -> bool {
+        let spawned = self.spawned.get_or_init(|| {
+            let mut world = World::new();
+
+            world.init_resource::<Known>();
+            self.scene
+                .spawned(&mut world, self.over.registry)
+                .ok()
+                .map(|()| world)
+        });
+
+        self.scene.entities.contains_key(found)
+            && spawned
+                .as_ref()
+                .is_some_and(|world| colour_named(world, asking, named, Sees::default()).is_none())
+    }
+
     fn figure_at_or_above(&self, id: &Id) -> Option<&'a Written> {
         let mut at = id.clone();
 
@@ -363,13 +385,19 @@ impl<'a> Around<'a> {
             .filter_map(of_a_part)
             .flatten()
             .map(move |(part, field, named)| {
-                let lacks = self
-                    .found(asking, named)
-                    .is_none()
-                    .then(|| Finding::NoSuchEntity {
-                        field: format!("{part}.{field}"),
+                let said_in = || format!("{part}.{field}");
+                let lacks = match self.found(asking, named) {
+                    None => Some(Finding::NoSuchEntity {
+                        field: said_in(),
                         id: named.to_owned(),
-                    });
+                    }),
+
+                    Some(found) => (field == MEANS && self.says_no_colour(asking, &found, named))
+                        .then(|| Finding::NoColourToMean {
+                            field: said_in(),
+                            id: named.to_owned(),
+                        }),
+                };
 
                 (part, field, named, lacks)
             })
@@ -683,6 +711,7 @@ pub fn naming_the_part_in(
         played_by_name: BTreeSet::new(),
         scene: laid_out,
         uncooked: RefCell::default(),
+        spawned: OnceCell::new(),
     };
 
     around.naming_the_part(path, part)
@@ -705,6 +734,7 @@ pub fn naming_the_clip_in(
         played_by_name: played_by_name(laid_out),
         scene: laid_out,
         uncooked: RefCell::default(),
+        spawned: OnceCell::new(),
     };
 
     around.naming_the_clip(path, clip)
@@ -726,6 +756,7 @@ fn told_of_one(over: &Over<'_>, path: &Path, scene: &Scene, clips: &ClipsOfModel
         played_by_name: played_by_name(&unfolded.scene),
         scene: &unfolded.scene,
         uncooked: RefCell::default(),
+        spawned: OnceCell::new(),
     };
     let changes_nothing = unfolded
         .amiss

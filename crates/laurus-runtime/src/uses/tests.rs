@@ -283,6 +283,55 @@ fn a_colour_meant_by_a_name_no_entity_has_is_found() {
     );
 }
 
+#[test]
+fn a_colour_meant_by_what_says_no_colour_is_found() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        br#"laurus = "scene"
+version = 1
+[entities.danger]
+style = {}
+words = { colour = [1.0, 0.0, 0.0] }
+[entities.worse]
+style = { rests_on = "danger" }
+[entities.plate]
+style = {}
+[entities.post]
+place = {}
+[entities.painted]
+decal = { means = "danger" }
+[entities.rested]
+decal = { means = "worse" }
+[entities.blank]
+decal = { means = "plate" }
+[entities.styleless]
+lamp = { means = "post" }
+"#,
+    );
+
+    let uses = Uses::of(&project, &folders_with(&sources)).expect("what uses what");
+    let found: Vec<String> = uses.found.iter().map(ToString::to_string).collect();
+
+    assert_eq!(
+        found,
+        [
+            "mill.toml:17: blank: decal.means names plate, which says no colour, so the written one stays",
+            "mill.toml:19: styleless: lamp.means names post, which says no colour, so the written one stays",
+        ]
+    );
+    assert_eq!(uses.how_many_are_broken(), 2);
+}
+
 const A_FIGURE: &str = r#"laurus = "figure"
 version = 1
 

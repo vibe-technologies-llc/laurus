@@ -173,6 +173,10 @@ fn of_the_finding(finding: &Finding) -> (&'static str, Names) {
             "no_such_entity",
             named([("field", json!(field)), ("id", json!(id))]),
         ),
+        Finding::NoColourToMean { field, id } => (
+            "no_colour_to_mean",
+            named([("field", json!(field)), ("id", json!(id))]),
+        ),
         Finding::NoneKnownAs { name } => ("none_known_as", named([("name", json!(name))])),
         Finding::ChangesNothing { id } => ("changes_nothing", named([("id", json!(id.as_str()))])),
         Finding::NoSuchClip { clip, model } => (

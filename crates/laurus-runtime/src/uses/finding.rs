@@ -116,6 +116,10 @@ pub enum Finding {
         field: String,
         id: String,
     },
+    NoColourToMean {
+        field: String,
+        id: String,
+    },
     ChangesNothing {
         id: Id,
     },
@@ -232,6 +236,7 @@ impl Finding {
             | Self::NoSuchGroup { .. }
             | Self::GroupLeftOut { .. }
             | Self::NoSuchEntity { .. }
+            | Self::NoColourToMean { .. }
             | Self::ChangesNothing { .. }
             | Self::NoSuchClip { .. }
             | Self::NoSuchWords { .. }
@@ -335,6 +340,12 @@ impl fmt::Display for Finding {
                 write!(formatter, "{field} names ")?;
                 on_one_line(formatter, id)?;
                 formatter.write_str(", and no entity is called that")
+            }
+
+            Self::NoColourToMean { field, id } => {
+                write!(formatter, "{field} names ")?;
+                on_one_line(formatter, id)?;
+                formatter.write_str(", which says no colour, so the written one stays")
             }
 
             Self::ChangesNothing { id } => write!(

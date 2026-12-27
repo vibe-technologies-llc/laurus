@@ -63,7 +63,8 @@ depth of field and smear off where the person turned them off.
   styles already. The colour is the first the style, what it rests on or its `otherwise` says, of its words, picture,
   bar, tick, slider, scrolls, option, `takes_in` or panel (`colour_meant`). It is held beside the part (`as_meant`), never
   written over it, and settled only where a part, a style or `Sees` changed (`colours_by_meaning`). A name that is no
-  style with a colour leaves the written one and is logged once; one that is no entity is found by `laurus check`.
+  style with a colour leaves the written one and is logged once; `laurus check` finds both that and a name that is no
+  entity, judged by the game's own lookup (`colour_named`) for a person who parts no colours.
 - Words naming a key follow rebinding (`interface.md`, *Words that name a key*).
 - **Less motion** (`CALM`): the interface only fades (`at_without_moving`), ease durations unchanged so scripts'
   timing holds; view motion stops (`physics.md`, *Through the eyes*; `VIEW_MOVES` scales it otherwise); `jolt` is
