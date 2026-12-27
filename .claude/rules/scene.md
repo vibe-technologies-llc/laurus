@@ -90,7 +90,11 @@ spot = { inner = 20.0, outer = 45.0 }
     followed by the first. Saves hold the part; who joined is told and leads none.
   - A cutscene lane has the last word: on `day.hour` it runs after the clock, on a `sky` field it marks that field
     (`SkySetByLanes`) until the cutscene lands or stops.
-  - Stars do not follow the day: they only turn about the vertical.
+  - **Stars turn about the celestial pole by the same clock** (`Sky::stars_turned`, in `f64` beside `Day::seen`): a
+    direction goes to (hour angle, declination) by `latitude` and `north`, then to right ascension by the sidereal time,
+    which is the sun's right ascension plus its hour angle, so a star cannot disagree with sun or moon
+    (`a_star_where_the_sun_or_the_moon_is_lies_where_the_day_says`). `stars_bearing` then offsets the right ascension;
+    with no `day` it turns the stars about the vertical. The date's wrap moves them as far as it moves the sun.
 - **Fog is written by how far one sees in it** (`visibility` in metres), `level` the height it is full up to, `thins_over` the
   metres over which it thins above. A `murk` is fog in an entity's own `box` or `ball`, thinning at its edges.
 - **`particles`** (`particles.md`), `effect` (`effects.md`) and `decal` (`decals.md`) are parts too.

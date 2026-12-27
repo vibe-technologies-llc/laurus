@@ -1,3 +1,7 @@
+use std::f64::consts::FRAC_PI_2;
+
+use glam::{DQuat, Quat};
+
 use crate::{parts::Sky, value::Kind};
 
 const HOURS_A_DAY: f64 = 24.0;
@@ -16,7 +20,7 @@ const LEAST_MINUTES_A_DAY: f64 = 0.01;
 const FARTHEST_HOURS: f64 = 1e9;
 
 crate::part! {
-    "day" => Day says "A clock for the day beside a sky: by the hour, the day of the year and the latitude it places the sun of the sky, and with an age the moon." {
+    "day" => Day says "A clock for the day beside a sky: by the hour, the day of the year and the latitude it places the sun of the sky, and with an age the moon, and turns its stars about the celestial pole." {
         hour: f64 = 12.0, Kind::number(-FARTHEST_HOURS, FARTHEST_HOURS, "h"), "The hour of local solar time, from 0 to 24. What goes past either end goes on into the days before or after.";
         date: u32 = 80, Kind::number(1.0, 366.0, ""), "The day of the year, from 1 to 366; 80 is the spring equinox.";
         latitude: f32 = 45.0, Kind::number(-90.0, 90.0, "°"), "How far north of the equator the scene is, in degrees; south is less than 0.";
@@ -150,8 +154,25 @@ impl Day {
         }
     }
 
+    fn the_sun_among_the_stars(&self) -> Equatorial {
+        on_the_ecliptic(longitude_of_the_sun(self.since_the_start_of_the_year()))
+    }
+
+    fn sidereal_time(&self) -> f64 {
+        self.the_sun_among_the_stars().right_ascension + self.hour_angle()
+    }
+
+    fn turns_the_stars(&self, bearing: f64) -> DQuat {
+        let about_the_pole = DQuat::from_rotation_y(self.sidereal_time() - bearing);
+        let stood_up_to_the_pole =
+            DQuat::from_rotation_x(FRAC_PI_2 - f64::from(self.latitude).to_radians());
+        let onto_true_north = DQuat::from_rotation_y(f64::from(self.north).to_radians());
+
+        about_the_pole * stood_up_to_the_pole * onto_true_north
+    }
+
     pub fn sun(&self) -> Stands {
-        let sun = on_the_ecliptic(longitude_of_the_sun(self.since_the_start_of_the_year()));
+        let sun = self.the_sun_among_the_stars();
 
         self.seen(sun.declination, self.hour_angle())
     }
@@ -177,6 +198,17 @@ impl Day {
 }
 
 impl Sky {
+    #[must_use]
+    pub fn stars_turned(&self, day: Option<&Day>) -> Quat {
+        let bearing = f64::from(self.stars_bearing).to_radians();
+        let turned = day.map(Day::settled).map_or_else(
+            || DQuat::from_rotation_y(-bearing),
+            |day| day.turns_the_stars(bearing),
+        );
+
+        turned.as_quat()
+    }
+
     #[must_use]
     pub fn led_by_the_day(&self, day: Option<&Day>) -> Self {
         let Some(day) = day.map(Day::settled) else {

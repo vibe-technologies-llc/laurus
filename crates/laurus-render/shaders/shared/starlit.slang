@@ -8,9 +8,9 @@ import shared.viewed;
 
 float3 turnedWithTheStars(float3 along)
 {
-    float2 by = frame.starsTurned;
+    float4 by = frame.starsTurned;
 
-    return float3(along.x * by.x - along.z * by.y, along.y, along.x * by.y + along.z * by.x);
+    return along + 2.0 * cross(by.xyz, cross(by.xyz, along) + by.w * along);
 }
 
 public float3 starsSeen(float3 along, float angleOfAPixel)

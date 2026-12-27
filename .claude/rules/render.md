@@ -333,7 +333,9 @@ rasterized; `scenes/bistro-fog.toml` 84.8 and 85.0 traced; `scenes/fabrics.toml`
   `the_moon_lights_the_ground_as_brightly_as_it_is_measured_to`, within a fifth). It has no seas on
   its face and no earthshine.
 - **Stars are made from a number** (`shared/stars.slang`): some 9000 down to magnitude 6.5, hashed by the cell of a
-  cube they stand in, over a faint glow with a band across it. Together they give the ground a thousandth of a lux
+  cube they stand in, over a faint glow with a band across it. The renderer is told one rotation, from directions of the
+  scene to those the stars are fixed in (`Stars`, `turned`), which the single stars go through and the band by its
+  inverse. It says nothing of days. Together they give the ground a thousandth of a lux
   (`a_night_without_a_moon_gives_the_ground_about_a_thousandth_of_a_lux`). **Single stars never pass through the
   filters**: each is a soft dot of one width in pixels, wherever it is, drawn live by `starred` at the shown size and
   without the jitter once the picture is whole, where nothing else covers the sky

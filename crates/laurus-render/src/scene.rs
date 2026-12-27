@@ -1,6 +1,6 @@
 use std::{f32::consts::PI, sync::Arc};
 
-use glam::{DVec3, Mat3, Vec3};
+use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_platform::Size;
 
 use crate::{
@@ -279,7 +279,7 @@ pub struct Moon {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stars {
     pub brightness: f32,
-    pub turned: f32,
+    pub turned: Quat,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -466,7 +466,7 @@ impl Default for Stars {
     fn default() -> Self {
         Self {
             brightness: 1.0,
-            turned: 0.0,
+            turned: Quat::IDENTITY,
         }
     }
 }

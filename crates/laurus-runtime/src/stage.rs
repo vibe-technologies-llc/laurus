@@ -384,7 +384,7 @@ fn toward(height: f32, bearing: f32) -> Vec3 {
     Vec3::new(east * flat, up, -north * flat)
 }
 
-fn sky_of(sky: &scene::Sky, picture: Option<PicturedSky>) -> Sky {
+fn sky_of(sky: &scene::Sky, picture: Option<PicturedSky>, day: Option<&scene::Day>) -> Sky {
     let is_without_a_sun = picture.is_some() && sky.sun_that_shines() != scene::Shines::OfTheScene;
 
     Sky {
@@ -401,7 +401,7 @@ fn sky_of(sky: &scene::Sky, picture: Option<PicturedSky>) -> Sky {
         }),
         stars: (sky.stars > 0.0).then(|| Stars {
             brightness: sky.stars,
-            turned: sky.stars_bearing.to_radians(),
+            turned: sky.stars_turned(day),
         }),
         picture,
     }
@@ -2834,8 +2834,8 @@ impl Stage {
         let sky = sky.map(|sky| led_sky(sky, day, set_by_lanes));
 
         shown.sky = sky.as_ref().map_or_else(
-            || sky_of(&scene::Sky::default(), None),
-            |sky| sky_of(sky, of_the_sky.shown_for(sky)),
+            || sky_of(&scene::Sky::default(), None, day),
+            |sky| sky_of(sky, of_the_sky.shown_for(sky), day),
         );
         shown.fog = fog.map(|fog| fog_of(&fog.led_by(weather)));
         shown.clouds = clouds.map(|clouds| clouds_of(&clouds.led_by(weather)));

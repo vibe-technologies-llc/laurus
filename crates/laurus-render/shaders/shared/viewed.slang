@@ -112,7 +112,7 @@ public struct Frame
     public uint moonShines;
     public float3 coolStar;
     public uint showsStars;
-    public float2 starsTurned;
+    public float4 starsTurned;
     public float3 eyeFromTheDecals;
     public uint twigsOfTheDecals;
     public uint murks;

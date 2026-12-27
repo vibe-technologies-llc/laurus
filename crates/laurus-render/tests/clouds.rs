@@ -1,6 +1,6 @@
 use std::{iter::repeat_n, time::Duration};
 
-use glam::{DVec2, DVec3, Vec2, Vec3};
+use glam::{DVec2, DVec3, Quat, Vec2, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
@@ -432,7 +432,7 @@ fn clouds_stand_before_the_stars() {
         toward_the_sun: Vec3::new(0.0, -1.0, 0.2).normalize(),
         stars: Some(Stars {
             brightness: 1.0,
-            turned: 0.0,
+            turned: Quat::IDENTITY,
         }),
         ..Sky::default()
     };

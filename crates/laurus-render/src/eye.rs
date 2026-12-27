@@ -2,7 +2,7 @@ use std::{
     cell::OnceCell, collections::BTreeMap, f32::consts::TAU, mem, sync::Arc, time::Duration,
 };
 
-use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
+use glam::{DVec3, Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
 use laurus_color::ImageDescription;
 use laurus_core::Grid;
 use laurus_platform::Size;
@@ -1242,7 +1242,7 @@ impl Eye {
             moon_shines: heavens.moon_shines.into(),
             cool_star: stars.map_or(Vec3::ZERO, |stars| stars.cool).to_array(),
             shows_stars: stars.is_some().into(),
-            stars_turned: stars.map_or([1.0, 0.0], |stars| stars.turned),
+            stars_turned: stars.map_or(Quat::IDENTITY.to_array(), |stars| stars.turned),
             eye_from_the_decals: (view.position - decals.from).as_vec3().to_array(),
             twigs_of_the_decals: decals.twigs,
             murks,

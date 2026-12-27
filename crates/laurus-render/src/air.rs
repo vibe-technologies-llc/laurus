@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use glam::{Mat3, Vec3};
+use glam::{Quat, Vec3};
 use laurus_color::{
     Chromaticity, Primaries,
     spectrum::{gathered, of_a_black_body, whole},
@@ -78,7 +78,7 @@ pub struct Moonlit {
 pub struct Starlit {
     pub warm: Vec3,
     pub cool: Vec3,
-    pub turned: [f32; 2],
+    pub turned: [f32; 4],
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -384,12 +384,12 @@ impl Heavens {
             return None;
         }
 
-        let (sine, cosine) = self.sky.stars?.turned.sin_cos();
+        let turned = self.sky.stars?.turned.to_array();
 
         Some(Starlit {
             warm: of_one_nit(KELVIN_OF_A_WARM_STAR) * faintest,
             cool: of_one_nit(KELVIN_OF_A_COOL_STAR) * faintest,
-            turned: [cosine, sine],
+            turned,
         })
     }
 
@@ -412,7 +412,10 @@ impl Heavens {
         let [ozone_low, ozone_high] = halves(ozone());
         let main = self.main.written(exposure);
         let stars = self.brightness_of_the_stars() * exposure;
-        let turned = Mat3::from_rotation_y(-sky.stars.map_or(0.0, |stars| stars.turned));
+        let from_the_stars = sky
+            .stars
+            .map_or(Quat::IDENTITY, |stars| stars.turned)
+            .inverse();
 
         Shared::of(
             &shaders::Dome {
@@ -440,8 +443,8 @@ impl Heavens {
                 glow: (of_one_nit(KELVIN_OF_THE_NIGHT) * NITS_OF_THE_NIGHT * stars).to_array(),
                 faintest_star: (of_one_nit(KELVIN_OF_THE_NIGHT) * LUX_OF_THE_FAINTEST_STAR * stars)
                     .to_array(),
-                pole_of_the_band: (turned * POLE_OF_THE_BAND.normalize()).to_array(),
-                middle_of_the_band: (turned * MIDDLE_OF_THE_BAND.normalize()).to_array(),
+                pole_of_the_band: (from_the_stars * POLE_OF_THE_BAND.normalize()).to_array(),
+                middle_of_the_band: (from_the_stars * MIDDLE_OF_THE_BAND.normalize()).to_array(),
             }
             .bytes(),
         )

@@ -758,7 +758,7 @@ crate::part! {
         moon_bearing: f32 = 0.0, WHOLE_TURNS, "The bearing the moon stands at, in degrees.";
         moon_across: f32 = 0.52, Kind::number(0.0, 90.0, "°"), "How wide the moon looks, in degrees.";
         stars: f32 = 0.0, TIMES, "How many times as bright the stars are; 0 is none.";
-        stars_bearing: f32 = 0.0, WHOLE_TURNS, "How far the stars are turned about what is straight up, in degrees.";
+        stars_bearing: f32 = 0.0, WHOLE_TURNS, "How far the stars are turned, in degrees: about what is straight up, and with a day beside the sky about the celestial pole.";
         picture: String = String::new(), Kind::Text, "The file of a picture of a whole sky, an OpenEXR or Radiance HDR file twice as wide as it is high, shown, mirrored and lit from in place of the sky worked out from the air; nothing for none. With one the moon, the stars and the clouds of the scene are left out, and fog, murk and the haze before what is near stay.";
         nits: f32 = 10_000.0, NITS, "How bright a one in the picture stands for, in nits: some ten thousand for a day outside, some hundreds for a lit room.";
         turned: f32 = 0.0, WHOLE_TURNS, "How far the picture is turned clockwise seen from above, in degrees; at 0 its middle is to the north.";

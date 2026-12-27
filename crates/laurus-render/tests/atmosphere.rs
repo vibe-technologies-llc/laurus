@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use glam::{DVec3, Vec3};
+use glam::{DVec3, Quat, Vec3};
 use laurus_color::{
     ImageDescription, Primaries,
     spectrum::{gathered, of_a_black_body, whole},
@@ -834,6 +834,71 @@ fn stars_stay_where_they_are_and_as_bright_as_the_eye_turns() {
                 "{brightness} as bright after {frames}"
             );
         }
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn stars_turned_about_an_axis_that_is_not_the_vertical_move_and_keep_their_light() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(1.0)]).seen_at(Size {
+        width: ACROSS as u32,
+        height: ACROSS as u32,
+    });
+
+    lit.placings = Placings::new();
+
+    let view = toward_the_stars(0.0);
+    let turned = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.4).normalize(), 0.06);
+    let tilted = Sky {
+        stars: Some(Stars {
+            turned,
+            ..Stars::default()
+        }),
+        ..starlit()
+    };
+    let a_pixel = 0.5 / ACROSS as f32;
+
+    let [still, moved] = [starlit(), tilted].map(|sky| {
+        stars_in(
+            &lit.filmed(&[], sky, Effort::REFERENCE, repeat_n(view, 64)),
+            &view,
+        )
+    });
+
+    let met = still
+        .iter()
+        .filter_map(|(toward, light)| {
+            let there = turned.inverse() * *toward;
+            let (nearest, now) = moved.iter().min_by(|one, other| {
+                one.0
+                    .angle_between(there)
+                    .total_cmp(&other.0.angle_between(there))
+            })?;
+
+            (nearest.angle_between(there) < a_pixel * 2.0).then(|| {
+                (
+                    nearest.angle_between(there) / a_pixel,
+                    there.angle_between(*toward) / a_pixel,
+                    now / light,
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+
+    assert!(met.len() >= 5, "{} of 8", met.len());
+
+    for (pixels, moved_by, brightness) in met {
+        assert!(pixels < 0.5, "{pixels} pixels off");
+        assert!(moved_by > 10.0, "moved by {moved_by} pixels alone");
+        assert!(
+            (brightness - 1.0).abs() < 0.15,
+            "{brightness} as bright when turned"
+        );
     }
 
     lit.heard_nothing();

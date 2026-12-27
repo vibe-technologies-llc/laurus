@@ -1,4 +1,8 @@
-use super::{DAYS_A_MONTH_OF_THE_MOON, Day, Stands};
+use glam::{Quat, Vec3};
+
+use super::{
+    DAYS_A_MONTH_OF_THE_MOON, Day, Equatorial, Stands, longitude_of_the_sun, on_the_ecliptic,
+};
 use crate::parts::Sky;
 
 fn at(hour: f64, date: u32, latitude: f32) -> Day {
@@ -272,6 +276,11 @@ fn a_day_of_any_numbers_that_may_be_written_leads_no_number_that_is_not_one() {
 
         day.goes_on(1.0 / 60.0);
 
+        assert!(
+            sky.stars_turned(Some(&day)).is_finite(),
+            "the stars at {hour} {latitude}"
+        );
+
         for number in [
             sky.sun_height,
             sky.sun_bearing,
@@ -303,4 +312,197 @@ fn a_sky_without_a_day_or_a_day_without_an_age_keeps_what_it_says() {
         (led.moon_height, led.moon_bearing),
         (sky.moon_height, sky.moon_bearing)
     );
+}
+
+const HOURS_A_SIDEREAL_DAY: f64 = 23.934_469_6;
+
+fn fixed_among_the_stars(star: &Equatorial) -> Vec3 {
+    let (up, flat) = star.declination.sin_cos();
+    let (east, ahead) = star.right_ascension.sin_cos();
+
+    Vec3::new((flat * east) as f32, up as f32, (flat * ahead) as f32)
+}
+
+fn stands_at(toward: Vec3) -> Stands {
+    Stands {
+        height: toward.y.clamp(-1.0, 1.0).asin().to_degrees(),
+        bearing: toward.x.atan2(-toward.z).to_degrees().rem_euclid(360.0),
+    }
+}
+
+fn seen_among(turned: Quat, fixed: Vec3) -> Stands {
+    stands_at(turned.inverse() * fixed)
+}
+
+fn turned_under(day: &Day) -> Quat {
+    Sky::default().stars_turned(Some(day))
+}
+
+fn furthest_apart(one: Quat, other: Quat) -> f32 {
+    [Vec3::X, Vec3::Y, Vec3::Z]
+        .map(|axis| (one * axis - other * axis).length().to_degrees())
+        .into_iter()
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn the_pole_stands_at_the_height_of_the_latitude_at_true_north() {
+    for hour in [0.0, 5.5, 12.0, 18.25] {
+        for latitude in [-52.0, 10.0, 45.0] {
+            let pole = seen_among(turned_under(&at(hour, 200, latitude)), Vec3::Y);
+
+            assert!((pole.height - latitude).abs() < 1e-3, "{pole:?}");
+            assert!(close(pole.bearing, 0.0, 1e-3), "{pole:?} at {hour}");
+        }
+    }
+}
+
+#[test]
+fn a_star_on_the_equator_crosses_due_south_at_its_sidereal_time() {
+    let day = at(21.0, 40, 45.0);
+    let sun = on_the_ecliptic(longitude_of_the_sun(day.since_the_start_of_the_year()));
+    let star = fixed_among_the_stars(&Equatorial {
+        declination: 0.0,
+        right_ascension: sun.right_ascension + (9.0_f64 * 15.0).to_radians(),
+    });
+
+    let crossing = seen_among(turned_under(&day), star);
+    let later = seen_among(turned_under(&at(22.0, 40, 45.0)), star);
+
+    assert!(close(crossing.bearing, 180.0, 1e-2), "{crossing:?}");
+    assert!((crossing.height - 45.0).abs() < 1e-2, "{crossing:?}");
+    assert!(later.bearing > 195.0 && later.bearing < 215.0, "{later:?}");
+}
+
+#[test]
+fn after_a_sidereal_day_the_stars_are_back() {
+    for date in [1, 80, 172, 266, 355] {
+        let before = at(20.0, date, 45.0);
+        let after = at(20.0 + HOURS_A_SIDEREAL_DAY, date, 45.0);
+
+        let off = furthest_apart(turned_under(&before), turned_under(&after));
+        let off_after_a_day_of_the_sun =
+            furthest_apart(turned_under(&before), turned_under(&at(44.0, date, 45.0)));
+
+        assert!(off < 0.15, "{off} on {date}");
+        assert!(
+            (0.8..1.2).contains(&off_after_a_day_of_the_sun),
+            "{off_after_a_day_of_the_sun} on {date}"
+        );
+    }
+}
+
+#[test]
+fn a_star_where_the_sun_or_the_moon_is_lies_where_the_day_says() {
+    for (hour, date, latitude) in [(3.0, 10, 52.0), (10.5, 172, -33.0), (19.0, 300, 0.0)] {
+        let day = Day {
+            moon_age: Some(9.0),
+            north: 25.0,
+            ..at(hour, date, latitude)
+        };
+        let longitude = longitude_of_the_sun(day.since_the_start_of_the_year());
+
+        let [sun, moon] = [
+            longitude,
+            longitude + 9.0 / DAYS_A_MONTH_OF_THE_MOON * 360.0,
+        ]
+        .map(on_the_ecliptic)
+        .map(|body| seen_among(turned_under(&day), fixed_among_the_stars(&body)));
+
+        let off_the_sun = apart(sun, day.sun());
+        let off_the_moon = apart(moon, day.moon().expect("a moon"));
+
+        assert!(off_the_sun < 0.05, "{off_the_sun} on {date} at {hour}");
+        assert!(off_the_moon < 0.05, "{off_the_moon} on {date} at {hour}");
+    }
+}
+
+#[test]
+fn a_north_turned_turns_the_stars_with_the_sun() {
+    let plain = at(22.0, 100, 40.0);
+    let turned = Day {
+        north: 90.0,
+        ..plain.clone()
+    };
+    let star = Vec3::new(0.6, 0.0, 0.8);
+
+    let [plain, turned] = [plain, turned].map(|day| seen_among(turned_under(&day), star));
+
+    assert!((plain.height - turned.height).abs() < 1e-3);
+    assert!(close(turned.bearing, plain.bearing + 90.0, 1e-3));
+}
+
+#[test]
+fn without_a_day_the_stars_are_turned_about_what_is_straight_up() {
+    for bearing in [-360.0_f32, -100.0, 0.0, 37.0, 180.0, 360.0] {
+        let sky = Sky {
+            stars_bearing: bearing,
+            ..Sky::default()
+        };
+        let (sine, cosine) = bearing.to_radians().sin_cos();
+
+        let turned = sky.stars_turned(None);
+
+        for along in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(0.48, 0.6, -0.64)] {
+            let by_hand = Vec3::new(
+                along.x * cosine - along.z * sine,
+                along.y,
+                along.x * sine + along.z * cosine,
+            );
+            let off = (turned * along - by_hand).length();
+
+            assert!(off < 1e-5, "{off} of {along} at {bearing}");
+        }
+    }
+}
+
+#[test]
+fn a_bearing_of_the_stars_beside_a_day_turns_them_about_the_pole() {
+    let day = at(22.0, 100, 40.0);
+    let sky = Sky {
+        stars_bearing: 30.0,
+        ..Sky::default()
+    };
+
+    let turned = sky.stars_turned(Some(&day));
+    let star = |ascension: f64| {
+        fixed_among_the_stars(&Equatorial {
+            declination: 0.3,
+            right_ascension: ascension.to_radians(),
+        })
+    };
+
+    let [pole, pole_before] = [turned, turned_under(&day)].map(|q| seen_among(q, Vec3::Y));
+    let moved = seen_among(turned, star(10.0));
+    let there_before = seen_among(turned_under(&day), star(40.0));
+
+    assert!(apart(pole, pole_before) < 1e-2);
+    assert!(apart(moved, there_before) < 1e-2);
+}
+
+#[test]
+fn the_stars_go_on_without_a_leap_over_midnight_the_date_and_the_poles() {
+    let step = 1.0 / 3600.0;
+
+    for (date, within) in [(100, 0.02), (59, 0.02), (365, 0.4), (366, 1.0)] {
+        let day = Day {
+            minutes_a_day: 24.0 * 60.0,
+            ..at(24.0 - step, date, 45.0)
+        };
+        let mut next = day.clone();
+
+        next.goes_on(step * 2.0 * 3600.0);
+
+        let off = furthest_apart(turned_under(&day), turned_under(&next));
+
+        assert!(off < within, "{off} after {date}");
+    }
+
+    for latitude in [-90.0, 90.0] {
+        let pole = turned_under(&at(3.0, 100, latitude));
+        let near = turned_under(&at(3.0, 100, latitude * 0.999_99));
+
+        assert!(furthest_apart(pole, near) < 0.01);
+        assert!(close(seen_among(pole, Vec3::Y).height, latitude, 1e-2));
+    }
 }
