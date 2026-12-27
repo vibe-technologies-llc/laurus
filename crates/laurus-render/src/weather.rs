@@ -1,11 +1,13 @@
+mod patches;
 mod roofs;
 mod tracks;
 
 use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_vk::{Shared, Switches};
 
-pub use self::tracks::Track;
+pub use self::{patches::Patch, tracks::Track};
 pub(crate) use self::{
+    patches::Patches,
     roofs::{Lookout, Roofed, Roofer, Roofs},
     tracks::Tracked,
 };
@@ -17,6 +19,7 @@ use crate::{
 };
 
 pub(crate) const KNOWS_NO_WEATHER: Switches = Switches::on(1);
+const PUDDLES_COVER_WHERE_NO_WEATHER_SAYS: f32 = 0.5;
 const METRES_OF_A_ROUND_OF_PUDDLES: f64 = 256.0;
 const SECONDS_OF_A_ROUND: f64 = 64.0;
 const NO_PICTURE: u32 = u32::MAX;
@@ -223,6 +226,13 @@ pub(crate) struct Fallen {
 }
 
 impl Weather {
+    pub(crate) fn unsaid() -> Self {
+        Self {
+            puddles: PUDDLES_COVER_WHERE_NO_WEATHER_SAYS,
+            ..Self::default()
+        }
+    }
+
     pub fn is_none(&self) -> bool {
         [self.rain, self.snow, self.wet, self.pools, self.lies]
             .iter()
@@ -264,6 +274,7 @@ impl Weather {
         eye: DVec3,
         things: u32,
         tracked: Option<&Tracked>,
+        patches: &Patches,
     ) -> shaders::Weather {
         let [near, far] = roofs::eye_over(eye);
 
@@ -289,6 +300,8 @@ impl Weather {
                 .map_or([0.0; 3], |flash| (flash.at - eye).as_vec3().to_array()),
             eye_among_tracks: tracked.map_or([0.0; 3], |tracked| tracked.eye_among(eye)),
             tracks: tracked.map_or(0, |tracked| tracked.count),
+            patches: patches.count,
+            patch: patches.written,
         }
     }
 

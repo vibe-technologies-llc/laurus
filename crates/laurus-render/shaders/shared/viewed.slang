@@ -6,6 +6,7 @@ import shared.swelling;
 __include framing;
 
 public static const uint MOST_MURKS = 16;
+public static const uint MOST_PATCHES = 32;
 
 public struct Murk
 {
@@ -39,6 +40,15 @@ public struct Clouds
     public float2 drifted;
 };
 
+public struct Patch
+{
+    public float3x4 withinFromWorld;
+    public float3 comesIn;
+    public float wet;
+    public float pools;
+    public float lies;
+};
+
 public struct Weather
 {
     public float2 eyeNear;
@@ -57,6 +67,8 @@ public struct Weather
     public uint tracks;
     public float3 toTheFlash;
     public float flash;
+    public uint patches;
+    public Patch patch[MOST_PATCHES];
 };
 
 public struct Frame

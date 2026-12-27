@@ -919,6 +919,27 @@ impl Murk {
 }
 
 crate::part! {
+    "patch" => Patch says "Says more or less of what weather leaves, within a box: a drift, a cleared path, a dry yard or a leak under a roof. What it says stands instead of the scene's number there, and what it leaves unsaid is the scene's." {
+        half: [f32; 3] = [2.0, 1.0, 2.0], Kind::Size, "How far its box reaches from its entity each way, in metres, turned and scaled with it.";
+        fades: f32 = 0.5, Kind::number(0.0, 1e6, "m"), "How many metres inward from its faces it comes in over.";
+        wet: Option<f32> = None, SHARE, "How wet all that lies within is, from 0 to 1; nothing leaves the scene's.";
+        pools: Option<f32> = None, SHARE, "How full the puddles within are, from 0 to 1; nothing leaves the scene's.";
+        lies: Option<f32> = None, Kind::number(0.0, 10.0, "m"), "How deep snow lies within on what faces up, in metres; nothing leaves the scene's.";
+    },
+    shown: {
+        "" [
+            half as "Reaches",
+            fades as "Soft edge" in 0.0 .. 5.0,
+        ]
+        "Within" [
+            wet as "Wetness",
+            pools as "Puddles filled",
+            lies as "Snow depth" in 0.0 .. 0.5,
+        ]
+    }
+}
+
+crate::part! {
     "decal" => Decal says "Pictures laid over the surfaces that lie in a box about its entity, as paint, dirt or a mark a game leaves." {
         picture: String = String::new(), Kind::Text, "The picture of its colour, which shows what is under it where it is clear; nothing covers the whole box.";
         relief: String = String::new(), Kind::Text, "The picture of how it is raised and sunk.";

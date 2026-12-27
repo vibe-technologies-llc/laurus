@@ -7,7 +7,7 @@ use crate::{
     staging::{Scratch, gpu, shown},
 };
 
-const ACROSS: usize = 64;
+pub(crate) const ACROSS: usize = 64;
 
 const SOOT: &str = r#"
 laurus = "scene"
@@ -45,7 +45,7 @@ place = { at = [0.0, 2.0, 0.0], pitch = 40.0 }
 view = { field = 60.0 }
 "#;
 
-fn pictured(gpu: &Gpu, scene: &str) -> Vec<u8> {
+pub(crate) fn pictured(gpu: &Gpu, scene: &str) -> Vec<u8> {
     let scratch = Scratch::with_a_scene();
     let into = scratch.path("shown.png");
 

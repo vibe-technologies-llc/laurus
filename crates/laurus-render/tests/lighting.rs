@@ -14,7 +14,7 @@ use laurus_platform::Size;
 use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Decal, DecalsDrawn, Effort, Emitter, Error, Exposure,
     Finish, Fog, Gpu, Grading, INDEX_OF_GLASS, Inside, Lamp, Lens, Loader, Material, MeshId, Murk,
-    ParticlesDrawn, Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Shutter, Sky,
+    ParticlesDrawn, Patch, Placing, Placings, Reflects, Reveal, Scene, Shape, Shot, Shutter, Sky,
     Stillness, Stirred, Stirring, Studio, Texels, Textured, Tiling, Traced, Track, Turns,
     Validation, View, Weather, Wind, World,
 };
@@ -104,6 +104,7 @@ pub(crate) struct Lit {
     pub(crate) placings: Placings,
     pub(crate) fog: Option<Fog>,
     pub(crate) murks: Vec<Murk>,
+    pub(crate) patches: Vec<Patch>,
     pub(crate) emitters: Vec<Vec<Emitter>>,
     pub(crate) particles: ParticlesDrawn,
     pub(crate) decals: Vec<Decal>,
@@ -285,6 +286,7 @@ impl Lit {
             blown_a_frame: DVec2::ZERO,
             fog: None,
             murks: Vec::new(),
+            patches: Vec::new(),
             emitters: Vec::new(),
             particles: ParticlesDrawn::default(),
             decals: Vec::new(),
@@ -342,6 +344,7 @@ impl Lit {
                     sky,
                     fog: self.fog,
                     murks: &self.murks,
+                    patches: &self.patches,
                     emitters: self
                         .emitters
                         .get(frame)

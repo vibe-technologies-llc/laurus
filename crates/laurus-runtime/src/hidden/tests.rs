@@ -16,8 +16,8 @@ use glam::{DVec3, Vec3};
 use laurus_asset::Wanted;
 use laurus_physics::{Basin, Past, Physics};
 use laurus_scene::{
-    Decal, Hidden, Id, Known, Lamp, Model, Murk, Particles, Place, Resting, River, Scene, Sprite,
-    Standing, Strewn, Terrain, Tilemap, Water,
+    Decal, Hidden, Id, Known, Lamp, Model, Murk, Particles, Patch, Place, Resting, River, Scene,
+    Sprite, Standing, Strewn, Terrain, Tilemap, Water,
 };
 use laurus_script::Scripts;
 
@@ -382,6 +382,7 @@ fn every_kind_that_is_drawn_is_marked_where_what_it_hangs_from_is_hidden() {
         is_drawn_by::<Basin>,
         is_drawn_by::<Lamp>,
         is_drawn_by::<Murk>,
+        is_drawn_by::<Patch>,
         is_drawn_by::<Decal>,
         is_drawn_by::<Particles>,
         is_drawn_by::<Video>,

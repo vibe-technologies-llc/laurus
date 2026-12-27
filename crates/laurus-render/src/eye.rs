@@ -42,7 +42,7 @@ use crate::{
     swell::{Tide, gusting, part_of_the_round, raised_over},
     trodden::{Listed, Treading, Treads, Trod, those_near},
     wanted::{Heeded, Tells, Wants},
-    weather::{Lookout, Roofed, Roofs, Track, Tracked, Weather},
+    weather::{Lookout, Patch, Patches, Roofed, Roofs, Track, Tracked, Weather},
     world::{MeshId, NO_TEXTURE, Stock, Uncommon, Watching, World},
 };
 
@@ -202,6 +202,7 @@ struct Looked {
     decals: Arc<[Decal]>,
     clouds: Option<Clouds>,
     weather: Option<Weather>,
+    patches: Vec<Patch>,
     tracks: Option<Arc<[Track]>>,
     effort: Effort,
     seconds: Option<f32>,
@@ -311,6 +312,7 @@ impl Looked {
 
     fn lies_as(&self, before: &Self) -> bool {
         self.tracks == before.tracks
+            && self.patches == before.patches
             && match (&self.weather, &before.weather) {
                 (Some(now), Some(before)) => now.lies_as(before),
                 (now, before) => now.is_none() && before.is_none(),
@@ -358,6 +360,7 @@ pub struct Eye {
     pub(crate) roofs: Roofs,
     tracked: Option<Tracked>,
     decals: Decals,
+    leaves_patches_out: bool,
     lighting: Lighting,
     lights_numbered: u32,
     lights_seen: u32,
@@ -999,13 +1002,22 @@ impl Eye {
             (&mut self.next_to_ask, self.tells == Tells::EveryPixel),
         );
 
+        let patches: Vec<Patch> = scene
+            .patches
+            .iter()
+            .filter(|patch| view.flat.is_none() && patch.is_there())
+            .copied()
+            .collect();
         let weather = scene
             .weather
-            .filter(|weather| !weather.is_none() && view.flat.is_none())
+            .filter(|weather| !weather.is_none() || !patches.is_empty())
+            .or_else(|| (!patches.is_empty()).then(Weather::unsaid))
+            .filter(|_| view.flat.is_none())
             .map(Weather::kept_still);
-        let lookout = weather.and(scene.weather).map(|weather| {
-            self.roofs
-                .looks_up(scene.placings, view.position, weather.seconds)
+        let lookout = weather.map(|kept| {
+            let seconds = scene.weather.map_or(kept.seconds, |said| said.seconds);
+
+            self.roofs.looks_up(scene.placings, view.position, seconds)
         });
         let tracks = scene
             .tracks
@@ -1057,6 +1069,7 @@ impl Eye {
             decals: Arc::clone(&decals.shown),
             clouds: given_clouds,
             weather,
+            patches,
             tracks: tracks.cloned(),
             effort: effort.however_hurried(),
             seconds: world.seconds_shown(),
@@ -1166,6 +1179,17 @@ impl Eye {
 
         let fog = scene.fog.unwrap_or(CLEAR);
         let (murks, murk) = nearest(scene.murks, view.position);
+        let patched = Patches::nearest(&looked.patches, view.position);
+
+        if patched.left_out > 0 && !self.leaves_patches_out {
+            tracing::warn!(
+                left_out = patched.left_out,
+                "more patches are about than a frame holds, and those farthest are left out"
+            );
+        }
+
+        self.leaves_patches_out = patched.left_out > 0;
+
         let (clouds, overcast) = given_clouds
             .and_then(|clouds| {
                 let blown = |looked: &Looked| clouds.blown_by(looked.wind.as_ref());
@@ -1278,6 +1302,7 @@ impl Eye {
                     view.position,
                     lookout.as_ref().map_or(0, Lookout::things),
                     self.tracked.as_ref(),
+                    &patched,
                 )
             }),
         };

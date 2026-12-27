@@ -41,8 +41,9 @@ use laurus_platform::{PointerPicture, Scale, ScreenNamed, Size};
 use laurus_render::{
     Area, Brand, Clouds, Cone, Crowd, Decal, Effort, Emitter, Exposure, Flat, Fog, Footage, Form,
     Found, Gpu, Grading, Holdings, Lamp, Lens, Likeness, LikenessId, Lit, Moon, Murk, Outlined,
-    Outlines, Overlay, Pattern, PicturedSky, Placing, Placings, Reveal, Scene, Shot as Pictured,
-    Shutter, Sky, Stars, Streaming, Studio, Track, Trod, View, Weather, Wind, World,
+    Outlines, Overlay, Patch, Pattern, PicturedSky, Placing, Placings, Reveal, Scene,
+    Shot as Pictured, Shutter, Sky, Stars, Streaming, Studio, Track, Trod, View, Weather, Wind,
+    World,
 };
 use laurus_scene::{
     self as scene, Clock, EvenAtRest, Id, Known, Lighting, Name, Registry, Spot, Standing, Tide,
@@ -344,6 +345,7 @@ struct Shown {
     clouds: Option<Clouds>,
     weather: Option<Weather>,
     murks: Vec<Murk>,
+    patches: Vec<Patch>,
     decals: Vec<Decal>,
     emitters: Vec<Emitter>,
     depths: Depths,
@@ -427,6 +429,20 @@ fn murk_of(murk: &scene::Murk, standing: &Standing) -> Murk {
     }
 }
 
+fn patch_of(patch: &scene::Patch, standing: &Standing) -> Patch {
+    let scale = standing.scale();
+
+    Patch {
+        at: standing.at,
+        turned: standing.turned * scale.recip(),
+        half: Vec3::from(patch.half) * scale,
+        fades: patch.fades * scale,
+        wet: patch.wet,
+        pools: patch.pools,
+        lies: patch.lies,
+    }
+}
+
 fn tracks_of(tracks: &Tracks) -> Option<Arc<[Track]>> {
     (tracks.all().len() > 0).then(|| {
         tracks
@@ -496,6 +512,16 @@ pub(crate) fn murks_into(world: &mut Everything, murks: &mut Vec<Murk>) {
         standing
             .iter(world)
             .map(|(murk, standing)| murk_of(murk, standing)),
+    );
+}
+
+pub(crate) fn patches_into(world: &mut Everything, patches: &mut Vec<Patch>) {
+    let mut standing = world.query_filtered::<(&scene::Patch, &Standing), Without<OutOfSight>>();
+
+    patches.extend(
+        standing
+            .iter(world)
+            .map(|(patch, standing)| patch_of(patch, standing)),
     );
 }
 
@@ -838,6 +864,7 @@ impl Shown {
             sky: self.sky,
             fog: self.depths.murk_seen_from(world, eye).or(self.fog),
             murks: &self.murks,
+            patches: &self.patches,
             emitters: &self.emitters,
             decals: &self.decals,
             clouds: self.clouds,
@@ -1270,6 +1297,12 @@ impl Stage {
             Some([-half, half])
         };
 
+        let of_its_patch = || {
+            let half = Vec3::from(world.get::<scene::Patch>(entity)?.half);
+
+            Some([-half, half])
+        };
+
         let of_its_footing = || {
             let reach = world.get::<Footing>(entity)?.reach(self.is_flat())?;
 
@@ -1292,6 +1325,7 @@ impl Stage {
                 .or_else(|| self.shapes.reach_of(world, entity))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)
+                .or_else(of_its_patch)
                 .or_else(|| world.get(entity).map(reach_of_a_basin))
                 .or_else(|| world.get(entity).map(reach_of_an_opening))
                 .or_else(|| world.get(entity).map(reach_of_a_decal))
@@ -2719,6 +2753,7 @@ impl Stage {
         drawn.tells_the_seconds(world.resource::<Tide>().shown);
         shown.lamps.clear();
         shown.murks.clear();
+        shown.patches.clear();
         shown.crowds.clear();
         shown.trod.clear();
         shown.outlined.clear();
@@ -2787,6 +2822,7 @@ impl Stage {
 
         lamps_into(world, of_lamps, &mut shown.lamps);
         murks_into(world, &mut shown.murks);
+        patches_into(world, &mut shown.patches);
 
         emitters_into(
             world,

@@ -141,7 +141,7 @@ pub use crate::{
     swell::Swell,
     trodden::Trod,
     wanted::Tells,
-    weather::{Flash, Track, Weather},
+    weather::{Flash, Patch, Track, Weather},
     world::{
         Coat, ColoursIn, Cut, Finish, Fitted, Grain, Holdings, INDEX_OF_GLASS, Inside, LampProfile,
         Lent, Loader, MOST_WORDS_OF_VALUES, Material, MaterialId, MeshId, OutfitId, Parcel,

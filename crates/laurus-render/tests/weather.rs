@@ -1,11 +1,11 @@
 use std::{iter::repeat_n, sync::Arc, time::Duration};
 
-use glam::{DVec2, DVec3, Vec2, Vec3};
+use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Clouds, Effort, Finish, Flash, Lamp, Lit as LitBy, Material, Placing, Placings, Scene, Shot,
-    Sky, Stillness, Track, View, Weather,
+    Clouds, Effort, Finish, Flash, Lamp, Lit as LitBy, Material, Patch, Placing, Placings, Scene,
+    Shot, Sky, Stillness, Track, View, Weather,
 };
 
 use crate::{
@@ -744,6 +744,164 @@ fn a_flash_lights_the_clouds_about_it_and_the_ground_under_them_and_not_a_clear_
         assert!(far_off < overhead * 0.05, "{far_off} by {:?}", effort.lit);
         assert!(beneath > 20.0, "{beneath} by {:?}", effort.lit);
         assert!(seen(None, flashes(0.0), up) < 1.0);
+    }
+
+    lit.heard_nothing();
+}
+
+fn patch(x: f64, half: f32) -> Patch {
+    Patch {
+        at: DVec3::new(x, 0.0, 0.0),
+        turned: Mat3::IDENTITY,
+        half: Vec3::new(half, 0.5, half),
+        fades: 0.25,
+        wet: None,
+        pools: None,
+        lies: None,
+    }
+}
+
+#[test]
+fn a_patch_wets_a_dry_scene_within_it_and_nothing_outside_and_holds_under_a_roof() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = with(&[floor(0.5), roof()], Stillness::Stands);
+    let wetted = |x| Patch {
+        wet: Some(1.0),
+        ..patch(x, 2.0)
+    };
+
+    for effort in WAYS_OF_LIGHTING {
+        lit.patches.clear();
+
+        let dry = [0.0, 9.0, 18.0].map(|x| nits(&mut lit, None, effort, x));
+
+        lit.patches = vec![wetted(0.0), wetted(9.0)];
+
+        let [under, open, outside] = [0.0, 9.0, 18.0].map(|x| nits(&mut lit, None, effort, x));
+
+        for left in [under / dry[0], open / dry[1]] {
+            assert!((0.4..0.65).contains(&left), "{left} by {:?}", effort.lit);
+        }
+
+        let left = outside / dry[2];
+
+        assert!((left - 1.0).abs() < 0.02, "{left} by {:?}", effort.lit);
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_patch_takes_the_snow_off_a_path_and_drifts_it_under_a_roof_and_the_smallest_has_the_last_word()
+{
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = with(&[floor(0.5), roof()], Stillness::Stands);
+    let lying = |x, half, lies| Patch {
+        lies: Some(lies),
+        ..patch(x, half)
+    };
+
+    for effort in WAYS_OF_LIGHTING {
+        lit.patches.clear();
+
+        let bare = [0.0, 9.0].map(|x| nits(&mut lit, None, effort, x));
+
+        lit.patches = vec![lying(9.0, 2.0, 0.0), lying(0.0, 2.0, 0.2)];
+
+        let under = nits(&mut lit, Some(DEEP), effort, 0.0) / bare[0];
+        let cleared = nits(&mut lit, Some(DEEP), effort, 9.0) / bare[1];
+
+        assert!((1.5..1.9).contains(&under), "{under} by {:?}", effort.lit);
+        assert!(
+            (cleared - 1.0).abs() < 0.02,
+            "{cleared} by {:?}",
+            effort.lit
+        );
+
+        lit.patches = vec![lying(9.0, 2.0, 0.2), lying(9.0, 6.0, 0.0)];
+
+        let within = nits(&mut lit, Some(DEEP), effort, 9.0) / bare[1];
+
+        assert!((1.5..1.9).contains(&within), "{within} by {:?}", effort.lit);
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_patch_fills_puddles_under_a_roof_where_the_scene_has_none() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = with(&[floor(0.5), roof()], Stillness::Stands).seen_at(A_PICTURE);
+    let view = down_at(0.0);
+
+    let mut seen = |patches: Vec<Patch>| {
+        lit.patches = patches;
+
+        lit.filmed(
+            &[lamp_over(0.0)],
+            NIGHT,
+            Effort::REFERENCE,
+            repeat_n(view, 4),
+        )
+    };
+
+    let dry = seen(Vec::new());
+    let flooded = seen(vec![Patch {
+        pools: Some(1.0),
+        ..patch(0.0, 3.0)
+    }]);
+
+    assert_ne!(dry, flooded);
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_patch_that_says_nothing_is_the_same_picture_to_the_bit_as_none() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = with(&[floor(0.5), roof()], Stillness::Stands).seen_at(A_PICTURE);
+    let view = held(
+        DVec3::new(9.0, 1.5, 9.0),
+        Vec3::new(-0.6, -0.1, -0.6),
+        Vec3::Y,
+        NO_STOPS,
+    );
+
+    for effort in WAYS_OF_LIGHTING {
+        for weather in [None, Some(SOAKED), Some(DEEP)] {
+            let mut seen = |patches: Vec<Patch>| {
+                lit.weather = weather;
+                lit.patches = patches;
+
+                lit.filmed(&[lamp_over(8.0)], DAY, effort, repeat_n(view, 4))
+            };
+
+            let without = seen(Vec::new());
+
+            assert_eq!(without, seen(vec![patch(8.0, 4.0)]), "{weather:?}");
+
+            if weather.is_some() {
+                let far = Patch {
+                    wet: Some(0.0),
+                    lies: Some(0.0),
+                    ..patch(400.0, 1.0)
+                };
+
+                assert_eq!(without, seen(vec![far]), "{weather:?} by {:?}", effort.lit);
+            }
+        }
     }
 
     lit.heard_nothing();

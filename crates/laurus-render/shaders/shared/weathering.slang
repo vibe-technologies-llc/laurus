@@ -120,9 +120,62 @@ float hollowAt(float2 at)
     return unevenAt(at, 2, 1).x * 0.55 + unevenAt(at, 4, 2).x * 0.3 + unevenAt(at, 16, 3).x * 0.15;
 }
 
-float filledAt(Under under)
+struct Weathering
 {
-    float covers = frame.weather.pools * frame.weather.puddles;
+    float wet;
+    float pools;
+    float lies;
+    float fills;
+    float open;
+    bool isPatched;
+
+    [mutating]
+    void isPatchedAt(float3 place)
+    {
+        for (uint index = 0; index < frame.weather.patches; index++)
+        {
+            float3x4 within = frame.weather.patch[index].withinFromWorld;
+            float3 local = mul(within, float4(place, 1.0));
+
+            if (any(abs(local) >= 1.0))
+            {
+                continue;
+            }
+
+            Patch patch = frame.weather.patch[index];
+            float3 comes = smoothstep(0.0, 1.0, (1.0 - abs(local)) / patch.comesIn);
+            float share = comes.x * comes.y * comes.z;
+
+            isPatched = true;
+
+            if (patch.wet >= 0.0)
+            {
+                wet = lerp(wet, patch.wet, share);
+                open = lerp(open, 1.0, share);
+            }
+
+            if (patch.pools >= 0.0)
+            {
+                pools = lerp(pools, patch.pools, share);
+                fills = lerp(fills, 1.0, share);
+            }
+
+            if (patch.lies >= 0.0)
+            {
+                lies = lerp(lies, patch.lies, share);
+            }
+        }
+    }
+
+    bool isBare()
+    {
+        return wet <= 0.0 && pools <= 0.0 && lies <= 0.0;
+    }
+};
+
+float filledAt(Under under, float pools)
+{
+    float covers = pools * frame.weather.puddles;
 
     if (covers <= 0.0)
     {
@@ -209,7 +262,9 @@ void soaks(inout Surface surface, Bared bared, Under under, float wet)
 
 void lieUnderWater(inout Surface surface, Under under, float covered)
 {
-    float2 leans = leansByTheRain(surface.place.xz, under.metresAcross);
+    float2 leans = under.open > OPEN_ENOUGH_FOR_A_PUDDLE
+        ? leansByTheRain(surface.place.xz, under.metresAcross)
+        : 0.0;
 
     surface.diffuse *= lerp(1.0, A_PUDDLE_GIVES_BACK, covered);
     surface.showsOfItsSheen(1.0 - covered);
@@ -284,7 +339,7 @@ void beadsOver(float2 at, float metresBetween, float2 turned, float most, uint s
     int2 cell = int2(floor(where));
     uint word = wordOfAKnot(cell, METRES_OF_A_ROUND * RINGS_A_METRE, seed);
 
-    if (float(word & 0xff) / 256.0 >= most * frame.weather.wet)
+    if (float(word & 0xff) / 256.0 >= most)
     {
         return;
     }
@@ -334,7 +389,7 @@ void runsWithRain(inout Surface surface, uint instance, float metresAcross, floa
 {
     float seen = 1.0 - smoothstep(BEADS_ARE_SEEN_WHOLE_WITHIN, BEADS_ARE_UNSEEN_FROM, metresAcross);
 
-    if (seen <= 0.0 || frame.weather.wet <= 0.0)
+    if (seen <= 0.0 || (frame.weather.wet <= 0.0 && frame.weather.patches == 0))
     {
         return;
     }
@@ -343,7 +398,11 @@ void runsWithRain(inout Surface surface, uint instance, float metresAcross, floa
         opennessOver(instance, surface.place, surface.facing),
         opennessOver(instance, surface.place, -surface.facing));
 
-    if (open <= 0.0)
+    Weathering stands = { frame.weather.wet, 0.0, 0.0, 0.0, open, false };
+
+    stands.isPatchedAt(surface.place);
+
+    if (stands.wet <= 0.0 || stands.open <= 0.0)
     {
         return;
     }
@@ -360,13 +419,21 @@ void runsWithRain(inout Surface surface, uint instance, float metresAcross, floa
         float3 second = cross(surface.facing, first);
         float2 on = float2(dot(at, first), dot(at, second));
 
-        beadsOver(on, METRES_BETWEEN_LARGE_BEADS, LARGE_BEADS_ARE_TURNED, MOST_LARGE_BEADS, 23, beaded);
-        beadsOver(on, METRES_BETWEEN_SMALL_BEADS, SMALL_BEADS_ARE_TURNED, MOST_SMALL_BEADS, 31, beaded);
-        runnelsOver(on, beaded);
+        float large = MOST_LARGE_BEADS * stands.wet;
+        float small = MOST_SMALL_BEADS * stands.wet;
+
+        beadsOver(on, METRES_BETWEEN_LARGE_BEADS, LARGE_BEADS_ARE_TURNED, large, 23, beaded);
+        beadsOver(on, METRES_BETWEEN_SMALL_BEADS, SMALL_BEADS_ARE_TURNED, small, 31, beaded);
+
+        if (open > 0.0)
+        {
+            runnelsOver(on, beaded);
+        }
+
         surface.normal = leaningToward(
-            normalize(surface.normal + (first * beaded.leans.x + second * beaded.leans.y) * (seen * open)),
+            normalize(surface.normal + (first * beaded.leans.x + second * beaded.leans.y) * (seen * stands.open)),
             toward);
-        surface.diffuse *= 1.0 - beaded.hides * seen * open;
+        surface.diffuse *= 1.0 - beaded.hides * seen * stands.open;
     }
 }
 
@@ -423,7 +490,17 @@ public void wearsTheWeather(
 
     under.open = opennessOver(instance, surface.place, surface.facing);
 
-    if (under.open <= 0.0)
+    Weathering stands = {
+        frame.weather.wet * under.open,
+        frame.weather.pools,
+        frame.weather.lies * under.open,
+        smoothstep(OPEN_ENOUGH_FOR_A_PUDDLE, 1.0, under.open),
+        under.open,
+        false };
+
+    stands.isPatchedAt(surface.place);
+
+    if (!stands.isPatched && (under.open <= 0.0 || (frame.weather.patches > 0 && stands.isBare())))
     {
         return;
     }
@@ -434,9 +511,9 @@ public void wearsTheWeather(
 
     float flat = smoothstep(FLAT_FROM, FLAT_WHOLLY_FROM, surface.facing.y);
     float filled = flat > 0.0
-        ? filledAt(under) * flat * smoothstep(OPEN_ENOUGH_FOR_A_PUDDLE, 1.0, under.open)
+        ? filledAt(under, stands.pools) * flat * stands.fills
         : 0.0;
-    float wet = max(frame.weather.wet * under.open * held, filled);
+    float wet = max(stands.wet * held, filled);
 
     if (wet > 0.0)
     {
@@ -448,9 +525,9 @@ public void wearsTheWeather(
         lieUnderWater(surface, under, filled);
     }
 
-    if (frame.weather.lies > 0.0)
+    if (stands.lies > 0.0)
     {
-        liesUnderSnow(surface, under, frame.weather.lies * under.open * snowBorneBy(instance));
+        liesUnderSnow(surface, under, stands.lies * snowBorneBy(instance));
     }
 
     surface.normal = leaningToward(surface.normal, toward);

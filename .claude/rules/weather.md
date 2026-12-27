@@ -27,9 +27,27 @@ is wet or lies, the picture is the same to the bit. A flat scene has no sky, so 
 - **Two shares, `rain` and `snow`**, not a list of kinds; what a front is made of is the game's.
 - **Turned over time** (`turns_to_rain`, `turns_to_snow`, `turns_within`, `goes_on` by fixed steps), so it lands
   exactly and a save midway goes on. A script says `turn_the_weather`; a cutscene lane writes `rain` and `snow`.
-- **What it leaves is numbers of the whole scene** (`wet`, `pools`, `lies`). By place it is told from roofs, never
-  kept: a wetness map would have to be saved, sent and streamed.
+- **What it leaves is numbers of the whole scene** (`wet`, `pools`, `lies`). By place it is told from roofs and from
+  patches a scene authors, never kept: a wetness map would have to be saved, sent and streamed.
 - All are fields, so saves, inspector and network have them. `weather_goes_on` leaves a guest's alone.
+
+## Patches
+
+A `patch` says more or less of `wet`, `pools` and `lies` within a box, in the units of the scene's (`lies` in
+metres): a drift, a cleared path, a dry yard, a leak under a roof. It is authored, so nothing is saved.
+
+- **What it says stands instead of the scene's number**, what it leaves unsaid is the scene's. A roof lessens the
+  scene's number alone, so a patch holds under one; slope, walls, tracks and what moves shaking snow off still
+  apply. A wet patch lifts no rain: rings and runnels are only where rain reaches.
+- **The smallest has the last word**: the list is applied from the largest box to the smallest, each blended in by
+  `fades` metres inward from its faces.
+- **A frame holds the `MOST_PATCHES` nearest the eye by their boxes**, in `Frame`, and every point walks them all
+  (`Weathering::isPatchedAt`), so the eye, mirrors and rays agree. Those farther are left out and logged once.
+- **A patch makes weather of a scene that has none**: the renderer runs its weather programs where there is one, and
+  takes `puddles` as the part's default. A patch that says nothing is none, and with no patch the picture is the same
+  to the bit. A flat scene has neither.
+- Physics does not ask them. Tracks are laid only while the scene's own `lies`, so a drift in a scene without snow
+  takes none.
 
 ## What it leads
 
@@ -114,3 +132,6 @@ is wet or lies, the picture is the same to the bit. A flat scene has no sky, so 
 
 At 1080p (RDNA 4) `scenes/weather.toml` takes 1.6 ms more in rain traced, 1.0 in snow, 0.9 and 0.5 rasterized.
 Without weather it costs as before there was any.
+
+At 1080p in `scenes/weather.toml`, walking 8 patches that cover nothing seen costs 0.1 to 0.2 ms a frame, and 32 about
+0.6, so the list is walked whole and not looked up by cells.

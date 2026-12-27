@@ -16,7 +16,7 @@ use crate::{
     stillness::Stillness,
     swell::Swell,
     trodden::Trod,
-    weather::{Track, Weather},
+    weather::{Patch, Track, Weather},
     world::{LampProfile, MeshId, SkyPicture, ThrownPicture},
 };
 
@@ -306,6 +306,7 @@ pub struct Scene<'a> {
     pub decals: &'a [Decal],
     pub clouds: Option<Clouds>,
     pub weather: Option<Weather>,
+    pub patches: &'a [Patch],
     pub tracks: Option<&'a Arc<[Track]>>,
     pub grain: f32,
 }

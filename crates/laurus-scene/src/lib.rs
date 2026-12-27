@@ -115,9 +115,9 @@ pub use crate::{
         ACES_CCT, Among, Block, BlockSort, COMES_ASKED, COMES_NEAR, Clouds, DISC, Decal, Dress,
         Effect, FACES_NOTHING, FACES_UPRIGHT, FACES_WHOLLY, FRAME, FRAMES_A_SIDE, Figure, Flat,
         FlatShape, Flipbook, Fog, Grain, Ground, Hidden, KnownAs, LINE, LOG_C3, Lamp, Model,
-        Moulding, Murk, OnStriking, POLYGON, Parallax, Particles, Place, Point, Profile, RECTANGLE,
-        Region, Resting, River, Road, Row, STUFFS, Shines, Sky, Spot, Sprite, Static, Strewn,
-        Terrain, Tilemap, View, Water, Wind,
+        Moulding, Murk, OnStriking, POLYGON, Parallax, Particles, Patch, Place, Point, Profile,
+        RECTANGLE, Region, Resting, River, Road, Row, STUFFS, Shines, Sky, Spot, Sprite, Static,
+        Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Differing, Differs, Piece, Prefabs, Said, Unfolded},
     project::{

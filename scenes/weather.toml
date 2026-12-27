@@ -58,6 +58,11 @@ place.at = [0.0, -0.2, 0.0]
 model = { file = "weather/ground.glb", wears = "weather/ground.toml" }
 solid.size = [40.0, 0.4, 40.0]
 
+[entities.path]
+name = "A path kept clear of snow"
+place = { at = [1.0, 0.0, 3.0], bearing = 8.0 }
+patch = { half = [0.7, 0.5, 5.0], lies = 0.0, fades = 0.25 }
+
 [entities.wall]
 static = {}
 place.at = [0.0, 1.7, -3.2]
