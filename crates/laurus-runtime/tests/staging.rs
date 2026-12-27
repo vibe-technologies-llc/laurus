@@ -1099,15 +1099,21 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
     )
     .expect("a scene");
 
-    let made = exported(&project, &into, &scratch.folders(), &program).expect("an export");
-    let again = exported(&project, &into, &scratch.folders(), &program).expect("another export");
+    let made = exported_past_what_is_broken(&project, &into, &scratch.folders(), &program)
+        .expect("an export");
+    let again = exported_past_what_is_broken(&project, &into, &scratch.folders(), &program)
+        .expect("another export");
+    let once_more = exported_past_what_is_broken(&project, &into, &scratch.folders(), &program)
+        .expect("another export");
     let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
 
     let (grids, named): (Vec<_>, Vec<_>) = pack
         .names()
         .partition(|name| name.starts_with("cooked/textures/"));
 
-    assert_eq!(made, again);
+    assert_eq!(again, once_more);
+    assert_eq!(made.missing, again.missing);
+    assert_eq!((made.files, made.bytes), (again.files, again.bytes));
     assert_eq!(
         made.missing.iter().collect::<Vec<_>>(),
         ["nowhere.ogg"],

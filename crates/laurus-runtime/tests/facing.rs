@@ -51,8 +51,9 @@ fn way_of_its_walker(world: &World, figure: Entity) -> Option<DVec3> {
 
     while let Some(entity) = above {
         if let Some(walking) = world.get::<Walking>(entity) {
-            return Some(walking.goes().with_y(0.0))
-                .filter(|goes| goes.length() > METRES_A_SECOND_OF_WHO_GOES);
+            return Some(walking.goes().with_y(0.0)).filter(|goes| {
+                walking.on_a_rope().is_none() && goes.length() > METRES_A_SECOND_OF_WHO_GOES
+            });
         }
 
         above = world.get::<ChildOf>(entity).map(ChildOf::parent);
@@ -147,7 +148,7 @@ fn every_figure_that_walks_on_a_terrain_of_the_samples_faces_where_its_walker_go
 
     let gpu = gpu();
 
-    for (sample, figures) in [("climbs.toml", 5), ("lands.toml", 3)] {
+    for (sample, figures) in [("climbs.toml", 6), ("lands.toml", 3)] {
         let scratch = Scratch::with_a_scene();
         let mut stage = opened(&gpu, sample, &scratch);
         let mut seen = Seen::default();
