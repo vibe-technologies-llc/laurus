@@ -361,7 +361,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
 - [S] **A colour by its meaning, further** (`accessibility.md`): what covers a terrain, particles, models and the water of a `basin` take none. Not looked at on a card: a tilemap, water and a river made again as a style changes.
-- [S] **Edges, shadows and marked words, looked at** (`interface.md`): seen by nobody, as `scenes/menu.toml` shows them. Left besides: marked words that run from right to left, around pictures of keys and on lines cut short are held by no test, and the preview of a translated line in the editor shows its marks as written.
+- [S] **Edges, shadows and marked words, looked at** (`interface.md`): seen by nobody, as `scenes/menu.toml` shows them.
 - [M] **A panel that blurs what is behind it** (`interface.md`, `color.md`): words over a bright scene ask for a dark plate. Left: how far the picture behind is blurred, in the working space, one copy for as many panels as can share it.
 - [M] **A panel drawn by a project's Slang** (`interface.md`, `materials.md`): dials, sweeps and what dissolves are pictures today. As materials of code are, with the panel's size, its own values and the time.
 - [M] **Letters on the screen for the rest** (`interface.md`, *Alphabets*): Arabic, Hebrew, Devanagari and Thai come only where a project names a font for them, and one that lacks some of a script's letters shows boxes; Chinese, Japanese and Korean have
