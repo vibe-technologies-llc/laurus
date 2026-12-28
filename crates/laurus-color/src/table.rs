@@ -7,6 +7,9 @@ use crate::{
 };
 
 const LEAST_LIGHT_A_TABLE_ENDS_AT: f64 = 1e-6;
+const MOST_CODE_OF_TEN_BITS: f32 = 1023.0;
+const BLACK_OF_VIDEO_IN_TEN_BITS: f32 = 64.0;
+const SPAN_OF_VIDEO_IN_TEN_BITS: f32 = 876.0;
 const D60_OF_THE_ACADEMY: Chromaticity = Chromaticity::at(0.32168, 0.33767);
 const AP1: Primaries = Primaries {
     red: Chromaticity::at(0.713, 0.293),
@@ -67,6 +70,7 @@ pub enum Runs {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GradingTable {
+    curve: Option<Box<GradingTable>>,
     runs: Runs,
     across: u32,
     reads: [[f32; 3]; 2],
@@ -131,6 +135,10 @@ impl Expects {
     }
 }
 
+pub fn full_of_video(code: f32) -> f32 {
+    (code * MOST_CODE_OF_TEN_BITS - BLACK_OF_VIDEO_IN_TEN_BITS) / SPAN_OF_VIDEO_IN_TEN_BITS
+}
+
 impl GradingTable {
     pub fn of(
         runs: Runs,
@@ -152,11 +160,26 @@ impl GradingTable {
         let is_whole = across >= 2 && wanted.is_some_and(|wanted| wanted as usize == nodes.len());
 
         (is_finite && spans_something && is_whole).then_some(Self {
+            curve: None,
             runs,
             across,
             reads: [from, up_to],
             nodes,
         })
+    }
+
+    pub fn after(self, curve: Self) -> Option<Self> {
+        let is_a_curve = curve.runs == Runs::AlongEachChannel && curve.curve.is_none();
+        let is_a_bare_cube = self.runs == Runs::ThroughACube && self.curve.is_none();
+
+        (is_a_curve && is_a_bare_cube).then(|| Self {
+            curve: Some(Box::new(curve)),
+            ..self
+        })
+    }
+
+    pub fn curve(&self) -> Option<&Self> {
+        self.curve.as_deref()
     }
 
     pub const fn runs(&self) -> Runs {
@@ -176,7 +199,8 @@ impl GradingTable {
     }
 
     pub fn laid_for(&self, expects: Expects) -> Option<Laid> {
-        let [least, most] = self
+        let read_first = self.curve().unwrap_or(self);
+        let [least, most] = read_first
             .reads
             .map(|code| code.map(|code| expects.decoded(f64::from(code))));
 
@@ -194,6 +218,7 @@ impl GradingTable {
     }
 
     pub fn gives(&self, code: [f64; 3]) -> [f64; 3] {
+        let code = self.curve().map_or(code, |curve| curve.gives(code));
         let [from, up_to] = self.reads.map(|side| side.map(f64::from));
         let last = f64::from(self.across - 1);
 
@@ -441,6 +466,93 @@ mod tests {
         assert!(GradingTable::of(runs, 2, WHOLE, vec![[f32::NAN; 3]; 8]).is_none());
         assert!(GradingTable::of(runs, 2, [[0.0; 3]; 2], vec![[0.0; 3]; 8]).is_none());
         assert!(GradingTable::of(runs, 2, WHOLE, vec![[0.5; 3]; 8]).is_some());
+    }
+
+    #[test]
+    fn a_curve_that_changes_nothing_before_a_cube_changes_nothing_of_it() {
+        let bent = |[red, green, blue]: [f32; 3]| [green, blue * 0.5, red];
+        let alone = cube(5, bent);
+        let after = cube(5, bent)
+            .after(curves(17, |code| [code; 3]))
+            .expect("a curve before a cube");
+
+        for expects in ALL {
+            for light in LIGHTS {
+                let [wanted, found] =
+                    [&alone, &after].map(|table| table.led(expects, light).expect("a matrix"));
+
+                assert!(close(found, wanted, 1e-6), "{expects:?} {light:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_a_curve_gives_is_what_the_cube_after_it_reads() {
+        let table = cube(2, |[red, green, blue]| [blue, red * 0.5, green])
+            .after(curves(3, |code| [code * code, code, 1.0 - code]))
+            .expect("a curve before a cube");
+
+        assert!(close(
+            table.gives([0.25, 0.25, 0.25]),
+            [0.75, 0.0625, 0.25],
+            1e-7
+        ));
+        assert!(close(table.gives([1.0, 0.5, 0.0]), [1.0, 0.5, 0.5], 1e-7));
+    }
+
+    #[test]
+    fn what_a_curve_gives_past_the_range_of_its_cube_is_held_to_it() {
+        let table = cube(2, |code| code)
+            .after(curves(2, |code| [code * 3.0 - 1.0; 3]))
+            .expect("a curve before a cube");
+
+        assert!(close(table.gives([0.0, 0.5, 1.0]), [0.0, 0.5, 1.0], 1e-7));
+    }
+
+    #[test]
+    fn light_is_held_to_the_range_of_the_curve_that_is_read_first() {
+        let wide = [[0.0; 3], [2.0; 3]];
+        let curve = GradingTable::of(Runs::AlongEachChannel, 2, wide, vec![[0.0; 3], [1.0; 3]])
+            .expect("a curve");
+        let table = cube(2, |code| code)
+            .after(curve)
+            .expect("a curve before a cube");
+
+        let laid = table.laid_for(Expects::AcesCct).expect("a matrix");
+
+        assert_eq!(laid.most, [Expects::AcesCct.decoded(2.0); 3]);
+    }
+
+    #[test]
+    fn only_a_curve_goes_before_a_cube_and_only_one() {
+        let curve = || curves(2, |code| [code; 3]);
+        let bare = || cube(2, |code| code);
+
+        let both = || bare().after(curve()).expect("a curve before a cube");
+
+        assert!(curve().after(curve()).is_none());
+        assert!(bare().after(bare()).is_none());
+        assert!(curve().after(bare()).is_none());
+        assert!(both().after(curve()).is_none());
+        assert!(bare().after(both()).is_none());
+    }
+
+    #[test]
+    fn a_table_that_changes_nothing_of_video_codes_changes_nothing_once_they_are_full() {
+        let range = [0.0, 1.0].map(|end| [super::full_of_video(end); 3]);
+        let nodes = cube(5, |code| code.map(super::full_of_video))
+            .nodes()
+            .to_vec();
+
+        let table = GradingTable::of(Runs::ThroughACube, 5, range, nodes).expect("a table");
+
+        for expects in ALL {
+            for light in LIGHTS {
+                let found = table.led(expects, light).expect("a matrix");
+
+                assert!(close(found, light, 1e-5), "{expects:?} {light:?} {found:?}");
+            }
+        }
     }
 
     #[test]

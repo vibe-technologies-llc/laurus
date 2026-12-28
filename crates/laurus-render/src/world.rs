@@ -1270,9 +1270,11 @@ impl Loader {
     }
 
     pub fn table(&mut self, id: TableId, table: &GradingTable, expects: Expects) -> Result<()> {
+        let after_them = table.curve().map_or(&[][..], GradingTable::nodes);
         let bytes: Vec<u8> = table
             .nodes()
             .iter()
+            .chain(after_them)
             .flatten()
             .flat_map(|number| number.to_ne_bytes())
             .collect();

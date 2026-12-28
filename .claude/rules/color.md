@@ -73,6 +73,8 @@ The last step, the only one that knows a display.
     zero saturation is not grey under a lamp.
   - Lift is in sRGB signal; gamma keeps the ends and goes straight past one; contrast scales by the brightest channel;
     warmth follows black bodies, white staying as bright.
+  - A `GradingTable` may hold a curve for each channel before its cube (`after`), kept exactly and never baked in: what it
+    gives is held to the cube's range, and light is held to the range of the curve. On the card its nodes follow the cube's.
   - **A table is sampled in the space the scene says** (`Expects`: sRGB, ACEScct AP1, LogC3 800); cubes tetrahedrally. The
     operator's contrast goes before and comes off after a finished-picture table. Light past its end is scaled down, led and
     back, what is below added, so an identity table changes nothing.

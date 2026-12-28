@@ -400,6 +400,42 @@ fn a_table_of_either_kind_is_laid_as_it_is_worked_out_whatever_it_expects() {
 }
 
 #[test]
+fn a_table_with_a_curve_before_its_cube_is_laid_as_it_is_worked_out() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = of_patches(&PATCHES);
+    let shaper = [[-0.25; 3], [1.25; 3]];
+    let nodes = (0..33)
+        .map(|step| {
+            let code = step as f32 / 32.0 * 1.5 - 0.25;
+
+            [
+                code * 0.8 + code * code * 0.2,
+                code,
+                code * 1.1 - code * code * 0.1,
+            ]
+        })
+        .collect();
+
+    let curve = GradingTable::of(Runs::AlongEachChannel, 33, shaper, nodes).expect("a curve");
+    let table = a_table(Runs::ThroughACube, 9, bent)
+        .after(curve)
+        .expect("a curve before a cube");
+
+    for expects in [Expects::FinishedPicture, Expects::AcesCct, Expects::LogC3] {
+        takes_in(&mut lit, ONE, &table, expects);
+
+        holds_to(&mut lit, led_by(ONE), |light| {
+            table.led(expects, light).expect("a matrix")
+        });
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
 fn two_tables_half_way_give_the_mean_of_what_each_gives() {
     if gpu_is_skipped() {
         return;

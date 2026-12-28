@@ -159,6 +159,20 @@ impl Laid {
             across: table.across(),
             ..shaders::LaidTable::ZEROED
         };
+        let shown = match table.curve() {
+            None => shown,
+
+            Some(first) => {
+                let [curve_from, curve_up_to] = first.reads();
+
+                shaders::LaidTable {
+                    curve_from,
+                    curve_up_to,
+                    curve_across: first.across(),
+                    ..shown
+                }
+            }
+        };
         let shown = match laid.curve {
             None => shown,
             Some(curve) => shaders::LaidTable {

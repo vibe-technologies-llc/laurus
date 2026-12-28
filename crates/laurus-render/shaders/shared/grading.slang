@@ -28,6 +28,9 @@ public struct LaidTable
     public uint runsThroughACube;
     public uint across;
     public uint at;
+    public float3 curveFrom;
+    public uint curveAcross;
+    public float3 curveUpTo;
 };
 
 public struct Grade
@@ -133,25 +136,53 @@ float3 nodeOf(LaidTable table, uint node, StructuredBuffer<uint> heap)
     return asfloat(uint3(heap[at], heap[at + 1], heap[at + 2]));
 }
 
+float3 alongEachChannel(
+    LaidTable table,
+    uint first,
+    uint3 low,
+    float3 part,
+    StructuredBuffer<uint> heap)
+{
+    float3 here = float3(
+        nodeOf(table, first + low.r, heap).r,
+        nodeOf(table, first + low.g, heap).g,
+        nodeOf(table, first + low.b, heap).b);
+    float3 next = float3(
+        nodeOf(table, first + low.r + 1, heap).r,
+        nodeOf(table, first + low.g + 1, heap).g,
+        nodeOf(table, first + low.b + 1, heap).b);
+
+    return lerp(here, next, part);
+}
+
+float3 alongOf(float3 code, float3 from, float3 upTo, uint across)
+{
+    return saturate((code - from) / (upTo - from)) * float(across - 1);
+}
+
+float3 curvedBy(LaidTable table, float3 code, StructuredBuffer<uint> heap)
+{
+    if (table.curveAcross == 0)
+    {
+        return code;
+    }
+
+    float3 along = alongOf(code, table.curveFrom, table.curveUpTo, table.curveAcross);
+    uint3 low = min(uint3(along), table.curveAcross - 2);
+    uint afterTheCube = table.across * table.across * table.across;
+
+    return alongEachChannel(table, afterTheCube, low, along - float3(low), heap);
+}
+
 float3 givenBy(LaidTable table, float3 code, StructuredBuffer<uint> heap)
 {
-    float3 share = saturate((code - table.from) / (table.upTo - table.from));
-    float3 along = share * float(table.across - 1);
+    float3 along = alongOf(curvedBy(table, code, heap), table.from, table.upTo, table.across);
     uint3 low = min(uint3(along), table.across - 2);
     float3 part = along - float3(low);
 
     if (table.runsThroughACube == 0)
     {
-        float3 here = float3(
-            nodeOf(table, low.r, heap).r,
-            nodeOf(table, low.g, heap).g,
-            nodeOf(table, low.b, heap).b);
-        float3 next = float3(
-            nodeOf(table, low.r + 1, heap).r,
-            nodeOf(table, low.g + 1, heap).g,
-            nodeOf(table, low.b + 1, heap).b);
-
-        return lerp(here, next, part);
+        return alongEachChannel(table, 0, low, part, heap);
     }
 
     uint3 steps = uint3(1, table.across, table.across * table.across);

@@ -317,9 +317,14 @@ A mesh with a hierarchy is read a page at a time, coarsest first (`streaming.md`
 
 ### Grading tables
 
-- `.cube` is ours (`cube.rs`, `grading_table`): curves to 65 536 or cube to 129, sizes checked before reading, only finite
-  half-float values; both sizes or unknown words refused with the line (`GarbledTable`, `Garbled`), since an ignored word might
-  change meaning. Read in place, not cooked (`color.md`).
+- `.cube` is ours (`cube.rs`, `grading_table`): curves to 65 536, a cube to 129, or curves before a cube, sizes checked before
+  reading, only finite half-float values; two sizes of one kind or unknown words refused with the line (`GarbledTable`,
+  `Garbled`), since an ignored word might change meaning. Read in place, not cooked (`color.md`).
+  - **With both**, the curve's rows come first however the sizes are ordered, `LUT_1D_INPUT_RANGE` and
+    `LUT_3D_INPUT_RANGE` are each their own, and `DOMAIN_MIN`/`DOMAIN_MAX` are the curve's.
+  - **Video's range** (`LUT_IN_VIDEO_RANGE`, `LUT_OUT_VIDEO_RANGE`, alone on a line) is undone while reading
+    (`full_of_video`, 10-bit codes 64 to 940), IN on the range read first and OUT on the nodes of the last stage, so
+    nothing downstream knows of it.
 
 ### Lamps as they were measured
 

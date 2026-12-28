@@ -23,6 +23,6 @@ pub use crate::{
     matrix::Matrix,
     primaries::{Chromaticity, Primaries},
     space::{ColoursIn, Pieces, Space, Taken, Tone},
-    table::{Expects, GradingTable, Laid, LogCurve, Runs},
+    table::{Expects, GradingTable, Laid, LogCurve, Runs, full_of_video},
     transfer::Transfer,
 };
