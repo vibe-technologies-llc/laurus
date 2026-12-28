@@ -92,6 +92,25 @@ impl PrefabDrafts {
         Ok(())
     }
 
+    pub fn reads_anew(
+        &mut self,
+        path: &Path,
+        prefabs: &PrefabFiles,
+        registry: &Registry,
+    ) -> Result<Option<Arc<Scene>>> {
+        let Some(held) = self.held.get_mut(path).filter(|held| !held.is_changed()) else {
+            return Ok(None);
+        };
+
+        let says = Arc::new(read(path, prefabs, registry)?);
+
+        held.now = Arc::clone(&says);
+        held.saved = Arc::clone(&says);
+        held.on_disk = what_is_at(path);
+
+        Ok(Some(says))
+    }
+
     pub fn left<'a>(
         &self,
         left: impl IntoIterator<Item = &'a Drafted<String>>,

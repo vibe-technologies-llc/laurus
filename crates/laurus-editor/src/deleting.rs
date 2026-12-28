@@ -413,6 +413,7 @@ impl Bench {
     fn moves_again(&mut self, shift: &Shift) {
         if self.moves_the_files(&shift.moved) {
             self.writes_the_texts(shift.texts.clone());
+            self.follows_the_texts(&shift.texts);
         }
     }
 
@@ -422,6 +423,17 @@ impl Bench {
         let [from, to] = shift.moved.clone();
 
         self.moves_the_files(&[to, from]);
+        self.follows_the_texts(&shift.texts);
+    }
+
+    fn follows_the_texts(&mut self, texts: &[Rewritten]) {
+        let written: Vec<_> = texts.iter().map(|text| text.path.clone()).collect();
+
+        if let Some(document) = &mut self.document {
+            let followed = document.follows_what_was_written(&written);
+
+            self.tried(followed);
+        }
     }
 
     fn moves_the_files(&mut self, moved: &Moved) -> bool {

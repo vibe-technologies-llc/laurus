@@ -14,9 +14,9 @@ use laurus_color::ImageDescription;
 use laurus_git::{Id as CommitId, Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    CodeDrafts, Folders, Opened, PrefabFiles, Said, Sample, SceneAtHand, SharedValues, SoundGroups,
-    Stage, Template, Volumes, Where, drafts_by_nodes, facing_out, holds_whole, is_made_over_a_game,
-    material_among, settings::NetworkChosen, who_names_a_clip,
+    ClipSayings, CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues,
+    SoundGroups, Stage, Template, Volumes, Where, drafts_by_nodes, facing_out, holds_whole,
+    is_made_over_a_game, material_among, settings::NetworkChosen, who_names_a_clip,
 };
 use laurus_scene::{
     CopiedPart, Decal, Flat, Id, MOST_FILES, Material, MaterialFile, Model, Parts, Piece, Place,
@@ -756,9 +756,9 @@ impl Bench {
         shelves.moving(name, into, document, &by)
     }
 
-    pub(crate) fn who_names_this_clip(&self, clip_file: &Path, was: &str) -> Result<Vec<Said>> {
+    pub(crate) fn who_names_this_clip(&self, clip_file: &Path, was: &str) -> Result<ClipSayings> {
         let Some(document) = &self.document else {
-            return Ok(Vec::new());
+            return Ok(ClipSayings::default());
         };
         let at_hand = SceneAtHand {
             path: document.path(),
@@ -784,7 +784,15 @@ impl Bench {
         let shelves = self.shelves()?;
         let document = self.document.as_ref().ok_or(Refused::NoScene)?;
 
-        shelves.renaming_a_clip(name, anew, document, |clip_file, was| {
+        let unsaved = self
+            .scripts
+            .tabs
+            .iter()
+            .filter(|tab| tab.is_unsaved())
+            .map(|tab| (tab.path.clone(), tab.text.clone()))
+            .collect();
+
+        shelves.renaming_a_clip(name, anew, (document, &unsaved), |clip_file, was| {
             self.who_names_this_clip(clip_file, was)
         })
     }

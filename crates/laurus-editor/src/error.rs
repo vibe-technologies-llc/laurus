@@ -568,6 +568,12 @@ pub enum Error {
     },
     #[error("{} is {bytes} bytes, more than a script may be", path.display())]
     ScriptTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the new name could not be written into {}", path.display())]
+    SavingAScene {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("the script could not be saved as {}", path.display())]
     SavingAScript {
         path: PathBuf,

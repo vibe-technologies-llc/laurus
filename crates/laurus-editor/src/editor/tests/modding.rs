@@ -7,13 +7,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{Heights, Pack, files as asset_files};
+use laurus_asset::{Heights, Pack, Plain, files as asset_files};
 use laurus_fuzz::Scratch;
 use laurus_runtime::{
     Folders, Game, GameToMod, Opened, PrefabFiles, Scenario, exported, lets_go_of_the_game,
     manifest_of,
 };
-use laurus_scene::{Known, Lamp, MaterialFile, Value};
+use laurus_scene::{Known, Lamp, MadeClip, MaterialFile, Value};
 use tracing::Level;
 
 use super::{Driven, SCENE, id};
@@ -791,6 +791,57 @@ fn a_move_is_refused_where_only_the_game_under_a_mod_imports_the_text() {
     everything_in(&game_folder, &mut after);
 
     assert_eq!(after, as_it_was);
+
+    lets_go_of_the_game(&camp);
+}
+
+#[test]
+fn a_clip_is_not_renamed_under_a_mod_where_the_game_alone_would_have_to_be_written() {
+    let mut modding = Modding::begun();
+
+    let camp = modding.camp();
+
+    written(
+        &camp,
+        &[(
+            "figure.clips/wave.toml",
+            &MadeClip::from_nothing(1.0).written(),
+        )],
+    );
+    fs::write(camp.join("figure.glb"), Plain::Figure.as_glb()).expect("a model");
+    modding.opens("hut.toml");
+
+    modding.document().edit("wave", None, |editing| {
+        let stove = editing.entity(&id("stove")).expect("a stove");
+
+        for (part, field, held) in [("model", "file", "figure.glb"), ("motion", "clip", "wave")] {
+            let mut table = toml::Table::new();
+
+            table.insert(field.to_owned(), toml::Value::String(held.to_owned()));
+            stove.parts.insert(part.to_owned(), table);
+        }
+    });
+    modding.saves();
+    modding.opens("first.toml");
+    modding.editor.bench.files = Files::within(&[&camp]);
+
+    let as_it_was = modding.what_is_of_the_game();
+    let refused = modding
+        .editor
+        .bench
+        .would_rename_a_clip("figure.clips/wave.toml", "hail")
+        .err();
+
+    assert_eq!(refused, Some(Refused::OfTheGame("hut.toml".to_owned())));
+
+    modding
+        .editor
+        .bench
+        .renames_a_clip_file("figure.clips/wave.toml", "hail");
+
+    assert!(camp.join("figure.clips/wave.toml").is_file());
+    assert!(!camp.join("figure.clips/hail.toml").exists());
+    assert_eq!(modding.what_is_of_the_game(), as_it_was);
 
     lets_go_of_the_game(&camp);
 }

@@ -1128,6 +1128,40 @@ impl Document {
             .try_for_each(|drafted| self.own.casts.takes_in(&drafted.stands))
     }
 
+    pub fn follows_what_was_written(&mut self, written: &[PathBuf]) -> Result<Option<Scene>> {
+        let files: BTreeSet<String> = written
+            .iter()
+            .flat_map(|path| self.prefabs.named_at(path))
+            .collect();
+        let mut prefabs = self.prefabs.clone();
+
+        for path in written {
+            if let Some(says) =
+                self.prefab_drafts
+                    .reads_anew(path, &self.prefabs, &self.registry)?
+            {
+                prefabs.says_instead(path, &says, false);
+            }
+        }
+
+        if files.is_empty() {
+            return Ok(None);
+        }
+
+        let mut prefabs = prefabs.without(&files);
+
+        let scene = prefabs
+            .unfolded_anew(&self.scene, &self.prefabs, &self.registry)
+            .map_err(|source| Error::Runtime {
+                source: Box::new(source),
+            })?;
+
+        self.prefabs = prefabs;
+        self.touched.all = self.revision + 1;
+
+        Ok(Some(scene))
+    }
+
     pub fn names_anew(&mut self, moving: &Moving) {
         let Moving {
             moved,
@@ -1150,6 +1184,23 @@ impl Document {
                 );
             }
         }
+
+        let written: Vec<PathBuf> = texts.iter().map(|text| text.path.clone()).collect();
+        let laid_out_anew = self
+            .follows_what_was_written(&written)
+            .unwrap_or_else(|error| {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "what was written could not be followed"
+                );
+
+                None
+            });
+        let stays_as_saved = !self.is_unsaved()
+            && laid_out_anew.is_some()
+            && names.is_empty()
+            && respelled.is_empty()
+            && clips.is_empty();
 
         let anew = |file: &str| names.get(file).cloned();
         let names_it = |parts: &Parts| replaces_in(&mut parts.clone(), &anew) > 0;
@@ -1177,6 +1228,12 @@ impl Document {
                 replaces_in(editing.whole(), &anew);
             }
 
+            for (id, written) in laid_out_anew.into_iter().flat_map(|scene| scene.entities) {
+                if editing.scene.entities.get(&id) != Some(&written) {
+                    editing.put(&id, written);
+                }
+            }
+
             editing.respell(respelled);
 
             for Reclipped { file, clip, .. } in clips {
@@ -1201,6 +1258,10 @@ impl Document {
         });
 
         self.files_are_called(called);
+
+        if stays_as_saved {
+            self.saved = self.now();
+        }
     }
 
     fn files_are_called<'a>(&mut self, called: impl IntoIterator<Item = &'a [Stands; 2]>) {

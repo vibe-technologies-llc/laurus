@@ -8,7 +8,7 @@ use std::{
 use bevy_ecs::world::World;
 use laurus_asset::{Library, clips_of, files, rig_once_cooked};
 use laurus_interface::Sees;
-use laurus_scene::{Amiss, Id, Kind, Known, Parts, Scene, Written};
+use laurus_scene::{Amiss, Id, Keyed, Keys, Kind, Known, Parts, Scene, Written};
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use toml::{Table, Value};
@@ -32,6 +32,9 @@ const MOTION: &str = "motion";
 const CLIPS_OF: &str = "clips_of";
 const ACT: &str = "act";
 const OF: &str = "of";
+const LANE: &str = "lane";
+const SETS: &str = "sets";
+const KEYS: &str = "keys";
 const CLIP: &str = "clip";
 const KNOWN_AS: &str = "known_as";
 const NAMES: &str = "names";
@@ -493,7 +496,7 @@ impl<'a> Around<'a> {
         of_a_figure().unwrap_or_default()
     }
 
-    fn naming_the_clip(&self, path: &Path, (clip_file, clip): (&Path, &str)) -> Vec<Said> {
+    fn naming_the_clip(&self, path: &Path, (clip_file, clip): (&Path, &str)) -> Vec<(Said, bool)> {
         let lies_at = |path: &Path| path::absolute(path).ok();
         let wanted = lies_at(clip_file);
         let is_on_disk = files::is_file(clip_file);
@@ -522,30 +525,15 @@ impl<'a> Around<'a> {
             return Vec::new();
         }
 
-        let names_it =
-            |held: &str| held == clip || held.split(BETWEEN_CLIPS).any(|one| one.trim() == clip);
-
         self.scene
             .entities
             .iter()
             .flat_map(|(id, written)| {
-                NAME_A_CLIP
+                self.sayings_of_a_clip(id, &written.parts, clip)
                     .into_iter()
-                    .filter_map(move |(part, field)| {
-                        let held = text(&written.parts, (part, field))?;
-
-                        Some((id, part, field, held))
-                    })
-                    .collect::<Vec<_>>()
+                    .map(move |saying| (id, saying))
             })
-            .filter(|(.., held)| names_it(held))
-            .filter_map(|(id, part, field, held)| {
-                let parts = &self.scene.entities.get(id)?.parts;
-                let plays = if part == ACT {
-                    self.found(Some(id), text(parts, (ACT, OF))?)?
-                } else {
-                    id.clone()
-                };
+            .filter_map(|(id, (part, field, held, plays))| {
                 let figure = self.figure_at_or_above(&plays)?;
 
                 let models = [
@@ -553,21 +541,77 @@ impl<'a> Around<'a> {
                     text(&figure.parts, (MOTION, CLIPS_OF)),
                 ];
 
-                if !models.into_iter().flatten().any(&mut takes_it_from) {
+                let is_this_one = models.into_iter().flatten().any(&mut takes_it_from);
+                let is_another = !is_this_one
+                    && self
+                        .clips_known_to(&plays)
+                        .is_some_and(|(_, clips, _)| clips.contains(clip));
+
+                if !is_this_one && !is_another {
                     return None;
                 }
 
                 let (file, entity) = self.written_in(path, (id, part, field))?;
 
-                Some(Said {
+                let said = Said {
                     file,
                     entity: Some(entity),
                     part: part.to_owned(),
                     field: field.to_owned(),
                     is: held.to_owned(),
-                })
+                };
+
+                Some((said, is_this_one))
             })
             .collect()
+    }
+
+    fn sayings_of_a_clip(
+        &self,
+        id: &Id,
+        parts: &'a Parts,
+        clip: &str,
+    ) -> Vec<(&'a str, &'a str, &'a str, Id)> {
+        let names_it =
+            |held: &str| held == clip || held.split(BETWEEN_CLIPS).any(|one| one.trim() == clip);
+        let played_by = |part: &str, on: &Id| {
+            if part == ACT {
+                let parts = &self.scene.entities.get(on)?.parts;
+
+                self.found(Some(on), text(parts, (ACT, OF))?)
+            } else {
+                Some(on.clone())
+            }
+        };
+
+        let of_fields = NAME_A_CLIP.into_iter().filter_map(|(part, field)| {
+            let held = text(parts, (part, field)).filter(|held| names_it(held))?;
+
+            Some((part, field, held, played_by(part, id)?))
+        });
+        let of_a_lane = || {
+            let (part, field) = text(parts, (LANE, SETS))?.split_once('.')?;
+
+            if !NAME_A_CLIP.contains(&(part, field)) {
+                return None;
+            }
+
+            let held = text(parts, (LANE, KEYS))?;
+            let is_keyed = Keys::read(held)
+                .ok()?
+                .iter()
+                .any(|key| matches!(&key.is, Keyed::Text(said) if names_it(said)));
+
+            if !is_keyed {
+                return None;
+            }
+
+            let on = self.found(Some(id), text(parts, (LANE, OF))?)?;
+
+            Some((LANE, KEYS, held, played_by(part, &on)?))
+        };
+
+        of_fields.chain(of_a_lane()).collect()
     }
 
     fn naming_the_part(
@@ -733,7 +777,7 @@ pub fn naming_the_clip_in(
     (path, laid_out): (&Path, &Scene),
     clips: &ClipsOfModels<'_>,
     clip: (&Path, &str),
-) -> Vec<Said> {
+) -> Vec<(Said, bool)> {
     let roots = Roots::of(path, over.opened, over.sources);
     let prefabs = PrefabFiles::within(roots.clone());
 

@@ -820,19 +820,32 @@ pub struct SceneAtHand<'a> {
     pub laid_out: &'a Scene,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClipSayings {
+    pub said: Vec<Said>,
+    pub of_another_too: BTreeSet<Said>,
+}
+
 pub fn who_names_a_clip(
     at_hand: SceneAtHand<'_>,
     (folders, registry): (&Folders, &Registry),
     (clip_file, clip): (&Path, &str),
-) -> Result<Vec<Said>> {
+) -> Result<ClipSayings> {
     let only_at_hand = !files::is_file(clip_file);
 
-    who_names(
+    let found = who_names(
         at_hand,
         (folders, registry),
         only_at_hand,
         |over, around, clips| naming_the_clip_in(over, around, clips, (clip_file, clip)),
-    )
+    )?;
+    let (this_one, another): (Vec<_>, Vec<_>) =
+        found.into_iter().partition(|(_, is_this)| *is_this);
+
+    Ok(ClipSayings {
+        said: this_one.into_iter().map(|(said, _)| said).collect(),
+        of_another_too: another.into_iter().map(|(said, _)| said).collect(),
+    })
 }
 
 pub fn who_names_a_part(
@@ -908,12 +921,12 @@ pub fn asks_what_is_heard(
     }
 }
 
-fn who_names(
+fn who_names<T: Ord>(
     at_hand: SceneAtHand<'_>,
     (folders, registry): (&Folders, &Registry),
     only_at_hand: bool,
-    naming: impl Fn(&Over<'_>, (&Path, &Scene), &ClipsOfModels<'_>) -> Vec<Said>,
-) -> Result<Vec<Said>> {
+    naming: impl Fn(&Over<'_>, (&Path, &Scene), &ClipsOfModels<'_>) -> Vec<T>,
+) -> Result<Vec<T>> {
     let path = path::absolute(at_hand.path).unwrap_or_else(|_| at_hand.path.to_owned());
     let opened = Opened::around(&path);
     let folder = match &opened {
@@ -958,7 +971,7 @@ fn who_names(
         registry,
         scenes,
     };
-    let mut said: BTreeSet<Said> = naming(&over, (&path, at_hand.laid_out), &clips)
+    let mut said: BTreeSet<T> = naming(&over, (&path, at_hand.laid_out), &clips)
         .into_iter()
         .collect();
 

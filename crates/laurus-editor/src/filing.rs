@@ -8,12 +8,13 @@ use std::{
 
 use laurus_asset::{BROUGHT, Rules, files, write_whole};
 use laurus_runtime::{
-    FieldOfAFile, Lane, NamedPart, Roots, Said, Spelt, brought_in_by, files_named_in,
+    ClipSayings, FieldOfAFile, Lane, NamedPart, Roots, Said, Spelt, brought_in_by, files_named_in,
     is_made_over_a_game, names_a_file, read_a_made_clip,
 };
 use laurus_scene::{
-    AnyOf, Began, CastFile, EffectFile, Id, Key, Keyed, Keys, MadeClip, Part, Parts, StoryFile,
-    Wears, altered_by, folder_of_the_clips_of, may_name_a_clip, name_of_a_made_clip,
+    AnyOf, Began, CastFile, EffectFile, Id, Key, Keyed, Keys, MadeClip, Part, Parts, Registry,
+    Scene, StoryFile, Wears, altered_by, folder_of_the_clips_of, may_name_a_clip,
+    name_of_a_made_clip,
 };
 use toml::{Table, Value};
 
@@ -24,6 +25,7 @@ use crate::{
     figuring::is_a_figure,
     files::{Kind, relative},
     over_a_game::{is_a_folder_there, is_of_the_game_alone, is_there, writes_text},
+    respelling::{anew_value, may_say, respelt_in_text},
 };
 
 const MOST_BYTES_LOOKED_THROUGH: u64 = 8 << 20;
@@ -42,7 +44,7 @@ const SLANG: &str = "slang";
 const PNG: &str = "png";
 const GLB: &str = "glb";
 const FIGURE: &str = "figure";
-const BETWEEN_CLIPS: char = ',';
+pub const BETWEEN_CLIPS: char = ',';
 const KEYS: &str = "keys";
 const SETS: &str = "sets";
 
@@ -181,46 +183,47 @@ fn moved_to(path: &Path, [from, to]: &Moved) -> Option<PathBuf> {
 pub fn respell_a_clip(
     folder: &Path,
     document: &Document,
-    said: Vec<Said>,
-    [was, anew]: [&str; 2],
+    said: ClipSayings,
+    names: [&str; 2],
 ) -> std::result::Result<Vec<Respelled>, Refused> {
-    let folder = absolute(folder);
-    let opened = absolute(document.path());
+    let opened = relative(&absolute(folder), &absolute(document.path()));
 
-    let opened = relative(&folder, &opened);
+    means_one_clip_each(&said)?;
 
-    said.into_iter()
-        .map(|said| {
-            let entity = said
-                .entity
-                .filter(|_| Some(&said.file) == opened.as_ref())
-                .ok_or_else(|| Refused::NamedBy(said.file.clone()))?;
-
-            Ok(Respelled {
-                entity,
-                value: respelled(&said.is, [was, anew]),
-                part: said.part,
-                field: said.field,
-            })
-        })
+    said.said
+        .into_iter()
+        .map(|said| respelled_in_the_document(said, opened.as_ref(), names))
         .collect()
 }
 
-fn respelled(held: &str, [was, anew]: [&str; 2]) -> String {
-    if held == was {
-        return anew.to_owned();
+fn means_one_clip_each(said: &ClipSayings) -> std::result::Result<(), Refused> {
+    match said
+        .said
+        .iter()
+        .find(|one| said.of_another_too.contains(one))
+    {
+        Some(shared) => Err(Refused::NamedBy(shared.file.clone())),
+        None => Ok(()),
     }
+}
 
-    held.split(BETWEEN_CLIPS)
-        .map(|one| {
-            if one.trim() == was {
-                one.replacen(was, anew, 1)
-            } else {
-                one.to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(&BETWEEN_CLIPS.to_string())
+fn respelled_in_the_document(
+    said: Said,
+    opened: Option<&String>,
+    names: [&str; 2],
+) -> std::result::Result<Respelled, Refused> {
+    let entity = said
+        .entity
+        .clone()
+        .filter(|_| Some(&said.file) == opened)
+        .ok_or_else(|| Refused::NamedBy(said.file.clone()))?;
+
+    Ok(Respelled {
+        entity,
+        value: anew_value(&said, names),
+        part: said.part,
+        field: said.field,
+    })
 }
 
 fn quoted_in(text: &str) -> Vec<&str> {
@@ -760,8 +763,8 @@ impl Shelves {
         &self,
         name: &str,
         anew: &str,
-        document: &Document,
-        said: impl FnOnce(&Path, &str) -> Result<Vec<Said>>,
+        (document, unsaved): (&Document, &BTreeMap<PathBuf, String>),
+        said: impl FnOnce(&Path, &str) -> Result<ClipSayings>,
     ) -> std::result::Result<Moving, Refused> {
         let not_here = || Refused::NotInTheProject(name.to_owned());
         let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
@@ -803,7 +806,20 @@ impl Shelves {
         }
 
         let said = said(&from, &was).map_err(|_| not_here())?;
-        let respelled = respell_a_clip(&self.project, document, said, [&was, anew])?;
+
+        means_one_clip_each(&said)?;
+
+        let opened = relative(&self.project, &absolute(document.path()));
+        let (in_the_document, elsewhere): (Vec<_>, Vec<_>) = said
+            .said
+            .into_iter()
+            .partition(|said| Some(&said.file) == opened.as_ref());
+
+        let respelled = in_the_document
+            .into_iter()
+            .map(|said| respelled_in_the_document(said, opened.as_ref(), [&was, anew]))
+            .collect::<std::result::Result<_, _>>()?;
+        let texts = self.clips_respelt_elsewhere(document, unsaved, &elsewhere, [&was, anew])?;
 
         Ok(Moving {
             moved: [from, to],
@@ -815,8 +831,65 @@ impl Shelves {
             called: Vec::new(),
             respelled,
             clips: Vec::new(),
-            texts: Vec::new(),
+            texts,
         })
+    }
+
+    fn clips_respelt_elsewhere(
+        &self,
+        document: &Document,
+        unsaved: &BTreeMap<PathBuf, String>,
+        said: &[Said],
+        [was, anew]: [&str; 2],
+    ) -> std::result::Result<Vec<Rewritten>, Refused> {
+        let not_saved = |path: &Path| Refused::HasChangesNotSaved(self.name_in_the_project(path));
+        let changed: Vec<(PathBuf, String)> = document
+            .changed_prefabs()
+            .into_iter()
+            .map(|drafted| (absolute(&drafted.stands.path), drafted.says))
+            .collect();
+
+        for (path, says) in &changed {
+            if may_say_the_clip(says, document.registry(), was) {
+                return Err(not_saved(path));
+            }
+        }
+
+        let mut by_file: BTreeMap<&str, Vec<&Said>> = BTreeMap::new();
+
+        for one in said {
+            by_file.entry(&one.file).or_default().push(one);
+        }
+
+        by_file
+            .into_iter()
+            .map(|(file, said)| {
+                let path = absolute(&self.project.join(file));
+                let named_by = || Refused::NamedBy(file.to_owned());
+
+                if is_of_the_game_alone(&path) {
+                    return Err(Refused::OfTheGame(file.to_owned()));
+                }
+
+                let is_open = unsaved.keys().any(|open| absolute(open) == path);
+                let is_drafted = changed.iter().any(|(drafted, _)| *drafted == path);
+
+                if is_open || is_drafted {
+                    return Err(not_saved(&path));
+                }
+
+                let was_written = text_of(&path).ok_or_else(named_by)?;
+                let is_written =
+                    respelt_in_text(&was_written, document.registry(), &said, [was, anew])
+                        .ok_or_else(named_by)?;
+
+                Ok(Rewritten {
+                    path,
+                    was: Held::Text(was_written),
+                    is: Held::Text(is_written),
+                })
+            })
+            .collect()
     }
 
     fn texts_named_anew(
@@ -1331,6 +1404,19 @@ fn load_rules<'a>(
     entries.get_mut(path)
 }
 
+fn may_say_the_clip(prefab: &str, registry: &Registry, clip: &str) -> bool {
+    let Ok(prefab) = Scene::read(prefab, registry) else {
+        return true;
+    };
+
+    prefab
+        .entities
+        .values()
+        .flat_map(|written| written.parts.values())
+        .flat_map(|table| table.values().filter_map(Value::as_str))
+        .any(|held| may_say(held, clip))
+}
+
 fn text_of(path: &Path) -> Option<String> {
     if files::bytes_of(path).ok()? > MOST_BYTES_LOOKED_THROUGH {
         return None;
@@ -1412,7 +1498,12 @@ fn puts_in_place(path: &Path, held: &Held) -> Result<()> {
 
 fn writes_a_text(path: &Path, text: &str) -> Result<()> {
     writes_text(path, text, |source| {
-        if path.file_name() == Some(OsStr::new(BROUGHT)) {
+        if Scene::is_one(text) {
+            Error::SavingAScene {
+                path: path.to_owned(),
+                source,
+            }
+        } else if path.file_name() == Some(OsStr::new(BROUGHT)) {
             Error::SavingRules {
                 path: path.to_owned(),
                 source,

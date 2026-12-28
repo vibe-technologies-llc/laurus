@@ -1,3 +1,5 @@
+mod elsewhere;
+
 use std::{fs, sync::Arc};
 
 use laurus_asset::Plain;
@@ -195,7 +197,7 @@ fn a_clip_renamed_is_named_so_by_the_scene_that_names_it_and_the_scripts_are_tol
 }
 
 #[test]
-fn a_clip_is_not_renamed_to_what_cannot_be_or_where_another_scene_names_it() {
+fn a_clip_is_not_renamed_to_what_cannot_be_and_another_scene_naming_it_does_not_refuse() {
     let [clip, script] = waving();
 
     let followed = Followed::set_up(&[clip.clone(), script]);
@@ -218,10 +220,7 @@ fn a_clip_is_not_renamed_to_what_cannot_be_or_where_another_scene_names_it() {
         .would_rename_a_clip("figure.clips/wave.toml", "hail")
         .err();
 
-    assert_eq!(
-        named_elsewhere,
-        Some(Refused::NamedBy("elsewhere.toml".to_owned()))
-    );
+    assert_eq!(named_elsewhere, None);
 }
 
 #[test]
@@ -411,11 +410,9 @@ fn renaming_a_clip_in_the_pane_is_refused_where_another_scene_names_it_or_the_na
             .map(|opened| opened.clip.as_str()),
         Some("wave")
     );
-    assert!(
-        elsewhere
-            .warned()
-            .contains(&Refused::NamedBy("elsewhere.toml".to_owned()).to_string())
-    );
+    assert!(elsewhere.warned().contains(
+        &Refused::NamedWhereTheFilesPaneFollows("elsewhere.toml".to_owned()).to_string()
+    ));
     assert!(
         elsewhere
             .bench

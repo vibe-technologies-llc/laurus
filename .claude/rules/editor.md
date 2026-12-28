@@ -410,9 +410,15 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
 - **The made clips of a `.clips` folder are files of their own kind** (`Kind::Clip`): opened in the Clips pane on a model of
   the scene that has them, or said why not, and renamed, never moved apart from their model. A rename is one deed over the
-  file and every field `uses` finds saying the clip (`who_names_a_clip`); it is refused, as a move is, where another scene or a
-  prefab says it, and scripts that quote the name are told with file and line and left as they are. Where the model has a clip
-  of the name, the row says so and what says the name follows all the same.
+  file and every saying of the clip `uses` finds (`who_names_a_clip`), lanes' keys among them; scripts that quote the name are
+  told with file and line and left as they are. Where the model has a clip of the name, the row says so and what says the name
+  follows all the same.
+- **A saying is respelt in the file that writes it.** The open scene's follows in the document; another scene's or a prefab's is
+  written on disk in the same deed (`Rewritten`), only the value changed in its text (`respelt_in_text`) and the whole read back
+  before it is trusted, so comments, order and spacing stay. A prefab the open scene stands is read anew after the write, undo
+  and redo (`follows_what_was_written`). Nothing is renamed where a saying cannot be placed for certain or also means another
+  model's clip of the name (`NamedBy`), where a file to write lies in the game alone under a mod (`OfTheGame`), or is open with
+  changes not saved, or a changed prefab says the name (`HasChangesNotSaved`).
 - A TOML file that says something, is nothing of ours and no scene is a table of data (`Kind::Data`): listed, never placed, not opened.
   A table of words is listed as `Kind::Words`, never placed either.
 - **Scripts, tables of words and casts are made where materials are** (`Begun`, `making_files.rs`): named first, written whole,

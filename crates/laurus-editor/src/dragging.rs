@@ -77,6 +77,7 @@ pub enum Refused {
     NameIsTaken(String),
     IsOpen,
     NamedBy(String),
+    NamedWhereTheFilesPaneFollows(String),
     ImportedBy(String),
     PlacedHere,
     LeavesItsPictures,
@@ -237,6 +238,11 @@ impl fmt::Display for Refused {
             Self::NameIsTaken(file) => write!(formatter, "{file} is there already"),
             Self::IsOpen => write!(formatter, "It is open"),
             Self::NamedBy(file) => write!(formatter, "{file} names it and would lose it"),
+
+            Self::NamedWhereTheFilesPaneFollows(file) => write!(
+                formatter,
+                "{file} names it; renaming it in the Files pane follows it there"
+            ),
 
             Self::ImportedBy(file) => {
                 write!(

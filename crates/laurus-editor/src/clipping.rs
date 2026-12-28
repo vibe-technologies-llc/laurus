@@ -486,6 +486,14 @@ impl Bench {
         let respelled = match respell_a_clip(folder, document, said, [&opened.clip, name]) {
             Ok(respelled) => respelled,
 
+            Err(Refused::NamedBy(file)) => {
+                let refused = Refused::NamedWhereTheFilesPaneFollows(file);
+
+                self.messages.say(Level::WARN, refused.to_string());
+
+                return;
+            }
+
             Err(refused) => {
                 self.messages.say(Level::WARN, refused.to_string());
 
