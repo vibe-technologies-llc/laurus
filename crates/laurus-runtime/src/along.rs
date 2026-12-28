@@ -1,6 +1,7 @@
 pub mod ahead;
 mod bringing;
 pub mod grounds;
+mod planning;
 mod rows;
 mod stocks;
 
@@ -21,8 +22,8 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{
-    Abreast, Blockout, DrawnAlong, Draws, Ground, Knot, Library, Lies, MOST_IN_A_ROW, Moulded,
-    Outline, SkinAlong, Spacing, Stock, Stood, TrackAlong, Wanted, WayAlong, ends_along, row_along,
+    Abreast, Blockout, DrawnAlong, Draws, Knot, Library, Lies, MOST_IN_A_ROW, Moulded, Outline,
+    SkinAlong, Spacing, Stock, Stood, TrackAlong, Wanted, WayAlong, ends_along, row_along,
 };
 use laurus_core::{MOST_POINTS, span};
 use laurus_physics::{Body, Cast, Form, Grows, LaidForm, Soft, Solid, Thicket, Walker};
@@ -37,6 +38,7 @@ use crate::{
     along::{
         bringing::{Bringer, Brought, Loaded, Name, Need, Wanted as WantedPart, drafted},
         grounds::{Grounds, LiesOn, lands_in},
+        planning::{Behind, Planning, Plans, Sent, Wish, planned_off_the_frame},
         rows::{Chunk, InARow, Together},
         stocks::{StockKey, Stocked},
     },
@@ -162,9 +164,10 @@ struct ShownAs {
 }
 
 struct Held {
-    asked: Asked,
-    lies_on: LiesOn,
+    called: String,
+    laid: Wish,
     plan: Plan,
+    behind: Option<Behind>,
     since_it_changed: Duration,
     parts: BTreeMap<Name, Made>,
     near: Vec<usize>,
@@ -233,6 +236,8 @@ pub struct Along {
     wanted: Wanted,
     held: BTreeMap<Entity, Held>,
     coming: Option<Coming>,
+    planning: Option<Planning>,
+    plans_sent: u64,
     changes: u64,
     frames: u32,
     lacks_a_form: bool,
@@ -587,7 +592,17 @@ impl Asked {
         [least - beyond, most + beyond]
     }
 
-    fn planned(&self, standing: &Standing, grounds: &Grounds<'_>) -> Plan {
+    fn without_its_stock(&self) -> Self {
+        let mut asked = self.clone();
+
+        if let Some(of) = &mut asked.moulding {
+            of.stock = None;
+        }
+
+        asked
+    }
+
+    fn planned(&self, under: impl Fn(DVec3) -> Option<DVec3> + Copy) -> Plan {
         let _plans = span("lay things along a curve");
 
         if self.knots.len() > MOST_POINTS {
@@ -597,8 +612,6 @@ impl Asked {
                 "a curve goes through more points than it may; the last are left out"
             );
         }
-
-        let under = |local: DVec3| grounds.under(standing, local);
 
         let row = self
             .row
@@ -750,11 +763,12 @@ impl Felt {
 }
 
 impl Held {
-    fn of(asked: Asked, lies_on: LiesOn, plan: Plan) -> Self {
-        Self {
-            asked,
-            lies_on,
+    fn of(called: String, laid: Wish, plan: Plan) -> Self {
+        let held = Self {
+            called,
+            laid,
             plan,
+            behind: None,
             since_it_changed: Duration::MAX,
             parts: BTreeMap::new(),
             near: Vec::new(),
@@ -763,13 +777,29 @@ impl Held {
             pieces: BTreeMap::new(),
             felt: None,
             given_up: BTreeSet::new(),
+        };
+
+        held.says_what_is_left_out();
+
+        held
+    }
+
+    fn says_what_is_left_out(&self) {
+        if self.plan.left_out > 0 {
+            tracing::warn!(
+                entity = self.called,
+                left_out = self.plan.left_out,
+                most = laurus_asset::MOST_TRIANGLES_MOULDED,
+                "a model bent along a curve is longer than so many triangles make; the rest is not laid"
+            );
         }
     }
 
     fn material(&self) -> &str {
-        let of_the_profile = || Some(self.asked.profile.as_ref()?.material.as_str());
+        let of_the_profile = || Some(self.laid.asked.profile.as_ref()?.material.as_str());
 
-        self.asked
+        self.laid
+            .asked
             .block
             .as_ref()
             .map(|block| block.material.as_str())
@@ -777,8 +807,20 @@ impl Held {
             .unwrap_or_default()
     }
 
+    fn lays(&mut self, wish: Wish, plan: Plan) {
+        if !wish.differs_by_its_model_alone(&self.laid) {
+            self.since_it_changed = Duration::ZERO;
+        }
+
+        self.laid = wish;
+        self.plan = plan;
+        self.given_up.clear();
+        self.chunks.clear();
+        self.says_what_is_left_out();
+    }
+
     fn is_calm(&self) -> bool {
-        self.since_it_changed >= CALM_AFTER_A_CHANGE
+        self.behind.is_none() && self.since_it_changed >= CALM_AFTER_A_CHANGE
     }
 
     fn lacks_what_is_felt(&self, cast: Cast) -> bool {
@@ -833,6 +875,7 @@ impl Held {
             lent: worn.map(|worn| vec![(0, worn.lent)]).unwrap_or_default(),
         };
         let moulded = self
+            .laid
             .asked
             .moulding
             .as_ref()
@@ -1159,6 +1202,8 @@ impl Along {
             wanted,
             held: BTreeMap::new(),
             coming: None,
+            planning: None,
+            plans_sent: 0,
             changes: 0,
             frames: 0,
             lacks_a_form: false,
@@ -1185,10 +1230,31 @@ impl Along {
     pub fn follow(
         &mut self,
         entities: &mut Entities,
-        (models, terrains): (&Models, &Terrains),
+        around: (&Models, &Terrains),
         world: &mut World,
         sights: &[Sight],
         passed: Duration,
+    ) {
+        if let Some(planning) = self.planning.take_if(|planning| planning.is_finished()) {
+            self.lays_what_was_planned(planning);
+        }
+
+        self.follows(
+            entities,
+            around,
+            world,
+            sights,
+            (Plans::WhatIsLongOffTheFrame, passed),
+        );
+    }
+
+    fn follows(
+        &mut self,
+        entities: &mut Entities,
+        (models, terrains): (&Models, &Terrains),
+        world: &mut World,
+        sights: &[Sight],
+        (plans, passed): (Plans, Duration),
     ) {
         if let Some(coming) = self.coming.take_if(|coming| coming.thread.is_finished()) {
             self.arrived(coming, entities, world);
@@ -1227,7 +1293,13 @@ impl Along {
         let mut stocks_asked = BTreeSet::new();
 
         for stands in all {
-            self.is_planned(&stands, entities, &lands, looks_at_the_ground, passed);
+            self.is_planned(
+                &stands,
+                &Grounds::of(&lands, entities),
+                looks_at_the_ground,
+                (plans, passed),
+            );
+            self.lacks_a_form |= stands.solid.is_some() && self.is_behind(stands.entity);
 
             if let Some(key) = stands.stock.as_ref()
                 && !self.stocks.contains_key(key)
@@ -1247,6 +1319,10 @@ impl Along {
             self.is_felt(&stands, entities);
         }
 
+        if self.planning.is_none() {
+            self.sends_what_is_behind_to_be_planned(&Grounds::of(&lands, entities));
+        }
+
         if self.coming.is_none() && !needs.is_empty() {
             self.sends_for(as_many_as_go_at_once(needs));
         }
@@ -1259,15 +1335,29 @@ impl Along {
         world: &mut World,
         sights: &[Sight],
     ) {
+        self.lays_all_that_is_behind(entities, terrains);
+
         for held in self.held.values_mut() {
             held.since_it_changed = Duration::MAX;
         }
 
-        self.follow(entities, (models, terrains), world, sights, Duration::ZERO);
+        self.follows(
+            entities,
+            (models, terrains),
+            world,
+            sights,
+            (Plans::InTheFrame, Duration::ZERO),
+        );
 
         while let Some(coming) = self.coming.take() {
             self.arrived(coming, entities, world);
-            self.follow(entities, (models, terrains), world, sights, Duration::ZERO);
+            self.follows(
+                entities,
+                (models, terrains),
+                world,
+                sights,
+                (Plans::InTheFrame, Duration::ZERO),
+            );
         }
     }
 
@@ -1332,7 +1422,12 @@ impl Along {
         };
 
         for stands in all {
-            self.is_planned(&stands, entities, &lands, true, Duration::ZERO);
+            self.is_planned(
+                &stands,
+                &Grounds::of(&lands, entities),
+                true,
+                (Plans::InTheFrame, Duration::ZERO),
+            );
             self.is_cast_unseen(&stands, entities);
             self.is_felt(&stands, entities);
         }
@@ -1395,91 +1490,171 @@ impl Along {
     fn is_planned(
         &mut self,
         stands: &Stands,
-        entities: &Entities,
-        lands: &[(Arc<Ground>, Standing)],
+        grounds: &Grounds<'_>,
         looks_at_the_ground: bool,
-        passed: Duration,
+        (plans, passed): (Plans, Duration),
     ) {
         let Stands {
             entity,
+            called,
             asked,
             standing,
             ..
         } = stands;
-        let grounds = Grounds::of(lands, entities);
 
-        let before = self.held.get_mut(entity);
-        let has_moved = before.as_ref().is_some_and(|held| {
-            asked.is_grounded()
-                && held
-                    .shown_as
-                    .is_some_and(|shown| shown.standing != *standing)
-        });
-
-        let is_asked_otherwise = before.as_ref().is_none_or(|held| held.asked != *asked);
-        let has_only_its_model_come = before.as_ref().is_some_and(|held| {
-            let without = |asked: &Asked| {
-                let mut asked = asked.clone();
-
-                if let Some(of) = &mut asked.moulding {
-                    of.stock = None;
-                }
-
-                asked
-            };
-
-            is_asked_otherwise && without(&held.asked) == without(asked)
-        });
-        let looks = asked.is_grounded() && (is_asked_otherwise || has_moved || looks_at_the_ground);
-
-        let lies_on = looks.then(|| grounds.between(asked.around(standing)));
-
-        let called = &stands.called;
-        let says_what_is_left_out = |plan: &Plan| {
-            if plan.left_out > 0 {
-                tracing::warn!(
-                    entity = called,
-                    left_out = plan.left_out,
-                    most = laurus_asset::MOST_TRIANGLES_MOULDED,
-                    "a model bent along a curve is longer than so many triangles make; the rest is not laid"
-                );
+        let lies_on = || {
+            if asked.is_grounded() {
+                grounds.between(asked.around(standing))
+            } else {
+                LiesOn::default()
             }
         };
 
-        let Some(held) = before else {
-            let plan = asked.planned(standing, &grounds);
+        let Some(held) = self.held.get_mut(entity) else {
+            let wish = Wish {
+                asked: asked.clone(),
+                standing: *standing,
+                lies_on: lies_on(),
+            };
+            let plan = wish.planned(grounds);
 
-            says_what_is_left_out(&plan);
-
-            self.held.insert(
-                *entity,
-                Held::of(asked.clone(), lies_on.unwrap_or_default(), plan),
-            );
+            self.held
+                .insert(*entity, Held::of(called.clone(), wish, plan));
 
             return;
         };
 
-        let lies_otherwise = lies_on
+        let newest = held
+            .behind
             .as_ref()
-            .is_some_and(|lies_on| held.lies_on != *lies_on);
+            .map_or(&held.laid, |behind| &behind.wish);
+        let is_asked_otherwise = newest.asked != *asked;
+        let has_moved = asked.is_grounded() && newest.standing != *standing;
+        let looks = asked.is_grounded() && looks_at_the_ground;
 
-        if !is_asked_otherwise && !has_moved && !lies_otherwise {
+        let lies_on = (is_asked_otherwise || has_moved || looks).then(lies_on);
+        let is_as_it_was = !is_asked_otherwise
+            && !has_moved
+            && lies_on
+                .as_ref()
+                .is_none_or(|lies_on| newest.lies_on == *lies_on);
+
+        if is_as_it_was {
             held.since_it_changed = held.since_it_changed.saturating_add(passed);
 
             return;
         }
 
-        held.plan = asked.planned(standing, &grounds);
-        says_what_is_left_out(&held.plan);
-        held.asked.clone_from(asked);
-        held.lies_on = lies_on.unwrap_or_default();
+        let wish = Wish {
+            asked: asked.clone(),
+            standing: *standing,
+            lies_on: lies_on.unwrap_or_default(),
+        };
 
-        if !has_only_its_model_come || lies_otherwise {
-            held.since_it_changed = Duration::ZERO;
+        if held.behind.is_some() && wish.is_as(&held.laid) {
+            held.behind = None;
+        } else if plans == Plans::WhatIsLongOffTheFrame && asked.is_long() {
+            held.behind = Some(Behind {
+                wish,
+                sent: held.behind.take().and_then(|behind| behind.sent),
+            });
+        } else {
+            let plan = wish.planned(grounds);
+
+            held.behind = None;
+            held.lays(wish, plan);
+        }
+    }
+
+    fn is_behind(&self, entity: Entity) -> bool {
+        self.held
+            .get(&entity)
+            .is_some_and(|held| held.behind.is_some())
+    }
+
+    fn sends_what_is_behind_to_be_planned(&mut self, grounds: &Grounds<'_>) {
+        let mut sent = Vec::new();
+
+        for (entity, held) in &mut self.held {
+            let Some(behind) = &mut held.behind else {
+                continue;
+            };
+            let Wish {
+                asked, standing, ..
+            } = &behind.wish;
+
+            self.plans_sent += 1;
+            behind.sent = Some(self.plans_sent);
+            sent.push(Sent {
+                entity: *entity,
+                number: self.plans_sent,
+                ground: asked
+                    .is_grounded()
+                    .then(|| grounds.set_aside(asked.around(standing))),
+                wish: behind.wish.clone(),
+            });
         }
 
-        held.given_up.clear();
-        held.chunks.clear();
+        if sent.is_empty() {
+            return;
+        }
+
+        match planned_off_the_frame(sent) {
+            Ok(planning) => self.planning = Some(planning),
+
+            Err(error) => {
+                says_it_is_left_out(&error);
+                self.plans_at_once_what_is_behind(grounds);
+            }
+        }
+    }
+
+    fn lays_what_was_planned(&mut self, planning: Planning) {
+        for planned in planning
+            .join()
+            .unwrap_or_else(|why| panic::resume_unwind(why))
+        {
+            let Some(held) = self.held.get_mut(&planned.entity) else {
+                continue;
+            };
+            let Some(behind) = held
+                .behind
+                .take_if(|behind| behind.sent == Some(planned.number))
+            else {
+                continue;
+            };
+
+            if !behind.wish.is_as(&planned.wish) {
+                held.behind = Some(Behind {
+                    sent: None,
+                    ..behind
+                });
+            }
+
+            held.lays(planned.wish, planned.plan);
+        }
+    }
+
+    fn lays_all_that_is_behind(&mut self, entities: &mut Entities, terrains: &Terrains) {
+        if let Some(planning) = self.planning.take() {
+            self.lays_what_was_planned(planning);
+        }
+
+        if self.held.values().any(|held| held.behind.is_some()) {
+            let lands = lands_in(entities, terrains);
+
+            self.plans_at_once_what_is_behind(&Grounds::of(&lands, entities));
+        }
+    }
+
+    fn plans_at_once_what_is_behind(&mut self, grounds: &Grounds<'_>) {
+        for held in self.held.values_mut() {
+            if let Some(Behind { wish, .. }) = held.behind.take() {
+                let plan = wish.planned(grounds);
+
+                held.lays(wish, plan);
+            }
+        }
     }
 
     fn follows_one(
@@ -1784,6 +1959,10 @@ fn says_it_is_left_out(error: &Error) {
 impl Drop for Along {
     fn drop(&mut self) {
         self.wanted.give_up();
+
+        if let Some(planning) = self.planning.take() {
+            planning.join().ok();
+        }
 
         if let Some(coming) = self.coming.take() {
             coming.thread.join().ok();

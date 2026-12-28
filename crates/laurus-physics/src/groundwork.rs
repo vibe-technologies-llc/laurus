@@ -55,10 +55,20 @@ type Touched = (
     )>,
 );
 
+type Shapes = Vec<(Pose, SharedShape)>;
+
 struct Laid {
-    shapes: Vec<(Pose, SharedShape)>,
+    shapes: Shapes,
     within: Option<Aabb>,
     meets: InteractionGroups,
+}
+
+#[derive(Default)]
+pub struct SetAside(Vec<(Aabb, Shapes)>);
+
+pub struct StillGround {
+    solids: Vec<Shapes>,
+    tree: Bvh,
 }
 
 #[derive(Default, Resource)]
@@ -92,6 +102,46 @@ fn sorted(leaves: Vec<(u32, Aabb)>) -> Bvh {
     tree
 }
 
+fn met_first(shapes: &Shapes, ray: &Ray, farthest: f64) -> Option<RayIntersection> {
+    shapes
+        .iter()
+        .filter_map(|(at, shape)| shape.cast_ray_and_get_normal(at, ray, farthest, true))
+        .min_by(|one, other| one.time_of_impact.total_cmp(&other.time_of_impact))
+}
+
+fn height_under<'a>(
+    tree: &Bvh,
+    from: DVec3,
+    farthest: f64,
+    shapes_of: impl Fn(u32) -> Option<&'a Shapes>,
+) -> Option<f64> {
+    let down = Ray::new(vector(from), vector(DVec3::NEG_Y));
+    let (_, fell) = tree.cast_ray(&down, farthest, |leaf, nearest| {
+        Some(met_first(shapes_of(leaf)?, &down, nearest)?.time_of_impact)
+    })?;
+
+    Some(from.y - fell)
+}
+
+impl SetAside {
+    pub fn sorted(self) -> StillGround {
+        let (bounds, solids): (Vec<Aabb>, Vec<Shapes>) = self.0.into_iter().unzip();
+
+        StillGround {
+            tree: sorted((0..).zip(bounds).collect()),
+            solids,
+        }
+    }
+}
+
+impl StillGround {
+    pub fn height_under(&self, from: DVec3, farthest: f64) -> Option<f64> {
+        height_under(&self.tree, from, farthest, |leaf| {
+            self.solids.get(leaf as usize)
+        })
+    }
+}
+
 impl Laid {
     fn of(
         (solid, model, terrain, (laid, is_by_itself), shard, fluid, strewn): Looked<'_>,
@@ -112,7 +162,7 @@ impl Laid {
         let stands = pose_of(standing);
         let is_passed = solid.lets_through || fluid.is_some() || strewn.is_some();
 
-        let shapes: Vec<(Pose, SharedShape)> = Made::of(solid, looks, forms)
+        let shapes: Shapes = Made::of(solid, looks, forms)
             .filter(|_| !is_passed)
             .map(|made| made.shapes(f64::from(standing.scale()), false, false))
             .into_iter()
@@ -131,10 +181,7 @@ impl Laid {
     }
 
     fn met_by(&self, ray: &Ray, farthest: f64) -> Option<RayIntersection> {
-        self.shapes
-            .iter()
-            .filter_map(|(at, shape)| shape.cast_ray_and_get_normal(at, ray, farthest, true))
-            .min_by(|one, other| one.time_of_impact.total_cmp(&other.time_of_impact))
+        met_first(&self.shapes, ray, farthest)
     }
 }
 
@@ -195,6 +242,23 @@ impl Groundwork {
             .collect()
     }
 
+    pub fn set_aside(&self, least: DVec3, most: DVec3, stays: impl Fn(Entity) -> bool) -> SetAside {
+        let region = Aabb::new(vector(least), vector(most));
+
+        SetAside(
+            self.tree
+                .intersect_aabb(&region)
+                .filter_map(|leaf| *self.by_leaf.get(leaf as usize)?)
+                .filter(|entity| stays(*entity))
+                .filter_map(|entity| {
+                    let laid = self.laid.get(&entity)?;
+
+                    Some((laid.within?, laid.shapes.clone()))
+                })
+                .collect(),
+        )
+    }
+
     pub(crate) fn stood_between(
         &self,
         least: DVec3,
@@ -221,15 +285,14 @@ impl Groundwork {
         farthest: f64,
         counts: impl Fn(Entity) -> bool,
     ) -> Option<f64> {
-        let down = Ray::new(vector(from), vector(DVec3::NEG_Y));
-        let (_, fell) = self.tree.cast_ray(&down, farthest, |leaf, nearest| {
+        height_under(&self.tree, from, farthest, |leaf| {
             let entity = (*self.by_leaf.get(leaf as usize)?)?;
-            let laid = self.laid.get(&entity).filter(|_| counts(entity))?;
 
-            Some(laid.met_by(&down, nearest)?.time_of_impact)
-        })?;
-
-        Some(from.y - fell)
+            self.laid
+                .get(&entity)
+                .filter(|_| counts(entity))
+                .map(|laid| &laid.shapes)
+        })
     }
 
     pub fn ground_under(
@@ -431,6 +494,62 @@ mod tests {
         schedule.run(&mut world);
 
         assert_eq!(under(&world, 1.0), None);
+    }
+
+    #[test]
+    fn ground_set_aside_is_as_high_as_in_the_world_and_stays_as_it_was_taken() {
+        let mut world = World::new();
+        let mut schedule = Schedule::default();
+
+        world.init_resource::<Forms>();
+        world.init_resource::<Clock>();
+        world.init_resource::<Groundwork>();
+        schedule.add_systems((everything_stands, groundwork_is_laid).chain());
+
+        let slabs: Vec<_> = (0..32)
+            .map(|slab| {
+                let across = f64::from(slab);
+
+                world
+                    .spawn((
+                        at([across, (across * 0.7).sin(), 0.0]),
+                        a_slab([3.0, 0.2, 1.0]),
+                    ))
+                    .id()
+            })
+            .collect();
+        let passed_over = slabs[9];
+
+        schedule.run(&mut world);
+
+        let least = DVec3::new(-5.0, -10.0, -5.0);
+        let most = DVec3::new(20.0, 10.0, 5.0);
+        let places = || (0..70).map(|step| DVec3::new(f64::from(step) * 0.25 - 1.0, 5.0, 0.1));
+        let in_the_world = |world: &World| -> Vec<Option<f64>> {
+            let groundwork = world.resource::<Groundwork>();
+
+            places()
+                .map(|from| groundwork.height_under(from, 20.0, |entity| entity != passed_over))
+                .collect()
+        };
+
+        let before = in_the_world(&world);
+        let kept = world
+            .resource::<Groundwork>()
+            .set_aside(least, most, |entity| entity != passed_over)
+            .sorted();
+
+        for slab in &slabs[..12] {
+            world.despawn(*slab);
+        }
+
+        schedule.run(&mut world);
+
+        let aside: Vec<Option<f64>> = places().map(|from| kept.height_under(from, 20.0)).collect();
+
+        assert!(before.iter().flatten().count() > 60);
+        assert_eq!(aside, before);
+        assert_ne!(in_the_world(&world), before);
     }
 
     #[test]

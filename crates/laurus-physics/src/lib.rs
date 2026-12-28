@@ -103,7 +103,7 @@ pub use crate::{
     decks::Deck,
     fluids::{Fluid, fluids_push},
     form::{Cast, Cuts, Form, Forms, Gaps, LaidForm, Piece},
-    groundwork::{Groundwork, groundwork_is_laid},
+    groundwork::{Groundwork, SetAside, StillGround, groundwork_is_laid},
     hanging::would_be_a_body,
     hearing::{Drawn, Hearing, Stopped},
     impact::{Impact, Knock},

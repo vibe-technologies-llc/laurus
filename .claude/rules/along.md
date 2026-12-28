@@ -81,8 +81,20 @@ ground as loaded. A packed game reads a part from its shipped library before the
 
 ## In the world
 
-- `Along` plans in the frame, cooks and casts on one thread, nearest first. **Letting go waits for that thread**, or it is still
-  in the driver at exit.
+- `Along` cooks and casts on one thread, nearest first, and plans in the frame or, what is long, on another that needs no
+  shared hands, so neither holds up the other. **Letting go waits for both threads**, or one is still in the driver at exit;
+  a panic of either is raised again in the frame.
+- **What is long is planned off the frame** (`is_long`, by the steps its points, metres and models take, against
+  `MOST_STEPS_PLANNED_IN_A_FRAME`), by the same `planned`, so names agree. What is short, and the first plan of anything,
+  is planned in the frame. Many close points are long too: a point costs as much as some 250 m.
+  - Until a plan comes the old one is shown and solid, and nothing is cooked or cast for it (`is_calm`). One `Wish` waits at
+    most (`Behind`), the newest; a plan older than the wish is still laid, so what is dragged follows, and the wish is sent next.
+  - What comes for an entity gone, for one planned in the frame since or gone back to what is shown is let go of, by its number.
+  - What is `grounded` goes too, over a copy of the lands and still solids around it (`GroundSetAside`), taken as it is sent and
+    sorted on the thread: planning it costs four times as much as what floats, copying next to nothing. Moved whole, it lies
+    by its old ground for a frame or two.
+  - **Nothing without a live picture waits on a thread's speed**: `follow_until_all_is_here` lays all that is wished before it
+    goes on, `follow_with_no_picture` plans in the step that asks.
 - Only over half a pixel is there (`PIXELS_WORTH_DRAWING`).
 - While changing, at most `DRAFTED_AT_ONCE` parts are drafted unhierarchied; cooked after `CALM_AFTER_A_CHANGE`.
 - **Solid by a `solid` on the same entity** (a shown `model` is solid by that instead). A row is a `Thicket` (`physics.md`), each
@@ -97,8 +109,10 @@ the curve* (`goes_on_after`).
 
 ## What it costs
 
-A kilometre is about 1 ms to plan and 50 ms to make. **Planning is not cut into pieces**: dragging a point of 10 km costs 10 ms
-a frame. Unchanged, `Along::follow` is 0.1 to 0.3 ms.
+A kilometre is about 50 ms to make. Dragging one of 65 points of a 10 km profile costs a frame 0.16 ms beside its drafts, where
+planning it there took 2.8 ms at the least; `grounded`, over hills and 500 stones, 0.42 ms for 11.4 ms (a `quick` build,
+`what_a_frame_costs_while_a_point_of_ten_kilometres_is_dragged`). Drafting the changed parts near the eye is still the frame's.
+Unchanged, `Along::follow` is 0.1 to 0.3 ms.
 
 A kilometre of a model of 120 triangles, 2 m long, is 50 parts and 112 000 triangles: about 1.3 ms to plan, 45 ms to cut and
 bend, and 1.2 s on one thread to cook with its hierarchies, which cooking ahead takes off the first play.

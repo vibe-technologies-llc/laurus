@@ -1,3 +1,5 @@
+mod far;
+
 use std::{
     collections::BTreeSet,
     env,
@@ -140,7 +142,9 @@ fn what_is_cooked_ahead_bears_the_names_of_what_is_laid_as_it_is_played() {
     let all = all_asked(&mut world, &along.stocks);
     let grounds = Grounds::of(&[], &world);
 
-    let plan = all[0].asked.planned(&all[0].standing, &grounds);
+    let plan = all[0]
+        .asked
+        .planned(|local| grounds.under(&all[0].standing, local));
     let played: BTreeSet<_> = plan
         .drawn
         .expect("something drawn")

@@ -11,7 +11,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::Ground;
-use laurus_physics::{Body, Groundwork, Soft, Walker};
+use laurus_physics::{Body, Groundwork, SetAside, Soft, StillGround, Walker};
 use laurus_scene::{Moulding, Profile, Row, Standing, Static, Terrain};
 
 use crate::{regions::Afar, terrains::Terrains};
@@ -29,6 +29,16 @@ pub struct Grounds<'a> {
     lands: Vec<Land>,
     entities: &'a Entities,
     groundwork: &'a Groundwork,
+}
+
+pub struct GroundSetAside {
+    lands: Vec<Land>,
+    solids: SetAside,
+}
+
+pub struct GroundKept {
+    lands: Vec<Land>,
+    solids: StillGround,
 }
 
 #[derive(Clone, Default)]
@@ -114,6 +124,66 @@ pub fn lands_in(entities: &mut Entities, terrains: &Terrains) -> Vec<(Arc<Ground
         .collect()
 }
 
+fn height_under(
+    lands: &[Land],
+    at: DVec3,
+    on_a_solid: impl Fn(DVec3) -> Option<f64>,
+) -> Option<f64> {
+    let land = lands
+        .iter()
+        .filter_map(|land| land.height_at(at))
+        .reduce(f64::max);
+    let from = at.with_y(land.map_or(at.y, |land| land.max(at.y)) + METRES_STEPPED_UP);
+
+    land.into_iter().chain(on_a_solid(from)).reduce(f64::max)
+}
+
+fn under(
+    standing: &Standing,
+    local: DVec3,
+    height_under: impl Fn(DVec3) -> Option<f64>,
+) -> Option<DVec3> {
+    let at = standing.at + standing.turned.as_dmat3() * local;
+    let height = height_under(at).filter(|height| height.is_finite())?;
+
+    Some(
+        local
+            + within(
+                &Standing {
+                    at: DVec3::ZERO,
+                    ..*standing
+                },
+                DVec3::Y * (height - at.y),
+            ),
+    )
+}
+
+const fn as_far_as_one_falls([least, most]: [DVec3; 2]) -> [DVec3; 2] {
+    [
+        DVec3::new(least.x, least.y - FARTHEST_FALL, least.z),
+        DVec3::new(most.x, most.y + FARTHEST_FALL, most.z),
+    ]
+}
+
+impl GroundSetAside {
+    pub fn sorted(self) -> GroundKept {
+        GroundKept {
+            lands: self.lands,
+            solids: self.solids.sorted(),
+        }
+    }
+}
+
+impl GroundKept {
+    pub fn under(&self, standing: &Standing, local: DVec3) -> Option<DVec3> {
+        under(standing, local, |at| {
+            height_under(&self.lands, at, |from| {
+                self.solids.height_under(from, FARTHEST_FALL)
+            })
+        })
+    }
+}
+
 impl<'a> Grounds<'a> {
     pub fn of(lands: &[(Arc<Ground>, Standing)], entities: &'a Entities) -> Self {
         Self {
@@ -129,12 +199,23 @@ impl<'a> Grounds<'a> {
         }
     }
 
-    pub fn between(&self, [least, most]: [DVec3; 2]) -> LiesOn {
-        let mut solids = self.groundwork.still_bounds(
-            least - DVec3::Y * FARTHEST_FALL,
-            most + DVec3::Y * FARTHEST_FALL,
-            |entity| stands_still_and_holds(self.entities, entity),
-        );
+    pub fn set_aside(&self, around: [DVec3; 2]) -> GroundSetAside {
+        let [least, most] = as_far_as_one_falls(around);
+
+        GroundSetAside {
+            lands: self.lands.clone(),
+            solids: self.groundwork.set_aside(least, most, |entity| {
+                stands_still_and_holds(self.entities, entity)
+            }),
+        }
+    }
+
+    pub fn between(&self, around: [DVec3; 2]) -> LiesOn {
+        let [least, most] = as_far_as_one_falls(around);
+
+        let mut solids = self.groundwork.still_bounds(least, most, |entity| {
+            stands_still_and_holds(self.entities, entity)
+        });
 
         solids.sort_by_key(|bounds| {
             bounds.map(|corner| corner.to_array().map(|along| along.to_bits()))
@@ -146,33 +227,13 @@ impl<'a> Grounds<'a> {
         }
     }
 
-    fn height_under(&self, at: DVec3) -> Option<f64> {
-        let land = self
-            .lands
-            .iter()
-            .filter_map(|land| land.height_at(at))
-            .reduce(f64::max);
-        let from = at.with_y(land.map_or(at.y, |land| land.max(at.y)) + METRES_STEPPED_UP);
-        let solid = self.groundwork.height_under(from, FARTHEST_FALL, |entity| {
-            stands_still_and_holds(self.entities, entity)
-        });
-
-        land.into_iter().chain(solid).reduce(f64::max)
-    }
-
     pub fn under(&self, standing: &Standing, local: DVec3) -> Option<DVec3> {
-        let at = standing.at + standing.turned.as_dmat3() * local;
-        let height = self.height_under(at).filter(|height| height.is_finite())?;
-
-        Some(
-            local
-                + within(
-                    &Standing {
-                        at: DVec3::ZERO,
-                        ..*standing
-                    },
-                    DVec3::Y * (height - at.y),
-                ),
-        )
+        under(standing, local, |at| {
+            height_under(&self.lands, at, |from| {
+                self.groundwork.height_under(from, FARTHEST_FALL, |entity| {
+                    stands_still_and_holds(self.entities, entity)
+                })
+            })
+        })
     }
 }
