@@ -927,3 +927,16 @@ fn the_bytes_counted_are_those_of_every_file_of_the_bringing() {
 
     assert_eq!([copying.copied, copying.of], [written; 2]);
 }
+
+#[test]
+fn a_material_the_scene_can_name_already_is_named_where_it_is_and_nothing_it_names_is_looked_for() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put("game/materials/steel.toml", &pictured("gone.png"));
+
+    assert_eq!(
+        scratch.brings(&steel).expect("taken"),
+        named(Kind::Material, "materials/steel.toml")
+    );
+    assert_eq!(scratch.holds("game/materials"), ["steel.toml"]);
+}
