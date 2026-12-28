@@ -27,9 +27,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
-- [S] **The worst entity of a script, whatever the machine does** (`script.md`):
-  `multiple_entities_running_one_script_are_summed_with_the_worst_entity_named` takes the longest by the clock to be the one that
-  loops most, and failed once where a stall fell on a short one.
 - [S] **A sample opened by a click, seen on a card** (`editor.md`): `the_program_copied_alone_to_an_empty_folder_opens_its_samples`
   compares the sample a click opens with the same one opened directly. It has only been run on lavapipe, which crashes in a compute
   shader on scenes with geometry, with rasterized lighting too; whether the fault is the driver's or a shader's of ours is not known.

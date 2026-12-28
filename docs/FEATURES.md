@@ -399,7 +399,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a game that runs outside of the editor, on its own, over the network or for an agent; and in a window a variable typed over at a mark, the list of every mark in a low pane and one who joined standing at one looked at.
 - [S] **Effects on the canvas, further** (`effects.md`): the rows of what an effect offers show what the scene says and not what a game that plays or a cutscene has made of it at that moment; and an effect made of `particles` leaves out what
   they splash, which could be an emitter let go by a strike.
-- [S] **Effects tried further** (`effects.md`): a colour of a `value` over the network, in a save and on a lane of a cutscene, and an effect played under each maker's upscaler; no test has them.
+- [S] **Effects tried further** (`effects.md`): no test has an effect played under each maker's upscaler.
 - [S] **Other eyes in the profiler** (`profiling.md`): their passes are not in the card's lane.
 - [S] **Lockable files a plain `git` checks out while a project is open** (`git.md`): they stay writable until the next deed of ours or the
   next opening.
