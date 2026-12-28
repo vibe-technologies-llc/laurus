@@ -1,10 +1,13 @@
-use std::{f64::consts::TAU, sync::Arc, time::Duration};
+use std::{f64::consts::TAU, fs, sync::Arc, thread::sleep, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
-use glam::DVec3;
+use glam::{DVec3, Vec3};
+use laurus_fuzz::Scratch;
+use laurus_net::Key;
 use laurus_render::{AtASurface, Emitter, MOST_KNOTS};
 use laurus_scene::{
-    Between, Clock, Effect, Flat, Id, Particles, Place, Scene, Standing, Whole, Wind, Written,
+    Between, Clock, Effect, Flat, Id, Known, Particles, Place, Scene, Standing, Whole, Wind,
+    Written,
     effect::{EffectFile, Others},
 };
 use laurus_script::{Faults, Script, Scripts};
@@ -14,7 +17,17 @@ use super::{
     effects::{KnownEffect, an_effect_waits_to_begin},
     emitters_into, the_tried_go_on, tries_out,
 };
-use crate::{game::Game, motion::Value};
+use crate::{
+    course::Kept,
+    game::Game,
+    motion::Value,
+    net::{Net, Role},
+    prefabs::PrefabFiles,
+    regions::with_the_regions,
+    roots::Roots,
+    saves::{self, Saved},
+    stage::begun_or_come_back,
+};
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const FILE: &str = "sparks.rhai";
@@ -627,4 +640,243 @@ fn a_faulty_effect_is_told_once_and_plays_once_it_is_put_right() {
     game.advance(A_SIXTIETH);
 
     assert_eq!(all(&mut game).len(), 3);
+}
+
+const TINTED: &str = r#"laurus = "effect"
+version = 1
+
+[nodes.tint]
+is = "colour"
+usual = [1, 0.2, 0.1]
+offered = true
+
+[nodes.goes]
+is = "births"
+a_second = 60
+
+[nodes.looks]
+is = "looks"
+colour = "tint"
+
+[nodes.glow]
+is = "emitter"
+births = "goes"
+life = 1
+look = "looks"
+"#;
+const TINTED_SCENE: &str = r#"laurus = "scene"
+version = 1
+
+[entities.glow]
+place = {}
+effect = { file = "played.toml" }
+
+[entities.tint]
+parent = "glow"
+value = { name = "tint", is = "colour", colour = [1, 0.2, 0.1] }
+"#;
+const RECOLOURED_SCENE: &str = r#"laurus = "scene"
+version = 1
+
+[entities.glow]
+place = {}
+effect = { file = "played.toml" }
+
+[entities.tint]
+parent = "glow"
+value = { name = "tint", is = "colour", colour = [1, 0.2, 0.1] }
+
+[entities.show]
+cutscene = { plays = true, lasts = 2 }
+
+[entities.recolour]
+parent = "show"
+lane = { of = "tint", sets = "value.colour", keys = "0.5 0.2 0.4 0.8\n1.5 0.8 0.2 0.4" }
+"#;
+const ORIGINAL_COLOUR: [f32; 3] = [1.0, 0.2, 0.1];
+const CHANGED_COLOUR: [f32; 3] = [0.1, 0.8, 0.6];
+
+fn colour_of(game: &mut Game) -> Option<Vec3> {
+    all(game)
+        .into_iter()
+        .next()
+        .map(|emitter| emitter.puffs.aged[0].colour)
+}
+
+fn is_colour(found: Option<Vec3>, wanted: [f32; 3]) -> bool {
+    found.is_some_and(|found| (found - Vec3::from_array(wanted)).length() < 1e-4)
+}
+
+fn both_until(
+    host: &mut Game,
+    client: &mut Game,
+    mut holds: impl FnMut(&mut Game, &mut Game) -> bool,
+) -> bool {
+    for _ in 0..500 {
+        host.advance(A_SIXTIETH);
+        client.advance(A_SIXTIETH);
+        sleep(Duration::from_millis(1));
+
+        if holds(host, client) {
+            return true;
+        }
+    }
+
+    false
+}
+
+#[test]
+fn a_colour_value_set_on_the_host_is_the_colour_of_the_effect_for_who_joined() {
+    let mut host = Game::default();
+    let mut client = Game::default();
+    let scene = Scene::read(TINTED_SCENE, host.registry()).expect("a scene");
+
+    knows(&mut host, TINTED);
+    knows(&mut client, TINTED);
+    host.begin(&scene).expect("host scene");
+    client.begin(&Scene::default()).expect("client scene");
+
+    let hosting = Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting");
+    let expects = hosting.key();
+    let port = hosting.address().expect("an address").port();
+
+    host.world.insert_resource(hosting);
+    client.world.insert_resource(
+        Net::of(
+            Role::Joins {
+                at: ([127, 0, 0, 1], port).into(),
+                expects: Some(expects),
+            },
+            Key::new().expect("a key"),
+        )
+        .expect("joining"),
+    );
+
+    let joined_with_original = both_until(&mut host, &mut client, |_, client| {
+        is_colour(colour_of(client), ORIGINAL_COLOUR)
+    });
+
+    assert!(joined_with_original);
+    assert!(!is_colour(colour_of(&mut client), CHANGED_COLOUR));
+
+    let tint = host
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("tint").expect("an id"))
+        .expect("a value");
+
+    host.world.get_mut::<Value>(tint).expect("a value").colour = CHANGED_COLOUR;
+
+    let joined_with_changed = both_until(&mut host, &mut client, |_, client| {
+        is_colour(colour_of(client), CHANGED_COLOUR)
+    });
+
+    assert!(joined_with_changed);
+    assert!(is_colour(colour_of(&mut host), CHANGED_COLOUR));
+    assert!(is_colour(colour_of(&mut client), CHANGED_COLOUR));
+}
+
+#[test]
+fn a_colour_value_saved_and_loaded_is_still_the_colour_of_the_effect() {
+    let scratch = Scratch::made();
+    let scene_path = scratch.path("scene.toml");
+
+    scratch.write("scene.toml", TINTED_SCENE.as_bytes());
+
+    let mut game = Game::default();
+    let mut files = PrefabFiles::within(Roots::of(&scene_path, None, scratch.folder()))
+        .leaving_regions_folded();
+
+    let began = Arc::new(
+        files
+            .opened_with_regions(&scene_path, game.registry())
+            .expect("a scene"),
+    );
+
+    knows(&mut game, TINTED);
+    begun_or_come_back(&mut game, &began, files, None).expect("begun");
+    game.advance(A_SIXTIETH);
+
+    let before = colour_of(&mut game);
+
+    assert!(is_colour(before, ORIGINAL_COLOUR));
+    assert!(!is_colour(before, CHANGED_COLOUR));
+
+    let tint = game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("tint").expect("an id"))
+        .expect("a value");
+
+    game.world.get_mut::<Value>(tint).expect("a value").colour = CHANGED_COLOUR;
+    game.advance(A_SIXTIETH);
+
+    assert!(is_colour(colour_of(&mut game), CHANGED_COLOUR));
+
+    let save_path = scratch.path("save.toml");
+    let taken = with_the_regions(&mut game.world, |regions, world| {
+        saves::taken(world, regions, "scene.toml", &began, &Kept::default())
+    });
+
+    taken.written_to(&save_path).expect("a save");
+
+    let saved = fs::read_to_string(&save_path).expect("a save");
+    let mut loaded = Game::default();
+    let files = PrefabFiles::within(Roots::of(&scene_path, None, scratch.folder()))
+        .leaving_regions_folded();
+
+    let save = Saved::understood(&saved, loaded.registry()).expect("understood");
+
+    knows(&mut loaded, TINTED);
+    begun_or_come_back(&mut loaded, &began, files, Some(save)).expect("loaded");
+    loaded.advance(A_SIXTIETH);
+
+    assert!(is_colour(colour_of(&mut loaded), CHANGED_COLOUR));
+    assert!(!is_colour(colour_of(&mut loaded), ORIGINAL_COLOUR));
+}
+
+#[test]
+fn a_cutscene_lane_keying_a_colour_value_leads_the_effect_at_any_frame_rate() {
+    let scene = Scene::read(RECOLOURED_SCENE, Game::default().registry()).expect("a scene");
+    let first_moment = [0.26, 0.38, 0.76];
+    let between_moments = [0.5, 0.3, 0.6];
+    let second_moment = [0.8, 0.2, 0.4];
+
+    let sampled = |rate: u32| {
+        let mut game = Game::default();
+        let frame = Duration::from_secs(1) / rate;
+
+        knows(&mut game, TINTED);
+        game.begin(&scene).expect("a scene");
+
+        let mut at = |frames: u32| {
+            for _ in 0..frames {
+                game.advance(frame);
+            }
+
+            colour_of(&mut game).expect("an emitter")
+        };
+
+        let before = at(rate / 5);
+        let first = at(rate * 2 / 5);
+        let between = at(rate * 2 / 5);
+        let second = at(rate * 3 / 5);
+
+        [before, first, between, second]
+    };
+
+    let at_thirty = sampled(30);
+    let at_sixty = sampled(60);
+
+    for samples in [at_thirty, at_sixty] {
+        assert!(is_colour(Some(samples[0]), ORIGINAL_COLOUR), "{samples:?}");
+        assert!(!is_colour(Some(samples[0]), first_moment), "{samples:?}");
+        assert!(is_colour(Some(samples[1]), first_moment), "{samples:?}");
+        assert!(is_colour(Some(samples[2]), between_moments), "{samples:?}");
+        assert!(is_colour(Some(samples[3]), second_moment), "{samples:?}");
+    }
+
+    for (slow, fast) in at_thirty.iter().zip(&at_sixty) {
+        assert!((*slow - *fast).length() < 1e-4, "{slow} {fast}");
+    }
 }
