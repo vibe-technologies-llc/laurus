@@ -308,9 +308,6 @@ impl Timeline {
             return Some(if moved.vertical_field == view.vertical_field {
                 View {
                     vertical_field: before.vertical_field,
-                    exposure: before.exposure,
-                    white: before.white,
-                    grade: before.grade,
                     ..moved.without_a_lens()
                 }
             } else {

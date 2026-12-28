@@ -47,6 +47,22 @@ pub fn stood_and_seen(view: &View) -> (Standing, Seen) {
             Exposure::Held { stops } => Some(stops),
             Exposure::Metered { .. } => None,
         },
+        brighter: match view.exposure {
+            Exposure::Metered { brighter } => brighter,
+            Exposure::Held { .. } => 0.0,
+        },
+        white: view.white,
+        lift: view.grade.grade.lift,
+        gamma: view.grade.grade.gamma,
+        gain: view.grade.grade.gain,
+        contrast: view.grade.grade.contrast,
+        saturation: view.grade.grade.saturation,
+        warmth: view.grade.grade.warmth,
+        tint: view.grade.grade.tint,
+        table: String::new(),
+        table_shows: 1.0,
+        vignette: view.grade.vignette.strength,
+        vignette_reaches: view.grade.vignette.reach,
         ..Seen::default()
     };
 
