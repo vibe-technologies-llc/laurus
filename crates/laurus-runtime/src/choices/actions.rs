@@ -139,13 +139,26 @@ fn others_of(binding: &Binding, source: Source, all: &[Binding]) -> Vec<Binding>
         .collect()
 }
 
-fn how_it_is_held(world: &World, binding: &Binding) -> Said {
-    let stays = if (binding.context, binding.action.as_ref()) == (ON_FOOT, CROUCHES) {
-        world.resource::<AsSet>().value_of(CROUCH) == Some(1.0)
+enum Holding {
+    Crouch,
+    Binding,
+}
+
+fn holding_of(binding: &Binding) -> Option<Holding> {
+    if (binding.context, binding.action.as_ref()) == (ON_FOOT, CROUCHES) {
+        Some(Holding::Crouch)
     } else if may_be_pressed_once(binding) {
-        binding.stays
+        Some(Holding::Binding)
     } else {
-        return Said::Nothing;
+        None
+    }
+}
+
+fn how_it_is_held(world: &World, binding: &Binding) -> Said {
+    let stays = match holding_of(binding) {
+        Some(Holding::Crouch) => world.resource::<AsSet>().value_of(CROUCH) == Some(1.0),
+        Some(Holding::Binding) => binding.stays,
+        None => return Said::Nothing,
     };
 
     Said::Text(if stays { ONCE } else { HOLD }.to_owned())
@@ -489,6 +502,47 @@ fn settle_clash(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     Ok(Said::Nothing)
 }
 
+fn hold_action(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    answers_a_press(world)?;
+
+    let binding = found(world, call.text(0)?)?;
+    let how = call.text(1)?;
+    let stays = match how {
+        HOLD => false,
+        ONCE => true,
+
+        _ => {
+            return Err(Refusal::NoSuchHolding {
+                how: how.to_owned(),
+            });
+        }
+    };
+
+    match holding_of(&binding) {
+        Some(Holding::Crouch) => {
+            world
+                .resource_mut::<AsSet>()
+                .set(CROUCH, f32::from(u8::from(stays)));
+        }
+
+        Some(Holding::Binding) => {
+            world
+                .resource_mut::<Bound>()
+                .0
+                .is_pressed_once(&binding, stays);
+            world.resource_mut::<BoundAnew>().0 = true;
+        }
+
+        None => {
+            return Err(Refusal::CannotBePressedOnce {
+                id: id_of(&binding),
+            });
+        }
+    }
+
+    Ok(Said::Nothing)
+}
+
 fn restore_action(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     answers_a_press(world)?;
 
@@ -554,6 +608,20 @@ pub const VERBS: &[Verb] = &[
         says: "Ends a clash: take binds it here and nowhere else, share binds it beside the others, leave binds nothing; only in answer to a press.",
         example: "if pressed(\"take\") {\n    settle_clash(\"take\");\n}",
         does: settle_clash,
+    },
+    Verb {
+        name: "hold_action",
+        takes: &[("id", Takes::Text), ("how", Takes::Text)],
+        gives: Gives::Nothing,
+        refuses: &[
+            Refuses::NothingWasPressed,
+            Refuses::NoSuchBinding,
+            Refuses::NoSuchHolding,
+            Refuses::CannotBePressedOnce,
+        ],
+        says: "Sets whether an action is held or pressed once (\"hold\" or \"once\") where that is a choice; only in answer to a press.",
+        example: "if pressed(\"hold\") {\n    hold_action(actions()[0].id, \"once\");\n}",
+        does: hold_action,
     },
     Verb {
         name: "restore_action",

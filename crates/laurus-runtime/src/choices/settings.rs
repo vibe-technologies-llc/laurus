@@ -113,6 +113,14 @@ impl AsSet {
             .find(|one| one.setting == setting)
             .map(|one| one.value)
     }
+
+    pub(super) fn set(&mut self, setting: Setting, value: f32) {
+        for one in self.each.iter_mut().filter(|one| one.setting == setting) {
+            one.value = value;
+        }
+
+        self.wished.insert(setting.key, (setting, value));
+    }
 }
 
 impl Default for AsSet {
@@ -321,13 +329,7 @@ fn set_setting(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         return Ok(Said::Nothing);
     }
 
-    let mut all = world.resource_mut::<AsSet>();
-
-    for one in all.each.iter_mut().filter(|one| one.setting == setting) {
-        one.value = value;
-    }
-
-    all.wished.insert(setting.key, (setting, value));
+    world.resource_mut::<AsSet>().set(setting, value);
 
     Ok(Said::Nothing)
 }

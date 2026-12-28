@@ -84,6 +84,8 @@ pub enum Refuses {
     NoSuchBinding,
     NothingToSettle,
     NoSuchSettling,
+    NoSuchHolding,
+    CannotBePressedOnce,
     NotToBePressed,
     NoFieldHasTheKeys,
     NoSuchNetwork,
@@ -265,6 +267,10 @@ pub enum Refusal {
     NothingToSettle,
     #[error("{how} is no way to settle a clash: take, share and leave are")]
     NoSuchSettling { how: String },
+    #[error("{how} is no way to hold an action: hold and once are")]
+    NoSuchHolding { how: String },
+    #[error("{id} has no choice of hold or once")]
+    CannotBePressedOnce { id: String },
 }
 
 #[derive(Clone, Copy)]
@@ -413,6 +419,8 @@ impl fmt::Display for Refuses {
             Self::NoSuchBinding => "when no action has that id, and the nearest is named",
             Self::NothingToSettle => "when no clash waits to be settled",
             Self::NoSuchSettling => "when how is none of take, share and leave",
+            Self::NoSuchHolding => "when how is neither hold nor once",
+            Self::CannotBePressedOnce => "when the action has no choice of hold or once",
             Self::NotToBePressed => "where a pointer could not press it",
             Self::NoFieldHasTheKeys => "when no field has the keys",
             Self::NoSuchNetwork => "when the words are no network",
@@ -498,6 +506,8 @@ impl Refusal {
             Self::NoSuchBinding { .. } => Refuses::NoSuchBinding,
             Self::NothingToSettle => Refuses::NothingToSettle,
             Self::NoSuchSettling { .. } => Refuses::NoSuchSettling,
+            Self::NoSuchHolding { .. } => Refuses::NoSuchHolding,
+            Self::CannotBePressedOnce { .. } => Refuses::CannotBePressedOnce,
             Self::NotToBePressed { .. } => Refuses::NotToBePressed,
             Self::NoFieldHasTheKeys => Refuses::NoFieldHasTheKeys,
             Self::NoSuchNetwork { .. } => Refuses::NoSuchNetwork,

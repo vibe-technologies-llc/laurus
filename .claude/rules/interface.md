@@ -28,7 +28,7 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
 ## A game's own menu
 
 - **Verbs over the declared `Setting`s, none per setting** (`choices.rs`): `settings`, `setting`, `set_setting`; over actions
-  `actions`, `bind`, `give_up_binding`, `settle_clash`, `restore_action`, `restore_actions` (`accessibility.md`).
+  `actions`, `bind`, `give_up_binding`, `settle_clash`, `hold_action`, `restore_action`, `restore_actions` (`accessibility.md`).
   `scenes/menu.toml`'s *Choices* page is made with them.
 - **Scripts see a copy, `AsSet`**, which the `Stage` fills before the steps and empties after them through `Stage::adjust`,
   so what is set is checked, applied and stored as the menu does. Where there is no `Stage` (a rehearsal, a `Scenario`) the

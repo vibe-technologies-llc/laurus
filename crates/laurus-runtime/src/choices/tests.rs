@@ -5,13 +5,13 @@ use laurus_render::Area;
 use laurus_scene::Scene;
 use laurus_script::{Faults, Said, Script, Scripts};
 
-use super::settings::AsSet;
+use super::{BoundAnew, settings::AsSet};
 use crate::{
     course::Kept,
-    game::Game,
+    game::{Bound, Game},
     preferences::Volumes,
     screen::ScreensToFill,
-    settings::{KEEPS_TO_THE_KEYBOARD, ON_SCREEN, Page, VOICE_LANGUAGE},
+    settings::{CROUCH, KEEPS_TO_THE_KEYBOARD, ON_SCREEN, Page, VOICE_LANGUAGE},
 };
 
 const A_FRAME: Duration = Duration::from_millis(16);
@@ -436,4 +436,225 @@ fn the_actions_are_listed_with_what_binds_them_and_what_they_clash_with() {
     assert!(!played.kept("pad").is_empty());
     assert_eq!(played.kept("held"), "hold");
     assert!(played.kept("clashes").contains("scripted/duck"));
+}
+
+#[test]
+fn an_action_is_set_to_pressed_once_and_back_and_behaves_so() {
+    let mut played = Played::of(
+        r#"
+        fn begins() {
+            asks("go", "KeyG");
+            asks("back", "KeyB");
+            asks("jump", "KeyJ");
+        }
+
+        fn held_of(id) {
+            for one in actions() {
+                if one.id == id { return one.held; }
+            }
+        }
+
+        fn each_frame(seconds) {
+            if pressed("go") {
+                hold_action("scripted/jump", "once");
+                keep("once", held_of("scripted/jump"));
+            }
+
+            if pressed("back") {
+                hold_action("scripted/jump", "hold");
+                keep("back", held_of("scripted/jump"));
+            }
+
+            keep("held", held("jump"));
+        }
+        "#,
+    );
+
+    played.taps(Key::KeyG);
+
+    assert_eq!(played.kept("once"), "once");
+
+    played.taps(Key::KeyJ);
+    played.frames(1);
+
+    assert_eq!(played.kept("held"), format!("{:?}", Said::Flag(true)));
+
+    played.taps(Key::KeyJ);
+    played.frames(1);
+
+    assert_eq!(played.kept("held"), format!("{:?}", Said::Flag(false)));
+
+    played.taps(Key::KeyB);
+
+    assert_eq!(played.kept("back"), "hold");
+
+    played.taps(Key::KeyJ);
+    played.frames(1);
+
+    assert_eq!(played.kept("held"), format!("{:?}", Said::Flag(false)));
+}
+
+#[test]
+fn crouching_sets_the_crouch_setting_as_set_setting_does() {
+    let mut played = Played::of(
+        r#"
+        fn begins() {
+            asks("go", "KeyG");
+            asks("back", "KeyB");
+        }
+
+        fn held_of(id) {
+            for one in actions() {
+                if one.id == id { return one.held; }
+            }
+        }
+
+        fn each_frame(seconds) {
+            if pressed("go") {
+                hold_action("on-foot/crouch", "once");
+                keep("setting_once", setting("crouch").value);
+                keep("action_once", held_of("on-foot/crouch"));
+            }
+
+            if pressed("back") {
+                hold_action("on-foot/crouch", "hold");
+                keep("setting_hold", setting("crouch").value);
+                keep("action_hold", held_of("on-foot/crouch"));
+            }
+        }
+        "#,
+    );
+
+    played.taps(Key::KeyG);
+
+    assert_eq!(played.kept("setting_once"), "Press once");
+    assert_eq!(played.kept("action_once"), "once");
+    assert_eq!(
+        played
+            .0
+            .world
+            .resource::<AsSet>()
+            .wished
+            .get("crouch")
+            .copied(),
+        Some((CROUCH, 1.0))
+    );
+    assert!(!played.0.world.resource::<BoundAnew>().0);
+
+    played.taps(Key::KeyB);
+
+    assert_eq!(played.kept("setting_hold"), "Hold");
+    assert_eq!(played.kept("action_hold"), "hold");
+    assert_eq!(
+        played
+            .0
+            .world
+            .resource::<AsSet>()
+            .wished
+            .get("crouch")
+            .copied(),
+        Some((CROUCH, 0.0))
+    );
+}
+
+#[test]
+fn hold_action_refuses_without_a_press_unknown_binding_unknown_way_and_unchangeable_action() {
+    let mut played = Played::of(
+        r#"
+        fn begins() {
+            asks("go", "KeyG");
+            asks("jump", "KeyJ");
+            try { hold_action("scripted/jump", "once"); } catch (e) { keep("loading", `${e}`); }
+        }
+
+        fn each_frame(seconds) {
+            if pressed("go") {
+                try { hold_action("scripted/jum", "once"); } catch (e) { keep("missing", `${e}`); }
+                try { hold_action("scripted/jump", "toggle"); } catch (e) { keep("way", `${e}`); }
+                try { hold_action("interface/choose", "once"); } catch (e) { keep("unchangeable", `${e}`); }
+                after(2.0, "late");
+            }
+        }
+
+        fn told(what, with_it) {
+            if what == "late" {
+                try { hold_action("scripted/jump", "once"); } catch (e) { keep("late", `${e}`); }
+            }
+        }
+        "#,
+    );
+
+    assert!(played.kept("loading").contains("press"));
+
+    played.taps(Key::KeyG);
+
+    assert!(played.kept("missing").contains("scripted/jump"));
+    assert!(played.kept("way").contains("hold"));
+    assert!(played.kept("way").contains("once"));
+    assert!(played.kept("unchangeable").contains("interface/choose"));
+
+    played.frames(200);
+
+    assert!(played.kept("late").contains("press"));
+}
+
+#[test]
+fn a_pressed_once_choice_is_written_to_press_once_and_read_back() {
+    let read_held = |changes: &str| {
+        let mut again = Played::of(
+            r#"
+            fn begins() { asks("jump", "KeyJ"); }
+            fn each_frame(seconds) {
+                for one in actions() {
+                    if one.id == "scripted/jump" { keep("held", one.held); }
+                }
+            }
+            "#,
+        );
+
+        again
+            .0
+            .world
+            .resource_mut::<Bound>()
+            .0
+            .bind_as_written(changes)
+            .expect("kept bindings");
+        again.frames(1);
+
+        again.kept("held")
+    };
+
+    let mut played = Played::of(
+        r#"
+        fn begins() {
+            asks("go", "KeyG");
+            asks("back", "KeyB");
+            asks("jump", "KeyJ");
+        }
+
+        fn each_frame(seconds) {
+            if pressed("go") { hold_action("scripted/jump", "once"); }
+            if pressed("back") { hold_action("scripted/jump", "hold"); }
+        }
+        "#,
+    );
+
+    played.taps(Key::KeyG);
+
+    let bound_anew = played.0.world.resource::<BoundAnew>().0;
+    let changes = played.0.world.resource::<Bound>().0.changes();
+    let written = played.0.world.resource::<Bound>().0.written();
+
+    assert!(bound_anew);
+    assert!(changes.contains("[press-once]"));
+    assert!(changes.contains("jump"));
+    assert!(written.contains("[press-once]"));
+    assert_eq!(read_held(&changes), "once");
+
+    played.taps(Key::KeyB);
+
+    let cleared = played.0.world.resource::<Bound>().0.changes();
+
+    assert!(!cleared.contains("press-once"));
+    assert_eq!(read_held(&cleared), "hold");
 }
