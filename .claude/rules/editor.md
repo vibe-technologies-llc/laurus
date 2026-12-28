@@ -648,7 +648,12 @@ sources, never outside (`script_at`).
 - **Replace in all asks first** (`Dialog::ReplaceInAll`). Open tabs change in the tab, unsaved; other files are written whole and
   cannot be undone, one changed on disk since it was searched (`ToReplace`) or wanting a lock is left alone and named.
 - Slang material text is a tab too (`Tongue`, `materials.md`); its vocabulary table (`scripts/slang.rs`) is hand-written and held
-  by test; compiler faults on a thread; no marks, hints or go-to.
+  by test; compiler faults on a thread; no marks.
+- **A Slang text has argument hints and F12 / Ctrl+click** by an outline made of its tokens alone (`scripts/slang/outline.rs`,
+  no parser or compiler; what it cannot make out it leaves out). `scripts/slang/names.rs` looks in the text, then in what it
+  imports and what that imports, nearest first, the table last. Imports are followed by the shelf that reads rhai's used
+  files, open tabs before the disk. A field is gone to through a value of `Properties` alone; an engine name goes nowhere,
+  as the Slang reference cannot be opened at a word.
 
 ## Marks and standing still
 

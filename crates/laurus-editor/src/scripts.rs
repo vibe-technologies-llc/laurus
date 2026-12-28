@@ -22,6 +22,7 @@ mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::Range,
     path::{self, Path, PathBuf},
     sync::Arc,
 };
@@ -203,6 +204,18 @@ impl Scripts {
         Ok(())
     }
 
+    pub fn goes_to(&mut self, path: &Path, span: Range<usize>) -> Result<()> {
+        self.opens(path)?;
+
+        if let Some(tab) = self.front_mut() {
+            let is_there = tab.text.get(span.clone()).is_some();
+
+            tab.selects = Some(if is_there { span } else { 0..0 });
+        }
+
+        Ok(())
+    }
+
     pub fn gathers(&mut self, roots: Option<Roots>, now: f64) {
         for found in self.shelf.answers() {
             let Sought::At(path) = &found.sought else {
@@ -232,7 +245,7 @@ impl Scripts {
         if self.reached_when.as_ref() != Some(&when) {
             self.reached = Arc::new(
                 self.front()
-                    .map(|front| Reached::from(front, &self.tabs, &self.shelf))
+                    .map(|front| Reached::from(front, &self.tabs, &self.shelf, roots.as_ref()))
                     .unwrap_or_default(),
             );
             self.reached_when = Some(when);

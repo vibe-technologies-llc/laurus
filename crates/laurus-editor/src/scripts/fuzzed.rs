@@ -9,7 +9,7 @@ use laurus_script::{
 };
 
 use super::{
-    slang,
+    slang::{self, names, names::Imported, outline::Surface},
     told::{Goes, goes_from, told_at},
 };
 
@@ -145,6 +145,7 @@ fn what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it() {
                         && shared.takes.len() == takes))
                 }
 
+                Some(Goes::At { path, span }) => panic!("{path:?} {span:?}"),
                 Some(Goes::To(_)) | None => {}
             }
         }
@@ -154,6 +155,17 @@ fn what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it() {
 }
 
 const SEED_OF_A_SURFACE: &str = "import laurus;
+
+static const float DEEP = 2, FAR = 3;
+
+struct Stone
+{
+    float2 number;
+
+    float half(float by) { return number.x * by; }
+};
+
+float warped(float3 at, float by) { for (int i = 0; i < 2; i++) { at += by; } return at.x; }
 
 struct Properties
 {
@@ -169,6 +181,9 @@ Surface surfaceAt(Place place, Properties my)
     /* dark */
     surface.colour = lerp(0.1, 2e-1, my.wet); // where wet
     surface.normal = place.leaned(float4(1.0), .5);
+    Stone stone;
+    float a[2] = { 1, 2 }, b = warped(my.wet, stone.half(DEEP));
+    surface.metal = brought(a[0], noise(float3(b, FAR, 0)));
 
     return surface;
 }
@@ -182,7 +197,26 @@ fn what_is_coloured_offered_and_told_in_the_text_of_any_surface_lies_within_it()
         .map(|word| word.name)
         .chain(WORDS)
         .chain(["#include", "[", "float3", "1e", "surfaceAt", "\\"])
+        .chain([
+            "struct",
+            "typedef",
+            "static const",
+            "func",
+            "->",
+            "<",
+            ">",
+            "=",
+            "my.",
+            "Properties",
+        ])
         .collect::<Vec<_>>();
+
+    let brought = Imported {
+        path: PathBuf::from("/brought.slang"),
+        file: "brought.slang".to_owned(),
+        surface: Surface::of("float brought(float one, float other) { return one; }\n"),
+    };
+    let imported = [brought];
 
     Fuzzer::of_text([SEED_OF_A_SURFACE], words).texts(|text| {
         let tokens = slang::tokens_in(text);
@@ -202,6 +236,20 @@ fn what_is_coloured_offered_and_told_in_the_text_of_any_surface_lies_within_it()
 
             if let Some((span, _)) = slang::told_at(text, &tokens, caret) {
                 assert!(lies_within(text, &span), "{span:?}");
+            }
+
+            names::hint_at(text, &tokens, caret, &imported);
+
+            match names::goes_from(text, &tokens, caret, &imported) {
+                Some(Goes::Within(span)) => assert!(lies_within(text, &span), "{span:?}"),
+
+                Some(Goes::At { path, span }) => {
+                    assert_eq!(path, imported[0].path);
+                    assert!(lies_within(&imported[0].surface.text, &span), "{span:?}");
+                }
+
+                Some(goes) => panic!("{goes:?}"),
+                None => {}
             }
         }
 

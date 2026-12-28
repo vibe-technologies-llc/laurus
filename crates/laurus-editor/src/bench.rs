@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
+    ops::Range,
     path::{self, Component, Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -192,6 +193,10 @@ pub enum Ask {
         path: PathBuf,
         name: String,
         takes: usize,
+    },
+    GoIntoSlang {
+        path: PathBuf,
+        span: Range<usize>,
     },
     SaveScript,
     ReplaceInAll(Box<Replacing>),

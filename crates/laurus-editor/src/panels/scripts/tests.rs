@@ -900,3 +900,66 @@ fn a_script_that_is_not_open_and_does_not_read_is_listed_and_a_press_opens_it_th
 
     pane.closes();
 }
+
+#[test]
+fn f12_in_a_slang_text_moves_the_caret_to_what_is_named_here_and_in_an_import() {
+    let mut pane = Pane::new();
+    let text = "import near;\nfloat two() { float a = 1; return a + warped(a); }\n";
+    let near = "float warped(float at) { return at; }\n";
+
+    let path = pane.folder.join("scripts/a.slang");
+
+    fs::write(&path, text).expect("a text");
+    fs::write(pane.folder.join("scripts/near.slang"), near).expect("a text");
+    pane.bench.scripts.opens(&path).expect("a tab");
+    pane.settles();
+
+    if let Some(tab) = pane.bench.scripts.front_mut() {
+        let at = text.find("a + ").expect("a use");
+
+        tab.selects = Some(at..at);
+    }
+
+    pane.settles();
+    pane.presses(Modifiers::NONE, Key::F12);
+
+    let declared = text.find("a = 1").expect("a local");
+
+    assert_eq!(pane.chosen(), declared..declared + 1);
+
+    if let Some(tab) = pane.bench.scripts.front_mut() {
+        let at = text.find("warped").expect("a call");
+
+        tab.selects = Some(at..at);
+    }
+
+    for _ in 0..MOST_WAITS {
+        pane.frame(Vec::new());
+
+        if !pane.bench.scripts.reached.imported.is_empty() {
+            break;
+        }
+
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    pane.settles();
+    pane.asks_were_taken();
+    pane.presses(Modifiers::NONE, Key::F12);
+
+    let asked = pane.bench.asks.iter().find_map(|ask| match ask {
+        Ask::GoIntoSlang { path, span } => Some((path.clone(), span.clone())),
+        _ => None,
+    });
+    let (into, span) = asked.expect("asked to go");
+
+    pane.bench.scripts.goes_to(&into, span).expect("a tab");
+    pane.settles();
+
+    let declared = near.find("warped").expect("a function");
+
+    assert_eq!(pane.text(), near);
+    assert_eq!(pane.chosen(), declared..declared + "warped".len());
+
+    pane.closes();
+}

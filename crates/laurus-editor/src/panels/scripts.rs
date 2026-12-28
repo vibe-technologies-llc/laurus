@@ -55,7 +55,7 @@ use crate::{
         lines,
         marks::{Marked as MarkedAt, Marks},
         reach::Reached,
-        slang,
+        slang::{self, names},
         tab::{Flaw, Tab},
         told::{
             Entry, Goes, Told, goes_from, of_a_handle, of_a_hook, of_a_part, of_verbs, told_at,
@@ -406,7 +406,7 @@ impl<'a> Reads<'a> {
     fn hints(&self, text: &str, lexed: &Lexed, caret: usize) -> Option<Hint> {
         match self.tongue {
             Tongue::Rhai => hint_at(&self.read(text, lexed), caret),
-            Tongue::Slang => None,
+            Tongue::Slang => names::hint_at(text, &lexed.all, caret, &self.reached.imported),
         }
     }
 
@@ -420,7 +420,7 @@ impl<'a> Reads<'a> {
     fn goes(&self, text: &str, lexed: &Lexed, at: usize) -> Option<Goes> {
         match self.tongue {
             Tongue::Rhai => goes_from(&self.read(text, lexed), at),
-            Tongue::Slang => None,
+            Tongue::Slang => names::goes_from(text, &lexed.all, at, &self.reached.imported),
         }
     }
 }
@@ -908,6 +908,10 @@ impl Writing {
 
             Some(Goes::Into { path, name, takes }) => {
                 asks.push(Ask::GoIntoScript { path, name, takes });
+            }
+
+            Some(Goes::At { path, span }) => {
+                asks.push(Ask::GoIntoSlang { path, span });
             }
 
             Some(Goes::To(entry)) => {

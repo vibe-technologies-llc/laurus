@@ -22,6 +22,7 @@ use crate::{
         lines::lines_led,
         marks::{Mark, Marked},
         reach::Lacking,
+        slang::outline::Surface,
         tongue::Tongue,
     },
     versions::refuses_what_wants_a_lock,
@@ -67,6 +68,7 @@ pub struct Tab {
     is_gone: bool,
     written_at: Instant,
     outline: (u64, Outline),
+    surface: Option<Arc<Surface>>,
     done: Vec<Step>,
     undone: Vec<Step>,
     last_change: f64,
@@ -199,6 +201,7 @@ impl Tab {
             is_gone: false,
             written_at: Instant::now(),
             outline: (0, tongue.outlined(&text)),
+            surface: tongue.read_as_a_surface(&text),
             text,
             done: Vec::new(),
             undone: Vec::new(),
@@ -570,11 +573,16 @@ impl Tab {
     pub fn outlines(&mut self, now: f64) {
         if self.outline.0 != self.revision && (self.is_quiet(now) || self.text.len() < LARGE) {
             self.outline = (self.revision, self.tongue.outlined(&self.text));
+            self.surface = self.tongue.read_as_a_surface(&self.text);
         }
     }
 
     pub const fn outline(&self) -> &Outline {
         &self.outline.1
+    }
+
+    pub const fn surface(&self) -> Option<&Arc<Surface>> {
+        self.surface.as_ref()
     }
 
     pub const fn outlined(&self) -> (u64, u64) {

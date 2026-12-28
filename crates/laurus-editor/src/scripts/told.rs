@@ -34,6 +34,10 @@ pub enum Goes {
         name: String,
         takes: usize,
     },
+    At {
+        path: PathBuf,
+        span: Range<usize>,
+    },
     To(Entry),
 }
 

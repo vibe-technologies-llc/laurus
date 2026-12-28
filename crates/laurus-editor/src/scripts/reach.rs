@@ -2,16 +2,24 @@ use std::{
     collections::{BTreeSet, VecDeque},
     fmt,
     ops::Range,
-    path::Path,
+    path::{Path, PathBuf},
+    sync::Arc,
 };
 
+use laurus_runtime::{Roots, brought_in_by};
 use laurus_script::{
     Hook, MOST_TAKEN,
     outline::{Outline, taken_by},
     reading::Shared,
 };
 
-use crate::scripts::{shelf::Shelf, tab::Tab};
+use crate::scripts::{
+    shelf::{Held, Shelf},
+    slang::{names::Imported, outline::Surface},
+    tab::Tab,
+};
+
+const MOST_IMPORTED: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lacks {
@@ -31,6 +39,7 @@ pub struct Reached {
     pub functions: Vec<Shared>,
     pub lacking: Vec<Lacking>,
     pub named: BTreeSet<String>,
+    pub imported: Vec<Imported>,
 }
 
 struct Wanted<'a> {
@@ -86,8 +95,76 @@ impl Reached {
         }
     }
 
-    pub fn from(front: &Tab, tabs: &[Tab], shelf: &Shelf) -> Self {
+    fn takes_in_surfaces(
+        &mut self,
+        front: &Tab,
+        surface: Arc<Surface>,
+        tabs: &[Tab],
+        shelf: &Shelf,
+        roots: &Roots,
+    ) {
+        let Some(name) = roots.names_of(&front.path).into_iter().next() else {
+            return;
+        };
+
+        let mut taken = BTreeSet::from([front.path.clone()]);
+        let mut wanted = VecDeque::from([(name, surface)]);
+
+        while let Some((name, surface)) = wanted.pop_front() {
+            let Ok(brought) = brought_in_by(Path::new(&name), &surface.text) else {
+                continue;
+            };
+
+            for brought_in in brought {
+                if self.imported.len() == MOST_IMPORTED {
+                    return;
+                }
+
+                let Some((file, held)) = self.found_among(&brought_in.may_be, shelf) else {
+                    continue;
+                };
+
+                if !taken.insert(held.path.clone()) {
+                    continue;
+                }
+
+                let read = read_of(held, tabs);
+
+                self.imported.push(Imported {
+                    path: held.path.clone(),
+                    file: file.clone(),
+                    surface: Arc::clone(&read),
+                });
+                wanted.push_back((file, read));
+            }
+        }
+    }
+
+    fn found_among<'s>(
+        &mut self,
+        may_be: &[PathBuf],
+        shelf: &'s Shelf,
+    ) -> Option<(String, &'s Held)> {
+        for file in may_be.iter().filter_map(|path| path.to_str()) {
+            self.named.insert(file.to_owned());
+
+            match shelf.named(file) {
+                Some(None) => {}
+                Some(Some(held)) => return Some((file.to_owned(), held)),
+                None => return None,
+            }
+        }
+
+        None
+    }
+
+    pub fn from(front: &Tab, tabs: &[Tab], shelf: &Shelf, roots: Option<&Roots>) -> Self {
         let mut reached = Self::default();
+
+        if let (Some(surface), Some(roots)) = (front.surface(), roots) {
+            reached.takes_in_surfaces(front, Arc::clone(surface), tabs, shelf, roots);
+        }
+
         let mut taken = BTreeSet::from([&front.path]);
 
         let mut wanted: VecDeque<Wanted<'_>> = front
@@ -151,5 +228,20 @@ impl Reached {
         }
 
         reached
+    }
+}
+
+fn read_of(held: &Held, tabs: &[Tab]) -> Arc<Surface> {
+    let open = tabs.iter().find(|tab| tab.path == held.path);
+
+    match open {
+        Some(tab) => tab
+            .surface()
+            .map_or_else(|| Surface::of(&tab.text), Arc::clone),
+
+        None => held
+            .surface
+            .as_ref()
+            .map_or_else(|| Surface::of(&held.text), Arc::clone),
     }
 }

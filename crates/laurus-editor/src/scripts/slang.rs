@@ -9,6 +9,9 @@ use laurus_script::{
 
 use crate::scripts::told::Told;
 
+pub mod names;
+pub mod outline;
+
 pub const WORKS_OUT: &str = "surfaceAt";
 const MOST_OFFERED: usize = 256;
 const OPENS_A_REMARK: &str = "/*";

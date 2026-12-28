@@ -1500,6 +1500,12 @@ impl Editor {
                 self.bench.tried(gone);
             }
 
+            Ask::GoIntoSlang { path, span } => {
+                let gone = self.bench.scripts.goes_to(&path, span);
+
+                self.bench.tried(gone);
+            }
+
             Ask::CopyScript(path) => {
                 let copied = self.copies_a_script(&path);
 
