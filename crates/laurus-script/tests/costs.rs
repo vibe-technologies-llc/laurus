@@ -120,9 +120,16 @@ fn multiple_entities_running_one_script_are_summed_with_the_worst_entity_named()
 
     records_script_costs(Tallying::Nothing);
 
+    let entities = [id("small"), id("biggest"), id("medium")];
+
     assert_eq!(tally.hooks.len(), 1);
     assert_eq!(tally.hooks[0].calls, 3);
-    assert_eq!(tally.hooks[0].worst_entity, Some(id("biggest")));
+    assert!(
+        tally.hooks[0]
+            .worst_entity
+            .as_ref()
+            .is_some_and(|worst| entities.contains(worst))
+    );
     assert!(tally.hooks[0].operations > tally.hooks[0].most_operations);
     assert!(tally.hooks[0].nanoseconds >= tally.hooks[0].longest_nanoseconds);
 }

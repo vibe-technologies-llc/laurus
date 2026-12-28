@@ -491,3 +491,114 @@ pub fn takes_script_costs() -> ScriptTally {
 
     TALLY.lock().take()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use laurus_scene::Id;
+
+    use super::LiveTally;
+    use crate::hook::Hook;
+
+    fn id(name: &str) -> Id {
+        Id::new(name).expect("an id")
+    }
+
+    #[test]
+    fn the_worst_entity_is_the_longest_call_by_the_clock_including_ties_and_a_stall_on_a_short_one()
+    {
+        let file: Arc<str> = Arc::from("scaled.rhai");
+        let mut normal = LiveTally::new();
+
+        normal.record(&file, Hook::EachFrame, Some(id("small")), 100, Some(10));
+        normal.record(
+            &file,
+            Hook::EachFrame,
+            Some(id("biggest")),
+            5_000,
+            Some(8_000),
+        );
+        normal.record(&file, Hook::EachFrame, Some(id("medium")), 400, Some(100));
+
+        let normal = normal.take();
+
+        assert_eq!(normal.hooks.len(), 1);
+        assert_eq!(normal.hooks[0].calls, 3);
+        assert_eq!(normal.hooks[0].nanoseconds, 5_500);
+        assert_eq!(normal.hooks[0].longest_nanoseconds, 5_000);
+        assert_eq!(normal.hooks[0].operations, Some(8_110));
+        assert_eq!(normal.hooks[0].most_operations, Some(8_000));
+        assert_eq!(normal.hooks[0].worst_entity, Some(id("biggest")));
+
+        let mut stalled = LiveTally::new();
+
+        stalled.record(&file, Hook::EachFrame, Some(id("small")), 20_000, Some(10));
+        stalled.record(
+            &file,
+            Hook::EachFrame,
+            Some(id("biggest")),
+            5_000,
+            Some(8_000),
+        );
+        stalled.record(&file, Hook::EachFrame, Some(id("medium")), 400, Some(100));
+
+        let stalled = stalled.take();
+
+        assert_eq!(stalled.hooks.len(), 1);
+        assert_eq!(stalled.hooks[0].calls, 3);
+        assert_eq!(stalled.hooks[0].nanoseconds, 25_400);
+        assert_eq!(stalled.hooks[0].longest_nanoseconds, 20_000);
+        assert_eq!(stalled.hooks[0].operations, Some(8_110));
+        assert_eq!(stalled.hooks[0].most_operations, Some(8_000));
+        assert_eq!(stalled.hooks[0].worst_entity, Some(id("small")));
+
+        let mut tied = LiveTally::new();
+
+        tied.record(&file, Hook::EachFrame, Some(id("first")), 1_000, Some(50));
+        tied.record(
+            &file,
+            Hook::EachFrame,
+            Some(id("tied-more-ops")),
+            1_000,
+            Some(500),
+        );
+        tied.record(
+            &file,
+            Hook::EachFrame,
+            Some(id("tied-fewer-ops")),
+            1_000,
+            Some(100),
+        );
+        tied.record(
+            &file,
+            Hook::EachFrame,
+            Some(id("tied-same-ops")),
+            1_000,
+            Some(500),
+        );
+
+        let tied = tied.take();
+
+        assert_eq!(tied.hooks.len(), 1);
+        assert_eq!(tied.hooks[0].calls, 4);
+        assert_eq!(tied.hooks[0].longest_nanoseconds, 1_000);
+        assert_eq!(tied.hooks[0].most_operations, Some(500));
+        assert_eq!(tied.hooks[0].worst_entity, Some(id("tied-more-ops")));
+
+        let mut times_only = LiveTally::new();
+
+        times_only.record(&file, Hook::EachFrame, Some(id("first")), 1_000, None);
+        times_only.record(&file, Hook::EachFrame, Some(id("tied")), 1_000, None);
+        times_only.record(&file, Hook::EachFrame, Some(id("stalled")), 2_500, None);
+
+        let times_only = times_only.take();
+
+        assert_eq!(times_only.hooks.len(), 1);
+        assert_eq!(times_only.hooks[0].calls, 3);
+        assert_eq!(times_only.hooks[0].longest_nanoseconds, 2_500);
+        assert_eq!(times_only.hooks[0].operations, None);
+        assert_eq!(times_only.hooks[0].most_operations, None);
+        assert_eq!(times_only.hooks[0].worst_entity, Some(id("stalled")));
+    }
+}
