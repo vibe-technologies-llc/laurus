@@ -651,3 +651,18 @@ fn what_is_drawn_more_than_half_is_what_is_pointed_at_around_every_corner() {
 
     assert!(counted.iter().all(|many| *many > 500), "{counted:?}");
 }
+
+#[test]
+fn the_wheel_moves_the_innermost_of_lists_that_both_scroll() {
+    let (mut page, [outer, inner], _) = lists_within_one_another([0.0, 0.0], 3);
+
+    let outline = page.outline(outer);
+
+    assert!(page.wheel(near_the_corner(&outline, 14.0)));
+    assert_eq!([page.scrolled(outer), page.scrolled(inner)], [0.0, 10.0]);
+
+    let past_the_inner = [outline.at[0] + 14.0, outline.at[1] + 95.0];
+
+    assert!(page.wheel(past_the_inner));
+    assert_eq!([page.scrolled(outer), page.scrolled(inner)], [10.0, 10.0]);
+}

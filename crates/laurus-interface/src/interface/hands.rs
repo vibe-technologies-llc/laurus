@@ -376,7 +376,14 @@ impl Interface {
             return true;
         }
 
-        let list = self.laid.order.iter().rev().find(|ordered| {
+        let mut opened = self
+            .laid
+            .order
+            .iter()
+            .rev()
+            .filter(|ordered| !ordered.closes);
+
+        let list = opened.find(|ordered| {
             let is_under = |scrolled: &Scrolled| {
                 let cut = self.laid.within[ordered.block].cut;
 
