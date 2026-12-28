@@ -34,7 +34,7 @@ pub fn blank<Shown>(ui: &mut Ui, blank: Blank<'_>, does: impl FnOnce(&mut Ui) ->
         |ui| {
             ScrollArea::vertical()
                 .id_salt(("blank-scroll", blank.title))
-                .auto_shrink([false, false])
+                .auto_shrink([false, true])
                 .show(ui, |ui| {
                     let wide = ui.available_width().min(WIDEST);
 
