@@ -166,6 +166,61 @@ fn a_file_that_is_one_of_several_is_followed_where_it_is_moved() {
 }
 
 #[test]
+fn several_files_are_reordered_by_pointer_and_one_undo_takes_it_back() {
+    let Some(mut driven) = Driven::with_a_sound("several-reordered-by-pointer") else {
+        return;
+    };
+
+    driven.names_files("steps/one.ogg\nsteps/two.ogg\nfeet/other.ogg");
+    let before = driven.files_named();
+
+    driven.drag(driven.row_of_a_file(2), driven.row_of_a_file(0));
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.files_named(),
+        "feet/other.ogg\nsteps/one.ogg\nsteps/two.ogg"
+    );
+    driven.press_with_control(Key::KeyZ);
+    assert_eq!(driven.files_named(), before);
+}
+
+#[test]
+fn several_files_are_reordered_by_control_arrows_and_one_undo_takes_it_back() {
+    let Some(mut driven) = Driven::with_a_sound("several-reordered-by-keys") else {
+        return;
+    };
+
+    driven.names_files(TWO_STEPS);
+    driven.click(driven.row_of_a_file(1));
+    driven.press_with_control(Key::ArrowUp);
+
+    assert_eq!(driven.files_named(), "steps/two.ogg\nsteps/one.ogg");
+    driven.press_with_control(Key::KeyZ);
+    assert_eq!(driven.files_named(), TWO_STEPS);
+}
+
+#[test]
+fn gives_way_is_among_the_entities_one_can_add() {
+    let Some(mut driven) = Driven::new("gives-way-addable") else {
+        return;
+    };
+
+    driven.click_on("Add entity");
+    driven.click_on("Gives way");
+    driven.frame(&[]);
+
+    assert!(
+        driven
+            .document()
+            .scene()
+            .entities
+            .values()
+            .any(|entity| entity.parts.contains_key("gives_way"))
+    );
+}
+
+#[test]
 fn a_file_another_scene_or_a_script_names_among_several_is_not_moved_from_under_it() {
     let Some(mut driven) = Driven::with_a_sound("several-elsewhere") else {
         return;

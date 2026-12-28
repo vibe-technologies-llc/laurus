@@ -1354,7 +1354,7 @@ const fn addable(
     }
 }
 
-pub const ADDABLE: [Addable; 22] = [
+pub const ADDABLE: [Addable; 23] = [
     addable("Empty", "entity", &[], Icon::Entity),
     addable("Lamp", "lamp", &["lamp"], Icon::Lamp),
     addable("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
@@ -1389,6 +1389,7 @@ pub const ADDABLE: [Addable; 22] = [
     addable("Rope or cable", "cable", &["cable"], Icon::Joint),
     addable("Sound", "sound", &["sound"], Icon::Sound),
     addable("Music", "music", &["music"], Icon::Sound),
+    addable("Gives way", "gives-way", &["gives_way"], Icon::Sound),
     addable("Cutscene", "cutscene", &["cutscene"], Icon::Timeline),
     addable("Script", "script", &["script"], Icon::Script),
     addable("Person", "person", &["walker", "person"], Icon::Person),

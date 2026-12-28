@@ -62,6 +62,16 @@ impl AnyOf {
         self
     }
 
+    #[must_use]
+    pub fn moved(mut self, from: usize, to: usize) -> Self {
+        if from < self.0.len() && to < self.0.len() && from != to {
+            let file = self.0.remove(from);
+            self.0.insert(to, file);
+        }
+
+        self
+    }
+
     pub fn renamed(&self, called: impl Fn(&str) -> Option<String>) -> Option<Self> {
         let mut is_changed = false;
 
@@ -136,6 +146,15 @@ mod tests {
         assert_eq!(two.clone().with(0, "").written(), "b.ogg");
         assert_eq!(two.clone().with(1, "a.ogg").written(), "a.ogg");
         assert_eq!(two.clone().with(1, "b.ogg"), two);
+    }
+
+    #[test]
+    fn one_file_is_moved_among_the_others() {
+        let three = AnyOf::read("a.ogg\nb.ogg\nc.ogg");
+
+        assert_eq!(three.clone().moved(0, 2).written(), "b.ogg\nc.ogg\na.ogg");
+        assert_eq!(three.clone().moved(2, 0).written(), "c.ogg\na.ogg\nb.ogg");
+        assert_eq!(three.clone().moved(1, 1), three);
     }
 
     #[test]
