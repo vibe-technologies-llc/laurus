@@ -40,11 +40,6 @@ What is shipped and wrong. `ROADMAP.md` explains the entries.
 - [S] **What of motion still goes by the frame** (`motion.md`, *Still by the frame*): `seconds`, `pace` or `plays` written without a clip, `plays` of a `state` and `clip` of a `gait` rewritten under a figure, acts of cutscenes, and the walk of a walker that no landing leads or whose clips fade or blend, so when each begins or how far it goes differs
   a little between frame rates.
 
-## Editor
-
-- [S] **Two texts of the Free assets pane cut short in a small window** (`editor.md`, `fetch.md`): in an editor opened fresh at 640x360, "Poly Haven gives its models away under CC0-1.0" and what stands in the empty list.
-  No test catches it.
-
 ## Dependencies
 
 - [S · deferred: a release of `accesskit_unix` on zbus 6.9] **One message can cut the screen reader's line off** (`accessibility.md`): `cargo audit` refuses zbus 5.19 (RUSTSEC-2026-0724), whose connection
