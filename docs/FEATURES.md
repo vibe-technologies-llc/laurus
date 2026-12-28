@@ -285,7 +285,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **A game joined from a menu, played for real** (`net.md`): menus that host, join and leave were tried over loopback with no window. Left: two windows, one going over from its menu into the other's scene behind the waiting panel, by an address and by a code; the host going on to another scene with who joined after it; and a scene that fails as it opens while the one before goes on.
 - [S] **Regions asked for by scripts, tried on a card** (`regions.md`): its tests pass there. Left: what fades and stutters as one is brought in and let go looked at.
-- [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it. Left: that; and a tape that hears again the press `bind` waited for.
+- [S] **A game's own menu of settings, further** (`interface.md`): the *Choices* page of `scenes/menu.toml` was made with no card at hand and nobody has seen it, nor bound a real pad through it.
 - [S] **Weight that rests, further** (`physics.md`, `breaking.md`): who joined reads 0 from `carries`, as their bodies are led, and a thing that gives way under its load was never looked at on a card.
 
 ## Animation
