@@ -18,7 +18,7 @@ use wayland_protocols::wp::{
 };
 
 use crate::{
-    pointers::Pointers,
+    pointers::{Pointed, Pointers},
     seats::{SeatName, Seated, Seats},
     state::State,
 };
@@ -80,14 +80,19 @@ impl Seated {
         let of_the_frame = self.hand.cursor();
         let shape = shape_of(of_the_frame.unwrap_or(cursor));
 
-        self.pens.show(shape);
+        self.pens
+            .show(shape, of_the_frame.is_some(), pointers, queue);
 
         let Some(serial) = self.entered else {
             return;
         };
         let is_drawn = of_the_frame.is_none()
             && self.pointer.as_ref().is_some_and(|pointer| {
-                pointers.draws(&mut self.drawn_pointer, (pointer, serial), queue)
+                pointers.draws(
+                    &mut self.drawn_pointer,
+                    (Pointed::Mouse(pointer), serial),
+                    queue,
+                )
             });
 
         if let Some(cursor) = self.cursor.as_ref().filter(|_| !is_drawn) {
@@ -117,7 +122,11 @@ impl State {
         let shape = self.points_with;
 
         if let Some(seated) = self.seats.known(name) {
-            seated.shows(shape, &self.pointers, &self.queue);
+            if seated.is_held() {
+                seated.hides_the_cursor();
+            } else {
+                seated.shows(shape, &self.pointers, &self.queue);
+            }
         }
     }
 

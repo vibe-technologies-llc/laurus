@@ -26,6 +26,7 @@ use wayland_protocols::wp::{
 use crate::{
     frame::painted::Part,
     keys::{BACK_BUTTON, LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON},
+    pointers::{DrawnPointer, Pointed, Pointers},
     seats::{Owner, SeatName, Seated},
     state::State,
 };
@@ -70,6 +71,7 @@ struct Coming {
 struct Tool {
     tool: ZwpTabletToolV2,
     cursor: Option<WpCursorShapeDeviceV1>,
+    drawn: Option<DrawnPointer>,
     kind: Kind,
     says_how_hard: bool,
     coming: Coming,
@@ -127,6 +129,10 @@ impl Tool {
     fn goes_back(self) {
         if let Some(cursor) = self.cursor {
             cursor.destroy();
+        }
+
+        if let Some(drawn) = self.drawn {
+            drawn.goes_back();
         }
 
         self.tool.destroy();
@@ -187,6 +193,7 @@ impl Pens {
             self.tools.push(Tool {
                 tool,
                 cursor,
+                drawn: None,
                 kind: Kind::Pen(PenEnd::Tip),
                 says_how_hard: false,
                 coming: Coming::default(),
@@ -212,15 +219,30 @@ impl Pens {
         self.tools.swap_remove(at).goes_back();
     }
 
-    pub fn show(&self, shape: Shape) {
-        let near = self.near.as_ref().and_then(|near| {
-            let tool = self.tools.iter().find(|known| known.tool == near.tool)?;
+    pub fn show(
+        &mut self,
+        shape: Shape,
+        over_the_frame: bool,
+        pointers: &Pointers,
+        queue: &QueueHandle<State>,
+    ) {
+        let Some(near) = &self.near else {
+            return;
+        };
+        let Some(tool) = self.tools.iter_mut().find(|known| known.tool == near.tool) else {
+            return;
+        };
 
-            Some((near.serial, tool.cursor.as_ref()?))
-        });
+        let is_drawn = !over_the_frame
+            && near.over.is_none()
+            && pointers.draws(
+                &mut tool.drawn,
+                (Pointed::Pen(&tool.tool), near.serial),
+                queue,
+            );
 
-        if let Some((serial, cursor)) = near {
-            cursor.set_shape(serial, shape);
+        if let Some(cursor) = tool.cursor.as_ref().filter(|_| !is_drawn) {
+            cursor.set_shape(near.serial, shape);
         }
     }
 

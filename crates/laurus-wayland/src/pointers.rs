@@ -10,8 +10,9 @@ use wayland_client::{
         wl_surface::{self, WlSurface},
     },
 };
-use wayland_protocols::wp::viewporter::client::{
-    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
+use wayland_protocols::wp::{
+    tablet::zv2::client::zwp_tablet_tool_v2::ZwpTabletToolV2,
+    viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
 
 use crate::{
@@ -28,6 +29,11 @@ pub struct Drawing {
 
 pub struct OfAPointer;
 
+pub enum Pointed<'a> {
+    Mouse(&'a WlPointer),
+    Pen(&'a ZwpTabletToolV2),
+}
+
 pub struct DrawnPointer {
     surface: WlSurface,
     viewport: WpViewport,
@@ -36,6 +42,15 @@ pub struct DrawnPointer {
 pub struct Pointers {
     drawing: Option<Drawing>,
     picture: Option<Arc<PointerPicture>>,
+}
+
+impl Pointed<'_> {
+    fn shows(&self, serial: u32, surface: &WlSurface, [across, down]: [i32; 2]) {
+        match self {
+            Self::Mouse(pointer) => pointer.set_cursor(serial, Some(surface), across, down),
+            Self::Pen(tool) => tool.set_cursor(serial, Some(surface), across, down),
+        }
+    }
 }
 
 impl DrawnPointer {
@@ -56,7 +71,7 @@ impl DrawnPointer {
     fn shows(
         &self,
         picture: &PointerPicture,
-        (pointer, serial): (&WlPointer, u32),
+        (pointed, serial): (Pointed<'_>, u32),
         (drawing, queue): (&Drawing, &QueueHandle<State>),
     ) -> Result<(), NotShared> {
         let Shared { file, bytes } = shared(picture.covered().iter())?;
@@ -64,7 +79,7 @@ impl DrawnPointer {
 
         let [wide, high] = [size.width, size.height].map(u32::cast_signed);
         let [points_across, points_down] = picture.points().map(u32::cast_signed);
-        let [hot_across, hot_down] = picture.hot().map(u32::cast_signed);
+        let hot = picture.hot().map(u32::cast_signed);
 
         let pool = drawing.memory.create_pool(file.as_fd(), bytes, queue, ());
         let buffer = pool.create_buffer(
@@ -78,7 +93,7 @@ impl DrawnPointer {
         );
 
         pool.destroy();
-        pointer.set_cursor(serial, Some(&self.surface), hot_across, hot_down);
+        pointed.shows(serial, &self.surface, hot);
         self.viewport.set_destination(points_across, points_down);
         self.surface.attach(Some(&buffer), 0, 0);
         self.surface.damage_buffer(0, 0, wide, high);
@@ -110,7 +125,7 @@ impl Pointers {
     pub fn draws(
         &self,
         drawn: &mut Option<DrawnPointer>,
-        pointed: (&WlPointer, u32),
+        pointed: (Pointed<'_>, u32),
         queue: &QueueHandle<State>,
     ) -> bool {
         let Some((drawing, picture)) = self.drawing.as_ref().zip(self.picture.as_ref()) else {

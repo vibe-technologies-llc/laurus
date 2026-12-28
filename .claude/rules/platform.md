@@ -193,8 +193,8 @@ paths:
   ours inside `pump`, a few at most after a stall. Caps (`caps_of_the_layout`) are re-read on keymap or group change, from the
   last board heard; a dead key is named by the accent struck twice.
 - **Cursors are the compositor's shapes** (`Cursor`, `point_with`) or a game's `PointerPicture` as its own surface per seat
-  (`pointers.rs`, `draw_the_pointer`) sized by viewport; a shape stands in without viewport or shm, over our frame and for
-  pens.
+  and per tablet tool (`pointers.rs`, `draw_the_pointer`) sized by viewport; a shape stands in without viewport or shm, and
+  over our frame.
 - **Clipboard is text and pasting never waits** (`clipboard.rs`, `ask_to_paste`, `take_what_was_pasted`): non-blocking pipes
   moved by `pump`, capped, dropped after 5 s; our own pastes need no asking. Set with the last press number. A PNG is pasted
   raw and unread where there are no words (`take_the_picture_pasted`). `Board::Primary` is a second `Shelf` over the same

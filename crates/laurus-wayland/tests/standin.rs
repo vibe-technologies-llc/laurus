@@ -16,13 +16,21 @@ use wayland_protocols::{
             wp_cursor_shape_device_v1::{self, Shape, WpCursorShapeDeviceV1},
             wp_cursor_shape_manager_v1::{self, WpCursorShapeManagerV1},
         },
+        pointer_constraints::zv1::server::{
+            zwp_locked_pointer_v1::ZwpLockedPointerV1,
+            zwp_pointer_constraints_v1::{self, ZwpPointerConstraintsV1},
+        },
+        relative_pointer::zv1::server::{
+            zwp_relative_pointer_manager_v1::{self, ZwpRelativePointerManagerV1},
+            zwp_relative_pointer_v1::ZwpRelativePointerV1,
+        },
         tablet::zv2::server::{
             zwp_tablet_manager_v2::{self, ZwpTabletManagerV2},
             zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2,
             zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2,
             zwp_tablet_pad_v2::ZwpTabletPadV2,
             zwp_tablet_seat_v2::ZwpTabletSeatV2,
-            zwp_tablet_tool_v2::{Capability as Gives, Type, ZwpTabletToolV2},
+            zwp_tablet_tool_v2::{self, Capability as Gives, Type, ZwpTabletToolV2},
             zwp_tablet_v2::ZwpTabletV2,
         },
         text_input::zv3::server::{
@@ -67,6 +75,8 @@ const INPUT_METHOD: u32 = 1;
 const SHARED_MEMORY: u32 = 1;
 const VIEWPORTS: u32 = 1;
 const SHAPES: u32 = 1;
+const POINTER_CONSTRAINTS: u32 = 1;
+const RELATIVE_POINTER: u32 = 1;
 const OUTPUT: u32 = 4;
 
 type Deed = Box<dyn FnOnce(&mut Desk) + Send>;
@@ -131,6 +141,9 @@ pub struct Seated {
     pub keyboards: Vec<WlKeyboard>,
     pub pointers: Vec<WlPointer>,
     pub pointed_with: Vec<PointedWith>,
+    pub pointer_surfaces: Vec<WlSurface>,
+    pub pen_pointed_with: Vec<PointedWith>,
+    pub pen_surfaces: Vec<WlSurface>,
     pub tablets: Vec<ZwpTabletSeatV2>,
     pub inputs: Vec<ZwpTextInputV3>,
     asked: Vec<Said>,
@@ -213,6 +226,8 @@ impl Desk {
         handle.create_global::<Self, ZwpTextInputManagerV3, ()>(INPUT_METHOD, ());
 
         handle.create_global::<Self, WpCursorShapeManagerV1, ()>(SHAPES, ());
+        handle.create_global::<Self, ZwpPointerConstraintsV1, ()>(POINTER_CONSTRAINTS, ());
+        handle.create_global::<Self, ZwpRelativePointerManagerV1, ()>(RELATIVE_POINTER, ());
 
         if offers == Offers::PicturesToo {
             handle.create_global::<Self, WlShm, ()>(SHARED_MEMORY, ());
@@ -268,6 +283,9 @@ impl Desk {
                 keyboards: Vec::new(),
                 pointers: Vec::new(),
                 pointed_with: Vec::new(),
+                pointer_surfaces: Vec::new(),
+                pen_pointed_with: Vec::new(),
+                pen_surfaces: Vec::new(),
                 tablets: Vec::new(),
                 inputs: Vec::new(),
                 asked: Vec::new(),
@@ -366,7 +384,11 @@ impl Desk {
             .create_resource::<ZwpTabletV2, (), Self>(&display, seat.version(), ())
             .expect("a tablet");
         let tool: ZwpTabletToolV2 = client
-            .create_resource::<ZwpTabletToolV2, (), Self>(&display, seat.version(), ())
+            .create_resource::<ZwpTabletToolV2, SeatNumber, Self>(
+                &display,
+                seat.version(),
+                SeatNumber(number),
+            )
             .expect("a tool");
 
         seat.tablet_added(&tablet);
@@ -739,6 +761,12 @@ impl Dispatch<ZwpTextInputV3, SeatNumber> for Desk {
 
 struct OfPixels([i32; 2]);
 
+#[derive(Clone, Copy)]
+enum ShapedFor {
+    Mouse(SeatNumber),
+    Pen(SeatNumber),
+}
+
 impl Dispatch<WlPointer, SeatNumber> for Desk {
     fn request(
         desk: &mut Self,
@@ -756,13 +784,51 @@ impl Dispatch<WlPointer, SeatNumber> for Desk {
             ..
         } = request
         {
-            desk.seated(number.0)
-                .pointed_with
-                .push(
-                    surface.map_or(PointedWith::Nothing, |_| PointedWith::Picture {
+            let seated = desk.seated(number.0);
+
+            seated.pointed_with.push(match surface {
+                Some(surface) => {
+                    seated.pointer_surfaces.push(surface);
+                    PointedWith::Picture {
                         hot: [hotspot_x, hotspot_y],
-                    }),
-                );
+                    }
+                }
+
+                None => PointedWith::Nothing,
+            });
+        }
+    }
+}
+
+impl Dispatch<ZwpTabletToolV2, SeatNumber> for Desk {
+    fn request(
+        desk: &mut Self,
+        _: &Client,
+        _: &ZwpTabletToolV2,
+        request: zwp_tablet_tool_v2::Request,
+        number: &SeatNumber,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_tablet_tool_v2::Request::SetCursor {
+            surface,
+            hotspot_x,
+            hotspot_y,
+            ..
+        } = request
+        {
+            let seated = desk.seated(number.0);
+
+            seated.pen_pointed_with.push(match surface {
+                Some(surface) => {
+                    seated.pen_surfaces.push(surface);
+                    PointedWith::Picture {
+                        hot: [hotspot_x, hotspot_y],
+                    }
+                }
+
+                None => PointedWith::Nothing,
+            });
         }
     }
 }
@@ -795,16 +861,21 @@ impl Dispatch<WpCursorShapeManagerV1, ()> for Desk {
                 cursor_shape_device,
                 pointer,
             } => {
-                let number = pointer.data::<SeatNumber>().copied();
+                let shaped = pointer.data::<SeatNumber>().copied().map(ShapedFor::Mouse);
 
-                init.init(cursor_shape_device, number);
+                init.init(cursor_shape_device, shaped);
             }
 
             wp_cursor_shape_manager_v1::Request::GetTabletToolV2 {
                 cursor_shape_device,
-                ..
+                tablet_tool,
             } => {
-                init.init(cursor_shape_device, None);
+                let shaped = tablet_tool
+                    .data::<SeatNumber>()
+                    .copied()
+                    .map(ShapedFor::Pen);
+
+                init.init(cursor_shape_device, shaped);
             }
 
             _ => {}
@@ -812,25 +883,96 @@ impl Dispatch<WpCursorShapeManagerV1, ()> for Desk {
     }
 }
 
-impl Dispatch<WpCursorShapeDeviceV1, Option<SeatNumber>> for Desk {
+impl Dispatch<WpCursorShapeDeviceV1, Option<ShapedFor>> for Desk {
     fn request(
         desk: &mut Self,
         _: &Client,
         _: &WpCursorShapeDeviceV1,
         request: wp_cursor_shape_device_v1::Request,
-        number: &Option<SeatNumber>,
+        shaped: &Option<ShapedFor>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        if let wp_cursor_shape_device_v1::Request::SetShape {
+        let wp_cursor_shape_device_v1::Request::SetShape {
             shape: WEnum::Value(shape),
             ..
         } = request
-            && let Some(number) = number
-        {
-            desk.seated(number.0)
+        else {
+            return;
+        };
+
+        match shaped {
+            Some(ShapedFor::Mouse(number)) => desk
+                .seated(number.0)
                 .pointed_with
-                .push(PointedWith::Shape(shape));
+                .push(PointedWith::Shape(shape)),
+
+            Some(ShapedFor::Pen(number)) => desk
+                .seated(number.0)
+                .pen_pointed_with
+                .push(PointedWith::Shape(shape)),
+
+            None => {}
+        }
+    }
+}
+
+impl GlobalDispatch<ZwpPointerConstraintsV1, ()> for Desk {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpPointerConstraintsV1>,
+        (): &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        init.init(resource, ());
+    }
+}
+
+impl Dispatch<ZwpPointerConstraintsV1, ()> for Desk {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpPointerConstraintsV1,
+        request: zwp_pointer_constraints_v1::Request,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_pointer_constraints_v1::Request::LockPointer { id, .. } = request {
+            let locked: ZwpLockedPointerV1 = init.init(id, ());
+
+            locked.locked();
+        }
+    }
+}
+
+impl GlobalDispatch<ZwpRelativePointerManagerV1, ()> for Desk {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpRelativePointerManagerV1>,
+        (): &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        init.init(resource, ());
+    }
+}
+
+impl Dispatch<ZwpRelativePointerManagerV1, ()> for Desk {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpRelativePointerManagerV1,
+        request: zwp_relative_pointer_manager_v1::Request,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_relative_pointer_manager_v1::Request::GetRelativePointer { id, .. } = request {
+            init.init(id, ());
         }
     }
 }
@@ -961,5 +1103,14 @@ macro_rules! nothing_is_done_for {
 }
 
 nothing_is_done_for! {
-    WlRegion, WlKeyboard, WlTouch, ZwpTabletSeatV2, ZwpTabletV2, ZwpTabletToolV2, ZwpTabletPadV2, ZwpTabletPadGroupV2, ZwpTabletPadRingV2,
+    WlRegion,
+    WlKeyboard,
+    WlTouch,
+    ZwpLockedPointerV1,
+    ZwpRelativePointerV1,
+    ZwpTabletSeatV2,
+    ZwpTabletV2,
+    ZwpTabletPadV2,
+    ZwpTabletPadGroupV2,
+    ZwpTabletPadRingV2,
 }
