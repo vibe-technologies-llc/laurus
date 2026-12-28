@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fmt, fs,
     ops::RangeInclusive,
     path::{Path, PathBuf},
@@ -7,9 +8,9 @@ use std::{
 };
 
 use egui::Key;
-use glam::{DVec3, Vec2, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{
-    Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Stroke,
+    Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Side, Sides, Stroke,
     files::{self, Lies},
 };
 use laurus_runtime::Stage;
@@ -933,23 +934,20 @@ fn unused_beside(
 }
 
 impl Stroking {
-    fn local_point(standing: &Standing, ground: &Ground, point: DVec3) -> Vec3 {
-        let local = standing.turned.inverse() * (point - standing.at).as_vec3();
-        let height = ground
-            .height_as_if_whole(local.x, local.z)
-            .unwrap_or(local.y);
-
-        Vec3::new(local.x, height, local.z)
+    fn local_point(standing: &Standing, point: DVec3) -> Vec3 {
+        standing.turned.inverse() * (point - standing.at).as_vec3()
     }
 
-    fn neighbours(bench: &Bench, stage: &Stage, land: &Land, shaping: &Shaping) -> Vec<Land> {
+    fn neighbours(bench: &Bench, stage: &Stage, land: &Land) -> Vec<Land> {
         let Some(document) = &bench.document else {
             return Vec::new();
         };
 
-        let radius = shaping.radius_on(land);
         let size = land.ground.size();
+        let tolerance = f64::from(size.x) / f64::from(land.ground.heights().wide() - 1) * 0.01;
+        let size = DVec2::new(f64::from(size.x), f64::from(size.z));
         let mut neighbours = Vec::new();
+        let mut files = BTreeSet::from([land.drawn.path.clone()]);
 
         for (id, written) in &document.scene().entities {
             if *id == land.drawn.of {
@@ -968,20 +966,28 @@ impl Stroking {
                 continue;
             };
             let relative = land.standing.place_of(&standing);
-            let half = (size + ground.size()) * 0.5;
+            let steps = (DVec2::new(relative.at[0], relative.at[2]) / size).round();
+            let is_level = relative.at[1].abs() < tolerance;
+            let is_turned_alike = land.standing.turned.abs_diff_eq(standing.turned, 1e-6);
 
-            let x_edge = (relative.at[0].abs() - f64::from(half.x)).abs() <= f64::from(radius);
-            let z_edge = (relative.at[2].abs() - f64::from(half.y)).abs() <= f64::from(radius);
-            let x_inside = relative.at[2].abs() <= f64::from(half.y + radius);
-            let z_inside = relative.at[0].abs() <= f64::from(half.x + radius);
+            let is_beside = (DVec2::new(relative.at[0], relative.at[2]) - steps * size)
+                .abs()
+                .max_element()
+                < tolerance;
+            let is_next_to_it = steps != DVec2::ZERO && steps.abs().max_element() <= 1.0;
 
-            if !(x_edge && x_inside || z_edge && z_inside) {
+            if !is_level || !is_beside || !is_next_to_it || !is_turned_alike {
                 continue;
             }
 
             let Ok(path) = found(document, &|file| stage.found(file).ok(), &terrain.heights) else {
                 continue;
             };
+
+            if !files.insert(path.clone()) {
+                continue;
+            }
+
             let drawn = DrawnInto {
                 of: id.clone(),
                 heights: terrain.heights.clone(),
@@ -1020,12 +1026,8 @@ impl Stroking {
         let mut strokes = vec![main];
 
         if shaping.does.shapes_heights() {
-            for neighbour in Self::neighbours(bench, stage, land, shaping) {
-                let at = Self::local_point(
-                    &neighbour.standing,
-                    &neighbour.ground,
-                    land.standing.point(at),
-                );
+            for neighbour in Self::neighbours(bench, stage, land) {
+                let at = Self::local_point(&neighbour.standing, land.standing.point(at));
 
                 if let Some(part) =
                     Self::part(bench, stage, &neighbour, shaping, at, stamp.clone())?
@@ -1126,24 +1128,19 @@ impl Stroking {
         self.presses = presses.or(of_a_pen_that_is_gone);
     }
 
-    pub fn goes(
-        &mut self,
-        document: &mut Document,
-        _over: &Land,
-        to: Option<Vec3>,
-        for_: Duration,
-    ) {
+    pub fn goes(&mut self, document: &mut Document, to: Option<Vec3>, for_: Duration) {
+        let brush = Brush {
+            radius: self.brush.radius * self.by_pressing.wide(self.presses),
+            ..self.brush
+        };
+        let world_to = to.map(|to| self.strokes[0].standing.point(to));
+
         match to {
             None => self.strokes.iter_mut().for_each(|part| part.stroke.lifts()),
 
             Some(to) => {
-                let brush = Brush {
-                    radius: self.brush.radius * self.by_pressing.wide(self.presses),
-                    ..self.brush
-                };
-
                 for part in &mut self.strokes {
-                    let at = Self::local_point(&part.standing, &part.ground, to.as_dvec3());
+                    let at = Self::local_point(&part.standing, to.as_dvec3());
                     let corner = part.ground.size() * 0.5;
 
                     let to = Vec2::new(at.x + corner.x, at.z + corner.y);
@@ -1152,6 +1149,10 @@ impl Stroking {
                     part.stroke.goes(to, for_.as_secs_f32(), &brush, does);
                 }
             }
+        }
+
+        if let Some(world_to) = world_to {
+            self.joins_rims(world_to, brush.radius);
         }
 
         for part in &self.strokes {
@@ -1179,6 +1180,91 @@ impl Stroking {
                 editing.draw(&part.file, heights);
             });
         }
+    }
+
+    fn joins_rims(&mut self, world_to: DVec3, radius: f32) {
+        let heights: Vec<Arc<Heights>> = self
+            .strokes
+            .iter()
+            .map(|part| Arc::clone(part.stroke.heights()))
+            .collect();
+        let joined: Vec<Arc<Heights>> = self
+            .strokes
+            .iter()
+            .enumerate()
+            .map(|(index, part)| {
+                let beside = Sides::from_each(|side| {
+                    self.strokes
+                        .iter()
+                        .enumerate()
+                        .find(|(other, other_part)| {
+                            *other != index
+                                && Self::side_of(part, other_part) == Some(side)
+                                && Self::reaches_side(part, Some(side), world_to, radius)
+                        })
+                        .map(|(other, _)| Arc::clone(&heights[other]))
+                });
+
+                part.stroke
+                    .heights()
+                    .drawn_together_with(&beside)
+                    .map(Arc::new)
+                    .unwrap_or_else(|| Arc::clone(part.stroke.heights()))
+            })
+            .collect();
+
+        for (part, heights) in self.strokes.iter_mut().zip(joined) {
+            part.stroke.takes_heights(heights);
+        }
+    }
+
+    fn side_of(one: &StrokePart, other: &StrokePart) -> Option<Side> {
+        if !one.standing.turned.abs_diff_eq(other.standing.turned, 1e-6) {
+            return None;
+        }
+
+        let size = one.ground.size();
+        let size = DVec2::new(f64::from(size.x), f64::from(size.z));
+        let relative = one.standing.place_of(&other.standing);
+
+        let steps = (DVec2::new(relative.at[0], relative.at[2]) / size).round();
+        let tolerance = size.x / f64::from(one.ground.heights().wide() - 1) * 0.01;
+        let is_level = relative.at[1].abs() < tolerance;
+
+        let is_beside = (DVec2::new(relative.at[0], relative.at[2]) - steps * size)
+            .abs()
+            .max_element()
+            < tolerance;
+        let is_next_to_it = steps != DVec2::ZERO && steps.abs().max_element() <= 1.0;
+
+        (is_level && is_beside && is_next_to_it).then(|| Side::of([steps.x as i32, steps.y as i32]))
+    }
+
+    fn reaches_side(part: &StrokePart, side: Option<Side>, world_to: DVec3, radius: f32) -> bool {
+        let Some(side) = side else {
+            return false;
+        };
+
+        let at = Self::local_point(&part.standing, world_to);
+        let size = part.ground.size() * 0.5;
+        let [right, down] = side.toward();
+
+        let distance = Vec2::new(
+            match right {
+                -1 => size.x + at.x,
+                1 => size.x - at.x,
+                _ => 0.0,
+            },
+            match down {
+                -1 => size.z + at.z,
+                1 => size.z - at.z,
+                _ => 0.0,
+            },
+        )
+        .max(Vec2::ZERO)
+        .length();
+
+        distance <= radius
     }
 
     pub fn gives_up(self, document: &mut Document) {

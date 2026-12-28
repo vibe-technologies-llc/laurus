@@ -229,6 +229,11 @@ impl Stroke {
         &self.heights
     }
 
+    pub fn takes_heights(&mut self, heights: Arc<Heights>) {
+        self.heights = heights;
+        self.worked.clear();
+    }
+
     pub const fn lifts(&mut self) {
         self.at = None;
         self.dabbed_at = None;

@@ -247,7 +247,7 @@ impl Brushes {
                     held.down = !(ramped && led.begins);
                 }
 
-                self.goes_on(bench, land, met, &held, sight.passed);
+                self.goes_on(bench, met, &held, sight.passed);
 
                 if led.is_some() && self.is_ramping() {
                     self.guided.waits();
@@ -299,14 +299,7 @@ impl Brushes {
             .is_some_and(|stroking| stroking.sculpt() == Sculpt::Ramp)
     }
 
-    fn goes_on(
-        &mut self,
-        bench: &mut Bench,
-        land: &Land,
-        met: Option<Vec3>,
-        held: &Held,
-        passed: Duration,
-    ) {
+    fn goes_on(&mut self, bench: &mut Bench, met: Option<Vec3>, held: &Held, passed: Duration) {
         let Some(document) = &mut bench.document else {
             return;
         };
@@ -319,7 +312,7 @@ impl Brushes {
 
         if let Some(stroking) = &mut self.stroking {
             stroking.is_pressed(held.presses);
-            stroking.goes(document, land, met, passed);
+            stroking.goes(document, met, passed);
         }
 
         if !held.down {

@@ -120,7 +120,7 @@ impl Driven {
     fn over_two_terrains(named: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             let heights = Heights::made(SAMPLES, SAMPLES, rolls);
-            let right = Heights::made(SAMPLES, SAMPLES, |x, z| rolls(x + SAMPLES - 1, z));
+            let right = Heights::made(SAMPLES, SAMPLES, |x, z| rolls(x + SAMPLES / 2, z));
 
             fs::create_dir_all(folder.join("land")).expect("a folder");
             fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
@@ -322,6 +322,67 @@ fn a_brush_over_a_terrain_border_shapes_both_and_undoes_them_together() {
         Heights::read(&driven.folder.join(RIGHT)).expect("a picture"),
         *shaped[1]
     );
+}
+
+#[test]
+fn height_brushes_keep_a_shared_rim_equal_when_their_terrains_differ() {
+    let Some(mut driven) = Driven::over_two_terrains("border-shapes") else {
+        return;
+    };
+
+    for sculpt in [Sculpt::Raise, Sculpt::Flatten, Sculpt::Smooth] {
+        driven.holds("hills", sculpt);
+
+        let before = [
+            Arc::new(Heights::read(&driven.folder.join(HILLS)).expect("a picture")),
+            Arc::new(Heights::read(&driven.folder.join(RIGHT)).expect("a picture")),
+        ];
+
+        driven.strokes(31.0, 0.0);
+
+        let shaped = [driven.picture(HILLS), driven.picture(RIGHT)];
+
+        assert!(shaped[0].differs_in(&before[0]).is_some());
+        assert!(shaped[1].differs_in(&before[1]).is_some());
+        assert_eq!(
+            shaped[0].at(SAMPLES - 1, SAMPLES / 2),
+            shaped[1].at(0, SAMPLES / 2)
+        );
+
+        driven.press_with_control(Key::KeyZ);
+    }
+}
+
+#[test]
+fn a_shared_height_file_is_stroked_once() {
+    let Some(mut driven) = Driven::with("border-same-file", |folder| {
+        let heights = Heights::made(SAMPLES, SAMPLES, rolls);
+
+        fs::create_dir_all(folder.join("land")).expect("a folder");
+        fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
+        fs::write(
+            folder.join("scene.toml"),
+            TWO_LANDS.replace("land/right.png", "land/hills.png"),
+        )
+        .expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.choose("hills").expect("a terrain");
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+
+    let before = Arc::new(Heights::read(&driven.folder.join(HILLS)).expect("a picture"));
+
+    driven.strokes(31.0, 0.0);
+
+    let shaped = driven.picture(HILLS);
+
+    assert!(shaped.differs_in(&before).is_some());
+    assert_eq!(shaped.at(0, SAMPLES / 2), before.at(0, SAMPLES / 2));
+    assert_eq!(driven.document().can_undo(), Some("raise"));
 }
 
 #[test]
