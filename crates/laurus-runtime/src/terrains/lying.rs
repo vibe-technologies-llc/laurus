@@ -11,7 +11,7 @@ use laurus_asset::{
 };
 use laurus_scene::{Ground as Cover, Id, Road as Way, Standing};
 
-use crate::{cutscenes::points_of, regions::Afar};
+use crate::{cutscenes::points_of, meanings::as_meant, regions::Afar};
 
 const SHARE_OF_ONE_BEFORE_THE_NEXT_BEGINS: f64 = 0.271_8;
 const QUADS_OFF_AND_STILL_BESIDE: f64 = 0.01;
@@ -175,6 +175,7 @@ impl Spread {
 pub fn alike(mine: &[Cover], theirs: &[Cover]) -> [Option<usize>; MOST_LAID_OVER] {
     let wherever_painted = |cover: &Cover| Cover {
         painted: String::new(),
+        means: String::new(),
         kind: String::new(),
         friction: None,
         bounce: None,
@@ -217,7 +218,9 @@ pub fn all_that_lead(entities: &mut Entities) -> Vec<Leads> {
                 .into_iter()
                 .map(|(_, at)| at)
                 .collect(),
-            cover: entities.get::<Cover>(whose).cloned(),
+            cover: entities
+                .get::<Cover>(whose)
+                .map(|cover| as_meant(entities, whose, cover).into_owned()),
         })
         .collect();
 

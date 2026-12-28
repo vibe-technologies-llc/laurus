@@ -17,8 +17,10 @@ use laurus_interface::{
     Alternative, Bar, Panel, Picture, Scrolls, Sees, Slider, Style, TakesIn, Tick, Wearer, Words,
     colour_meant,
 };
+use laurus_physics::Basin;
 use laurus_scene::{
-    Decal, EvenAtRest, FlatShape, Fog, Id, Known, Lamp, Murk, Part, River, Sprite, Tilemap, Water,
+    Decal, EvenAtRest, FlatShape, Fog, Ground, Id, Known, Lamp, Model, Murk, Part, River, Sprite,
+    Tilemap, Water,
 };
 
 use crate::{interface::Pointing, outline::Outline};
@@ -37,7 +39,8 @@ enum Drawn {
 }
 
 #[derive(Component)]
-struct Meant<P: Coloured> {
+#[component(summary_tick)]
+pub(crate) struct Meant<P: Coloured> {
     colour: [f32; 3],
     of: PhantomData<P>,
 }
@@ -53,6 +56,9 @@ type ChangedParts = Or<(
     Changed<River>,
     Changed<Fog>,
     Changed<Murk>,
+    Changed<Model>,
+    Changed<Ground>,
+    Changed<Basin>,
 )>;
 
 type ChangedStyles = (
@@ -110,9 +116,12 @@ coloured!(Water, colour, Drawn::AsReadEveryFrame);
 coloured!(River, colour, Drawn::AsReadEveryFrame);
 coloured!(Fog, colour, Drawn::AsReadEveryFrame);
 coloured!(Murk, colour, Drawn::AsReadEveryFrame);
+coloured!(Model, tint, Drawn::AsReadEveryFrame);
+coloured!(Ground, tint, Drawn::AsReadEveryFrame);
+coloured!(Basin, colour, Drawn::AsReadEveryFrame);
 
-pub fn as_meant<'a, P: Coloured>(world: &World, entity: Entity, part: &'a P) -> Cow<'a, P> {
-    match world.get::<Meant<P>>(entity) {
+pub(crate) fn as_meant_with<'a, P: Coloured>(part: &'a P, meant: Option<&Meant<P>>) -> Cow<'a, P> {
+    match meant {
         Some(meant) => {
             let mut shown = part.clone();
 
@@ -123,6 +132,10 @@ pub fn as_meant<'a, P: Coloured>(world: &World, entity: Entity, part: &'a P) -> 
 
         None => Cow::Borrowed(part),
     }
+}
+
+pub fn as_meant<'a, P: Coloured>(world: &World, entity: Entity, part: &'a P) -> Cow<'a, P> {
+    as_meant_with(part, world.get::<Meant<P>>(entity))
 }
 
 pub fn colour_named(
@@ -209,6 +222,9 @@ fn every_coloured(world: &mut World) -> Vec<Entity> {
                 With<River>,
                 With<Fog>,
                 With<Murk>,
+                With<Model>,
+                With<Ground>,
+                With<Basin>,
             )>,
             EvenAtRest,
         )>()
@@ -260,6 +276,9 @@ pub fn colours_by_meaning(world: &mut World) {
             meanings.colours::<River>(world, entity);
             meanings.colours::<Fog>(world, entity);
             meanings.colours::<Murk>(world, entity);
+            meanings.colours::<Model>(world, entity);
+            meanings.colours::<Ground>(world, entity);
+            meanings.colours::<Basin>(world, entity);
         }
     });
 }

@@ -6,6 +6,7 @@ use bevy_ecs::{
     component::Component,
     entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
+    lifecycle::RemovedComponents,
     query::{Has, With, Without},
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
@@ -23,7 +24,7 @@ use crate::{
     cloths::Draped,
     figures::CutOut,
     hidden::OutOfSight,
-    meanings::{Coloured, as_meant},
+    meanings::{Coloured, Meant, as_meant, as_meant_with},
     models::{Dressing, Guise, Models, broken::LookedThrough},
     motion::Posture,
     parallax::Layers,
@@ -39,7 +40,7 @@ const DEEPEST_HANGING: usize = 64;
 
 type Showing<'a> = (
     Entity,
-    &'a Model,
+    (&'a Model, Option<&'a Meant<Model>>),
     &'a Standing,
     Option<&'a Posture>,
     Option<&'a Static>,
@@ -47,7 +48,7 @@ type Showing<'a> = (
 );
 type MayStandOtherwise = (
     Entity,
-    Ref<'static, Model>,
+    (Ref<'static, Model>, Option<Ref<'static, Meant<Model>>>),
     Ref<'static, Standing>,
     Option<Ref<'static, Posture>>,
     Option<Ref<'static, Static>>,
@@ -72,6 +73,7 @@ type Asked = (
     Query<'static, 'static, MayStandOtherwise, Without<OutOfSight>>,
     Query<'static, 'static, Entity, Shows>,
     Hanging<'static, 'static>,
+    RemovedComponents<'static, 'static, Meant<Model>>,
 );
 
 enum StandOtherwise {
@@ -385,15 +387,15 @@ impl Placed {
 
         asking.changes_of_the_models = changes;
 
-        let (may_stand_otherwise, showing, hanging) = asking
+        let (may_stand_otherwise, showing, hanging, mut gone_meant) = asking
             .asked
-            .get(entities)
+            .get_mut(entities)
             .expect("queries that only read a world");
         let all_that_show = showing.iter().len();
 
         for (
             entities,
-            dressed,
+            (dressed, meant),
             standing,
             postures,
             statics,
@@ -406,6 +408,7 @@ impl Placed {
             .expect("parts stand in tables")
         {
             let (dressed, are_dressed) = Rows::changed_among(dressed);
+            let (meant, are_meant) = meant.map(Rows::changed_among).unzip();
             let (standing, have_moved) = Rows::changed_among(standing);
             let (postures, are_bent) = postures.map(Rows::changed_among).unzip();
             let (statics, are_stilled) = statics.map(Rows::changed_among).unzip();
@@ -420,6 +423,7 @@ impl Placed {
 
             let changed = [
                 are_dressed,
+                are_meant.flatten(),
                 have_moved,
                 are_bent.flatten(),
                 are_stilled.flatten(),
@@ -461,7 +465,7 @@ impl Placed {
                 self.shows(
                     (
                         entities[row],
-                        &dressed[row],
+                        (&dressed[row], meant.map(|meant| &meant[row])),
                         &standing[row],
                         posture,
                         still,
@@ -472,6 +476,8 @@ impl Placed {
                 );
             }
         }
+
+        let gone_meant: Vec<Entity> = gone_meant.read().collect();
 
         if self.models.len() != all_that_show {
             let gone: Vec<Entity> = self
@@ -488,7 +494,11 @@ impl Placed {
 
         let these = match stand_otherwise {
             StandOtherwise::All => None,
-            StandOtherwise::These(these) => (!are_dressed_otherwise).then_some(these),
+
+            StandOtherwise::These(mut these) => (!are_dressed_otherwise).then(|| {
+                these.extend(gone_meant);
+                these
+            }),
         };
 
         if these.as_ref().is_none_or(|these| !these.is_empty()) {
@@ -570,16 +580,17 @@ impl Placed {
 
     fn shows(
         &mut self,
-        (entity, model, standing, posture, still, (dressing, draped, part)): Showing<'_>,
+        (entity, (model, meant), standing, posture, still, (dressing, draped, part)): Showing<'_>,
         hanging: &Hanging<'_, '_>,
         models: &Models,
     ) {
+        let model = as_meant_with(model, meant);
         let stillness = self.stillness_of(entity, (posture, still), hanging);
         let (.., shard) = dressing;
         let shard = shard.map(|shard| shard.number);
 
         let slots = self.models.entry(entity).or_default();
-        let Some(held) = models.worn_by(model, Guise::of(dressing)) else {
+        let Some(held) = models.worn_by(&model, Guise::of(dressing)) else {
             self.placings.stand_as(slots, []);
             self.lit.remove(&entity);
             self.slabs.forgets(entity);
@@ -610,17 +621,23 @@ impl Placed {
             slab: self.slabs.of(entity),
         };
 
-        match draped.and_then(|draped| held.hung(whose, model, draped)) {
+        match draped.and_then(|draped| held.hung(whose, &model, draped)) {
             Some(hung) => self.placings.stand_as(slots, hung),
 
             None => self.placings.stand_as(
                 slots,
-                held.stood(whose, model, standing, posture, (stillness, shard, cut_out)),
+                held.stood(
+                    whose,
+                    &model,
+                    standing,
+                    posture,
+                    (stillness, shard, cut_out),
+                ),
             ),
         }
 
         let lamps: Vec<Lamp> = held
-            .lit(model, standing, posture)
+            .lit(&model, standing, posture)
             .filter(|_| shard.is_none())
             .collect();
 

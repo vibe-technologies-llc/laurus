@@ -616,10 +616,10 @@ pub(crate) fn view_of(view: &scene::View, standing: &Standing) -> View {
 }
 
 fn slot_worn_by(models: &Models, world: &Everything, entity: Entity, part: u32) -> Option<String> {
-    let entity = world.get_entity(entity).ok()?;
-    let model = entity.get::<scene::Model>()?;
+    let held = world.get_entity(entity).ok()?;
+    let model = as_meant(world, entity, held.get::<scene::Model>()?);
 
-    models.slot_of(model, Guise::worn_on(entity), part)
+    models.slot_of(&model, Guise::worn_on(held), part)
 }
 
 pub fn watched(world: &Everything) -> Option<View> {
@@ -1293,11 +1293,10 @@ impl Stage {
         let entity = world.resource::<Known>().entity(id)?;
 
         let of_its_model = || {
+            let model = as_meant(world, entity, world.get::<scene::Model>(entity)?);
+
             self.models
-                .worn_by(
-                    world.get::<scene::Model>(entity)?,
-                    Guise::worn_on(world.entity(entity)),
-                )?
+                .worn_by(&model, Guise::worn_on(world.entity(entity)))?
                 .reach(world.get::<Shard>(entity).map(|shard| shard.number))
         };
         let of_its_murk = || {
@@ -1414,9 +1413,9 @@ impl Stage {
             .entity(id)
             .and_then(|entity| world.get_entity(entity).ok())
             .and_then(|entity| {
-                let model = entity.get::<scene::Model>()?;
+                let model = as_meant(world, entity.id(), entity.get::<scene::Model>()?);
 
-                Some(self.models.slots_in(model, Guise::worn_on(entity)))
+                Some(self.models.slots_in(&model, Guise::worn_on(entity)))
             })
             .unwrap_or_default()
     }
@@ -3484,17 +3483,24 @@ impl Stage {
             })
             .collect();
 
-        let mut standing_models =
-            world.query_filtered::<(&Id, &scene::Model, &Standing, Dressing<'_>), Without<Shard>>();
+        let mut standing_models = world.query_filtered::<(
+            Entity,
+            &Id,
+            &scene::Model,
+            &Standing,
+            Dressing<'_>,
+        ), Without<Shard>>();
 
         let mut standing_models: Vec<_> = standing_models.iter(world).collect();
 
-        standing_models.sort_by_key(|(id, ..)| *id);
+        standing_models.sort_by_key(|(_, id, ..)| *id);
         named.extend(
             standing_models
                 .into_iter()
-                .filter_map(|(_, model, standing, dressing)| {
-                    Some((models.worn_by(model, Guise::of(dressing))?, standing))
+                .filter_map(|(entity, _, model, standing, dressing)| {
+                    let model = as_meant(world, entity, model);
+
+                    Some((models.worn_by(&model, Guise::of(dressing))?, standing))
                 })
                 .flat_map(|(held, standing)| held.seen(standing)),
         );

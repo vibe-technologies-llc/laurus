@@ -8,7 +8,11 @@ use laurus_render::{Fitted, Material, MeshId, OutfitId, World};
 use laurus_scene as scene;
 
 use super::{Dressing, Guise, Held, Models, material_of, out_of_bt709, warmed};
-use crate::{motion::Posture, regions::Afar};
+use crate::{
+    meanings::{Meant, as_meant_with},
+    motion::Posture,
+    regions::Afar,
+};
 
 pub struct Worn {
     id: OutfitId,
@@ -22,7 +26,12 @@ pub struct Dimmer {
     strength: usize,
 }
 
-type Posed<'a> = (Entity, &'a scene::Model, &'a Posture, Dressing<'a>);
+type Posed<'a> = (
+    Entity,
+    (&'a scene::Model, Option<&'a Meant<scene::Model>>),
+    &'a Posture,
+    Dressing<'a>,
+);
 
 fn turns_a_material(rig: &Rig) -> bool {
     rig.dials
@@ -136,12 +145,14 @@ impl Models {
         let mut is_changed = false;
         let mut posed = entities.query_filtered::<Posed<'_>, Without<Afar>>();
 
-        for (entity, asked, posture, dressing) in posed.iter(entities) {
+        for (entity, (asked, meant), posture, dressing) in posed.iter(entities) {
             if !turns_a_material(posture.rig()) {
                 continue;
             }
 
-            let Some(held) = self.worn_by_mut(asked, Guise::of(dressing)) else {
+            let asked = as_meant_with(asked, meant);
+
+            let Some(held) = self.worn_by_mut(&asked, Guise::of(dressing)) else {
                 continue;
             };
 

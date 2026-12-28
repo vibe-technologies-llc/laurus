@@ -147,8 +147,14 @@ impl Depths {
                 let room = world.get_resource::<Basins>()?.of(entity)?;
                 let standing = room.standing(share_of_a_step);
 
-                (!room.is_dry())
-                    .then(|| Sheet::of(&lies_in(basin, room), &standing, room.bottom(), None))
+                (!room.is_dry()).then(|| {
+                    Sheet::of(
+                        &lies_in(&as_meant(world, entity, basin), room),
+                        &standing,
+                        room.bottom(),
+                        None,
+                    )
+                })
             })
             .collect();
 

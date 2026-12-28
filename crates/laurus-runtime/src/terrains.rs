@@ -20,9 +20,11 @@ use laurus_asset::{
 };
 use laurus_core::span;
 use laurus_physics::{Cast, Forms, LaidForm, Solid, Sounds, Surface, Surfaced};
-use laurus_render::{MeshId, ParcelId, Placing, Stillness, World};
+use laurus_render::{Material, MeshId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{EvenAtRest, Ground as Cover, Id, Road, Standing, Terrain};
 
+#[cfg(test)]
+pub(crate) use crate::terrains::bringing::dressed_cover;
 pub use crate::terrains::{
     bringing::{Shaped, pictures_of},
     lying::{Spread as TerrainSpread, alike as covers_alike},
@@ -30,9 +32,11 @@ pub use crate::terrains::{
 use crate::{
     error::{Error, Result},
     hands::{IN_ITS_TIME, SOON},
+    meanings::as_meant,
     navigation::{Covers, Land},
     regions::Afar,
     roots::Roots,
+    sprites::tinted,
     terrains::{
         bringing::{
             BARE, Bringer, Brought, Cutting, Grounded, Laid, Need, Regrounding, Reshaped,
@@ -86,6 +90,7 @@ struct State {
     ground: Arc<Ground>,
     laid: Laid,
     covers: Option<ParcelId>,
+    materials: Vec<Material>,
     tiles: BTreeMap<TileId, Tiled>,
     to_come: Option<ShapeToCome>,
     seen: Vec<SeenFrom>,
@@ -121,10 +126,14 @@ impl Underfoot {
             .collect();
         let surfaces = covers
             .iter_mut()
-            .map(|cover| Surface {
-                friction: cover.friction.take(),
-                bounce: cover.bounce.take(),
-                sounds: cover.sounds_like.take().map(|name| Sounds::named(&name)),
+            .map(|cover| {
+                cover.means.clear();
+
+                Surface {
+                    friction: cover.friction.take(),
+                    bounce: cover.bounce.take(),
+                    sounds: cover.sounds_like.take().map(|name| Sounds::named(&name)),
+                }
             })
             .collect();
 
@@ -221,19 +230,44 @@ impl Asked {
             && self.covers.iter().zip(&other.covers).all(are_alike)
             && of_others(self) == of_others(other)
     }
+
+    fn differs_in_tint_alone(&self, other: &Self) -> bool {
+        self.terrain == other.terrain
+            && self.lies == other.lies
+            && self.written == other.written
+            && covers_differ_in_tint_alone(&self.covers, &other.covers)
+    }
+}
+
+fn covers_differ_in_tint_alone(one: &[Cover], other: &[Cover]) -> bool {
+    let untinted = |cover: &Cover| Cover {
+        tint: [0.0; 3],
+        means: String::new(),
+        ..cover.clone()
+    };
+
+    one.len() == other.len()
+        && one
+            .iter()
+            .zip(other)
+            .all(|(one, other)| untinted(one) == untinted(other))
 }
 
 fn number_of(tile: TileId) -> u64 {
     u64::from(tile.level << HIGHEST_LEVEL_OF_A_TILE | tile.x << BITS_OF_A_PLACE | tile.z)
 }
 
-fn covers_of(entities: &Entities, terrain: Entity) -> Vec<Cover> {
-    let mut covers: Vec<(&Cover, Option<&Id>)> = entities
+pub(crate) fn covers_of(entities: &Entities, terrain: Entity) -> Vec<Cover> {
+    let mut covers: Vec<(Cover, Option<&Id>)> = entities
         .get::<Children>(terrain)
         .into_iter()
         .flatten()
         .filter(|child| entities.get::<Road>(**child).is_none())
-        .filter_map(|child| Some((entities.get::<Cover>(*child)?, entities.get::<Id>(*child))))
+        .filter_map(|child| {
+            let cover = as_meant(entities, *child, entities.get::<Cover>(*child)?).into_owned();
+
+            Some((cover, entities.get::<Id>(*child)))
+        })
         .collect();
 
     covers.sort_by_key(|(cover, id)| (cover.over, *id));
@@ -245,7 +279,7 @@ fn covers_of(entities: &Entities, terrain: Entity) -> Vec<Cover> {
         }];
     }
 
-    covers.into_iter().map(|(cover, _)| cover.clone()).collect()
+    covers.into_iter().map(|(cover, _)| cover).collect()
 }
 
 fn taken_in(tiles: Tiles, world: &mut World) -> laurus_render::Result<Vec<(TileId, Tiled)>> {
@@ -498,6 +532,35 @@ impl State {
         }
     }
 
+    fn recolours_to(&mut self, asked: &Asked, world: &mut World) -> bool {
+        if !self.last_asked().differs_in_tint_alone(asked) {
+            return false;
+        }
+
+        if let Some(covers) = self.covers {
+            for (material, cover) in self.materials.iter_mut().zip(&asked.covers) {
+                material.colour.factor = tinted(cover.tint, material.colours_in);
+            }
+
+            if let Err(error) = world.redress(covers, &self.materials) {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "the covers of a terrain could not be coloured anew"
+                );
+
+                return false;
+            }
+        }
+
+        self.asked.covers.clone_from(&asked.covers);
+
+        if let Some(to_come) = &mut self.to_come {
+            to_come.asked.covers.clone_from(&asked.covers);
+        }
+
+        true
+    }
+
     fn goes(self, world: &mut World) {
         let to_come = self.to_come.into_iter().flat_map(|shape| shape.tiles);
 
@@ -528,6 +591,13 @@ impl Held {
             .into_iter()
             .chain(&self.given_up)
             .any(|known| known == asked)
+    }
+
+    fn recolours_to(&mut self, asked: &Asked, world: &mut World) -> bool {
+        self.next
+            .as_mut()
+            .or(self.stands.as_mut())
+            .is_some_and(|state| state.recolours_to(asked, world))
     }
 
     fn goes(self, world: &mut World) {
@@ -789,7 +859,7 @@ impl Terrains {
             .map(|((entity, terrain, standing, _), (_, asked, _))| {
                 let lies_on = (*entity, terrain, standing);
 
-                self.all_beside(lies_on, asked, &terrains)
+                self.all_beside(lies_on, asked, &terrains, &all)
             })
             .collect();
 
@@ -816,6 +886,7 @@ impl Terrains {
         (entity, terrain, standing): (Entity, &Terrain, &Standing),
         asked: &Asked,
         terrains: &[(Entity, Terrain, Standing, bool)],
+        all: &[(Entity, Asked, bool)],
     ) -> Sides<Theirs> {
         let spread = self.spread_of(entity, terrain);
         let known = self
@@ -844,7 +915,13 @@ impl Terrains {
 
             let state = self.held.get(other).and_then(Held::latest)?;
             let is_as_fine = self.spread_of(*other, of).samples == spread.samples;
-            let covers = alike(&asked.covers, &state.asked.covers);
+            let theirs_covers = all
+                .iter()
+                .find(|(whose, ..)| whose == other)
+                .map(|(_, asked, _)| asked.covers.as_slice())
+                .filter(|covers| covers_differ_in_tint_alone(covers, &state.asked.covers))
+                .unwrap_or(&state.asked.covers);
+            let covers = alike(&asked.covers, theirs_covers);
 
             if let Some(known) = known
                 && (known.whose, known.numbers, known.covers) == (*other, state.numbers, covers)
@@ -925,9 +1002,8 @@ impl Terrains {
                 before.goes(world);
             }
 
-            let state = held.next.as_ref().or(held.stands.as_ref());
-
-            if !held.is_asked(&asked) {
+            if !held.is_asked(&asked) && !held.recolours_to(&asked, world) {
+                let state = held.next.as_ref().or(held.stands.as_ref());
                 let reshaping =
                     state.and_then(|state| state.reshaped_to(&asked, &self.shaped, world));
 
@@ -952,6 +1028,8 @@ impl Terrains {
                     }
                 }
             }
+
+            let state = held.next.as_ref().or(held.stands.as_ref());
 
             if let Some(state) = state
                 && let Some((ground, tiles)) = state.lacks()
@@ -1276,6 +1354,7 @@ impl Terrains {
             ground,
             laid: Laid::default(),
             covers: None,
+            materials: Vec::new(),
             tiles: BTreeMap::new(),
             to_come: None,
             seen: Vec::new(),
@@ -1290,6 +1369,14 @@ impl Terrains {
 
         let known = self.known_heights(&file, written);
         let held = self.held.entry(entity).or_default();
+
+        if let Some(state) = &mut held.stands
+            && state.asked.differs_in_tint_alone(&asked)
+        {
+            state.asked.covers.clone_from(&asked.covers);
+
+            return;
+        }
 
         let regrounding = held
             .stands
@@ -1402,6 +1489,7 @@ impl Terrains {
                 let state = State {
                     laid,
                     covers: Some(covers),
+                    materials: made.materials,
                     ..self.stood_on(asked.clone(), made.grounded)
                 };
 

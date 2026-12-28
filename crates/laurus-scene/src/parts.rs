@@ -89,6 +89,7 @@ crate::part! {
         nits: f32 = 1.0, TIMES, "How many times brighter what glows in it is made.";
         lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour all of its surfaces are multiplied by; white leaves them as they are.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
         keeps_volume: f32 = 0.0, SHARE, "How far what twists between two joints keeps its volume, from 0 to 1; 0 bends it as glTF does.";
     },
@@ -98,6 +99,7 @@ crate::part! {
             variant,
             wears,
             tint,
+            means as "Colour of",
         ]
         "Light" [
             nits as "Glow" in 0.0 .. 10.0,
@@ -221,6 +223,7 @@ crate::part! {
         relief: String = String::new(), Kind::Text, "The picture of how its surface is raised and sunk.";
         rough: String = String::new(), Kind::Text, "The picture of how rough its surface is.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         roughness: f32 = 1.0, SHARE, "How rough it is where no picture says, from 0 to 1.";
         stands_out: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as strongly its relief shows.";
         repeats: f32 = 2.0, Kind::number(0.01, 1e5, "m"), "How many metres across its pictures are before they repeat.";
@@ -239,6 +242,7 @@ crate::part! {
             over as "Order",
             repeats as "Repeats every" in 0.1 .. 20.0,
             tint,
+            means as "Colour of",
         ]
         "Pictures" [
             colour,

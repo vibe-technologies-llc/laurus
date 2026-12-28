@@ -332,6 +332,55 @@ lamp = { means = "post" }
     assert_eq!(uses.how_many_are_broken(), 2);
 }
 
+#[test]
+fn a_model_ground_or_basin_meaning_nothing_that_says_a_colour_is_found() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        br#"laurus = "scene"
+version = 1
+[entities.danger]
+style = {}
+words = { colour = [1.0, 0.0, 0.0] }
+[entities.plate]
+style = {}
+[entities.thing]
+model = { means = "plate" }
+[entities.hill]
+terrain = {}
+[entities.turf]
+parent = "hill"
+ground = { means = "plate" }
+[entities.tank]
+basin = { means = "plate" }
+[entities.good]
+model = { means = "danger" }
+"#,
+    );
+
+    let uses = Uses::of(&project, &folders_with(&sources)).expect("what uses what");
+    let found: Vec<String> = uses.found.iter().map(ToString::to_string).collect();
+
+    assert_eq!(
+        found,
+        [
+            "mill.toml:9: thing: model.means names plate, which says no colour, so the written one stays",
+            "mill.toml:14: turf: ground.means names plate, which says no colour, so the written one stays",
+            "mill.toml:16: tank: basin.means names plate, which says no colour, so the written one stays",
+        ]
+    );
+    assert_eq!(uses.how_many_are_broken(), 3);
+}
+
 const A_FIGURE: &str = r#"laurus = "figure"
 version = 1
 

@@ -59,8 +59,8 @@ depth of field and smear off where the person turned them off.
   ask `colour_seen`.
 - Off, no pass is added and no number changes.
 - **Things of the world take a colour by its meaning** (`means`, naming a style as `wears` does) on an `outline`, a `sprite`, a
-  `shape`, a `decal`, a `lamp`, a `tilemap`, `water`, a `river`, `fog` and a `murk`; `ground`, `particles` (three colours
-  over a life; an effect's `value` is what one leads), a `model` and a `basin` have none, and a `label`'s panel wears
+  `shape`, a `decal`, a `lamp`, a `tilemap`, `water`, a `river`, `fog`, a `murk`, a `model`, a `ground` and a `basin`;
+  `particles` alone have none (three colours over a life; an effect's `value` is what one leads), and a `label`'s panel wears
   styles already. The colour is the first the style, what it rests on or its `otherwise` says, of its words, picture,
   bar, tick, slider, scrolls, option, `takes_in` or panel (`colour_meant`). It is held beside the part (`as_meant`), never
   written over it, so what a lane, a script or a change writes is hidden while a meaning is found, and it is settled only
@@ -68,10 +68,12 @@ depth of field and smear off where the person turned them off.
   one and is logged once; `laurus check` finds both that and a name that is no entity, judged by the game's own lookup
   (`colour_named`) for a person who parts no colours.
 - **Whatever draws or works out by such a colour asks `as_meant`.** Sprites, shapes, decals, lamps and outlines wait for
-  their part to be marked changed. A tilemap, water, a river, fog and a murk are read every frame and are **never marked
-  changed** by a meaning (`WAITS_TO_BE_MARKED_CHANGED`), which would lay solids, shores and footings again. A tilemap's
-  chunks and water's sheet are made again of the colour meant, a river keeps its course (`differs_in_colour_alone`), and
-  weather leads a fog from the colour meant (`fog_as_led`).
+  their part to be marked changed. A tilemap, water, a river, fog, a murk, a model, a ground and a basin are **never marked
+  changed** by a meaning (`WAITS_TO_BE_MARKED_CHANGED`), which would lay solids, shores, footings or tiles again. A tilemap's
+  chunks and water's and a basin's sheets and falls are made again of the colour meant, a river keeps its course
+  (`differs_in_colour_alone`), a ground redresses its covers in place without cutting tiles anew (`differs_in_tint_alone`), a
+  model's `Askers` and `Placed` follow `Meant` directly so `Groundwork` lays no solid again, and weather leads a fog from the
+  colour meant (`fog_as_led`).
 - Words naming a key follow rebinding (`interface.md`, *Words that name a key*).
 - **Less motion** (`CALM`): the interface only fades (`at_without_moving`), ease durations unchanged so scripts'
   timing holds; view motion stops (`physics.md`, *Through the eyes*; `VIEW_MOVES` scales it otherwise); `jolt` is

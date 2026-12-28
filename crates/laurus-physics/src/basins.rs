@@ -66,6 +66,7 @@ laurus_scene::part! {
         holds: f64 = 0.0, CUBIC_METRES, "How much water is in it, in cubic metres of a thousand litres each; what does not fit runs over and is gone.";
         keeps_out: bool = false, Kind::Flag, "Whether all other water stays out of it, as a sea does of a dry cave below it, so that only its own is in it.";
         colour: [f32; 3] = [0.05, 0.28, 0.26], Kind::Colour, "The colour of the water itself.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         clear: f32 = 4.0, Kind::number(1e-3, 1e5, "m"), "How many metres one sees into it before it is dark.";
         murky: f32 = 0.08, SHARE, "How much of its colour the water takes up, from 0 to 1.";
         ripples: f32 = 0.0, Kind::number(0.0, 10.0, "×"), "How many times as high the wind's waves are on it as on a sea; at 0 no wind reaches it.";
@@ -79,6 +80,7 @@ laurus_scene::part! {
         ]
         "Colour" [
             colour,
+            means as "Colour of",
             clear as "Clarity" in 0.0 .. 50.0,
             murky as "Murkiness",
         ]

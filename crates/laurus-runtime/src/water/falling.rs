@@ -11,7 +11,7 @@ use laurus_physics::{Basin, Basins, Past, Physics, Ran};
 use laurus_render::{MeshId, ParcelId, Placing, Shape, Stillness, World};
 
 use super::{Filled, dressed};
-use crate::hidden::is_in_sight;
+use crate::{hidden::is_in_sight, meanings::as_meant};
 
 const PARTS_DOWN: usize = 20;
 const SIDES_OF_A_ROPE: usize = 12;
@@ -346,12 +346,12 @@ fn lands_at(ran: &Ran, physics: &Physics) -> f64 {
     })
 }
 
-fn look_of(ran: &Ran, entities: &Entities, speed: f32) -> Option<Filled> {
-    let basin = ran
-        .basins
-        .iter()
-        .flatten()
-        .find_map(|basin| entities.get::<Basin>(*basin))?;
+pub(crate) fn look_of(ran: &Ran, entities: &Entities, speed: f32) -> Option<Filled> {
+    let basin = ran.basins.iter().flatten().find_map(|entity| {
+        entities
+            .get::<Basin>(*entity)
+            .map(|basin| as_meant(entities, *entity, basin))
+    })?;
 
     Some(Filled {
         colour: basin.colour,

@@ -19,6 +19,7 @@ use laurus_scene::{Block, BlockSort, EvenAtRest, Model, Moulding, Profile, Row, 
 use crate::{
     blocks::grid::GRID,
     cables::Cable,
+    meanings::{Meant, as_meant_with},
     models::{Guise, Shade, broken::LookedThrough},
     motion::Motion,
     regions::Afar,
@@ -59,7 +60,7 @@ struct Asking {
 type Parts<T, Beside = ()> =
     Query<'static, 'static, (Entity, Ref<'static, T>), (Beside, EvenAtRest)>;
 type Watching = (
-    Parts<Model>,
+    (Parts<Model>, Parts<Meant<Model>>),
     Parts<Strewn>,
     Parts<Motion>,
     (
@@ -229,6 +230,8 @@ impl MayAsk for Shard {}
 
 impl MayAsk for LookedThrough {}
 
+impl MayAsk for Meant<Model> {}
+
 fn asks_of_a_row(row: &Row, cast: Option<Cast>) -> [Option<Ask<&str>>; 4] {
     row.files().map(|file| {
         (!file.is_empty()).then(|| Ask::Seen {
@@ -282,15 +285,17 @@ fn asks_of<'a>(entity: EntityRef<'a>) -> Option<AsksOf<&'a str>> {
     let solid = entity.get::<Solid>();
     let cast = solid.and_then(Solid::cast);
 
-    let seen = model
-        .filter(|model| !model.file.is_empty())
-        .map(|model| Ask::Seen {
+    let seen = model.filter(|model| !model.file.is_empty()).map(|model| {
+        let shown = as_meant_with(model, entity.get::<Meant<Model>>());
+
+        Ask::Seen {
             file: model.file.as_str(),
             variant: model.variant.as_str(),
             wears: model.wears.as_str(),
-            shade: Shade::of(model, Guise::worn_on(entity)),
+            shade: Shade::of(&shown, Guise::worn_on(entity)),
             cast: cast.filter(|_| !entity.contains::<Shard>()),
-        });
+        }
+    });
     let felt = strewn
         .filter(|strewn| !strewn.model.is_empty())
         .zip(cast)
@@ -364,6 +369,7 @@ impl Askers {
         hears_of_the_loss_of::<Breaks>(entities);
         hears_of_the_loss_of::<Shard>(entities);
         hears_of_the_loss_of::<LookedThrough>(entities);
+        hears_of_the_loss_of::<Meant<Model>>(entities);
 
         entities
             .register_component_hooks::<Afar>()
@@ -399,7 +405,7 @@ impl Askers {
         let mut stirred = mem::take(&mut self.stirred);
 
         let (
-            models,
+            (models, meant_models),
             strewn,
             motions,
             (rows, profiles, mouldings, cables, blocks),
@@ -413,6 +419,7 @@ impl Askers {
             .expect("queries that only read a world");
 
         let rows_gone_through = self.stir(&mut stirred, &models)
+            + self.stir(&mut stirred, &meant_models)
             + self.stir(&mut stirred, &strewn)
             + self.stir(&mut stirred, &motions)
             + self.stir(&mut stirred, &rows)

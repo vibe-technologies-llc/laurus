@@ -20,6 +20,8 @@ use laurus_render::{
 use laurus_scene::{Clock, Standing, Tide, Water, wind_that_blows};
 
 use self::falling::Falls;
+#[cfg(test)]
+pub(crate) use self::falling::look_of;
 use crate::{
     error::{Error, Result},
     game::STEP,
@@ -350,7 +352,8 @@ impl Waters {
         let mut parts = entities.query_filtered::<&Basin, Without<OutOfSight>>();
 
         let of_the_part = |(entity, room): (Entity, &Room)| {
-            let water = lies_in(parts.get(entities, entity).ok()?, room);
+            let basin = parts.get(entities, entity).ok()?;
+            let water = lies_in(&as_meant(entities, entity, basin), room);
 
             Some((entity, (water, room.clone())))
         };

@@ -101,6 +101,7 @@ pub struct Made {
     pub grounded: Grounded,
     pub refused: Option<String>,
     pub covers: Vec<(MaterialId, f32)>,
+    pub materials: Vec<Material>,
     pub parcel: Parcel,
 }
 
@@ -168,28 +169,13 @@ fn put_up(loader: &mut Loader, texture: &Texture) -> laurus_render::Result<Textu
     })
 }
 
-fn material_of(
-    loader: &mut Loader,
+pub(crate) fn dressed_cover(
     cover: &Cover,
-    pictures: &Pictures,
-) -> laurus_render::Result<MaterialId> {
-    let colours_in = pictures
-        .colour
-        .as_ref()
-        .map_or(ColoursIn::Bt709, Tail::colours);
-    let roughness_in = pictures.rough.as_ref().map_or(RoughnessIn::Green, |rough| {
-        roughness_as_held_in(rough.coding())
-    });
-    let mut texture =
-        |tail: &Option<Tail>| finer::put_up(loader, tail).map(|ids| ids.first().copied());
-
-    let [colour, relief, rough] = [
-        texture(&pictures.colour)?,
-        texture(&pictures.relief)?,
-        texture(&pictures.rough)?,
-    ];
-
-    loader.material(&Material {
+    [colour, relief, rough]: [Option<TextureId>; 3],
+    colours_in: ColoursIn,
+    roughness_in: RoughnessIn,
+) -> Material {
+    Material {
         colour: Textured {
             factor: tinted(cover.tint, colours_in),
             texture: colour,
@@ -205,7 +191,33 @@ fn material_of(
         },
         colours_in,
         ..Material::default()
-    })
+    }
+}
+
+fn material_of(
+    loader: &mut Loader,
+    cover: &Cover,
+    pictures: &Pictures,
+) -> laurus_render::Result<(MaterialId, Material)> {
+    let colours_in = pictures
+        .colour
+        .as_ref()
+        .map_or(ColoursIn::Bt709, Tail::colours);
+    let roughness_in = pictures.rough.as_ref().map_or(RoughnessIn::Green, |rough| {
+        roughness_as_held_in(rough.coding())
+    });
+    let mut texture =
+        |tail: &Option<Tail>| finer::put_up(loader, tail).map(|ids| ids.first().copied());
+
+    let textures = [
+        texture(&pictures.colour)?,
+        texture(&pictures.relief)?,
+        texture(&pictures.rough)?,
+    ];
+    let material = dressed_cover(cover, textures, colours_in, roughness_in);
+    let id = loader.material(&material)?;
+
+    Ok((id, material))
 }
 
 fn cut(
@@ -589,19 +601,24 @@ impl Bringer {
         let (grounded, refused) = grounded?;
         let render = |source| Error::Render { source };
 
-        let materials = covers
+        let (covers, materials): (Vec<_>, Vec<_>) = covers
             .iter()
             .zip(&pictures)
             .map(|(cover, pictures)| {
-                Ok((material_of(&mut loader, cover, pictures)?, cover.repeats))
+                let (id, material) = material_of(&mut loader, cover, pictures)?;
+
+                Ok(((id, cover.repeats), material))
             })
-            .collect::<laurus_render::Result<_>>()
-            .map_err(render)?;
+            .collect::<laurus_render::Result<Vec<_>>>()
+            .map_err(render)?
+            .into_iter()
+            .unzip();
 
         Ok(Made {
             grounded,
             refused,
-            covers: materials,
+            covers,
+            materials,
             parcel: loader.parcel().map_err(render)?,
         })
     }
