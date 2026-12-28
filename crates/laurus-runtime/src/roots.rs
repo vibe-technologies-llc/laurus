@@ -97,13 +97,19 @@ impl Roots {
             });
         }
 
-        self.of_the_game()
-            .chain([&self.sources])
-            .map(|root| root.join(relative))
-            .find(|path| files::is_file(path))
+        self.found_where(relative, files::is_file)
             .ok_or_else(|| Error::NoSuchFile {
                 path: relative.to_owned(),
             })
+    }
+
+    pub fn found_where(&self, file: &Path, is_a_file: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+        stays_within(file).then_some(())?;
+
+        self.of_the_game()
+            .chain([&self.sources])
+            .map(|root| root.join(file))
+            .find(|path| is_a_file(path))
     }
 
     pub fn found_in_the_game(&self, file: &str) -> Result<PathBuf> {

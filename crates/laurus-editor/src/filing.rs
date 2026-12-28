@@ -7,8 +7,8 @@ use std::{
 
 use laurus_asset::{files, write_whole};
 use laurus_runtime::{
-    FieldOfAFile, Lane, NamedPart, Said, Spelt, files_named_in, is_made_over_a_game, names_a_file,
-    read_a_made_clip,
+    FieldOfAFile, Lane, NamedPart, Roots, Said, Spelt, brought_in_by, files_named_in,
+    is_made_over_a_game, names_a_file, read_a_made_clip,
 };
 use laurus_scene::{
     AnyOf, Began, CastFile, EffectFile, Id, Key, Keyed, Keys, MadeClip, Part, Parts, StoryFile,
@@ -68,6 +68,28 @@ pub struct Moving {
     pub called: Vec<[Stands; 2]>,
     pub respelled: Vec<Respelled>,
     pub clips: Vec<Reclipped>,
+    pub texts: Vec<Rewritten>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rewritten {
+    pub path: PathBuf,
+    pub was: String,
+    pub is: String,
+}
+
+impl Rewritten {
+    pub fn reversed(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            was: self.is.clone(),
+            is: self.was.clone(),
+        }
+    }
+
+    pub fn still_holds_what_it_did(&self) -> bool {
+        text_of(&self.path).is_some_and(|held| held == self.was)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +107,8 @@ pub struct Naming {
     pub stories: Vec<Stands>,
     pub casts: Vec<Stands>,
     pub clips: Vec<Stands>,
+    pub texts: Vec<PathBuf>,
+    pub roots: Roots,
 }
 
 fn tidied(path: &Path) -> PathBuf {
@@ -120,6 +144,17 @@ pub fn with_the_clips_beside([from, to]: &Moved) -> Vec<Moved> {
         .flatten();
 
     [whole].into_iter().chain(clips).collect()
+}
+
+fn absolute(path: &Path) -> PathBuf {
+    tidied(&std::path::absolute(path).unwrap_or_default())
+}
+
+fn is_a_file_after(path: &Path, [from, to]: &Moved) -> bool {
+    match moved_to(path, &[to.clone(), from.clone()]) {
+        Some(before) => files::is_file(&before),
+        None => !path.starts_with(from) && files::is_file(path),
+    }
 }
 
 fn moved_to(path: &Path, [from, to]: &Moved) -> Option<PathBuf> {
@@ -309,7 +344,6 @@ fn keys_anew(
 
 impl Shelves {
     pub fn of(document: &Document, project: &Path) -> Self {
-        let absolute = |path: &Path| tidied(&std::path::absolute(path).unwrap_or_default());
         let beside = document.path().parent().unwrap_or(Path::new("."));
 
         Self {
@@ -542,6 +576,8 @@ impl Shelves {
             .into_values()
             .collect();
 
+        let texts = self.texts_named_anew(by, &moved)?;
+
         let project_file = self.project.join(PROJECT);
 
         for other in by.others.iter().chain([&project_file]) {
@@ -566,6 +602,7 @@ impl Shelves {
             called,
             respelled: Vec::new(),
             clips,
+            texts,
         })
     }
 
@@ -742,7 +779,105 @@ impl Shelves {
             called: Vec::new(),
             respelled: anew_in_the_scene,
             clips: Vec::new(),
+            texts: Vec::new(),
         })
+    }
+
+    fn texts_named_anew(
+        &self,
+        by: &Naming,
+        moved: &Moved,
+    ) -> std::result::Result<Vec<Rewritten>, Refused> {
+        let mut rewritten = Vec::new();
+
+        for path in by.texts.iter().map(|path| tidied(path)) {
+            if !path.starts_with(&self.project) {
+                continue;
+            }
+
+            let Some(was) = text_of(&path) else {
+                continue;
+            };
+            let path_anew = moved_to(&path, moved).unwrap_or_else(|| path.clone());
+
+            let is = self.named_anew_in_a_text(&was, [&path, &path_anew], &by.roots, moved)?;
+
+            if is != was {
+                rewritten.push(Rewritten {
+                    path: path_anew,
+                    was,
+                    is,
+                });
+            }
+        }
+
+        Ok(rewritten)
+    }
+
+    fn named_anew_in_a_text(
+        &self,
+        text: &str,
+        [path, path_anew]: [&Path; 2],
+        roots: &Roots,
+        moved: &Moved,
+    ) -> std::result::Result<String, Refused> {
+        let [name, name_anew] =
+            [path, path_anew].map(|path| relative(&self.project, path).unwrap_or_default());
+
+        let [name, name_anew] = [Path::new(&name), Path::new(&name_anew)];
+
+        let (Ok(brought), Ok(brought_anew)) =
+            (brought_in_by(name, text), brought_in_by(name_anew, text))
+        else {
+            return Ok(text.to_owned());
+        };
+
+        let found = |may_be: &[PathBuf]| {
+            may_be.iter().find_map(|file| {
+                let path = roots.found_where(file, files::is_file)?;
+
+                Some((file.clone(), absolute(&path)))
+            })
+        };
+        let found_after = |may_be: &[PathBuf]| {
+            may_be.iter().find_map(|file| {
+                let path =
+                    roots.found_where(file, |path| is_a_file_after(&absolute(path), moved))?;
+
+                Some(absolute(&path))
+            })
+        };
+        let mut anew = text.to_owned();
+
+        for (held, held_anew) in brought.iter().zip(&brought_anew).rev() {
+            let Some((file, target)) = found(&held.may_be) else {
+                continue;
+            };
+            let target_anew = moved_to(&target, moved).unwrap_or(target);
+
+            if found_after(&held_anew.may_be).as_ref() == Some(&target_anew) {
+                continue;
+            }
+
+            let refused = || Refused::ImportedBy(name.to_string_lossy().into_owned());
+
+            if is_of_the_game_alone(path) {
+                return Err(refused());
+            }
+
+            let sought = target_anew
+                .strip_prefix(&self.project)
+                .map_or(file, Path::to_owned);
+            let spelling = held_anew
+                .spellings_of(name_anew, &sought)
+                .into_iter()
+                .find(|spelling| found_after(&spelling.may_be).as_ref() == Some(&target_anew))
+                .ok_or_else(refused)?;
+
+            anew.replace_range(held.written.clone(), &spelling.written_as);
+        }
+
+        Ok(anew)
     }
 
     fn naming<'a, File: OwnFile + 'a>(
@@ -1004,6 +1139,37 @@ pub fn moves(moved: &Moved) -> Result<()> {
         })
 }
 
+pub fn rewrites(texts: &[Rewritten]) -> Result<()> {
+    for (at, text) in texts.iter().enumerate() {
+        if let Err(error) = writes_a_text(&text.path, &text.is) {
+            puts_back(&texts[..at]);
+
+            return Err(error);
+        }
+    }
+
+    Ok(())
+}
+
+fn puts_back(texts: &[Rewritten]) {
+    for text in texts {
+        if let Err(error) = writes_a_text(&text.path, &text.was) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                path = %text.path.display(),
+                "a text could not be put back as it was"
+            );
+        }
+    }
+}
+
+fn writes_a_text(path: &Path, text: &str) -> Result<()> {
+    writes_text(path, text, |source| Error::SavingAScript {
+        path: path.to_owned(),
+        source,
+    })
+}
+
 pub fn makes_its_own(path: &Path, says: &impl OwnFile) -> Result<()> {
     if let Some(folder) = path.parent() {
         made(folder)?;
@@ -1017,10 +1183,7 @@ pub fn makes_code(path: &Path, text: &str) -> Result<()> {
         made(folder)?;
     }
 
-    writes_text(path, text, |source| Error::SavingAScript {
-        path: path.to_owned(),
-        source,
-    })
+    writes_a_text(path, text)
 }
 
 pub fn makes_a_picture(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -1061,10 +1224,10 @@ mod tests {
     use std::{fs, path::Path};
 
     use laurus_fuzz::Scratch;
-    use laurus_runtime::{Folders, Game, PrefabFiles};
+    use laurus_runtime::{Folders, Game, PrefabFiles, Roots};
     use laurus_scene::Scene;
 
-    use super::{Naming, Refused, Shelves, quoted_in};
+    use super::{Moving, Naming, Refused, Shelves, moves, quoted_in, rewrites};
     use crate::document::Document;
 
     fn folders_of(project: &Path) -> Folders {
@@ -1106,6 +1269,8 @@ mod tests {
             stories: Vec::new(),
             casts: Vec::new(),
             clips: Vec::new(),
+            texts: Vec::new(),
+            roots: Roots::of(&scene, None, &project.join("sources")),
         };
         let shelves = Shelves::of(&document, project);
 
@@ -1142,6 +1307,7 @@ mod tests {
             PrefabFiles::beside(&scene, &folders_of(project)),
             registry,
         );
+        let roots = Roots::of(&scene, None, &project.join("sources"));
         let by = |others| Naming {
             others,
             materials: Vec::new(),
@@ -1149,6 +1315,8 @@ mod tests {
             stories: Vec::new(),
             casts: Vec::new(),
             clips: Vec::new(),
+            texts: Vec::new(),
+            roots: roots.clone(),
         };
         let shelves = Shelves::of(&document, project);
 
@@ -1174,6 +1342,202 @@ mod tests {
 
         assert!(matches!(refused, Err(Refused::NamedBy(by)) if by == "second.toml"));
         assert_eq!(keys, "0 \"other/a.png\" hold\n1 \"b.png\" hold\n");
+    }
+
+    struct Code {
+        scratch: Scratch,
+        texts: Vec<&'static str>,
+    }
+
+    impl Code {
+        fn of(named: &str, texts: &[(&'static str, &str)]) -> Self {
+            let scratch = Scratch::named(named);
+
+            for (file, text) in texts {
+                let path = scratch.folder().join(file);
+
+                fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
+                fs::write(path, text).expect("a text");
+            }
+
+            Self {
+                scratch,
+                texts: texts.iter().map(|(file, _)| *file).collect(),
+            }
+        }
+
+        fn moving(&self, name: &str, into: &str) -> Result<Moving, Refused> {
+            let project = self.scratch.folder();
+            let scene = project.join("first.toml");
+
+            fs::create_dir_all(project.join(into)).expect("a folder to go into");
+
+            let document = Document::of(
+                &scene,
+                Scene::default(),
+                PrefabFiles::beside(&scene, &folders_of(project)),
+                Game::default().registry().clone(),
+            );
+            let by = Naming {
+                others: Vec::new(),
+                materials: Vec::new(),
+                effects: Vec::new(),
+                stories: Vec::new(),
+                casts: Vec::new(),
+                clips: Vec::new(),
+                texts: self.texts.iter().map(|file| project.join(file)).collect(),
+                roots: Roots::of(&scene, None, &project.join("sources")),
+            };
+
+            Shelves::of(&document, project).moving(name, Some(into), &document, &by)
+        }
+
+        fn moved(&self, name: &str, into: &str) {
+            let moving = self.moving(name, into).expect("it may move");
+
+            moves(&moving.moved).expect("it moves");
+            rewrites(&moving.texts).expect("the texts are written");
+        }
+
+        fn says(&self, file: &str) -> String {
+            fs::read_to_string(self.scratch.folder().join(file)).expect("a text")
+        }
+    }
+
+    #[test]
+    fn a_text_moved_from_beside_one_that_imports_it_is_named_where_it_went() {
+        let code = Code::of(
+            "laurus-filing-beside",
+            &[
+                (
+                    "looks/moss.slang",
+                    "// import noise;\nimport noise; /* #include \"noise.slang\" */\n#include \"noise.slang\"\nstatic const String said = \"import noise;\";\n",
+                ),
+                ("looks/noise.slang", ""),
+            ],
+        );
+
+        code.moved("looks/noise.slang", "looks/deep");
+
+        assert_eq!(
+            code.says("looks/moss.slang"),
+            "// import noise;\nimport deep.noise; /* #include \"noise.slang\" */\n#include \"deep/noise.slang\"\nstatic const String said = \"import noise;\";\n"
+        );
+    }
+
+    #[test]
+    fn a_text_moved_from_below_is_named_from_the_nearest_folder_above_that_reaches_it() {
+        let code = Code::of(
+            "laurus-filing-below",
+            &[
+                (
+                    "looks/moss.slang",
+                    "import deep.noise;\nimport \"deep/noise.slang\";\n",
+                ),
+                ("looks/deep/noise.slang", ""),
+            ],
+        );
+
+        code.moved("looks/deep/noise.slang", "shared");
+
+        assert_eq!(
+            code.says("looks/moss.slang"),
+            "import shared.noise;\nimport \"shared/noise.slang\";\n"
+        );
+    }
+
+    #[test]
+    fn a_folder_of_texts_moved_together_keeps_what_they_say_of_each_other() {
+        let code = Code::of(
+            "laurus-filing-folder",
+            &[
+                ("moss.slang", "import noise.of_value;\n"),
+                (
+                    "noise/of-value.slang",
+                    "import of_cells;\n#include \"of-cells.slang\"\n",
+                ),
+                ("noise/of-cells.slang", ""),
+            ],
+        );
+
+        code.moved("noise", "shared");
+
+        assert_eq!(code.says("moss.slang"), "import shared.noise.of_value;\n");
+        assert_eq!(
+            code.says("shared/noise/of-value.slang"),
+            "import of_cells;\n#include \"of-cells.slang\"\n"
+        );
+    }
+
+    #[test]
+    fn a_moved_texts_own_imports_still_reach_what_they_did() {
+        let code = Code::of(
+            "laurus-filing-own",
+            &[
+                (
+                    "looks/moss.slang",
+                    "import near;\n#include \"near.slang\"\nimport shared.noise;\n",
+                ),
+                ("looks/near.slang", ""),
+                ("shared/noise.slang", ""),
+            ],
+        );
+
+        code.moved("looks/moss.slang", "other");
+
+        assert_eq!(
+            code.says("other/moss.slang"),
+            "import looks.near;\n#include \"looks/near.slang\"\nimport shared.noise;\n"
+        );
+    }
+
+    #[test]
+    fn a_name_that_no_import_with_dots_can_spell_keeps_a_text_from_moving() {
+        let code = Code::of(
+            "laurus-filing-unspellable",
+            &[("moss.slang", "import noise;\n"), ("noise.slang", "")],
+        );
+
+        let refused = code.moving("noise.slang", "my looks");
+
+        assert!(matches!(refused, Err(Refused::ImportedBy(by)) if by == "moss.slang"));
+    }
+
+    #[test]
+    fn a_text_that_a_nearer_one_of_its_name_would_hide_is_not_moved() {
+        let code = Code::of(
+            "laurus-filing-hidden",
+            &[
+                ("looks/moss.slang", "import noise;\n"),
+                ("noise.slang", ""),
+                ("looks/shared/noise.slang", ""),
+            ],
+        );
+
+        let hidden = code.moving("noise.slang", "shared");
+        let hides = code.moving("looks/shared/noise.slang", "looks");
+
+        assert!(matches!(hidden, Err(Refused::ImportedBy(by)) if by == "looks/moss.slang"));
+        assert!(matches!(hides, Err(Refused::ImportedBy(by)) if by == "looks/moss.slang"));
+    }
+
+    #[test]
+    fn a_text_is_not_moved_where_one_nearer_an_importer_is_found_instead() {
+        let code = Code::of(
+            "laurus-filing-shadowed",
+            &[
+                ("looks/moss.slang", "import shared.noise;\n"),
+                ("noise.slang", ""),
+                ("shared/noise.slang", ""),
+                ("looks/shared/noise.slang", ""),
+            ],
+        );
+
+        let unread = code.moving("shared/noise.slang", "other");
+        let read = code.moving("looks/shared/noise.slang", "other");
+
+        assert!(unread.is_ok_and(|moving| moving.texts.is_empty()));
+        assert!(matches!(read, Ok(moving) if moving.texts[0].is == "import other.noise;\n"));
     }
 
     #[test]

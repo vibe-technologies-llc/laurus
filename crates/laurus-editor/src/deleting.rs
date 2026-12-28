@@ -12,9 +12,9 @@ use tracing::Level;
 use crate::{
     bench::Bench,
     checking::AsItStands,
-    document::{Document, Errand, Made, Moved, is_named_elsewhere},
+    document::{Document, Errand, Made, Moved, Shift, is_named_elsewhere},
     dragging::Refused,
-    filing::{self, Shelves, with_the_clips_beside},
+    filing::{self, Rewritten, Shelves, with_the_clips_beside},
     over_a_game::{is_of_the_game_alone, is_there},
     testing::Now,
     trash::{Thrown, Trash},
@@ -395,7 +395,8 @@ impl Bench {
 
         for errand in &errands {
             match errand {
-                Errand::Move(moved) => self.moves_back(moved),
+                Errand::Move(shift) => self.moves_again(shift),
+                Errand::MoveBack(shift) => self.moves_back(shift),
                 Errand::PutBack(deletion) => self.puts_back(deletion),
                 Errand::ThrowAway(deletion) => self.throws_away_again(deletion),
                 Errand::Unmake(made) => self.unmakes(made),
@@ -408,14 +409,51 @@ impl Bench {
         }
     }
 
-    fn moves_back(&mut self, moved: &Moved) {
-        let done = filing::moves(moved);
+    fn moves_again(&mut self, shift: &Shift) {
+        if self.moves_the_files(&shift.moved) {
+            self.writes_the_texts(shift.texts.clone());
+        }
+    }
 
-        if self.tried(done).is_some()
-            && let Some(document) = &mut self.document
-        {
+    fn moves_back(&mut self, shift: &Shift) {
+        self.writes_the_texts(shift.texts.iter().map(Rewritten::reversed).collect());
+
+        let [from, to] = shift.moved.clone();
+
+        self.moves_the_files(&[to, from]);
+    }
+
+    fn moves_the_files(&mut self, moved: &Moved) -> bool {
+        let done = filing::moves(moved);
+        let is_moved = self.tried(done).is_some();
+
+        if is_moved && let Some(document) = &mut self.document {
             document.clips_go_along(moved);
         }
+
+        is_moved
+    }
+
+    fn writes_the_texts(&mut self, texts: Vec<Rewritten>) {
+        let (as_they_were, changed): (Vec<_>, Vec<_>) = texts
+            .into_iter()
+            .partition(Rewritten::still_holds_what_it_did);
+
+        for text in changed {
+            let file = self.shelves().map_or_else(
+                |_| text.path.display().to_string(),
+                |shelves| shelves.name_in_the_project(&text.path),
+            );
+
+            self.messages.say(
+                Level::WARN,
+                format!("{file} was changed since and is left as it is"),
+            );
+        }
+
+        let done = filing::rewrites(&as_they_were);
+
+        self.tried(done);
     }
 
     fn puts_back(&mut self, deletion: &Deletion) {

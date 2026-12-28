@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     iter::Peekable,
+    ops::Range,
     path::{Component, Path, PathBuf},
     vec::IntoIter,
 };
@@ -36,6 +37,7 @@ enum Token {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Placed {
     token: Token,
+    written: Range<usize>,
     line: u32,
     opens_a_line: bool,
 }
@@ -50,6 +52,7 @@ enum By {
 struct Asked {
     named: String,
     by: By,
+    written: Range<usize>,
     line: u32,
 }
 
@@ -57,6 +60,14 @@ struct Asked {
 pub struct BroughtIn {
     pub named: String,
     pub line: u32,
+    pub may_be: Vec<PathBuf>,
+    pub written: Range<usize>,
+    by: By,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spelling {
+    pub written_as: String,
     pub may_be: Vec<PathBuf>,
 }
 
@@ -66,33 +77,49 @@ pub struct Sources {
     pub files: BTreeMap<PathBuf, String>,
 }
 
+#[derive(Clone, Copy)]
+struct Letter {
+    is: char,
+    at: usize,
+    line: u32,
+}
+
 struct Letters {
-    left: Peekable<IntoIter<(char, u32)>>,
+    left: Peekable<IntoIter<Letter>>,
+    ends_at: usize,
 }
 
 impl Letters {
     fn as_the_compiler_reads(text: &str) -> Self {
-        let mut letters = text.chars().peekable();
+        let mut letters = text.char_indices().peekable();
         let mut read = Vec::with_capacity(text.len());
         let mut line = 1;
 
-        while let Some(letter) = letters.next() {
+        while let Some((at, letter)) = letters.next() {
             let ends = match letter {
                 '\n' | '\r' => Some(letter),
-                '\\' => letters.next_if(|next| matches!(next, '\n' | '\r')),
+
+                '\\' => letters
+                    .next_if(|(_, next)| matches!(next, '\n' | '\r'))
+                    .map(|(_, next)| next),
+
                 _ => None,
             };
 
             let Some(ends) = ends else {
-                read.push((letter, line));
+                read.push(Letter {
+                    is: letter,
+                    at,
+                    line,
+                });
 
                 continue;
             };
 
-            letters.next_if(|next| matches!((ends, next), ('\r', '\n') | ('\n', '\r')));
+            letters.next_if(|(_, next)| matches!((ends, *next), ('\r', '\n') | ('\n', '\r')));
 
             if letter != '\\' {
-                read.push(('\n', line));
+                read.push(Letter { is: '\n', at, line });
             }
 
             line += 1;
@@ -100,23 +127,34 @@ impl Letters {
 
         Self {
             left: read.into_iter().peekable(),
+            ends_at: 0,
         }
     }
 
-    fn next(&mut self) -> Option<(char, u32)> {
-        self.left.next()
+    fn next(&mut self) -> Option<Letter> {
+        let next = self.left.next();
+
+        self.passes(next);
+        next
     }
 
     fn next_if(&mut self, is_so: impl Fn(char) -> bool) -> Option<char> {
-        self.left
-            .next_if(|(letter, _)| is_so(*letter))
-            .map(|(letter, _)| letter)
+        let next = self.left.next_if(|letter| is_so(letter.is));
+
+        self.passes(next);
+        next.map(|letter| letter.is)
+    }
+
+    fn passes(&mut self, letter: Option<Letter>) {
+        if let Some(letter) = letter {
+            self.ends_at = letter.at + letter.is.len_utf8();
+        }
     }
 
     fn passes_a_remark(&mut self) {
         let mut before = ' ';
 
-        while let Some((letter, _)) = self.next() {
+        while let Some(Letter { is: letter, .. }) = self.next() {
             if before == '*' && letter == '/' {
                 return;
             }
@@ -149,7 +187,7 @@ impl Letters {
 
         ends.push('"');
 
-        while let Some((letter, _)) = self.next() {
+        while let Some(Letter { is: letter, .. }) = self.next() {
             held.push(letter);
 
             if held.ends_with(&ends) {
@@ -169,7 +207,12 @@ fn tokens_of(text: &str) -> Vec<Placed> {
     let mut tokens = Vec::new();
     let mut opens_a_line = true;
 
-    while let Some((letter, line)) = letters.next() {
+    while let Some(Letter {
+        is: letter,
+        at,
+        line,
+    }) = letters.next()
+    {
         let token = match letter {
             '\n' => {
                 opens_a_line = true;
@@ -211,6 +254,7 @@ fn tokens_of(text: &str) -> Vec<Placed> {
 
         tokens.push(Placed {
             token,
+            written: at..letters.ends_at,
             line,
             opens_a_line,
         });
@@ -234,7 +278,7 @@ fn directive_from(tokens: &[Placed]) -> &[Placed] {
     &tokens[..ends]
 }
 
-fn module_named_by(tokens: &[Placed]) -> Option<(String, By)> {
+fn module_named_by(tokens: &[Placed]) -> Option<(String, By, Range<usize>)> {
     let ends = tokens
         .iter()
         .position(|placed| placed.token == Token::Sign(';'))?;
@@ -242,11 +286,12 @@ fn module_named_by(tokens: &[Placed]) -> Option<(String, By)> {
     if let [
         Placed {
             token: Token::Text(path),
+            written,
             ..
         },
     ] = &tokens[..ends]
     {
-        return Some((path.clone(), By::Path));
+        return Some((path.clone(), By::Path, written.clone()));
     }
 
     let mut named = String::new();
@@ -259,7 +304,9 @@ fn module_named_by(tokens: &[Placed]) -> Option<(String, By)> {
         }
     }
 
-    (!named.is_empty()).then_some((named, By::Module))
+    let written = tokens[..ends].first()?.written.start..tokens[..ends].last()?.written.end;
+
+    Some((named, By::Module, written))
 }
 
 fn asked_by(file: &Path, text: &str) -> Result<Vec<Asked>> {
@@ -283,6 +330,7 @@ fn asked_by(file: &Path, text: &str) -> Result<Vec<Asked>> {
                     _,
                     Placed {
                         token: Token::Text(path),
+                        written,
                         ..
                     },
                 ] = directive
@@ -293,6 +341,7 @@ fn asked_by(file: &Path, text: &str) -> Result<Vec<Asked>> {
                 asked.push(Asked {
                     named: path.clone(),
                     by: By::Path,
+                    written: written.clone(),
                     line,
                 });
             } else {
@@ -314,9 +363,15 @@ fn asked_by(file: &Path, text: &str) -> Result<Vec<Asked>> {
         }
 
         if is_the_word(Some(placed), &BRING_IN_ANOTHER_FILE[..3]) {
-            let (named, by) = module_named_by(&tokens[at + 1..]).ok_or_else(|| unsaid(line))?;
+            let (named, by, written) =
+                module_named_by(&tokens[at + 1..]).ok_or_else(|| unsaid(line))?;
 
-            asked.push(Asked { named, by, line });
+            asked.push(Asked {
+                named,
+                by,
+                written,
+                line,
+            });
         }
 
         at += 1;
@@ -354,13 +409,91 @@ fn as_seen_from(folder: &Path, path: &Path) -> PathBuf {
     up.chain(path.components().skip(shared)).collect()
 }
 
-fn spelt(asked: &Asked) -> Vec<String> {
-    match asked.by {
-        By::Path => vec![asked.named.clone()],
+fn spelt(named: &str, by: By) -> Vec<String> {
+    match by {
+        By::Path => vec![named.to_owned()],
 
-        By::Module => [asked.named.clone(), asked.named.replace('_', "-")]
+        By::Module => [named.to_owned(), named.replace('_', "-")]
             .map(|named| format!("{named}.{SOURCE}"))
             .to_vec(),
+    }
+}
+
+fn may_be_from(folder: &Path, named: &str, by: By) -> Vec<PathBuf> {
+    folder
+        .ancestors()
+        .flat_map(|folder| {
+            spelt(named, by)
+                .into_iter()
+                .map(move |spelt| (folder, spelt))
+        })
+        .filter_map(|(folder, spelt)| within_the_project(folder, Path::new(&spelt)))
+        .collect()
+}
+
+fn is_a_word_of_a_module(word: &str) -> bool {
+    !word.is_empty()
+        && !word.starts_with(char::is_numeric)
+        && word
+            .chars()
+            .all(|letter| letter == '_' || letter.is_alphanumeric())
+}
+
+fn named_as_a_module(path: &Path) -> Option<String> {
+    if path.extension()? != SOURCE {
+        return None;
+    }
+
+    let words = path
+        .with_extension("")
+        .iter()
+        .map(|part| {
+            let word = part.to_str()?.replace('-', "_");
+
+            is_a_word_of_a_module(&word).then_some(word)
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    Some(words.join("/"))
+}
+
+fn named_as_a_path(path: &Path) -> Option<String> {
+    let named = path.to_str()?;
+
+    (!named.is_empty() && !named.contains(['"', '\\', '\n', '\r'])).then(|| named.to_owned())
+}
+
+impl BroughtIn {
+    pub fn spellings_of(&self, file: &Path, target: &Path) -> Vec<Spelling> {
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let by = self.by;
+
+        folder
+            .ancestors()
+            .filter_map(|above| target.strip_prefix(above).ok())
+            .filter_map(|rest| {
+                let (named, written_as) = match by {
+                    By::Path => {
+                        let named = named_as_a_path(rest)?;
+                        let written_as = format!("\"{named}\"");
+
+                        (named, written_as)
+                    }
+
+                    By::Module => {
+                        let named = named_as_a_module(rest)?;
+                        let written_as = named.replace('/', ".");
+
+                        (named, written_as)
+                    }
+                };
+
+                Some(Spelling {
+                    may_be: may_be_from(folder, &named, by),
+                    written_as,
+                })
+            })
+            .collect()
     }
 }
 
@@ -371,13 +504,11 @@ pub fn brought_in_by(file: &Path, text: &str) -> Result<Vec<BroughtIn>> {
         .into_iter()
         .filter(|asked| !is_the_vocabulary(asked))
         .map(|asked| BroughtIn {
-            may_be: folder
-                .ancestors()
-                .flat_map(|folder| spelt(&asked).into_iter().map(move |spelt| (folder, spelt)))
-                .filter_map(|(folder, spelt)| within_the_project(folder, Path::new(&spelt)))
-                .collect(),
+            may_be: may_be_from(folder, &asked.named, asked.by),
             named: asked.named,
             line: asked.line,
+            written: asked.written,
+            by: asked.by,
         })
         .collect())
 }
@@ -424,6 +555,7 @@ impl Sources {
                 named,
                 line,
                 may_be,
+                ..
             } in brought_in_by(&file, &text)?
             {
                 let lies_within = !may_be.is_empty();
@@ -561,7 +693,7 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    use super::Sources;
+    use super::{Sources, brought_in_by};
     use crate::error::{Error, Result};
 
     fn gathered(files: &[(&str, &str)]) -> Result<Sources> {
@@ -741,6 +873,42 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn where_a_name_is_written_is_told_in_bytes_of_the_text_as_it_stands() {
+        let text = "// é\r\nimport looks . noise_of;\n#include \"near.slang\" // \"far\"\nimp\\\nort \"é.slang\";";
+
+        let written: Vec<&str> = brought_in_by(Path::new("a.slang"), text)
+            .expect("what it says")
+            .into_iter()
+            .map(|brought| &text[brought.written])
+            .collect();
+
+        assert_eq!(
+            written,
+            ["looks . noise_of", "\"near.slang\"", "\"é.slang\""]
+        );
+    }
+
+    #[test]
+    fn a_name_is_spelt_anew_in_the_kind_it_was_written_in_from_every_folder_above() {
+        let spelt = |text: &str| {
+            let file = Path::new("looks/wet/a.slang");
+            let brought = brought_in_by(file, text).expect("what it says");
+
+            brought[0]
+                .spellings_of(file, Path::new("looks/my-noise/b.slang"))
+                .into_iter()
+                .map(|spelling| spelling.written_as)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(spelt("import b;"), ["my_noise.b", "looks.my_noise.b"]);
+        assert_eq!(
+            spelt("#include \"b.slang\""),
+            ["\"my-noise/b.slang\"", "\"looks/my-noise/b.slang\""]
+        );
     }
 
     #[test]

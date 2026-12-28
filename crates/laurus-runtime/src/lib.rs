@@ -277,7 +277,7 @@ pub use laurus_render::{
     Timed, Traced, Turns, Validation, Vendor,
 };
 pub use laurus_scene::Lighting;
-pub use laurus_shader::{At, Message, Severity};
+pub use laurus_shader::{At, Message, Severity, brought_in_by};
 pub use laurus_video::Rate;
 pub use processor::{Level, Processors, refused_by_the_processor};
 #[cfg(target_os = "linux")]

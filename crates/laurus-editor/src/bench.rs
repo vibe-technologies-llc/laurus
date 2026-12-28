@@ -715,7 +715,15 @@ impl Bench {
             .of(Kind::Model)
             .filter(|found| is_a_figure(&found.file));
 
+        let roots = self.where_scripts_are().ok_or(Refused::NoScene)?;
+
         let by = Naming {
+            texts: self
+                .files
+                .of(Kind::Shader)
+                .filter_map(|found| shelves.path_of(&found.file))
+                .collect(),
+            roots,
             others: [Kind::Scene, Kind::Script, Kind::Data]
                 .into_iter()
                 .flat_map(|kind| self.files.of(kind))
@@ -847,6 +855,18 @@ impl Bench {
         let moved = filing::moves(&moving.moved);
 
         if self.tried(moved).is_none() {
+            return;
+        }
+
+        let rewritten = filing::rewrites(&moving.texts);
+
+        if self.tried(rewritten).is_none() {
+            let [from, to] = moving.moved.clone();
+
+            let back = filing::moves(&[to, from]);
+
+            self.tried(back);
+
             return;
         }
 

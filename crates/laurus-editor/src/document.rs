@@ -67,7 +67,7 @@ use self::{
 use crate::{
     deleting::Deletion,
     error::{Error, Result},
-    filing::{Moving, Respelled, replaces_in},
+    filing::{Moving, Respelled, Rewritten, replaces_in},
     over_a_game::brings_a_surface,
     versions::refuses_what_wants_a_lock,
 };
@@ -95,11 +95,19 @@ pub struct Hand(pub u64);
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
 type Listed = [Vec<String>; 2];
 pub type Moved = [PathBuf; 2];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shift {
+    pub moved: Moved,
+    pub texts: Vec<Rewritten>,
+}
+
 pub type TimesChanged = [u64; 10];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Errand {
-    Move(Moved),
+    Move(Shift),
+    MoveBack(Shift),
     PutBack(Deletion),
     ThrowAway(Deletion),
     Unmake(Made),
@@ -138,7 +146,7 @@ struct Deed {
     prefabs: PrefabSides,
     packs: Option<Listed>,
     voices: Option<Listed>,
-    moved: Vec<Moved>,
+    moved: Vec<Shift>,
     files_called: Vec<[Stands; 2]>,
     deleted: Vec<Deletion>,
     made: Vec<Made>,
@@ -159,7 +167,7 @@ struct Difference {
     prefabs: PrefabSides,
     packs: Option<Listed>,
     voices: Option<Listed>,
-    moved: Vec<Moved>,
+    moved: Vec<Shift>,
     files_called: Vec<[Stands; 2]>,
     deleted: Vec<Deletion>,
     made: Vec<Made>,
@@ -1123,6 +1131,7 @@ impl Document {
             called,
             respelled,
             clips,
+            texts,
         } = moving;
 
         for Reclipped { file, path, .. } in clips {
@@ -1138,7 +1147,12 @@ impl Document {
         let names_it = |parts: &Parts| replaces_in(&mut parts.clone(), &anew) > 0;
         let ids: Vec<Id> = self.scene.entities.keys().cloned().collect();
 
-        self.edit_moving("move a file", None, Some((moved, called)), |editing| {
+        let shift = Shift {
+            moved: moved.clone(),
+            texts: texts.clone(),
+        };
+
+        self.edit_moving("move a file", None, Some((&shift, called)), |editing| {
             for id in &ids {
                 let is_named = editing
                     .scene
@@ -1237,7 +1251,7 @@ impl Document {
         &mut self,
         named: &'static str,
         hand: Option<Hand>,
-        moved: Option<(&Moved, &[[Stands; 2]])>,
+        moved: Option<(&Shift, &[[Stands; 2]])>,
         with: impl FnOnce(&mut Editing<'_>) -> T,
     ) -> T {
         let mut editing = Editing {
@@ -1564,11 +1578,7 @@ impl Document {
             self.errands
                 .extend(deed.made.iter().cloned().map(Errand::Remake));
         } else {
-            let moved = deed
-                .moved
-                .iter()
-                .rev()
-                .map(|[from, to]| Errand::Move([to.clone(), from.clone()]));
+            let moved = deed.moved.iter().rev().cloned().map(Errand::MoveBack);
             let deleted = deed.deleted.iter().rev().cloned().map(Errand::PutBack);
 
             self.errands.extend(moved.chain(deleted));

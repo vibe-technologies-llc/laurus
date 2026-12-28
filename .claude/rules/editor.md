@@ -481,7 +481,9 @@ Whatever is carried is one `Load` (`dragging.rs`).
 - Files pane: moving a file renames every reference in the document in one deed, undo moves back (`Shelves::moving`,
   `does_what_was_undone`). References are found by `replaces_in`, the one walk over the fields of parts, lanes' keys among
   them. Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved,
-  the name is taken, into itself, or the open scene. Entities dropped become a prefab (*The document*).
+  the name is taken, into itself, or the open scene. Slang texts that import it are rewritten on disk in the same deed
+  (`Rewritten`, `materials.md`): a write that fails moves the file back, and undo leaves a text written by something else
+  since as it is, and says so. An open tab follows its file as after any write. Entities dropped become a prefab (*The document*).
 - A pack dragged onto *In the project* is added.
 
 ### Files from another program

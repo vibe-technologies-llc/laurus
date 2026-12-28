@@ -735,6 +735,7 @@ fn code(name: &str, text: &str) -> Read {
                  named,
                  line,
                  may_be,
+                 ..
              }| {
                 let may_be = may_be
                     .into_iter()

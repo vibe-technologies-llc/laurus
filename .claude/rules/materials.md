@@ -108,6 +108,11 @@ Surface surfaceAt(Place place, Properties my) { ... }
   `PropertyNotHeld`, at most `MOST_PROPERTIES`. `[values]` sets them, inherited, renamed and merged as fields; unknown ones are
   left and said, numbers clamped. **A value is a row written, never a compile.**
 - `import` and `#include` find project texts beside and above, nearest first, `_` for `-` too.
+- **A move keeps every import meaning the file it meant** (`brought_in_by` for the places looked in, `found_where` for which
+  of them is there, before and after). A text whose own import would find something else, the moved text's too, has that name
+  alone respelt in its kind (dots or quotes, `spellings_of`), from the nearest folder above that reaches it, never by `..`.
+  Where none does, or a nearer namesake would be found, the move is refused (`ImportedBy`). An import that found nothing is
+  left.
 - **The same surface wherever met** (*Materials of code* in `render.md`).
 - **`alpha` is coverage by chance, never blended**; `letsThrough` is transmission to behind. Everything that looks goes by
   the same holes, and a mesh is remade for code that begins to cut.
@@ -151,7 +156,7 @@ A text in a stranger's project is code run on the person's card by a compiler ru
 - The plus in the empty Code row writes a text beside the material that begins as it was (`WRITES_ITS_CODE`); nodes are taken
   over instead.
 - It is edited in the Scripts pane (*The Scripts pane* in `editor.md`), checked as typed, worn on save; importable-only texts
-  are checked through an importer. Moves update materials but not importing texts.
+  are checked through an importer. Moves follow into the materials and the texts that import (below).
 
 ## A surface made of nodes
 

@@ -77,6 +77,7 @@ pub enum Refused {
     NameIsTaken(String),
     IsOpen,
     NamedBy(String),
+    ImportedBy(String),
     PlacedHere,
     LeavesItsPictures,
     DrawnHere,
@@ -236,6 +237,14 @@ impl fmt::Display for Refused {
             Self::NameIsTaken(file) => write!(formatter, "{file} is there already"),
             Self::IsOpen => write!(formatter, "It is open"),
             Self::NamedBy(file) => write!(formatter, "{file} names it and would lose it"),
+
+            Self::ImportedBy(file) => {
+                write!(
+                    formatter,
+                    "{file} could not name what it imports from there"
+                )
+            }
+
             Self::LeavesItsPictures => write!(
                 formatter,
                 "A figure names its pictures from beside them: move the folder they are in"

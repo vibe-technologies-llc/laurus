@@ -1,4 +1,6 @@
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 use egui::vec2;
 use laurus_platform::Key;
@@ -328,6 +330,105 @@ fn code_that_no_longer_compiles_says_why_beside_the_material_and_keeps_its_rows(
     });
 
     assert!(driven.said().contains(&"Wet"));
+}
+
+#[test]
+fn a_text_moved_among_the_files_is_followed_by_what_imports_it_and_one_undo_puts_both_back() {
+    let Some(mut driven) = Driven::with_moss("coding-importers") else {
+        return;
+    };
+    let game = driven.folder.join("game");
+    let importer = game.join("materials/importer.slang");
+    let said = || fs::read_to_string(&importer).expect("the importer");
+
+    fs::create_dir_all(game.join("looks")).expect("a folder");
+    fs::write(game.join("materials/noise.slang"), "").expect("a text");
+    fs::write(&importer, "import noise;\n").expect("a text");
+    driven.editor.bench.files.look_again();
+    driven.until("the texts listed", |driven| {
+        driven
+            .editor
+            .bench
+            .would_move("materials/noise.slang", Some("looks"))
+            .is_ok_and(|moving| !moving.texts.is_empty())
+    });
+
+    let moving = driven
+        .editor
+        .bench
+        .would_move("materials/noise.slang", Some("looks"))
+        .expect("it may move");
+
+    driven.editor.bench.moves(&moving);
+    driven.frame(&[]);
+
+    assert_eq!(said(), "import looks.noise;\n");
+    assert!(game.join("looks/noise.slang").is_file());
+
+    driven
+        .editor
+        .bench
+        .document
+        .as_mut()
+        .expect("a scene")
+        .undo();
+    driven.editor.bench.does_what_was_undone();
+
+    assert_eq!(said(), "import noise;\n");
+    assert!(game.join("materials/noise.slang").is_file());
+
+    driven
+        .editor
+        .bench
+        .document
+        .as_mut()
+        .expect("a scene")
+        .redo();
+    driven.editor.bench.does_what_was_undone();
+
+    assert_eq!(said(), "import looks.noise;\n");
+    assert!(game.join("looks/noise.slang").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_move_whose_texts_cannot_be_written_leaves_every_file_where_and_as_it_was() {
+    let Some(mut driven) = Driven::with_moss("coding-unwritten") else {
+        return;
+    };
+    let game = driven.folder.join("game");
+    let held = game.join("held");
+    let allows = |mode| fs::set_permissions(&held, fs::Permissions::from_mode(mode));
+
+    fs::create_dir_all(game.join("looks")).expect("a folder");
+    fs::create_dir_all(&held).expect("a folder");
+    fs::write(game.join("materials/noise.slang"), "").expect("a text");
+    fs::write(held.join("importer.slang"), "import materials.noise;\n").expect("a text");
+    driven.editor.bench.files.look_again();
+    driven.until("the texts listed", |driven| {
+        driven
+            .editor
+            .bench
+            .would_move("materials/noise.slang", Some("looks"))
+            .is_ok_and(|moving| !moving.texts.is_empty())
+    });
+
+    let moving = driven
+        .editor
+        .bench
+        .would_move("materials/noise.slang", Some("looks"))
+        .expect("it may move");
+
+    allows(0o500).expect("the folder is shut");
+    driven.editor.bench.moves(&moving);
+    allows(0o700).expect("and opened again");
+
+    assert!(game.join("materials/noise.slang").is_file());
+    assert!(!game.join("looks/noise.slang").exists());
+    assert_eq!(
+        fs::read_to_string(held.join("importer.slang")).expect("the importer"),
+        "import materials.noise;\n"
+    );
 }
 
 #[test]
