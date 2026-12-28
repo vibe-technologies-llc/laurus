@@ -16,6 +16,7 @@ use crate::{
     dragging::Refused,
     filing::{self, Rewritten, Shelves, with_the_clips_beside},
     over_a_game::{is_of_the_game_alone, is_there},
+    scripts::tab::Tab,
     testing::Now,
     trash::{Thrown, Trash},
 };
@@ -453,7 +454,23 @@ impl Bench {
 
         let done = filing::rewrites(&as_they_were);
 
-        self.tried(done);
+        if self.tried(done).is_some() {
+            for text in &as_they_were {
+                if self.scripts.of(&text.path).is_some_and(Tab::is_unsaved) {
+                    let file = self.shelves().map_or_else(
+                        |_| text.path.display().to_string(),
+                        |shelves| shelves.name_in_the_project(&text.path),
+                    );
+
+                    self.messages.say(
+                        Level::WARN,
+                        format!(
+                            "{file} is changed and not saved; saving it writes over what was made of its imports"
+                        ),
+                    );
+                }
+            }
+        }
     }
 
     fn puts_back(&mut self, deletion: &Deletion) {

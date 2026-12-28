@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fs, io,
     path::{Component, Path, PathBuf},
@@ -118,6 +118,7 @@ pub struct Naming {
     pub casts: Vec<Stands>,
     pub clips: Vec<Stands>,
     pub texts: Vec<PathBuf>,
+    pub unsaved: BTreeMap<PathBuf, String>,
     pub roots: Roots,
 }
 
@@ -503,6 +504,17 @@ impl Shelves {
             return Err(Refused::IsOpen);
         }
 
+        if let Some(unsaved) = by
+            .unsaved
+            .keys()
+            .map(|path| absolute(path))
+            .find(|path| path.starts_with(&moved[0]))
+        {
+            return Err(Refused::HasChangesNotSaved(
+                self.name_in_the_project(&unsaved),
+            ));
+        }
+
         let written_in = document.changed_prefabs();
 
         if written_in
@@ -812,26 +824,54 @@ impl Shelves {
         by: &Naming,
         moved: &Moved,
     ) -> std::result::Result<Vec<Rewritten>, Refused> {
+        let unsaved: BTreeMap<PathBuf, &str> = by
+            .unsaved
+            .iter()
+            .map(|(path, text)| (absolute(path), text.as_str()))
+            .collect();
+
+        let mut paths: BTreeSet<PathBuf> = by.texts.iter().map(|path| absolute(path)).collect();
+
+        paths.extend(
+            unsaved
+                .keys()
+                .filter(|path| Kind::of(path) == Some(Kind::Shader))
+                .cloned(),
+        );
+
         let mut rewritten = Vec::new();
 
-        for path in by.texts.iter().map(|path| tidied(path)) {
+        for path in paths {
             if !path.starts_with(&self.project) {
                 continue;
             }
 
-            let Some(was) = text_of(&path) else {
-                continue;
-            };
             let path_anew = moved_to(&path, moved).unwrap_or_else(|| path.clone());
+            let held_unsaved = unsaved.get(&path).copied();
 
-            let is = self.named_anew_in_a_text(&was, [&path, &path_anew], &by.roots, moved)?;
+            if let Some(was) = text_of(&path) {
+                let is = self.named_anew_in_a_text(&was, [&path, &path_anew], &by.roots, moved)?;
 
-            if is != was {
-                rewritten.push(Rewritten {
-                    path: path_anew,
-                    was: Held::Text(was),
-                    is: Held::Text(is),
-                });
+                if is != was {
+                    if held_unsaved.is_some() {
+                        return Err(Refused::HasChangesNotSaved(self.name_in_the_project(&path)));
+                    }
+
+                    rewritten.push(Rewritten {
+                        path: path_anew.clone(),
+                        was: Held::Text(was),
+                        is: Held::Text(is),
+                    });
+                }
+            }
+
+            if let Some(tab_text) = held_unsaved {
+                let is =
+                    self.named_anew_in_a_text(tab_text, [&path, &path_anew], &by.roots, moved)?;
+
+                if is != tab_text {
+                    return Err(Refused::HasChangesNotSaved(self.name_in_the_project(&path)));
+                }
             }
         }
 
@@ -1439,15 +1479,16 @@ pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
 mod tests {
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
-    use std::{fs, path::Path};
+    use std::{collections::BTreeMap, fs, path::Path};
 
     use laurus_asset::{Around, BROUGHT, Rules, Tailored};
     use laurus_fuzz::Scratch;
     use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Roots};
     use laurus_scene::{Registry, Scene};
+    use tracing::Level;
 
     use super::{Held, Moving, Naming, Refused, Shelves, moves, quoted_in, rewrites};
-    use crate::{bench::Bench, document::Document, log::Messages};
+    use crate::{bench::Bench, document::Document, files::Files, log::Messages};
 
     fn folders_of(project: &Path) -> Folders {
         Folders {
@@ -1489,6 +1530,7 @@ mod tests {
             casts: Vec::new(),
             clips: Vec::new(),
             texts: Vec::new(),
+            unsaved: BTreeMap::new(),
             roots: Roots::of(&scene, None, &project.join("sources")),
         };
         let shelves = Shelves::of(&document, project);
@@ -1535,6 +1577,7 @@ mod tests {
             casts: Vec::new(),
             clips: Vec::new(),
             texts: Vec::new(),
+            unsaved: BTreeMap::new(),
             roots: roots.clone(),
         };
         let shelves = Shelves::of(&document, project);
@@ -1605,6 +1648,7 @@ mod tests {
                 casts: Vec::new(),
                 clips: Vec::new(),
                 texts: self.texts.iter().map(|file| project.join(file)).collect(),
+                unsaved: BTreeMap::new(),
                 roots: Roots::of(&scene, None, &project.join("sources")),
             };
 
@@ -1804,6 +1848,7 @@ mod tests {
 
             bench.document = Some(Document::of(&scene, read, prefabs, registry));
             bench.project = Some(Opened::at(&game).expect("a project"));
+            bench.files = Files::within(&[&game]);
 
             Self { scratch, bench }
         }
@@ -1838,6 +1883,7 @@ mod tests {
                 casts: Vec::new(),
                 clips: Vec::new(),
                 texts: Vec::new(),
+                unsaved: BTreeMap::new(),
                 roots: Roots::of(&scene, None, &self.scratch.folder().join("sources")),
             };
 
@@ -1875,6 +1921,44 @@ mod tests {
                 .among(0..messages.count())
                 .iter()
                 .any(|message| message.said.contains(words))
+        }
+
+        fn was_warned(&self, words: &str) -> u32 {
+            let messages = &self.bench.messages;
+
+            messages
+                .among(0..messages.count())
+                .iter()
+                .filter(|message| message.level == Level::WARN && message.said.contains(words))
+                .map(|message| message.times)
+                .sum()
+        }
+
+        fn would_move(&mut self, name: &str, into: Option<&str>) -> Result<Moving, Refused> {
+            if let Some(into) = into {
+                fs::create_dir_all(self.path(into)).expect("a folder");
+            }
+
+            self.bench.files.look_again();
+            self.bench.would_move(name, into)
+        }
+
+        fn edits_unsaved(&mut self, file: &str, text: &str) {
+            let path = self.path(file);
+
+            self.bench.scripts.opens(&path).expect("a tab");
+
+            let tab = self.bench.scripts.front_mut().expect("the opened tab");
+            let was = tab.text.clone();
+
+            tab.text = text.to_owned();
+            tab.changed_from(was, 0, 0.0, false);
+        }
+
+        fn saves_tab(&mut self, file: &str) {
+            let path = self.path(file);
+
+            self.bench.scripts.saves(&path).expect("saved");
         }
     }
 
@@ -2239,5 +2323,190 @@ mod tests {
         assert_eq!(project.says("a/brought.toml"), original_a);
         assert_eq!(project.says("a/b/brought.toml"), original_ab);
         assert!(!project.path("a/c/brought.toml").exists());
+    }
+
+    #[test]
+    fn an_unsaved_slang_text_that_imports_what_moves_refuses_the_move_whether_on_disk_or_in_its_tab()
+     {
+        let mut on_disk = BroughtBench::holding(
+            "laurus-filing-unsaved-disk",
+            &[
+                ("looks/moss.slang", "import noise;\n"),
+                ("looks/noise.slang", ""),
+                ("looks/unrelated.slang", "float y = 1.0;\n"),
+            ],
+        );
+
+        on_disk.edits_unsaved("looks/moss.slang", "float x = 1.0;\n");
+
+        let refused = on_disk.would_move("looks/noise.slang", Some("other"));
+
+        assert_eq!(
+            refused,
+            Err(Refused::HasChangesNotSaved("looks/moss.slang".to_owned()))
+        );
+
+        let mut in_tab = BroughtBench::holding(
+            "laurus-filing-unsaved-tab",
+            &[
+                ("looks/moss.slang", "float x = 1.0;\n"),
+                ("looks/noise.slang", ""),
+                ("looks/unrelated.slang", "float y = 1.0;\n"),
+            ],
+        );
+
+        in_tab.edits_unsaved("looks/unrelated.slang", "float y = 2.0;\n");
+
+        assert!(
+            in_tab
+                .would_move("looks/noise.slang", Some("other"))
+                .is_ok()
+        );
+
+        in_tab.edits_unsaved("looks/moss.slang", "import noise;\n");
+
+        assert_eq!(
+            in_tab.would_move("looks/noise.slang", Some("other")),
+            Err(Refused::HasChangesNotSaved("looks/moss.slang".to_owned()))
+        );
+        assert_eq!(
+            in_tab.would_move("looks/noise.slang", Some("my looks")),
+            Err(Refused::ImportedBy("looks/moss.slang".to_owned()))
+        );
+
+        in_tab.saves_tab("looks/moss.slang");
+
+        let moving = in_tab
+            .would_move("looks/noise.slang", Some("other"))
+            .expect("it moves once saved");
+
+        in_tab.bench.moves(&moving);
+
+        assert!(in_tab.path("other/noise.slang").is_file());
+        assert_eq!(in_tab.says("looks/moss.slang"), "import other.noise;\n");
+    }
+
+    #[test]
+    fn a_moved_file_or_one_within_a_moved_folder_that_is_unsaved_refuses_the_move_until_saved() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-unsaved-moved",
+            &[
+                ("looks/noise.slang", "float a = 1.0;\n"),
+                ("scripts/sub/step.rhai", "fn begins() {}\n"),
+            ],
+        );
+
+        project.edits_unsaved("looks/noise.slang", "float a = 2.0;\n");
+        project.edits_unsaved("scripts/sub/step.rhai", "fn begins() { let x = 1; }\n");
+
+        assert_eq!(
+            project.would_move("looks/noise.slang", Some("other")),
+            Err(Refused::HasChangesNotSaved("looks/noise.slang".to_owned()))
+        );
+        assert_eq!(
+            project.would_move("looks", Some("other")),
+            Err(Refused::HasChangesNotSaved("looks/noise.slang".to_owned()))
+        );
+        assert_eq!(
+            project.would_move("scripts/sub/step.rhai", Some("other")),
+            Err(Refused::HasChangesNotSaved(
+                "scripts/sub/step.rhai".to_owned()
+            ))
+        );
+        assert_eq!(
+            project.would_move("scripts", Some("other")),
+            Err(Refused::HasChangesNotSaved(
+                "scripts/sub/step.rhai".to_owned()
+            ))
+        );
+
+        project.saves_tab("looks/noise.slang");
+        project.saves_tab("scripts/sub/step.rhai");
+
+        let moved_code = project
+            .would_move("looks/noise.slang", Some("other"))
+            .expect("open and saved slang moves");
+
+        project.bench.moves(&moved_code);
+
+        let moved_folder = project
+            .would_move("scripts", Some("other"))
+            .expect("folder with open and saved script moves");
+
+        project.bench.moves(&moved_folder);
+
+        assert!(project.path("other/noise.slang").is_file());
+        assert!(project.path("other/scripts/sub/step.rhai").is_file());
+    }
+
+    #[test]
+    fn undo_and_redo_with_an_unsaved_slang_importer_write_the_disk_and_warn() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-unsaved-undo",
+            &[
+                ("looks/moss.slang", "import noise;\n"),
+                ("looks/noise.slang", ""),
+            ],
+        );
+
+        let moving = project
+            .would_move("looks/noise.slang", Some("other"))
+            .expect("it may move");
+
+        project.bench.moves(&moving);
+
+        assert_eq!(project.says("looks/moss.slang"), "import other.noise;\n");
+
+        project.edits_unsaved("looks/moss.slang", "import other.noise;\nfloat x = 1.0;\n");
+
+        let warning = "looks/moss.slang is changed and not saved; saving it writes over what was made of its imports";
+
+        project.undoes();
+
+        assert!(project.path("looks/noise.slang").is_file());
+        assert!(!project.path("other/noise.slang").exists());
+        assert_eq!(project.says("looks/moss.slang"), "import noise;\n");
+        assert_eq!(project.was_warned(warning), 1);
+
+        project.redoes();
+
+        assert!(project.path("other/noise.slang").is_file());
+        assert!(!project.path("looks/noise.slang").exists());
+        assert_eq!(project.says("looks/moss.slang"), "import other.noise;\n");
+        assert_eq!(project.was_warned(warning), 2);
+    }
+
+    #[test]
+    fn undo_leaves_a_slang_text_changed_on_disk_since_alone_and_puts_the_file_and_other_texts_back()
+    {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-slang-changed-since",
+            &[
+                ("looks/moss.slang", "import noise;\n"),
+                ("looks/bark.slang", "import noise;\n"),
+                ("looks/noise.slang", ""),
+            ],
+        );
+
+        let moving = project
+            .would_move("looks/noise.slang", Some("other"))
+            .expect("it may move");
+
+        project.bench.moves(&moving);
+
+        let hand_edited = "import other.noise;\nfloat edited = 1.0;\n";
+
+        fs::write(project.path("looks/moss.slang"), hand_edited).expect("hand edited");
+
+        project.undoes();
+
+        assert!(project.path("looks/noise.slang").is_file());
+        assert!(!project.path("other/noise.slang").exists());
+        assert_eq!(project.says("looks/moss.slang"), hand_edited);
+        assert_eq!(project.says("looks/bark.slang"), "import noise;\n");
+        assert_eq!(
+            project.was_warned("looks/moss.slang was changed since and is left as it is"),
+            1
+        );
     }
 }

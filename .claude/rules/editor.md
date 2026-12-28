@@ -481,11 +481,14 @@ Whatever is carried is one `Load` (`dragging.rs`).
 - Files pane: moving a file renames every reference in the document in one deed, undo moves back (`Shelves::moving`,
   `does_what_was_undone`). References are found by `replaces_in`, the one walk over the fields of parts, lanes' keys among
   them. Refused where another scene, script, table of data or `project.toml` names it, it is placed or painted unsaved,
-  unsaved `brought.toml` rules touch it, the name is taken, into itself, or the open scene. Slang texts that import it and
+  unsaved `brought.toml` rules touch it, the moved file or one within a moved folder is open with changes not saved, a Slang
+  text open with changes not saved would have an import respelt on disk or in its tab (`HasChangesNotSaved`, or `ImportedBy`
+  where its unsaved words cannot be respelt), the name is taken, into itself, or the open scene. Slang texts that import it and
   exact `brought.toml` rules above it (`asset.md`) are rewritten on disk in the same deed (`Rewritten`, `Held`, `materials.md`),
   creating a destination `brought.toml` or deleting an emptied source and leaving an unreadable one alone: a write that fails
-  moves the file and earlier texts back, and undo deletes any file the deed made and leaves one written by something else since
-  as it is, and says so. An open tab follows its file as after any write. Entities dropped become a prefab (*The document*).
+  moves the file and earlier texts back, and undo or redo is never refused, deleting any file the deed made, leaving one
+  written by something else since as it is, and warning when a rewritten text is open with changes not saved. An open tab
+  follows its file as after any write. Entities dropped become a prefab (*The document*).
 - A pack dragged onto *In the project* is added.
 
 ### Files from another program

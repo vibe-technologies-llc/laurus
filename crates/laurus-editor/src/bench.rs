@@ -728,6 +728,13 @@ impl Bench {
                 .of(Kind::Shader)
                 .filter_map(|found| shelves.path_of(&found.file))
                 .collect(),
+            unsaved: self
+                .scripts
+                .tabs
+                .iter()
+                .filter(|tab| tab.is_unsaved())
+                .map(|tab| (tab.path.clone(), tab.text.clone()))
+                .collect(),
             roots,
             others: [Kind::Scene, Kind::Script, Kind::Data]
                 .into_iter()

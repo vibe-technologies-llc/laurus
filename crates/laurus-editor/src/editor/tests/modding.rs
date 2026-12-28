@@ -7,10 +7,11 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::{Heights, files as asset_files};
+use laurus_asset::{Heights, Pack, files as asset_files};
 use laurus_fuzz::Scratch;
 use laurus_runtime::{
-    Folders, Game, Opened, PrefabFiles, Scenario, exported, lets_go_of_the_game, manifest_of,
+    Folders, Game, GameToMod, Opened, PrefabFiles, Scenario, exported, lets_go_of_the_game,
+    manifest_of,
 };
 use laurus_scene::{Known, Lamp, MaterialFile, Value};
 use tracing::Level;
@@ -729,4 +730,67 @@ fn a_mod_begun_from_the_hub_opens_over_its_game_and_holds_a_file_of_it_whole() {
     driven.frame(&[]);
 
     assert!(driven.folder.join("camp/hut.toml").is_file());
+}
+
+#[test]
+fn a_move_is_refused_where_only_the_game_under_a_mod_imports_the_text() {
+    let scratch = Scratch::made();
+    let game_folder = scratch.path("game");
+    let camp = scratch.path("camp");
+    let folders = folders_in(scratch.folder());
+
+    fs::create_dir_all(&game_folder).expect("a game folder");
+    Pack::written_with(
+        &game_folder.join("game.laurus"),
+        &[],
+        &[
+            ("project.toml", PROJECT.as_bytes()),
+            ("first.toml", FIRST.as_bytes()),
+            ("hut.toml", HUT.as_bytes()),
+            ("looks/moss.slang", b"import noise;\n"),
+        ],
+    )
+    .expect("a game pack");
+
+    let mut as_it_was = Untouched::new();
+
+    everything_in(&game_folder, &mut as_it_was);
+
+    let registry = Game::default().registry().clone();
+    let game = GameToMod::in_folder(&game_folder).expect("an exported game");
+
+    game.begins_a_mod(&camp, "Camp").expect("a mod");
+    game.is_laid_beneath(&camp, &folders, &registry)
+        .expect("laid beneath");
+
+    written(&camp, &[("looks/noise.slang", "")]);
+    fs::create_dir_all(camp.join("other")).expect("a folder");
+
+    let first = camp.join("first.toml");
+    let mut prefabs = PrefabFiles::beside(&first, &folders);
+
+    let scene = prefabs.opened(&first, &registry).expect("a scene");
+    let mut editor = Editor::new(Messages::default(), folders).remembering();
+
+    editor.bench.project = Opened::around(&first);
+    editor.bench.files = Files::within(&[&camp]);
+    editor.bench.document = Some(Document::of(&first, scene, prefabs, registry));
+
+    let refused = editor.bench.would_move("looks/noise.slang", Some("other"));
+
+    assert_eq!(
+        refused,
+        Err(Refused::ImportedBy("looks/moss.slang".to_owned()))
+    );
+    assert!(camp.join("looks/noise.slang").is_file());
+    assert!(!camp.join("other/noise.slang").exists());
+    assert!(!camp.join("looks/moss.slang").exists());
+
+    let mut after = Untouched::new();
+
+    everything_in(&game_folder, &mut after);
+
+    assert_eq!(after, as_it_was);
+
+    lets_go_of_the_game(&camp);
 }

@@ -111,8 +111,10 @@ Surface surfaceAt(Place place, Properties my) { ... }
 - **A move keeps every import meaning the file it meant** (`brought_in_by` for the places looked in, `found_where` for which
   of them is there, before and after). A text whose own import would find something else, the moved text's too, has that name
   alone respelt in its kind (dots or quotes, `spellings_of`), from the nearest folder above that reaches it, never by `..`.
-  Where none does, or a nearer namesake would be found, the move is refused (`ImportedBy`). An import that found nothing is
-  left.
+  Where none does, a nearer namesake would be found, or only the game under a mod imports it, the move is refused
+  (`ImportedBy`). Where a text that would be respelt (on disk or in its unsaved tab) or a moved file is open with changes not
+  saved, the move is refused (`HasChangesNotSaved`), or with `ImportedBy` where its unsaved words cannot be respelt; undoing or
+  redoing writes the disk and warns when an affected tab is unsaved. An import that found nothing is left.
 - **The same surface wherever met** (*Materials of code* in `render.md`).
 - **`alpha` is coverage by chance, never blended**; `letsThrough` is transmission to behind. Everything that looks goes by
   the same holes, and a mesh is remade for code that begins to cut.
