@@ -521,3 +521,196 @@ fn a_group_of_sounds_the_project_cannot_have_or_does_not_name_is_told_and_is_bro
         ]
     );
 }
+
+fn png_of(width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(pixels.as_flattened()))
+        .expect("a png");
+
+    bytes
+}
+
+#[test]
+fn material_pictures_darker_or_brighter_than_real_or_half_metal_are_remarked_on() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    let dark = [10, 10, 10, 255];
+    let mid = [128, 128, 128, 255];
+    let bright = [255, 255, 255, 255];
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write("project/mill.toml", b"laurus = \"scene\"\nversion = 1\n");
+    scratch.write(
+        "project/too_dark.png",
+        &png_of(4, 1, &[dark, dark, dark, mid]),
+    );
+    scratch.write(
+        "project/too_bright.png",
+        &png_of(4, 1, &[bright, bright, bright, mid]),
+    );
+    scratch.write(
+        "project/half_metal.png",
+        &png_of(
+            4,
+            1,
+            &[
+                [0, 128, 128, 255],
+                [0, 128, 128, 255],
+                [0, 128, 0, 255],
+                [0, 128, 0, 255],
+            ],
+        ),
+    );
+    scratch.write(
+        "project/dark.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"too_dark.png\"\n",
+    );
+    scratch.write(
+        "project/bright.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"too_bright.png\"\n",
+    );
+    scratch.write(
+        "project/metal.toml",
+        b"laurus = \"material\"\nversion = 1\nmetal = 1.0\nfinish_picture = \"half_metal.png\"\n",
+    );
+
+    let uses = Uses::of(&project, &folders_with(&sources)).expect("what uses what");
+    let remarks: Vec<&crate::Found> = uses
+        .found
+        .iter()
+        .filter(|found| {
+            matches!(
+                found.is,
+                Finding::DarkerThanReal { .. }
+                    | Finding::BrighterThanReal { .. }
+                    | Finding::HalfAMetal { .. }
+            )
+        })
+        .collect();
+    let said: Vec<String> = remarks.iter().map(ToString::to_string).collect();
+
+    assert!(remarks.iter().all(|found| !found.is.is_broken()));
+    assert_eq!(uses.how_many_are_broken(), 0);
+    assert_eq!(
+        said,
+        [
+            "half_metal.png: is half a metal over 50% of its texels",
+            "too_bright.png: is brighter than anything real over 75% of its texels",
+            "too_dark.png: is darker than anything real over 75% of its texels",
+        ]
+    );
+}
+
+#[test]
+fn material_pictures_that_are_in_range_or_not_plain_surfaces_are_not_remarked_on() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    let dark = [10, 10, 10, 255];
+    let mid = [128, 128, 128, 255];
+    let bright = [255, 255, 255, 255];
+    let clear = [0, 0, 0, 0];
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write("project/mill.toml", b"laurus = \"scene\"\nversion = 1\n");
+    scratch.write("project/dark_metal.png", &png_of(2, 2, &[dark; 4]));
+    scratch.write("project/dark_finished.png", &png_of(2, 2, &[dark; 4]));
+    scratch.write("project/white_dimmed.png", &png_of(2, 2, &[bright; 4]));
+    scratch.write("project/dark_glow.png", &png_of(2, 2, &[dark; 4]));
+    scratch.write("project/dark_coded.png", &png_of(2, 2, &[dark; 4]));
+    scratch.write("project/shared_bright.png", &png_of(2, 2, &[bright; 4]));
+    scratch.write(
+        "project/mostly_clear.png",
+        &png_of(4, 1, &[clear, clear, clear, mid]),
+    );
+    scratch.write(
+        "project/few_half.png",
+        &png_of(
+            4,
+            1,
+            &[
+                [0, 128, 128, 255],
+                [0, 128, 255, 255],
+                [0, 128, 255, 255],
+                [0, 128, 255, 255],
+            ],
+        ),
+    );
+    scratch.write(
+        "project/look.slang",
+        b"import laurus;\nSurface surfaceAt(Place place) { Surface s; return s; }\n",
+    );
+    scratch.write(
+        "project/iron.toml",
+        b"laurus = \"material\"\nversion = 1\nmetal = 1.0\ncolour_picture = \"dark_metal.png\"\n",
+    );
+    scratch.write(
+        "project/finished.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"dark_finished.png\"\nfinish_picture = \"few_half.png\"\n",
+    );
+    scratch.write(
+        "project/dimmed.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour = [0.5, 0.5, 0.5]\ncolour_picture = \"white_dimmed.png\"\n",
+    );
+    scratch.write(
+        "project/lamp.toml",
+        b"laurus = \"material\"\nversion = 1\nnits = 5.0\ncolour_picture = \"dark_glow.png\"\n",
+    );
+    scratch.write(
+        "project/coded.toml",
+        b"laurus = \"material\"\nversion = 1\ncode = \"look.slang\"\ncolour_picture = \"dark_coded.png\"\n",
+    );
+    scratch.write(
+        "project/edge_metal.toml",
+        b"laurus = \"material\"\nversion = 1\nmetal = 1.0\nfinish_picture = \"few_half.png\"\n",
+    );
+    scratch.write(
+        "project/bright_plain.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"shared_bright.png\"\n",
+    );
+    scratch.write(
+        "project/bright_dimmed.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour = [0.5, 0.5, 0.5]\ncolour_picture = \"shared_bright.png\"\n",
+    );
+    scratch.write(
+        "project/clear.toml",
+        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"mostly_clear.png\"\n",
+    );
+
+    let uses = Uses::of(&project, &folders_with(&sources)).expect("what uses what");
+    let remarks: Vec<String> = uses
+        .found
+        .iter()
+        .filter(|found| {
+            matches!(
+                found.is,
+                Finding::DarkerThanReal { .. }
+                    | Finding::BrighterThanReal { .. }
+                    | Finding::HalfAMetal { .. }
+            )
+        })
+        .map(ToString::to_string)
+        .collect();
+
+    assert!(remarks.is_empty(), "{remarks:#?}");
+}

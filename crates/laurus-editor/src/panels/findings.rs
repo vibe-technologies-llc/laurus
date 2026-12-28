@@ -76,7 +76,10 @@ impl Sort {
             | Finding::ARuleNamesNothing { .. }
             | Finding::ARuleMeansNothing { .. }
             | Finding::KeptInStepWithItsFilm
-            | Finding::QuietAllThrough { .. } => Self::Remarked,
+            | Finding::QuietAllThrough { .. }
+            | Finding::DarkerThanReal { .. }
+            | Finding::BrighterThanReal { .. }
+            | Finding::HalfAMetal { .. } => Self::Remarked,
 
             Finding::AmissInARule { .. } if !finding.is_broken() => Self::Remarked,
             finding if finding.is_broken() => Self::Broken,
@@ -499,6 +502,9 @@ mod tests {
             Finding::NoEntitySeemsSought {
                 id: "lampp".to_owned(),
             },
+            Finding::DarkerThanReal { share: 0.75 },
+            Finding::BrighterThanReal { share: 0.8 },
+            Finding::HalfAMetal { share: 0.5 },
         ];
         let of_a_table = Finding::NoSuchFileInATable {
             key: "guard".to_owned(),

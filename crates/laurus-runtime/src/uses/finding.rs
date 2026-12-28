@@ -172,6 +172,15 @@ pub enum Finding {
         across: u32,
         shown: u32,
     },
+    DarkerThanReal {
+        share: f64,
+    },
+    BrighterThanReal {
+        share: f64,
+    },
+    HalfAMetal {
+        share: f64,
+    },
     AmissInARule {
         amiss: AmissInRules,
     },
@@ -250,6 +259,9 @@ impl Finding {
             | Self::HoldsTheSameAs { .. }
             | Self::RecordedFasterThanPlayed { .. }
             | Self::WiderThanShown { .. }
+            | Self::DarkerThanReal { .. }
+            | Self::BrighterThanReal { .. }
+            | Self::HalfAMetal { .. }
             | Self::ARuleNamesNothing { .. }
             | Self::ARuleMeansNothing { .. }
             | Self::NotHeldTo { .. }
@@ -439,6 +451,24 @@ impl fmt::Display for Finding {
             Self::WiderThanShown { across, shown } => write!(
                 formatter,
                 "is {across} pixels along its longer side, and where it is named no more than {shown} are shown"
+            ),
+
+            Self::DarkerThanReal { share } => write!(
+                formatter,
+                "is darker than anything real over {}% of its texels",
+                (*share * 100.0).round() as u32
+            ),
+
+            Self::BrighterThanReal { share } => write!(
+                formatter,
+                "is brighter than anything real over {}% of its texels",
+                (*share * 100.0).round() as u32
+            ),
+
+            Self::HalfAMetal { share } => write!(
+                formatter,
+                "is half a metal over {}% of its texels",
+                (*share * 100.0).round() as u32
             ),
 
             Self::AmissInARule { amiss } => on_one_line(formatter, &amiss.to_string()),

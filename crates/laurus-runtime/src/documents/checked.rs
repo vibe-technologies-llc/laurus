@@ -240,6 +240,13 @@ fn of_the_finding(finding: &Finding) -> (&'static str, Names) {
             "wider_than_shown",
             named([("across", json!(across)), ("shown", json!(shown))]),
         ),
+        Finding::DarkerThanReal { share } => ("darker_than_real", named([("share", json!(share))])),
+
+        Finding::BrighterThanReal { share } => {
+            ("brighter_than_real", named([("share", json!(share))]))
+        }
+
+        Finding::HalfAMetal { share } => ("half_a_metal", named([("share", json!(share))])),
 
         Finding::AmissInARule { amiss } => {
             let (amiss, mut names) = of_the_rules(amiss);

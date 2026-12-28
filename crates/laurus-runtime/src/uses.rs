@@ -6,6 +6,7 @@ mod fuzzed;
 mod hung;
 mod lines;
 mod made;
+mod pictures;
 mod placed;
 mod read;
 mod sought;
@@ -35,6 +36,7 @@ use self::{
     brought::what_rules_are_amiss,
     lines::Lines,
     made::what_made_clips_lack,
+    pictures::pictures_out_of_range,
     placed::{
         ClipsOfModels, EntitiesSeen, OfScenes, naming_the_clip_in, naming_the_part_in,
         what_scenes_lack,
@@ -1156,6 +1158,7 @@ impl<'a> Gone<'a> {
             lacking,
             sought,
             of_rules,
+            pictures_out_of_range(&self.looking, &self.reads),
             thrown_too_wide(folder, &self.sorted),
             held_twice(folder, &self.reads, &self.sorted.linked),
             named_by_nothing(&self.reads, &self.sorted, opened),

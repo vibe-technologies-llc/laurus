@@ -137,6 +137,7 @@ pub struct Marked {
 pub struct Read {
     pub is: Is,
     pub scene: Option<Arc<Scene>>,
+    pub material: Option<MaterialFile>,
     pub names: Vec<Naming>,
     pub keys: Vec<Key>,
     pub marked: Vec<Marked>,
@@ -171,6 +172,7 @@ impl Read {
         Self {
             is,
             scene: None,
+            material: None,
             names: Vec::new(),
             keys: Vec::new(),
             marked: Vec::new(),
@@ -420,6 +422,21 @@ fn written(text: &str, is: Is, read: Result<Vec<String>, laurus_scene::Error>) -
     }
 }
 
+fn a_material(text: &str) -> Read {
+    match MaterialFile::read(text) {
+        Ok(material) => {
+            let files = material.files().collect();
+
+            Read {
+                material: Some(material),
+                ..written(text, Is::Written, Ok(files))
+            }
+        }
+
+        Err(source) => written(text, Is::Written, Err(source)),
+    }
+}
+
 fn a_story(text: &str) -> Read {
     let lines = Lines::of(text);
     let story = match StoryFile::read(text) {
@@ -653,11 +670,7 @@ fn authored(path: &Path, text: &str, (registry, within): (&Registry, &Path)) -> 
             }),
         )
     } else if MaterialFile::is_one(text) {
-        written(
-            text,
-            Is::Written,
-            MaterialFile::read(text).map(|material| material.files().collect()),
-        )
+        a_material(text)
     } else if EffectFile::is_one(text) {
         written(
             text,
