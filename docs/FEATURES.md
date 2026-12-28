@@ -290,7 +290,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
-- [S] **Clips made in the editor, further** (`motion.md`, *Clips made of others*): two models of one stem in one folder share their clips; a pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown; and a clip that another scene or prefab names is refused a new name where it could be followed there too.
+- [S] **Clips made in the editor, further** (`motion.md`, *Clips made of others*): two models of one stem in one folder share their clips; and a pose keyed in the seconds over which the ends are joined is blended with the rest, so it is not wholly the one shown.
 - [S] **Shapes of a face keyed, looked at** (`motion.md`, `editor.md`): made with no card at hand. Left: the rows and sliders of a face's shapes, the menu and the question of a clip in the Files pane tried in a window with a model that has morphs, and a cutscene's cue followed as its shape clip is named anew.
 - [S] **What swings after, further** (`motion.md`, *What swings after*). Left:
   - Water is met by nothing that swings, nor by cloth.
