@@ -61,7 +61,7 @@ pub(crate) use self::{
     unshown::is_measured_without_a_screen,
 };
 use self::{
-    gestures::{notes_a_press, notes_a_press_of_a_story, notes_a_stroke},
+    gestures::{notes_a_press, notes_a_press_of_a_story, notes_a_second_press, notes_a_stroke},
     pictures::{Bringing, Come, Held},
     pointer::PointerDrawn,
 };
@@ -266,14 +266,28 @@ struct Hearing<'a> {
     interface: &'a mut Interface,
     world: &'a mut World,
     chosen: Vec<Entity>,
-    pressed_twice: Option<Entity>,
+    pressed_twice: Vec<usize>,
+    pressed_second: Vec<(usize, Entity)>,
 }
 
 impl Hearing<'_> {
-    fn notes_a_second_press_in_a_row(&mut self, of: Entity) {
-        if self.interface.is_pressed_twice(of) {
-            self.pressed_twice = Some(of);
+    fn notes_a_second_press_in_a_row(&mut self, of: Entity) -> bool {
+        let is_twice = self.interface.is_pressed_twice(of);
+
+        if is_twice {
+            self.pressed_twice.push(self.chosen.len());
         }
+
+        is_twice
+    }
+
+    fn hears_the_second_button(&mut self, pointing: &Pointing) {
+        let Some(of) = self.pressed_by_the_second_button(pointing) else {
+            return;
+        };
+
+        notes_a_second_press(self.world, of);
+        self.pressed_second.push((self.chosen.len(), of));
     }
 
     fn pressed_by_the_second_button(&self, pointing: &Pointing) -> Option<Entity> {
@@ -291,16 +305,44 @@ impl Hearing<'_> {
     fn is_made(&mut self, stroke: Stroke) {
         notes_a_stroke(self.world, self.interface, &stroke);
 
-        let Stroke::AsksOf { id, asks } = stroke else {
-            self.chosen.extend(self.interface.types(self.world, stroke));
+        match stroke {
+            Stroke::AsksOf { id, asks } => {
+                self.is_asked_of(&id, &asks);
+            }
 
-            return;
-        };
+            Stroke::PressesTwice { id } => {
+                let before = self.chosen.len();
 
-        if let Some(of) = self.world.resource::<Known>().entity(&id) {
-            self.chosen
-                .extend(self.interface.is_asked(self.world, of, &asks));
+                if let Some(of) = self.is_asked_of(&id, &Asks::ChoosesIt) {
+                    let twice = (before..self.chosen.len()).filter(|at| self.chosen[*at] == of);
+
+                    self.pressed_twice.extend(twice);
+                }
+            }
+
+            Stroke::PressesSecond { id } => {
+                let heard = self
+                    .world
+                    .resource::<Known>()
+                    .entity(&id)
+                    .filter(|of| self.interface.hears_the_second_button_of(*of));
+
+                if let Some(of) = heard {
+                    self.pressed_second.push((self.chosen.len(), of));
+                }
+            }
+
+            stroke => self.chosen.extend(self.interface.types(self.world, stroke)),
         }
+    }
+
+    fn is_asked_of(&mut self, id: &Id, asks: &Asks) -> Option<Entity> {
+        let of = self.world.resource::<Known>().entity(id)?;
+
+        self.chosen
+            .extend(self.interface.is_asked(self.world, of, asks));
+
+        Some(of)
     }
 
     fn the_pointer(&mut self, asked: &Input, pointing: &Pointing) {
@@ -308,8 +350,9 @@ impl Hearing<'_> {
             let chosen = self.interface.lets_go(self.world);
 
             if let Some(of) = chosen {
-                notes_a_press(self.world, of);
-                self.notes_a_second_press_in_a_row(of);
+                let is_twice = self.notes_a_second_press_in_a_row(of);
+
+                notes_a_press(self.world, of, is_twice);
             }
 
             self.chosen.extend(chosen);
@@ -351,15 +394,13 @@ impl Hearing<'_> {
                 .typed_in()
                 .filter(|of| Some(*of) != typed_before);
 
+            let is_twice = pressed.is_some_and(|of| self.notes_a_second_press_in_a_row(of));
+
             if let Some(of) = pressed
                 .filter(|of| self.world.get::<Slider>(*of).is_none())
                 .or(begun_typing)
             {
-                notes_a_press(self.world, of);
-            }
-
-            if let Some(of) = pressed {
-                self.notes_a_second_press_in_a_row(of);
+                notes_a_press(self.world, of, is_twice);
             }
 
             self.chosen.extend(pressed);
@@ -521,8 +562,8 @@ fn is_told_of_a_press(world: &mut World, button: Entity, how: HowPressed) {
 #[derive(Default)]
 struct Heard {
     chosen: Vec<Entity>,
-    pressed_twice: Option<Entity>,
-    pressed_by_the_second_button: Option<Entity>,
+    pressed_twice: Vec<usize>,
+    pressed_second: Vec<(usize, Entity)>,
 }
 
 pub fn the_interface_hears(world: &mut World) {
@@ -537,7 +578,7 @@ pub fn the_interface_hears(world: &mut World) {
     let Heard {
         chosen,
         pressed_twice,
-        pressed_by_the_second_button,
+        pressed_second,
     } = world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
         interface.knows_what_is_unseen(&unseen);
         interface.time_passes(passed);
@@ -565,7 +606,8 @@ pub fn the_interface_hears(world: &mut World) {
             interface: &mut interface,
             world,
             chosen: Vec::new(),
-            pressed_twice: None,
+            pressed_twice: Vec::new(),
+            pressed_second: Vec::new(),
         };
 
         for (of, asks) in wishes {
@@ -590,7 +632,7 @@ pub fn the_interface_hears(world: &mut World) {
                 Stroke::AsksOf {
                     asks: Asks::ChoosesIt,
                     ..
-                }
+                } | Stroke::PressesTwice { .. }
             );
 
             hearing.is_made(stroke);
@@ -614,11 +656,12 @@ pub fn the_interface_hears(world: &mut World) {
         hearing.the_wheel(&asked, &pointing, &eye);
         hearing.the_keyboard_follows(&pointing);
         handling::is_heard_while_it_lasts(hearing.interface, hearing.world);
+        hearing.hears_the_second_button(&pointing);
 
         Heard {
-            pressed_by_the_second_button: hearing.pressed_by_the_second_button(&pointing),
             chosen: hearing.chosen,
             pressed_twice: hearing.pressed_twice,
+            pressed_second: hearing.pressed_second,
         }
     });
 
@@ -634,16 +677,22 @@ pub fn the_interface_hears(world: &mut World) {
         .0
         .keys_are_typed_with(is_typed_in);
 
-    for button in &chosen {
-        if pressed_twice == Some(*button) {
+    let mut pressed_second = pressed_second.into_iter().peekable();
+
+    for (at, button) in chosen.iter().enumerate() {
+        while let Some((_, second)) = pressed_second.next_if(|(before, _)| *before <= at) {
+            is_told_of_a_press(world, second, HowPressed::BySecondButton);
+        }
+
+        if pressed_twice.contains(&at) {
             is_told_of_a_press(world, *button, HowPressed::Twice);
         } else {
             is_told(world, *button);
         }
     }
 
-    if let Some(button) = pressed_by_the_second_button {
-        is_told_of_a_press(world, button, HowPressed::BySecondButton);
+    for (_, second) in pressed_second {
+        is_told_of_a_press(world, second, HowPressed::BySecondButton);
     }
 
     for choice in &choices {

@@ -678,7 +678,8 @@ impl Console {
                     world,
                     interface: &mut interface,
                     chosen: Vec::new(),
-                    pressed_twice: None,
+                    pressed_twice: Vec::new(),
+                    pressed_second: Vec::new(),
                 };
 
                 hearing.the_pointer(&asked, &pointing);

@@ -326,7 +326,8 @@ Floating numbers are prefabs brought and let go (`brought.rs`, `scenes/scripts/h
     is a single one again. A script whose `told` takes two hears it as any press.
   - `"second"` for the second button pressed over a button, which does nothing else: nothing is chosen, ticked, typed in or
     stood on. A script whose `told` takes two hears nothing of it (`ToldOfAPress`, `HowPressed`). It is read off the events
-    (`has_pressed_second` of `Pointing`, so replays hold it) and not bound, and the game's own bindings hear it as ever.
+    (`has_pressed_second` of `Pointing`, so replays hold it, and a tape has gestures of its own for both, `game-tests.md`)
+    and not bound, and the game's own bindings hear it as ever.
   - **Whoever has one button, keys or a pad reaches neither, so a game offers the same another way**: a button of its own,
     or a list opened from the one stood on.
 - A held way repeats (0.4 s, then 0.09 s; `Going`) by `Clock::passed_outside`, as menus run paused.

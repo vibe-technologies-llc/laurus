@@ -6,7 +6,7 @@ use laurus_runtime::{
     Bound, Deck, Event, Fell, Game, Gesture, Key, Opened, Press, Rehearsal, Rehearsed, Scenario,
     Tape,
 };
-use laurus_scene::{Id, Known};
+use laurus_scene::{Id, Known, Name};
 
 use crate::staging::Scratch;
 
@@ -294,6 +294,19 @@ fn pressed(scenario: &Scenario, id: &str) -> Vec<Vec<Event>> {
     ]
 }
 
+fn pressed_by_the_second(scenario: &Scenario, id: &str) -> Vec<Vec<Event>> {
+    let at = middle_of(scenario, id);
+    let button = |press| Event::PointerButton {
+        button: Button::Right,
+        press,
+    };
+
+    vec![
+        vec![Event::PointerMoved { to: at }, button(Press::Pressed)],
+        vec![button(Press::Released)],
+    ]
+}
+
 fn typed(says: &str) -> Vec<Vec<Event>> {
     vec![vec![Event::Written {
         says: says.to_owned(),
@@ -330,6 +343,7 @@ fn played_in_a_window(project: &Project, does: &[&str]) -> (Tape, Deck) {
     for step in does {
         let events = match step.split_once(' ') {
             Some(("presses", id)) => pressed(&scenario, id),
+            Some(("seconds", id)) => pressed_by_the_second(&scenario, id),
             Some(("types", says)) => typed(says),
             _ => struck(
                 Key::Enter,
@@ -419,6 +433,11 @@ fn a_tape_from_before_reads_as_it_did_and_what_no_tape_says_is_refused() {
         "{ takes_back = [1] }",
         "{ takes_back = [-1, 0] }",
         "{ says = \"a\", presses = \"go\" }",
+        "{ presses_twice = \"Not an id\" }",
+        "{ presses_twice = 3 }",
+        "{ presses_twice = [\"go\"] }",
+        "{ presses_second = \"\" }",
+        "{ presses_second = true }",
         "{ sings = \"a\" }",
         "{}",
     ] {
@@ -431,4 +450,235 @@ fn a_tape_from_before_reads_as_it_did_and_what_no_tape_says_is_refused() {
             "{does} was taken"
         );
     }
+}
+
+const HEARS_HOW: &str =
+    "fn told(what, about, how) { me.name += if how == () { \"+press\" } else { `+${how}` }; }\n";
+
+const HEARS_HOW_AND_STANDS: &str = "fn told(what, about, how) { me.name += `+${how}`; }\nfn stands_on(what, button) { me.name += \"+stood\"; }\n";
+
+const HOW: &str = r#"
+[entities.row]
+panel = { stands = "top", wide = 200.0, high = 60.0 }
+button = { tells = "row" }
+script.file = "how.rhai"
+
+[entities.box]
+panel = { stands = "bottom", wide = 200.0, high = 60.0 }
+button = { tells = "box" }
+tick = {}
+script.file = "how.rhai"
+
+[entities.still]
+panel = { stands = "top-right", wide = 100.0, high = 60.0 }
+button = { tells = "still", is_on = false }
+script.file = "how.rhai"
+
+[entities.hid]
+panel = { stands = "bottom-right", wide = 100.0, high = 60.0, shown = false }
+button = { tells = "hid" }
+script.file = "how.rhai"
+"#;
+
+fn hearing_how(files: &[(&str, &str)]) -> Project {
+    let menu = format!("{MENU}{HOW}");
+    let mut all = vec![("menu.toml", menu.as_str()), ("how.rhai", HEARS_HOW)];
+
+    all.extend_from_slice(files);
+
+    Project::holding(&all)
+}
+
+fn done_on(tape: &Tape) -> Vec<Gesture> {
+    tape.moments
+        .values()
+        .flat_map(|moment| moment.does.clone())
+        .collect()
+}
+
+fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
+
+#[test]
+fn a_double_press_and_one_by_the_second_button_are_on_a_tape_and_played_again() {
+    let project = hearing_how(&[(
+        "tests/again.rhai",
+        "fn plays_it_again() {\n    let row = find(\"row\");\n    plays(\"how.tape\");\n    claim_equal(row.name, \"+press+double+second\");\n}\n",
+    )]);
+    let (tape, deck) = played_in_a_window(&project, &["presses row", "presses row", "seconds row"]);
+
+    assert_eq!(
+        done_on(&tape),
+        [
+            Gesture::Presses(id("row")),
+            Gesture::PressesTwice(id("row")),
+            Gesture::PressesSecond(id("row")),
+        ]
+    );
+    assert_eq!(deck.tape(), tape);
+
+    tape.write(&project.path("tests/how.tape")).expect("a tape");
+
+    assert_eq!(
+        Tape::read(&project.path("tests/how.tape")).expect("read"),
+        tape
+    );
+
+    project.holds_all();
+}
+
+const BY_HAND: &str = r#"laurus = "tape"
+version = 1
+
+steps = 8
+moments = [
+    { at = 1, does = [{ presses = "row" }] },
+    { at = 2, does = [{ presses = "row" }] },
+    { at = 3, does = [{ presses_second = "box" }, { presses_twice = "box" }] },
+    { at = 4, does = [{ presses_twice = "row" }, { presses_second = "row" }, { presses_twice = "row" }] },
+    { at = 5, does = [{ presses_twice = "still" }, { presses_second = "still" }, { presses_twice = "hid" }, { presses_second = "hid" }, { presses_twice = "nobody" }, { presses_second = "nobody" }] },
+]
+"#;
+
+#[test]
+fn a_replayed_double_is_told_without_a_clock_and_two_single_presses_stay_single() {
+    let project = hearing_how(&[
+        ("tests/how.tape", BY_HAND),
+        (
+            "tests/again.rhai",
+            "fn plays_it_by_hand() {\n    let row = find(\"row\");\n    let one = find(\"box\");\n    plays(\"how.tape\");\n    claim_equal(row.name, \"+press+press+double+second+double\");\n    claim_equal(one.name, \"+second+double\");\n    claim(one.tick.is_ticked);\n    claim_equal(find(\"still\").name, ());\n    claim_equal(find(\"hid\").name, ());\n}\n",
+        ),
+    ]);
+
+    project.holds_all();
+}
+
+const ONLY_SECOND: &str = r#"laurus = "tape"
+version = 1
+
+steps = 4
+moments = [
+    { at = 1, does = [{ presses_second = "box" }, { presses_second = "name" }] },
+]
+"#;
+
+#[test]
+fn a_replayed_press_by_the_second_button_chooses_ticks_types_and_stands_on_nothing() {
+    let project = hearing_how(&[
+        ("how.rhai", HEARS_HOW_AND_STANDS),
+        ("tests/how.tape", ONLY_SECOND),
+        (
+            "tests/again.rhai",
+            "fn plays_a_second_press() {\n    let one = find(\"box\");\n    plays(\"how.tape\");\n    claim_equal(one.name, \"+second\");\n    claim(!one.tick.is_ticked);\n    let why = \"\";\n    try { write(\"x\"); } catch(error) { why = `${error}`; }\n    claim(why.contains(\"no field\"));\n}\n",
+        ),
+    ]);
+
+    project.holds_all();
+}
+
+#[test]
+fn a_tape_played_and_recorded_again_gives_the_same_gestures() {
+    let project = hearing_how(&[(
+        "tests/again.rhai",
+        "fn plays_it_again() {\n    plays(\"how.tape\");\n}\n",
+    )]);
+    let (tape, _) = played_in_a_window(
+        &project,
+        &[
+            "presses row",
+            "presses row",
+            "seconds box",
+            "presses box",
+            "presses box",
+            "presses box",
+        ],
+    );
+
+    assert_eq!(
+        done_on(&tape),
+        [
+            Gesture::Presses(id("row")),
+            Gesture::PressesTwice(id("row")),
+            Gesture::PressesSecond(id("box")),
+            Gesture::Presses(id("box")),
+            Gesture::PressesTwice(id("box")),
+            Gesture::Presses(id("box")),
+        ]
+    );
+
+    tape.write(&project.path("tests/how.tape")).expect("a tape");
+
+    let deck = Deck::default();
+    let opened = Opened::at(&project.path("")).expect("a project");
+    let taped = deck.clone();
+
+    let rehearsed = Rehearsal::of(opened, &project.0.folders(), move || {
+        let mut game = Game::default();
+
+        game.is_taped_on(&taped);
+
+        Ok(game)
+    })
+    .expect("a rehearsal")
+    .plays(None, |_| {})
+    .expect("tests");
+
+    assert!(rehearsed.iter().all(|one| one.came.fell().is_none()));
+    assert_eq!(done_on(&deck.tape()), done_on(&tape));
+}
+
+fn name_of(game: &Game, button: &str) -> String {
+    let of = game
+        .world
+        .resource::<Known>()
+        .entity(&id(button))
+        .expect("it is there");
+
+    game.world
+        .get::<Name>(of)
+        .map(|name| name.0.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn what_was_kept_of_frames_with_both_presses_plays_again_telling_each_once() {
+    let project = hearing_how(&[]);
+    let opened = || {
+        let mut scenario = Scenario::open_undrawn(
+            &project.path("menu.toml"),
+            &project.0.folders(),
+            None,
+            Game::default(),
+        )
+        .expect("a scene");
+
+        scenario.advance(Duration::from_micros(16_667), &[]);
+        scenario
+    };
+
+    let mut played = opened();
+    let mut again = opened();
+
+    played.game.record();
+
+    for step in ["presses", "presses", "seconds"] {
+        let events = match step {
+            "presses" => pressed(&played, "row"),
+            _ => pressed_by_the_second(&played, "row"),
+        };
+
+        for events in events {
+            played.advance(Duration::from_micros(16_667), &events);
+        }
+    }
+
+    played.advance(Duration::from_micros(16_667), &[]);
+
+    for frame in played.game.recorded() {
+        again.game.replay(&frame);
+    }
+
+    assert_eq!(name_of(&played.game, "row"), "+press+double+second");
+    assert_eq!(name_of(&again.game, "row"), "+press+double+second");
 }

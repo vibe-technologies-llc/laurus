@@ -78,6 +78,12 @@ pub enum Stroke {
         id: Id,
         asks: Asks,
     },
+    PressesTwice {
+        id: Id,
+    },
+    PressesSecond {
+        id: Id,
+    },
 }
 
 pub(super) struct Page {
@@ -520,6 +526,10 @@ impl Interface {
             .is_some_and(|pressed| pressed.of == of && pressed.times == 2)
     }
 
+    pub fn hears_the_second_button_of(&self, of: Entity) -> bool {
+        self.carried.is_none() && self.buttons.iter().any(|button| button.of == of)
+    }
+
     pub fn presses_by_the_second_button(&self, at: [f32; 2]) -> Option<Entity> {
         if self.carried.is_some() {
             return None;
@@ -955,7 +965,10 @@ impl Interface {
                 typing.caret = put_in(&mut words.says, caret, &kept(&says), most);
             }
 
-            Stroke::PastesAt { .. } | Stroke::AsksOf { .. } => {}
+            Stroke::PastesAt { .. }
+            | Stroke::AsksOf { .. }
+            | Stroke::PressesTwice { .. }
+            | Stroke::PressesSecond { .. } => {}
 
             Stroke::Composes {
                 says,

@@ -43,6 +43,8 @@ const LETS_GO: &str = "lets_go";
 const PUSHES: &str = "pushes";
 const DOES: &str = "does";
 const PRESSES: &str = "presses";
+const PRESSES_TWICE: &str = "presses_twice";
+const PRESSES_SECOND: &str = "presses_second";
 const SAYS: &str = "says";
 const STRIKES: &str = "strikes";
 const TAKES_BACK: &str = "takes_back";
@@ -190,6 +192,8 @@ fn gesture(said: Value) -> Option<Gesture> {
 
     match key.as_str() {
         PRESSES => Some(Gesture::Presses(Id::new(&text(value)?)?)),
+        PRESSES_TWICE => Some(Gesture::PressesTwice(Id::new(&text(value)?)?)),
+        PRESSES_SECOND => Some(Gesture::PressesSecond(Id::new(&text(value)?)?)),
         SAYS => Some(Gesture::Says(text(value)?)),
         STRIKES => Some(Gesture::Strikes(
             text(value).filter(|name| chord_of(name).is_some())?,
@@ -258,6 +262,8 @@ fn gestures(said: Option<Value>) -> Option<Vec<Gesture>> {
 fn gesture_written(gesture: &Gesture) -> Value {
     let (key, value) = match gesture {
         Gesture::Presses(id) => (PRESSES, Value::String(id.to_string())),
+        Gesture::PressesTwice(id) => (PRESSES_TWICE, Value::String(id.to_string())),
+        Gesture::PressesSecond(id) => (PRESSES_SECOND, Value::String(id.to_string())),
         Gesture::Says(says) => (SAYS, Value::String(says.clone())),
         Gesture::Strikes(name) => (STRIKES, Value::String(name.clone())),
 

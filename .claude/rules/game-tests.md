@@ -101,6 +101,10 @@ fn the_gate_opens() {
   `strikes` a named chord, `takes_back`. Gathered where the interface hears (`gestures.rs`), from the pointer, strokes of keys,
   input methods and the on-screen keyboard, and a screen reader's choosing; made again as strokes. A script's `choose` is not,
   as the script runs again.
+- **`presses_twice` is the second press of a double one, written in place of its `presses`**, so a double press is `presses`
+  then `presses_twice`: it does all a `presses` does and tells `"double"`, by neither clock nor pointer, and two `presses`
+  stay two single ones. **`presses_second` is the second button of the mouse over a button**: it tells `"second"` and does
+  nothing else. Of a button that is off, hidden or gone neither does anything.
 - A story's buttons have no id, so what a pointer or a reader picks of one is `answers = [story, answer]`, with the player's
   number after it where someone who joined gave it, or `goes_on = story` (`Gesture::picks`, taken up by `Picks`).
 - **What is typed into a field with `is_secret` is never on a tape**, and neither are the actions of the context `keyboard`,
@@ -109,8 +113,8 @@ fn the_gate_opens() {
 - `plays` runs one through; `begin_tape` returns at once, waits cut at its moments.
 - `--tape <file>` records from a window (`Deck`), ending where the first scene is left.
 - `laurus film --tape` draws one as a film (`filming.md`). An agent's `play` makes one of its hands (`mcp.md`).
-- Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, the
-  second button of the mouse, that a press was a double one, other players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
+- Not on a tape: pointer positions, so neither a slider moved by the pointer nor a press that only closes a list, other
+  players, window and maker actions. `MOST_STEPS_OF_A_TAPE`.
 
 ## Beside one another
 

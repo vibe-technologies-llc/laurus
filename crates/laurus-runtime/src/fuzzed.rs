@@ -374,6 +374,8 @@ moments = [
     { at = 40, lets_go = ["walk", "hurry"] },
     { at = 41, does = [{ presses = "done-again" }, { says = "Ada" }] },
     { at = 42, does = [{ strikes = "Control+Shift+ArrowLeft" }, { takes_back = [1, 0] }] },
+    { at = 43, does = [{ presses = "go" }] },
+    { at = 44, does = [{ presses_twice = "go" }, { presses_second = "a-row" }] },
 ]
 "#;
 const RECORD: &str = r#"laurus = "record"

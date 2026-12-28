@@ -131,3 +131,24 @@ fn what_was_picked_of_a_story_is_written_by_hand_and_read_as_it_was_written() {
         );
     }
 }
+
+#[test]
+fn a_double_press_and_one_by_the_second_button_are_written_by_hand_and_read_as_written() {
+    let tape = read(
+        "steps = 3\nmoments = [{ at = 1, does = [{ presses = \"go\" }, { presses_twice = \"go\" }, { presses_second = \"row\" }] }]",
+    )
+    .expect("one that makes sense");
+
+    assert_eq!(
+        tape.moments[&1].does,
+        [
+            Gesture::Presses(id("go")),
+            Gesture::PressesTwice(id("go")),
+            Gesture::PressesSecond(id("row")),
+        ]
+    );
+    assert_eq!(
+        Tape::in_text(&tape.written()).expect("a tape").as_ref(),
+        Ok(&tape)
+    );
+}

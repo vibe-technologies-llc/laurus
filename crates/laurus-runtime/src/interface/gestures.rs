@@ -16,6 +16,8 @@ pub const MOST_GESTURES_IN_A_MOMENT: usize = 64;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Gesture {
     Presses(Id),
+    PressesTwice(Id),
+    PressesSecond(Id),
     Says(String),
     Strikes(String),
     TakesBack {
@@ -73,7 +75,9 @@ fn name_of(stroke: &Stroke) -> Option<&'static str> {
         | Stroke::PastesAt { .. }
         | Stroke::Composes { .. }
         | Stroke::TakesBack { .. }
-        | Stroke::AsksOf { .. } => return None,
+        | Stroke::AsksOf { .. }
+        | Stroke::PressesTwice { .. }
+        | Stroke::PressesSecond { .. } => return None,
     };
 
     Some(name)
@@ -105,6 +109,8 @@ impl Gesture {
                 id: id.clone(),
                 asks: Asks::ChoosesIt,
             }),
+            Self::PressesTwice(id) => Some(Stroke::PressesTwice { id: id.clone() }),
+            Self::PressesSecond(id) => Some(Stroke::PressesSecond { id: id.clone() }),
             Self::Says(says) => Some(Stroke::Writes(in_lines(says))),
             Self::Strikes(name) => stroke_of(chord_of(name)?),
             Self::TakesBack { before, after } => Some(Stroke::TakesBack {
@@ -120,9 +126,12 @@ impl Gesture {
             Self::Answers { story, answer, by } => (story, Chooses::Answer(answer.clone()), *by),
             Self::GoesOn(story) => (story, Chooses::ToGoOn, None),
 
-            Self::Presses(_) | Self::Says(_) | Self::Strikes(_) | Self::TakesBack { .. } => {
-                return None;
-            }
+            Self::Presses(_)
+            | Self::PressesTwice(_)
+            | Self::PressesSecond(_)
+            | Self::Says(_)
+            | Self::Strikes(_)
+            | Self::TakesBack { .. } => return None,
         };
 
         Some(Picked {
@@ -157,14 +166,30 @@ impl Gestures {
     }
 }
 
-pub(crate) fn notes_a_press(world: &mut World, of: Entity) {
-    if let Some(id) = world.get::<Id>(of).cloned() {
-        world
-            .get_resource_or_init::<Gestures>()
-            .notes(Gesture::Presses(id));
+fn notes_of_a_button(world: &mut World, of: Entity, gesture: fn(Id) -> Gesture) -> bool {
+    let Some(id) = world.get::<Id>(of).cloned() else {
+        return false;
+    };
+
+    world.get_resource_or_init::<Gestures>().notes(gesture(id));
+
+    true
+}
+
+pub(crate) fn notes_a_press(world: &mut World, of: Entity, is_twice: bool) {
+    let gesture = if is_twice {
+        Gesture::PressesTwice
     } else {
+        Gesture::Presses
+    };
+
+    if !notes_of_a_button(world, of, gesture) {
         notes_a_press_of_a_story(world, of);
     }
+}
+
+pub(crate) fn notes_a_second_press(world: &mut World, of: Entity) {
+    notes_of_a_button(world, of, Gesture::PressesSecond);
 }
 
 pub(crate) fn notes_a_press_of_a_story(world: &mut World, of: Entity) {
@@ -191,6 +216,18 @@ pub(crate) fn notes_a_pick(world: &mut World, story: Id, chooses: &Chooses, by: 
 }
 
 pub(crate) fn notes_a_stroke(world: &mut World, interface: &Interface, stroke: &Stroke) {
+    let pressed = match stroke {
+        Stroke::PressesTwice { id } => Some(Gesture::PressesTwice(id.clone())),
+        Stroke::PressesSecond { id } => Some(Gesture::PressesSecond(id.clone())),
+        _ => None,
+    };
+
+    if let Some(pressed) = pressed {
+        world.get_resource_or_init::<Gestures>().notes(pressed);
+
+        return;
+    }
+
     let is_secret = takes_what_is_secret(interface, world);
 
     if let Stroke::AsksOf { id, asks } = stroke {
@@ -247,9 +284,12 @@ pub(crate) fn notes_a_stroke(world: &mut World, interface: &Interface, stroke: &
 
 #[cfg(test)]
 mod tests {
+    use bevy_ecs::world::World;
     use laurus_interface::{Stroke, Toward};
+    use laurus_scene::Id;
 
-    use super::{Gesture, chord_of, name_of};
+    use super::{Gesture, Gestures, chord_of, name_of, notes_a_press, notes_a_second_press};
+    use crate::stories::{Chooses, Pressed};
 
     #[test]
     fn every_stroke_with_a_name_is_made_again_by_that_name() {
@@ -293,5 +333,25 @@ mod tests {
         assert!(chord_of("Super+KeyA").is_none());
         assert!(chord_of("Control+nothing").is_none());
         assert!(chord_of("").is_none());
+    }
+
+    #[test]
+    fn a_button_with_no_id_keeps_its_pick_when_pressed_twice_and_leaves_no_second_press() {
+        let mut world = World::new();
+
+        let id = Id::new("talk").expect("an id");
+        let story = world.spawn(id.clone()).id();
+        let button = world
+            .spawn(Pressed {
+                story,
+                question: 0,
+                chooses: Chooses::ToGoOn,
+            })
+            .id();
+
+        notes_a_press(&mut world, button, true);
+        notes_a_second_press(&mut world, button);
+
+        assert_eq!(world.resource::<Gestures>().made, [Gesture::GoesOn(id)]);
     }
 }
