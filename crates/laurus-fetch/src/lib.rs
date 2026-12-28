@@ -96,6 +96,7 @@ pub(crate) struct Part {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Holds {
     Model { itself: Part, beside: Vec<Part> },
+    ModelInAnArchive(Part),
     Maps(Vec<(Map, Part)>),
     Archive(Part),
     Sky(Part),
@@ -135,8 +136,7 @@ impl Giver {
 
     pub const fn gives(self) -> &'static [Kind] {
         match self {
-            Self::PolyHaven => &[Kind::Model, Kind::Material, Kind::Sky],
-            Self::AmbientCg => &[Kind::Material, Kind::Sky],
+            Self::PolyHaven | Self::AmbientCg => &[Kind::Model, Kind::Material, Kind::Sky],
         }
     }
 
@@ -207,7 +207,7 @@ impl Holds {
         match self {
             Self::Model { itself, beside } => beside.iter().chain([itself]).collect(),
             Self::Maps(maps) => maps.iter().map(|(_, part)| part).collect(),
-            Self::Archive(part) | Self::Sky(part) => vec![part],
+            Self::ModelInAnArchive(part) | Self::Archive(part) | Self::Sky(part) => vec![part],
             Self::SkyInAnArchive { archive, .. } => vec![archive],
         }
     }

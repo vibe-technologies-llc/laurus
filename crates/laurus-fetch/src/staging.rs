@@ -16,7 +16,7 @@ use md5::{Digest as _, Md5};
 
 use crate::{
     Form, Holds, Map, Part, Reach, Stop,
-    archive::{sky_unpacked, unpacked},
+    archive::{model_unpacked, sky_unpacked, unpacked},
     error::{Error, Result},
 };
 
@@ -187,6 +187,14 @@ fn all_written(reach: &Reach, holds: &Holds, folder: &Path, going: &Going) -> Re
             Ok(Came::Model {
                 file: itself.named.clone(),
             })
+        }
+
+        Holds::ModelInAnArchive(archive) => {
+            let file = out_of(reach, archive, folder, going, |opened| {
+                model_unpacked(opened, folder, &going.stop)
+            })?;
+
+            Ok(Came::Model { file })
         }
 
         Holds::Maps(maps) => {

@@ -61,8 +61,12 @@ pub enum Error {
     TwiceInTheArchive { file: String },
     #[error("the archive holds no colour")]
     NoColourInTheArchive,
+    #[error("the archive holds no model")]
+    NoModelInTheArchive,
     #[error("the archive holds no picture of a sky")]
     NoSkyInTheArchive,
+    #[error("the archive lacks {file}, which the model asks for")]
+    MissingFromTheArchive { file: String },
     #[error("{} holds more files than one asset has", folder.display())]
     TooManyFiles { folder: PathBuf },
     #[error("{} is there already", folder.display())]

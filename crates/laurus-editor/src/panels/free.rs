@@ -10,7 +10,7 @@ use super::files::{Tile, size_of_a_tile, tile, tile_across};
 use crate::{
     bench::Bench,
     dragging::Load,
-    fetching::{Known, Told, Turn, any_here, file_of},
+    fetching::{Known, Told, Turn, any_here, file_here},
     files::{Found, Kind as OfAFile},
     glyph::Icon,
     look::{self, Marked},
@@ -781,7 +781,6 @@ impl Free {
         });
 
         let known = Known::from(offer);
-        let file = file_of(offer, form);
         let mut to_place = None;
 
         if let Some(fetch) = bench.fetching.going(&known, &form.word()) {
@@ -809,9 +808,9 @@ impl Free {
                     }
                 });
             });
-        } else if self.here.contains(&file) {
+        } else if let Some(file) = file_here(&self.here, offer, form) {
             if look::primary(ui, true, Button::new(puts(offer.kind))).clicked() {
-                to_place = Some(as_it_is_put(offer.kind, &file));
+                to_place = Some(as_it_is_put(offer.kind, file));
             }
 
             line(

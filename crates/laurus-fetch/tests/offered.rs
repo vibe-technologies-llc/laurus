@@ -4,6 +4,7 @@ use crate::served::{Answer, Served, a_port_nobody_listens_on, recorded};
 
 pub const PURE_SKY: &str = "kloofendal_48d_partly_cloudy_puresky";
 pub const NIGHT: &str = "NightEnvironmentHDRI012";
+pub const MANGO: &str = "3DMango001";
 
 pub fn reach(served: &Served) -> Reach {
     Reach::new(Through::Loopback(served.port())).expect("a way to reach it")
@@ -147,11 +148,21 @@ fn a_form_is_a_size_and_a_format_with_the_bytes_it_takes() {
     };
 
     let chair = named_by(Giver::PolyHaven, Kind::Model, "ArmChair_01");
+    let mango = named_by(Giver::AmbientCg, Kind::Model, MANGO);
     let floor = named_by(Giver::PolyHaven, Kind::Material, "brick_floor");
     let metal = named_by(Giver::AmbientCg, Kind::Material, "Metal032");
 
     assert_eq!(words(&chair), owned(&[("1K JPG", "1k-jpg")]));
     assert_eq!(chair[0].bytes, 634 + 634 + 633 + 840 + 2520);
+    assert_eq!(
+        words(&mango),
+        owned(&[
+            ("1K JPG", "1k-jpg"),
+            ("2K JPG", "2k-jpg"),
+            ("1K PNG", "1k-png")
+        ])
+    );
+    assert_eq!((mango[0].coding, mango[0].bytes), (Coding::Jpg, 3514));
     assert_eq!(
         words(&floor),
         owned(&[

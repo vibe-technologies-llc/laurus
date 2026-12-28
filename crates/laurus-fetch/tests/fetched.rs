@@ -12,7 +12,7 @@ use laurus_fetch::{
 
 use crate::{
     Scratch,
-    offered::{NIGHT, PURE_SKY, all_of, reach},
+    offered::{MANGO, NIGHT, PURE_SKY, all_of, reach},
     served::{Answer, Served, recorded},
 };
 
@@ -83,6 +83,37 @@ fn a_model_comes_whole_with_what_it_links_to_and_is_not_there_before() {
     assert_eq!(
         fs::read(into.join("ArmChair_01.gltf")).expect("the model"),
         recorded("poly-haven/ArmChair_01_1k.gltf")
+    );
+}
+
+#[test]
+fn a_model_comes_out_of_an_archive_with_its_library_and_pictures() {
+    let served = Served::as_recorded();
+    let scratch = Scratch::made();
+    let into = scratch.path("models/3DMango001-1k-jpg");
+    let form = smallest(&served, Giver::AmbientCg, Kind::Model, MANGO);
+
+    let came = stages(&served, &form, &into).expect("the mango");
+
+    assert_eq!(
+        came.came,
+        Came::Model {
+            file: "3DMango001_HQ-1K-JPG.obj".to_owned()
+        }
+    );
+
+    came.standing.lands().expect("there");
+
+    assert_eq!(
+        scratch.holds(),
+        [
+            "models/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG.mtl",
+            "models/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG.obj",
+            "models/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG_AmbientOcclusion.jpg",
+            "models/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG_Color.jpg",
+            "models/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG_NormalGL.jpg",
+            "models/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG_Roughness.jpg",
+        ]
     );
 }
 

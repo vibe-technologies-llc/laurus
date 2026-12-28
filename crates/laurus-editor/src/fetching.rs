@@ -14,7 +14,7 @@ use laurus_fetch::{Asked, Form, Giver, Going, Offer, Reach, Through};
 
 use self::landing::{Taken, taken_in};
 pub use self::{
-    landing::{any_here, file_of},
+    landing::{any_here, file_here},
     looking::{Known, Looker, Told, Turn},
 };
 use crate::error::{Error, Result};

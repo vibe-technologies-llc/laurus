@@ -1,0 +1,80 @@
+{
+ "totalResults": 2,
+ "nextPageHttp": null,
+ "currentPageHttp": "https://ambientcg.com/api/v3/assets?type=3d-model&sort=popular&limit=60&include=title%2Cdimensions%2Cdownloads%2Cthumbnails",
+ "previousPageHttp": null,
+ "assets": [
+  {
+   "id": "3DMango001",
+   "title": "3D Mango 001",
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "LQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DMango001_LQ-1K-JPG.zip",
+     "size": 3683236
+    },
+    {
+     "attributes": "SQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DMango001_SQ-1K-JPG.zip",
+     "size": 5063026
+    },
+    {
+     "attributes": "HQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DMango001_HQ-1K-JPG.zip",
+     "size": 3514
+    },
+    {
+     "attributes": "HQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DMango001_HQ-2K-JPG.zip",
+     "size": 30299471
+    },
+    {
+     "attributes": "HQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DMango001_HQ-1K-PNG.zip",
+     "size": 25165688
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/3DMango001.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/3DMango001.webp"
+   }
+  },
+  {
+   "id": "3DPastry002",
+   "title": "3D Pastry 002",
+   "dimensions": {
+    "width": 12,
+    "height": 5,
+    "depth": 3
+   },
+   "downloads": [
+    {
+     "attributes": "LQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DPastry002_LQ-1K-JPG.zip",
+     "size": 5778059
+    },
+    {
+     "attributes": "HQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DPastry002_HQ-1K-JPG.zip",
+     "size": 13446745
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/3DPastry002.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/3DPastry002.webp"
+   }
+  }
+ ]
+}

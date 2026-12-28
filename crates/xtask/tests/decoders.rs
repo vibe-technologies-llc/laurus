@@ -255,6 +255,7 @@ const LISTS_OF_POLY_HAVEN: &[&str] = &[
 const LISTS_OF_AMBIENTCG: &[&str] = &["what_ambientcg_lists_is_offers_that_make_sense_or_refused"];
 const ARCHIVES: &[&str] = &[
     "an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused",
+    "a_model_in_an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused",
     "a_sky_in_an_archive_of_any_bytes_is_unpacked_under_its_own_name_or_refused",
 ];
 const FILMS: &[&str] = &[

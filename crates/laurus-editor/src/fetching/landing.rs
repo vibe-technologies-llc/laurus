@@ -7,7 +7,7 @@ use std::{
 use laurus_asset::{
     Picture, Roughness, Swatch, cut_out, decoded, links_of, rough_and_metal, sky_shown, write_whole,
 };
-use laurus_fetch::{Came, Coding, Form, Going, Kind, LICENCE, Map, Offer, Reach, staged};
+use laurus_fetch::{Came, Coding, Form, Giver, Going, Kind, LICENCE, Map, Offer, Reach, staged};
 use laurus_runtime::MANIFEST;
 use laurus_scene::{ALPHA_CUT, Credit, Item, Licence, Manifest, Material, MaterialFile, Sort};
 
@@ -62,12 +62,27 @@ fn folder_of(offer: &Offer, form: &Form) -> String {
     format!("{}{}", beginning_of(offer), form.word())
 }
 
-pub fn file_of(offer: &Offer, form: &Form) -> String {
-    format!(
-        "{}/{}",
-        folder_of(offer, form),
-        main_file_of(offer, form.coding)
-    )
+fn is_main_of(offer: &Offer, coding: Coding, main: &str) -> bool {
+    match offer.kind {
+        Kind::Model if offer.giver == Giver::AmbientCg => {
+            !main.contains('/')
+                && main
+                    .rsplit_once('.')
+                    .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("obj"))
+        }
+
+        _ => main == main_file_of(offer, coding),
+    }
+}
+
+pub fn file_here<'a>(files: &'a BTreeSet<String>, offer: &Offer, form: &Form) -> Option<&'a str> {
+    let prefix = format!("{}/", folder_of(offer, form));
+
+    files
+        .range(prefix.clone()..)
+        .take_while(|file| file.starts_with(&prefix))
+        .find(|file| is_main_of(offer, form.coding, &file[prefix.len()..]))
+        .map(String::as_str)
 }
 
 fn coding_of_a_form(word: &str) -> Option<Coding> {
@@ -89,10 +104,25 @@ pub fn any_here<'a>(files: &'a BTreeSet<String>, offer: &Offer) -> Option<&'a st
             file[beginning.len()..]
                 .split_once('/')
                 .is_some_and(|(form, main)| {
-                    coding_of_a_form(form).is_some_and(|coding| main == main_file_of(offer, coding))
+                    coding_of_a_form(form).is_some_and(|coding| is_main_of(offer, coding, main))
                 })
         })
         .map(String::as_str)
+}
+
+fn existing_main(folder: &Path, offer: &Offer, coding: Coding) -> Option<String> {
+    if offer.kind == Kind::Model && offer.giver == Giver::AmbientCg {
+        return fs::read_dir(folder)
+            .ok()?
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .find(|name| is_main_of(offer, coding, name));
+    }
+
+    let main = main_file_of(offer, coding);
+
+    folder.join(&main).is_file().then_some(main)
 }
 
 fn asset(source: laurus_asset::Error) -> NotFetched {
@@ -286,42 +316,55 @@ fn lands(
     (project, settings): (&Path, &Path),
     going: &Going,
 ) -> Result<Taken, NotFetched> {
-    let file = file_of(offer, form);
-    let taken = |is_from_another_project| Taken {
-        file: file.clone(),
+    let folder_name = folder_of(offer, form);
+    let into = project.join(&folder_name);
+    let taken = |main: String, is_from_another_project| Taken {
+        file: format!("{folder_name}/{main}"),
         is_from_another_project,
     };
 
-    if project.join(&file).is_file() {
-        return Ok(taken(false));
+    if let Some(main) = existing_main(&into, offer, form.coding) {
+        return Ok(taken(main, false));
     }
 
-    let into = project.join(folder_of(offer, form));
     let lent = Lent::of(settings, offer, form);
     let fetch = |source| NotFetched::Fetch { source };
 
-    if let Some(standing) = lent.standing(&into, going) {
+    if let Some(standing) = lent.standing(&into, going)
+        && let Some(main) = existing_main(standing.folder(), offer, form.coding)
+    {
         standing.lands().map_err(fetch)?;
         lent.lies_in(&into);
 
-        return Ok(taken(true));
+        return Ok(taken(main, true));
     }
 
     let staged = staged(reach, form, &into, going).map_err(fetch)?;
     let folder = staged.standing.folder();
-    let main = main_file_of(offer, form.coding);
 
-    match staged.came.clone() {
-        Came::Model { file } | Came::Sky { file } if file == main => {}
+    let main = match staged.came.clone() {
+        Came::Model { file }
+            if offer.giver == Giver::AmbientCg && is_main_of(offer, form.coding, &file) =>
+        {
+            file
+        }
+
+        Came::Model { file } | Came::Sky { file } if file == main_file_of(offer, form.coding) => {
+            file
+        }
 
         Came::Model { file } | Came::Sky { file } => {
             return Err(NotFetched::Lacks { file: file.into() });
         }
 
         Came::Material { maps } => {
-            swatched(offer, &main, (folder, &folder_of(offer, form)), maps)?;
+            let main = main_file_of(offer, form.coding);
+
+            swatched(offer, &main, (folder, &folder_name), maps)?;
+
+            main
         }
-    }
+    };
 
     is_whole(offer.kind, &folder.join(&main), folder)?;
     write_whole(
@@ -332,5 +375,5 @@ fn lands(
     staged.standing.lands().map_err(fetch)?;
     lent.lies_in(&into);
 
-    Ok(taken(false))
+    Ok(taken(main, false))
 }

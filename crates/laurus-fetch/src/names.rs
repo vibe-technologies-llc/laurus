@@ -4,6 +4,7 @@ const LONGEST_WORD: usize = 96;
 const LONGEST_PART: usize = 128;
 const DEEPEST: usize = 4;
 const LETTERS_SHOWN_OF_A_NAME: usize = 120;
+const EXTENSIONS_OF_A_PICTURE: [&str; 6] = ["jpg", "jpeg", "png", "webp", "ktx2", "dds"];
 const EXTENSIONS_BESIDE_A_MODEL: [&str; 7] = ["bin", "jpg", "jpeg", "png", "webp", "ktx2", "dds"];
 
 fn is_plain(letter: char) -> bool {
@@ -37,12 +38,37 @@ fn is_a_part(part: &str) -> bool {
             .all(|letter| is_plain(letter) || matches!(letter, '.' | ' '))
 }
 
-pub fn beside_a_model(text: &str) -> Result<&str> {
-    let is_read_with_a_model = text.rsplit_once('.').is_some_and(|(_, extension)| {
-        EXTENSIONS_BESIDE_A_MODEL.contains(&extension.to_ascii_lowercase().as_str())
-    });
+fn has_extension(text: &str, extensions: &[&str]) -> bool {
+    text.rsplit_once('.')
+        .is_some_and(|(_, extension)| extensions.contains(&extension.to_ascii_lowercase().as_str()))
+}
 
-    if is_read_with_a_model {
+pub fn a_model_file(text: &str) -> Result<&str> {
+    if is_a_part(text) && has_extension(text, &["obj"]) {
+        Ok(text)
+    } else {
+        Err(not_a_name(text))
+    }
+}
+
+pub fn a_material_library(text: &str) -> Result<&str> {
+    if has_extension(text, &["mtl"]) {
+        within_a_folder(text)
+    } else {
+        Err(not_a_name(text))
+    }
+}
+
+pub fn a_picture_of_a_model(text: &str) -> Result<&str> {
+    if has_extension(text, &EXTENSIONS_OF_A_PICTURE) {
+        within_a_folder(text)
+    } else {
+        Err(not_a_name(text))
+    }
+}
+
+pub fn beside_a_model(text: &str) -> Result<&str> {
+    if has_extension(text, &EXTENSIONS_BESIDE_A_MODEL) {
         within_a_folder(text)
     } else {
         Err(not_a_name(text))

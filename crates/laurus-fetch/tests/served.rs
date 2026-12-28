@@ -15,7 +15,7 @@ use std::{
 const ANSWERS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../laurus-fetch/tests/answers");
 const HELD_FOR: Duration = Duration::from_secs(10);
 
-const RECORDED: [(&str, &str); 10] = [
+const RECORDED: [(&str, &str); 11] = [
     (
         "api.polyhaven.com/assets?type=models",
         "poly-haven/models.json",
@@ -41,6 +41,10 @@ const RECORDED: [(&str, &str); 10] = [
         "poly-haven/files-kloofendal_48d_partly_cloudy_puresky.json",
     ),
     ("cdn.polyhaven.com/asset_img/", "poly-haven/small.webp"),
+    (
+        "ambientcg.com/api/v3/assets?type=3d-model&",
+        "ambientcg/models.json",
+    ),
     (
         "ambientcg.com/api/v3/assets?type=hdri&",
         "ambientcg/hdris.json",

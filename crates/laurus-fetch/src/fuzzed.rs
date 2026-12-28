@@ -10,7 +10,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     Form, Holds, Kind, MOST_BYTES_OF_AN_ASSET, MOST_THOUSANDS_OF_A_SKY, Offer, Stop, ambient_cg,
-    archive::{sky_unpacked, unpacked},
+    archive::{model_unpacked, sky_unpacked, unpacked},
     error::Result,
     names::is_a_word,
     poly_haven,
@@ -25,7 +25,10 @@ const FILES_OF_A_MODEL: &str = include_str!("../tests/answers/poly-haven/files-A
 const FILES_OF_A_MATERIAL: &str =
     include_str!("../tests/answers/poly-haven/files-brick_floor.json");
 const MATERIALS: &str = include_str!("../tests/answers/ambientcg/materials.json");
+const AMBIENTCG_MODELS: &str = include_str!("../tests/answers/ambientcg/models.json");
 const HDRIS: &str = include_str!("../tests/answers/ambientcg/hdris.json");
+const AN_ARCHIVE_OF_A_MODEL: &[u8] =
+    include_bytes!("../tests/answers/ambientcg/3DMango001_HQ-1K-JPG.zip");
 const AN_ARCHIVE_OF_A_SKY: &[u8] =
     include_bytes!("../tests/answers/ambientcg/NightEnvironmentHDRI012_1K.zip");
 const AN_ARCHIVE: &[u8] = include_bytes!("../tests/answers/ambientcg/Metal032_1K-JPG.zip");
@@ -128,9 +131,10 @@ fn the_files_poly_haven_names_are_its_own_and_stay_in_their_folder_or_are_refuse
 
 #[test]
 fn what_ambientcg_lists_is_offers_that_make_sense_or_refused() {
-    Fuzzer::of_text([MATERIALS, HDRIS], WORDS).each(|bytes| {
+    Fuzzer::of_text([MATERIALS, AMBIENTCG_MODELS, HDRIS], WORDS).each(|bytes| {
         let offers = |kind| ambient_cg::page_in(kind, 0, bytes).map(|page| page.offers);
 
+        verdict(offers(Kind::Model), is_sound);
         verdict(offers(Kind::Sky), is_sound);
 
         verdict(offers(Kind::Material), is_sound)
@@ -207,6 +211,47 @@ fn a_sky_in_an_archive_of_any_bytes_is_unpacked_under_its_own_name_or_refused() 
         let read = sky_unpacked(Cursor::new(bytes), &into, "night.exr", &Stop::default());
 
         assert!(read.is_err() || into.join("night.exr").is_file());
+        assert_eq!(
+            fs::read_dir(scratch.folder()).expect("the folder").count(),
+            1,
+            "something was written out of its folder"
+        );
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_model_in_an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused() {
+    let scratch = Scratch::made();
+    let into = scratch.path("into");
+    let seeds = [
+        AN_ARCHIVE_OF_A_MODEL.to_vec(),
+        an_archive_of(&[
+            ("low.obj", b"v 0 0 0\n"),
+            (
+                "high.obj",
+                b"mtllib materials/high.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+            ),
+            (
+                "materials/high.mtl",
+                b"newmtl m\nmap_Kd textures/color.png\nmap_bump -bm 1.5 -o 0 0 textures/norm.jpg\n",
+            ),
+            ("textures/color.png", &[7; 64]),
+            ("textures/norm.jpg", &[9; 64]),
+        ]),
+    ];
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        fs::remove_dir_all(&into).ok();
+        fs::create_dir_all(&into).expect("a folder");
+
+        let read = model_unpacked(Cursor::new(bytes), &into, &Stop::default());
+
+        if let Ok(file) = &read {
+            assert!(into.join(file).is_file(), "{file}");
+        }
+
         assert_eq!(
             fs::read_dir(scratch.folder()).expect("the folder").count(),
             1,

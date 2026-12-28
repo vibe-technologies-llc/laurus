@@ -24,6 +24,8 @@ const FRAMES_UNTIL_IT_STANDS: usize = 64;
 const TYPED: &str = "gothic";
 const CHAIR: &str = "Arm Chair 01";
 const CHAIR_LANDS_AS: &str = "models/poly-haven/ArmChair_01-1k-jpg/ArmChair_01.gltf";
+const MANGO: &str = "3D Mango 001";
+const MANGO_LANDS_AS: &str = "models/ambientcg/3DMango001-1k-jpg/3DMango001_HQ-1K-JPG.obj";
 const METAL: &str = "Metal 032";
 const METAL_IS_WORN_AS: &str = "materials/ambientcg/Metal032-1k-jpg/Metal032.toml";
 const METAL_LANDS_AS: &str = "materials/ambientcg/Metal032-1k-jpg/Metal032.glb";
@@ -212,6 +214,12 @@ fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an
     driven.until_all_is_brought();
     driven.click_on("ambientCG");
     driven.asks_with_the_button();
+    driven.fetches_the_smallest_of(MANGO);
+    driven.click_on(PLACES);
+    driven.until_a_model_stands(MANGO_LANDS_AS);
+    driven.until_all_is_brought();
+    driven.click_on("Materials");
+    driven.asks_with_the_button();
     driven.fetches_the_smallest_of(METAL);
     driven.click_on(PLACES);
     driven.until_a_model_stands(METAL_LANDS_AS);
@@ -239,7 +247,7 @@ fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an
 
     let library = Library::in_folder(driven.folder.join("library"));
 
-    for file in [CHAIR_LANDS_AS, METAL_LANDS_AS] {
+    for file in [CHAIR_LANDS_AS, MANGO_LANDS_AS, METAL_LANDS_AS] {
         let cooked = imported(&driven.folder.join(file), &library).expect("a cooked model");
 
         assert_eq!(cooked.made, Made::Before, "{file}");
@@ -256,12 +264,13 @@ fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an
 
     for credit in [
         "Arm Chair 01, in models/poly-haven/ArmChair_01-1k-jpg: under CC0-1.0, by Kirill Sannikov, from https://polyhaven.com/a/ArmChair_01\n",
+        "3D Mango 001, in models/ambientcg/3DMango001-1k-jpg: under CC0-1.0, by ambientCG, from https://ambientcg.com/a/3DMango001\n",
         "Metal 032, in materials/ambientcg/Metal032-1k-jpg: under CC0-1.0, by ambientCG, from https://ambientcg.com/a/Metal032\n",
     ] {
         assert!(credits.contains(credit), "{credits}");
     }
 
-    for file in [CHAIR_LANDS_AS, METAL_LANDS_AS] {
+    for file in [CHAIR_LANDS_AS, MANGO_LANDS_AS, METAL_LANDS_AS] {
         assert!(packed.contains(&file), "{packed:?}");
     }
 }
