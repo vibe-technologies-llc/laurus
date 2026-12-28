@@ -476,3 +476,30 @@ fn a_style_that_changes_neither_marks_a_tilemap_nor_water_as_changed_so_no_solid
     assert_eq!(of_the_world(&mut game).tilemap, PARTED);
     assert_eq!(ticks(&game), before);
 }
+
+#[test]
+fn a_colour_written_while_a_meaning_holds_is_hidden_and_shows_once_the_style_goes() {
+    const WRITTEN_SINCE: [f32; 3] = [0.6, 0.1, 0.6];
+
+    let mut game = played_of_the_world(OF_THE_WORLD);
+
+    let whole = scene_wide(&mut game);
+    let [tiles, pool, brook, mist, danger] =
+        ["tiles", "pool", "brook", "mist", "danger"].map(|name| entity(&game, name));
+
+    let world = &mut game.world;
+
+    world.get_mut::<Tilemap>(tiles).expect("tiles").tint = WRITTEN_SINCE;
+    world.get_mut::<Water>(pool).expect("water").colour = WRITTEN_SINCE;
+    world.get_mut::<River>(brook).expect("a river").colour = WRITTEN_SINCE;
+    world.get_mut::<Fog>(whole).expect("fog").colour = WRITTEN_SINCE;
+    world.get_mut::<Murk>(mist).expect("a murk").colour = WRITTEN_SINCE;
+    colours_by_meaning(world);
+
+    all_are_coloured(&mut game, AS_MADE);
+
+    game.world.entity_mut(danger).remove::<Style>();
+    colours_by_meaning(&mut game.world);
+
+    all_are_coloured(&mut game, WRITTEN_SINCE);
+}
