@@ -167,7 +167,6 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
   hole. Shaped with brushes as the rest is, in blocks of its own that join the heights without a seam.
 - [M] **Relief of covers** (`terrain.md`): stones and ledges that stand out of a terrain. It needs a picture of heights for a cover,
   imported and cooked; marching it costs under 0.1 ms, but outlines and shadows need finer tiles near the eye.
-- [S] **A cover or hole brushed over the border of two terrains** (`terrain.md`): heights are shaped on both sides, and paint and holes stop at the border.
 - [S] **Models bent along a curve, looked at** (`along.md`): its balustrade is seen in a picture. Left: the menu and icon that lay one. Parts that lie on the ground are still made as they are first played, not cooked.
 - [M] **A rope that holds by what it lies over** (`ropes.md`): a `rope` joint knows its two ends alone, so a body on one led over a beam or a crate hangs as if nothing were there. The way the solved rope
   goes round what it meets, told to the joint as places it bends at, with what is left of its length beyond the last. It decides where bodies go, so it belongs to the step and to what is told and saved.
