@@ -14,8 +14,8 @@ use laurus_render::{Account, Area, Effort, Glance, Gpu, Lit, Overlay, View};
 use laurus_runtime::{
     Around, Beside, Crashes, Desk, During, Exported, Folders, Game, Language, Layout, Lookout,
     Makes, OnShow, Opened, Overheard, Overseer, Oversight, Sample, Samples, Shipping, Snapshot,
-    Stage, TestsChosen, Watched, Where, Wish, Wrapped, begin_a_scene, is_asked_of_what_is_played,
-    is_made_over_a_game, scene_asked_for,
+    Stage, TestsChosen, Watched, Where, Wish, Wrapped, begin_a_scene, grading_of,
+    is_asked_of_what_is_played, is_made_over_a_game, scene_asked_for,
     settings::{Change as Adjust, NetworkChosen},
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, Written, name_of_a_made_clip};
@@ -2906,7 +2906,13 @@ impl Editor {
     }
 
     fn adds_a_view(&mut self, view: &View) {
-        let (stands, seen) = stood_and_seen(view);
+        let (stands, mut seen) = stood_and_seen(view);
+
+        if let Some(named) = self.view_naming_the_table_of(view) {
+            seen.table = named.table;
+            seen.table_shows = named.table_shows;
+        }
+
         let place = Place {
             roll: 0.0,
             scale: 1.0,
@@ -2915,6 +2921,17 @@ impl Editor {
 
         self.bench
             .add("view", Written::default().with(&place).with(&seen));
+    }
+
+    fn view_naming_the_table_of(&self, view: &View) -> Option<laurus_scene::View> {
+        self.bench
+            .document
+            .as_ref()?
+            .scene()
+            .entities
+            .values()
+            .filter_map(|written| written.part::<laurus_scene::View>())
+            .find(|named| !named.table.is_empty() && grading_of(named).tables == view.grade.tables)
     }
 
     fn answered(&mut self, answer: Answer) {

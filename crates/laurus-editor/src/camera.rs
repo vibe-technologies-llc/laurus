@@ -59,8 +59,6 @@ pub fn stood_and_seen(view: &View) -> (Standing, Seen) {
         saturation: view.grade.grade.saturation,
         warmth: view.grade.grade.warmth,
         tint: view.grade.grade.tint,
-        table: String::new(),
-        table_shows: 1.0,
         vignette: view.grade.vignette.strength,
         vignette_reaches: view.grade.vignette.reach,
         ..Seen::default()

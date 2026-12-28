@@ -449,6 +449,7 @@ pub use crate::{
     },
     sums::SUMS,
     systems::Tells,
+    tables::grading_of,
     telling::{Drew, FrameTold, Teller},
     terrains::TerrainSpread,
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},

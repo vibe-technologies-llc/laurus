@@ -524,38 +524,21 @@ fn is_the_same_stand(first: &View, second: &View) -> bool {
         && first.flat == second.flat
 }
 
-fn with_the_authored_display(
-    held: View,
-    was_held: bool,
-    is_playing: bool,
-    views: &[(String, View)],
-) -> View {
+fn with_the_authored_display(held: View, is_playing: bool, views: &[(String, View)]) -> View {
     if is_playing {
         return held;
     }
 
-    let authored = if was_held {
-        views.iter().map(|(_, view)| view).min_by(|first, second| {
-            let first_distance = first.position.distance_squared(held.position);
-            let second_distance = second.position.distance_squared(held.position);
-
-            first_distance
-                .partial_cmp(&second_distance)
-                .unwrap_or(std::cmp::Ordering::Equal)
+    views
+        .iter()
+        .map(|(_, view)| view)
+        .find(|view| is_the_same_stand(&held, view))
+        .map_or(held, |authored| View {
+            exposure: authored.exposure,
+            white: authored.white,
+            grade: authored.grade,
+            ..held
         })
-    } else {
-        views
-            .iter()
-            .map(|(_, view)| view)
-            .find(|view| is_the_same_stand(&held, view))
-    };
-
-    authored.map_or(held, |authored| View {
-        exposure: authored.exposure,
-        white: authored.white,
-        grade: authored.grade,
-        ..held
-    })
 }
 
 pub fn turned(view: &View, right: f32, up: f32) -> Mat3 {
@@ -923,10 +906,8 @@ impl Viewport {
             self.looks_on(ui, bench, sight, (whole, &views_there));
         }
 
-        let was_held = self.stands_at.is_some();
         let held = self.stands_at.unwrap_or(sight.view);
-
-        let held = with_the_authored_display(held, was_held, bench.plays, views);
+        let held = with_the_authored_display(held, bench.plays, views);
 
         let mut view = in_the_plane_of(held, sight.stage.flat().as_ref(), bench.shows.seen);
 

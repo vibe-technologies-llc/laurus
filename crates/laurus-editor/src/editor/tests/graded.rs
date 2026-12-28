@@ -156,3 +156,68 @@ fn a_view_added_from_here_keeps_its_display() {
             && view.contrast == 1.2
     }));
 }
+
+#[test]
+fn a_view_added_from_here_keeps_the_table_it_names() {
+    let Some(mut driven) = Driven::with("graded-view-table", |folder| {
+        let scene = VIEW_WITH_DISPLAY.replace(
+            "contrast = 1.2",
+            "contrast = 1.2, table = \"dusk.cube\", table_shows = 0.5",
+        );
+
+        fs::write(folder.join("scene.toml"), scene).expect("a scene");
+        fs::write(folder.join("dusk.cube"), A_TABLE).expect("a table");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.frame(&[]);
+    driven.editor.bench.asks.push(Ask::ViewFromHere);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let views: Vec<View> = driven
+        .document()
+        .scene()
+        .entities
+        .values()
+        .filter_map(|written| written.part::<View>())
+        .collect();
+
+    assert_eq!(views.len(), 2);
+    assert!(
+        views
+            .iter()
+            .all(|view| view.table == "dusk.cube" && view.table_shows == 0.5),
+        "{views:?}"
+    );
+}
+
+#[test]
+fn flying_near_another_view_takes_nothing_of_its_display() {
+    let Some(mut driven) = Driven::with("graded-view-near", |folder| {
+        let scene = format!(
+            "{VIEW_WITH_DISPLAY}\n[entities.other]\nplace.at = [9.0, 1.0, 6.0]\nview = {{ contrast = 0.5 }}\n"
+        );
+
+        fs::write(folder.join("scene.toml"), scene).expect("a scene");
+    }) else {
+        return;
+    };
+
+    driven.stage.wait_for_what_is_coming();
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let stood = driven.view;
+    let mut flown = stood;
+
+    flown.position.x = 8.9;
+    driven.editor.panels.viewport.stands_at = Some(flown);
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert_eq!(driven.view.position, flown.position);
+    assert_eq!(driven.view.grade, stood.grade);
+}
