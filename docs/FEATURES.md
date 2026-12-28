@@ -5,9 +5,8 @@ and holds what comes next.
 
 ## Rendering
 
-- [S] **Grades, further** (`color.md`, `scene.md`): the editor's viewport shows a grade as it is changed in the inspector only once one stands at the
-  view again, as it does `stops` and `white`, and *Add view from here* carries none. A `.cube` with a curve before its cube, or one marked for video's
-  range, is refused, and tables made for PQ or the logs of other cameras are not offered.
+- [S] **Grades, further** (`color.md`, `scene.md`): a `.cube` with a curve before its cube, or one marked for video's range, is refused, and
+  tables made for PQ or the logs of other cameras are not offered.
 - [M] **A lens and a shutter, further** (`lens.md`): while played, what a mirror shows is focused and smeared as the mirror's surface is, and what is
   inside rough or filled glass as the glass. What a blurred near edge hides is made up from what is about it, and no disc is wider than a twentieth of
   the height. A walking capture holds the world still, so what a script moves is seen smeared in play alone.

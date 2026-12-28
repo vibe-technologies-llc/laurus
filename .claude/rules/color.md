@@ -77,6 +77,8 @@ The last step, the only one that knows a display.
     operator's contrast goes before and comes off after a finished-picture table. Light past its end is scaled down, led and
     back, what is below added, so an identity table changes nothing.
   - Grades ease by numbers, tables by mixing light (`Tables::between`, `MOST_TABLES`).
+  - The editor's viewport takes a view's exposure, white and grade anew while it stands exactly where that view does, and keeps
+    what it last had once moved off.
   - A wider display differs by up to a twentieth, graded or not.
   - **No grade is bit-identical and free**: `developed.slang` knows none, `graded.slang` does (0.044 to 0.16 ms at 1440p).
   - Overlays and aspect views are not graded; likenesses are. Colour-vision correction comes after.
