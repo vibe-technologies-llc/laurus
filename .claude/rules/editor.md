@@ -428,8 +428,8 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   `inspector/brought.rs`): for each thing that suits it what holds and which file says it. Setting one writes a rule with the file's
   plain name into the `brought.toml` of its folder, one deed, and it is done to the file once the scene is saved, since what is
   brought in reads the disk. Rules for many are written by hand; what is written there meanwhile is taken up by name and field
-  (`Rules::taking_what_changed`). Of a pack or out of the project it is only told (`NotAsked`). A file moved or renamed leaves its
-  rule behind, which the check tells. `brought.toml` itself is not listed.
+  (`Rules::taking_what_changed`). Of a pack or out of the project it is only told (`NotAsked`). The rule that names a file
+  goes along as it is moved here; moved outside, it is left behind, which the check tells. `brought.toml` itself is not listed.
 - One folder as tiles (`panels/files.rs`, `panels/files/tile.rs`), folders first; a folder exists if a listed file lies under it.
   Tiles fill the width in whole four-point steps (`tile_across`); only visible rows drawn; rows instead by `SHOWS_ROWS`. Folder
   tree beside (`Folders`) takes drops. Search lists all folders.
