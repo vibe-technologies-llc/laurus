@@ -172,6 +172,7 @@ fn several_files_are_reordered_by_pointer_and_one_undo_takes_it_back() {
     };
 
     driven.names_files("steps/one.ogg\nsteps/two.ogg\nfeet/other.ogg");
+
     let before = driven.files_named();
 
     driven.drag(driven.row_of_a_file(2), driven.row_of_a_file(0));
@@ -181,7 +182,9 @@ fn several_files_are_reordered_by_pointer_and_one_undo_takes_it_back() {
         driven.files_named(),
         "feet/other.ogg\nsteps/one.ogg\nsteps/two.ogg"
     );
+
     driven.press_with_control(Key::KeyZ);
+
     assert_eq!(driven.files_named(), before);
 }
 
@@ -196,7 +199,9 @@ fn several_files_are_reordered_by_control_arrows_and_one_undo_takes_it_back() {
     driven.press_with_control(Key::ArrowUp);
 
     assert_eq!(driven.files_named(), "steps/two.ogg\nsteps/one.ogg");
+
     driven.press_with_control(Key::KeyZ);
+
     assert_eq!(driven.files_named(), TWO_STEPS);
 }
 

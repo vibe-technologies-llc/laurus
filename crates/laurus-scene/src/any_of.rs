@@ -66,6 +66,7 @@ impl AnyOf {
     pub fn moved(mut self, from: usize, to: usize) -> Self {
         if from < self.0.len() && to < self.0.len() && from != to {
             let file = self.0.remove(from);
+
             self.0.insert(to, file);
         }
 

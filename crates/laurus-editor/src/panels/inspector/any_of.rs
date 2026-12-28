@@ -56,6 +56,7 @@ impl OneOf<'_> {
 
         let salt = ui.scope_id().with("typed");
         let field = salt.with("field");
+
         let move_by = ui.memory(|memory| memory.has_focus(field)).then(|| {
             let move_by = ui.input_mut(|input| {
                 if input.consume_key(Modifiers::COMMAND, Key::ArrowUp) {
@@ -169,6 +170,7 @@ fn rows(
 
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = look::SMALL;
+
         let first = ui.cursor().top();
         let dragging = ui.scope_id().with("dragging one of several");
 
@@ -193,6 +195,7 @@ fn rows(
                     let dragging_at =
                         ui.data(|data| data.get_temp::<(usize, Pos2)>(dragging).map(|(at, _)| at));
                     let (shown, rect, field, salt) = row.show(ui, bench);
+
                     let shown = if dragging_at.is_some() && (pointer.2 || pointer.3) {
                         None
                     } else {
@@ -216,6 +219,7 @@ fn rows(
                             ui.data_mut(|data| data.remove_temp::<(usize, Pos2)>(dragging));
 
                             let at = pointer.0?;
+
                             if start.distance_sq(at) <= 4.0 {
                                 return None;
                             }
