@@ -1,11 +1,18 @@
-use std::fs;
+use std::{fs, sync::Arc};
 
 use laurus_asset::Plain;
 use laurus_fuzz::Scratch;
 use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Template};
-use laurus_scene::{Began, MadeClip};
+use laurus_scene::{Began, Channel, MadeClip};
 
-use crate::{bench::Bench, document::Document, dragging::Refused, files::Files, log::Messages};
+use crate::{
+    bench::Bench,
+    clipping::{Opened as OpenedClip, sets_a_key},
+    document::Document,
+    dragging::Refused,
+    files::Files,
+    log::Messages,
+};
 
 const SCENE: &str = "laurus = \"scene\"
 version = 1
@@ -18,6 +25,10 @@ repertoire.clips = \"stand, wave\"
 [entities.mind]
 parent = \"figure\"
 state.plays = \"wave\"
+
+[entities.cutscene]
+act.of = \"figure\"
+act.clip = \"wave\"
 ";
 const ELSEWHERE: &str = "laurus = \"scene\"
 version = 1
@@ -77,6 +88,33 @@ impl Followed {
         self.bench.does_what_was_undone();
     }
 
+    fn redoes(&mut self) {
+        self.bench.document.as_mut().expect("a scene").redo();
+        self.bench.does_what_was_undone();
+    }
+
+    fn opens_in_the_pane(&mut self, clip: &str, at: f64, joint: &str) {
+        let path = self
+            .scratch
+            .path("game")
+            .join(format!("figure.clips/{clip}.toml"));
+        let file = format!("figure.clips/{clip}.toml");
+
+        self.bench
+            .document
+            .as_mut()
+            .expect("a scene")
+            .takes_in_a_clip(&file, &path)
+            .expect("taken in");
+        self.bench.clipping.model = "figure.glb".to_owned();
+        self.bench.clipping.opened = Some(OpenedClip {
+            model: "figure.glb".to_owned(),
+            clip: clip.to_owned(),
+        });
+        self.bench.clipping.at = at;
+        self.bench.clipping.joint = Some(joint.to_owned());
+    }
+
     fn holds(&self, file: &str) -> bool {
         self.scratch.path("game").join(file).is_file()
     }
@@ -97,11 +135,12 @@ impl Followed {
             .to_owned()
     }
 
-    fn named(&self) -> [String; 3] {
+    fn named(&self) -> [String; 4] {
         [
             self.says("figure", "motion", "clip"),
             self.says("figure", "repertoire", "clips"),
             self.says("mind", "state", "plays"),
+            self.says("cutscene", "act", "clip"),
         ]
     }
 
@@ -138,7 +177,7 @@ fn a_clip_renamed_is_named_so_by_the_scene_that_names_it_and_the_scripts_are_tol
         followed.warned()
     );
     assert!(!followed.holds("figure.clips/wave.toml"));
-    assert_eq!(followed.named(), ["hail", "stand, hail", "hail"]);
+    assert_eq!(followed.named(), ["hail", "stand, hail", "hail", "hail"]);
     assert!(
         followed
             .warned()
@@ -224,4 +263,232 @@ fn a_model_moved_is_followed_by_the_clips_of_others_taken_from_it() {
     followed.undoes();
 
     assert_eq!(taken_from(&followed), "figure.glb");
+}
+
+#[test]
+fn renaming_a_clip_in_the_pane_follows_every_field_in_one_deed_and_saves_to_disk() {
+    let mut followed = Followed::set_up(&waving());
+
+    let before = followed.named();
+
+    followed.opens_in_the_pane("wave", 0.75, "left arm");
+    followed.bench.changes_the_clip("key", |clip| {
+        sets_a_key(clip, ("left arm", Channel::Turn), 0.5, [0.0, 0.0, 45.0]);
+    });
+    followed.bench.renames_the_clip("hail");
+
+    assert_eq!(followed.named(), ["hail", "stand, hail", "hail", "hail"]);
+    assert_eq!(
+        followed
+            .bench
+            .clipping
+            .opened
+            .as_ref()
+            .map(|opened| opened.clip.as_str()),
+        Some("hail")
+    );
+    assert_eq!(followed.bench.clipping.at, 0.75);
+    assert_eq!(followed.bench.clipping.joint.as_deref(), Some("left arm"));
+    assert!(followed.holds("figure.clips/wave.toml"));
+    assert!(!followed.holds("figure.clips/hail.toml"));
+    assert!(
+        followed
+            .warned()
+            .contains(&"greets.rhai:2 still says wave".to_owned())
+    );
+
+    let document = followed.bench.document.as_ref().expect("a scene");
+
+    assert!(document.clip("figure.clips/wave.toml").is_none());
+    assert!(
+        document
+            .clip("figure.clips/hail.toml")
+            .expect("renamed clip")
+            .joints
+            .contains_key("left arm")
+    );
+
+    followed.undoes();
+
+    assert_eq!(followed.named(), before);
+
+    let document = followed.bench.document.as_ref().expect("a scene");
+
+    assert!(document.clip("figure.clips/wave.toml").is_some());
+    assert!(document.clip("figure.clips/hail.toml").is_none());
+
+    followed.redoes();
+
+    assert_eq!(followed.named(), ["hail", "stand, hail", "hail", "hail"]);
+
+    let document = followed.bench.document.as_mut().expect("a scene");
+
+    assert!(document.clip("figure.clips/wave.toml").is_none());
+    assert!(document.clip("figure.clips/hail.toml").is_some());
+
+    document.save().expect("saved");
+
+    assert!(!followed.holds("figure.clips/wave.toml"));
+    assert!(followed.holds("figure.clips/hail.toml"));
+
+    let written_clip = MadeClip::read(
+        &fs::read_to_string(followed.scratch.path("game").join("figure.clips/hail.toml"))
+            .expect("clip written"),
+    )
+    .expect("valid clip");
+    let written_scene = fs::read_to_string(followed.scratch.path("game").join("scene.toml"))
+        .expect("scene written");
+
+    assert!(written_clip.joints.contains_key("left arm"));
+    assert!(written_scene.contains("clip = \"hail\""));
+    assert!(written_scene.contains("clips = \"stand, hail\""));
+    assert!(written_scene.contains("plays = \"hail\""));
+}
+
+#[test]
+fn renaming_a_clip_never_saved_follows_only_the_open_scene() {
+    let mut followed = Followed::set_up(&[("elsewhere.toml", ELSEWHERE.to_owned())]);
+
+    followed.opens_in_the_pane("wave", 0.25, "hips");
+    followed
+        .bench
+        .document
+        .as_mut()
+        .expect("a scene")
+        .edit("make", None, |editing| {
+            editing.clip(
+                "figure.clips/wave.toml",
+                Some(Arc::new(MadeClip::from_nothing(1.5))),
+            );
+        });
+
+    followed.bench.renames_the_clip("hail");
+
+    assert_eq!(followed.named(), ["hail", "stand, hail", "hail", "hail"]);
+    assert_eq!(
+        followed
+            .bench
+            .clipping
+            .opened
+            .as_ref()
+            .map(|opened| opened.clip.as_str()),
+        Some("hail")
+    );
+    assert_eq!(followed.bench.clipping.at, 0.25);
+    assert_eq!(followed.bench.clipping.joint.as_deref(), Some("hips"));
+    assert!(!followed.holds("figure.clips/wave.toml"));
+    assert!(!followed.holds("figure.clips/hail.toml"));
+
+    followed
+        .bench
+        .document
+        .as_mut()
+        .expect("a scene")
+        .save()
+        .expect("saved");
+
+    assert!(!followed.holds("figure.clips/wave.toml"));
+    assert!(followed.holds("figure.clips/hail.toml"));
+}
+
+#[test]
+fn renaming_a_clip_in_the_pane_is_refused_where_another_scene_names_it_or_the_name_is_bad() {
+    let [clip, _] = waving();
+    let mut elsewhere = Followed::set_up(&[clip.clone(), ("elsewhere.toml", ELSEWHERE.to_owned())]);
+
+    let before = elsewhere.named();
+
+    elsewhere.opens_in_the_pane("wave", 0.5, "hips");
+    elsewhere.bench.renames_the_clip("hail");
+
+    assert_eq!(elsewhere.named(), before);
+    assert_eq!(
+        elsewhere
+            .bench
+            .clipping
+            .opened
+            .as_ref()
+            .map(|opened| opened.clip.as_str()),
+        Some("wave")
+    );
+    assert!(
+        elsewhere
+            .warned()
+            .contains(&Refused::NamedBy("elsewhere.toml".to_owned()).to_string())
+    );
+    assert!(
+        elsewhere
+            .bench
+            .document
+            .as_ref()
+            .expect("a scene")
+            .clip("figure.clips/wave.toml")
+            .is_some()
+    );
+    assert!(
+        elsewhere
+            .bench
+            .document
+            .as_ref()
+            .expect("a scene")
+            .clip("figure.clips/hail.toml")
+            .is_none()
+    );
+
+    let mut bad = Followed::set_up(&[
+        clip,
+        (
+            "figure.clips/taken.toml",
+            MadeClip::from_nothing(1.0).written(),
+        ),
+    ]);
+
+    bad.opens_in_the_pane("wave", 0.5, "hips");
+    bad.bench.renames_the_clip("a/b");
+    bad.bench.renames_the_clip("taken");
+
+    assert_eq!(bad.named(), before);
+    assert_eq!(
+        bad.bench
+            .clipping
+            .opened
+            .as_ref()
+            .map(|opened| opened.clip.as_str()),
+        Some("wave")
+    );
+    assert!(
+        bad.warned()
+            .contains(&Refused::NoFileCalledThat("a/b".to_owned()).to_string())
+    );
+    assert!(
+        bad.warned()
+            .contains(&Refused::NameIsTaken("figure.clips/taken.toml".to_owned()).to_string())
+    );
+}
+
+#[test]
+fn renaming_a_clip_standing_in_for_a_models_own_follows_and_reveals_the_models_own() {
+    let mut followed = Followed::set_up(&[(
+        "figure.clips/stand.toml",
+        MadeClip::from_nothing(1.0).written(),
+    )]);
+
+    followed.opens_in_the_pane("stand", 0.4, "hips");
+    followed.bench.renames_the_clip("poise");
+
+    assert_eq!(
+        followed.says("figure", "repertoire", "clips"),
+        "poise, wave"
+    );
+
+    let held = followed
+        .bench
+        .document
+        .as_ref()
+        .expect("a scene")
+        .clips_held_over();
+    let over = held.get("figure.clips").expect("clips held over");
+
+    assert_eq!(over.get("stand"), Some(&None));
+    assert!(over.get("poise").is_some_and(Option::is_some));
 }

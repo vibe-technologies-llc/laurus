@@ -825,9 +825,14 @@ pub fn who_names_a_clip(
     (folders, registry): (&Folders, &Registry),
     (clip_file, clip): (&Path, &str),
 ) -> Result<Vec<Said>> {
-    who_names(at_hand, (folders, registry), |over, around, clips| {
-        naming_the_clip_in(over, around, clips, (clip_file, clip))
-    })
+    let only_at_hand = !files::is_file(clip_file);
+
+    who_names(
+        at_hand,
+        (folders, registry),
+        only_at_hand,
+        |over, around, clips| naming_the_clip_in(over, around, clips, (clip_file, clip)),
+    )
 }
 
 pub fn who_names_a_part(
@@ -835,9 +840,12 @@ pub fn who_names_a_part(
     (folders, registry): (&Folders, &Registry),
     (figure_file, part): (&Path, NamedPart<'_>),
 ) -> Result<Vec<Said>> {
-    who_names(at_hand, (folders, registry), |over, around, clips| {
-        naming_the_part_in(over, around, clips, (figure_file, part))
-    })
+    who_names(
+        at_hand,
+        (folders, registry),
+        false,
+        |over, around, clips| naming_the_part_in(over, around, clips, (figure_file, part)),
+    )
 }
 
 pub fn slots_of_a_model(scene: &Path, folders: &Folders, file: &str) -> Option<Vec<String>> {
@@ -903,6 +911,7 @@ pub fn asks_what_is_heard(
 fn who_names(
     at_hand: SceneAtHand<'_>,
     (folders, registry): (&Folders, &Registry),
+    only_at_hand: bool,
     naming: impl Fn(&Over<'_>, (&Path, &Scene), &ClipsOfModels<'_>) -> Vec<Said>,
 ) -> Result<Vec<Said>> {
     let path = path::absolute(at_hand.path).unwrap_or_else(|_| at_hand.path.to_owned());
@@ -918,21 +927,25 @@ fn who_names(
     let at_hand_is = named_within(&folder, &path);
 
     let prefabs = PrefabFiles::within(Roots::of(&path, opened.as_ref(), sources));
-    let mut scenes: BTreeMap<String, Arc<Scene>> = files_of(&folder, opened.as_ref())?
-        .into_iter()
-        .filter(|(file, _)| file.ends_with(TEXT) && at_hand_is.as_ref() != Some(file))
-        .filter_map(|(file, path)| {
-            let text = files::read_to_string(&path).ok()?;
+    let mut scenes: BTreeMap<String, Arc<Scene>> = if only_at_hand {
+        BTreeMap::new()
+    } else {
+        files_of(&folder, opened.as_ref())?
+            .into_iter()
+            .filter(|(file, _)| file.ends_with(TEXT) && at_hand_is.as_ref() != Some(file))
+            .filter_map(|(file, path)| {
+                let text = files::read_to_string(&path).ok()?;
 
-            if !Scene::is_one(&text) {
-                return None;
-            }
+                if !Scene::is_one(&text) {
+                    return None;
+                }
 
-            let scene = prefabs.read_at(&path, registry).ok()?;
+                let scene = prefabs.read_at(&path, registry).ok()?;
 
-            Some((file, Arc::new(scene)))
-        })
-        .collect();
+                Some((file, Arc::new(scene)))
+            })
+            .collect()
+    };
 
     if let Some(file) = &at_hand_is {
         scenes.insert(file.clone(), Arc::new(at_hand.written));

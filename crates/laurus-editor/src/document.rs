@@ -308,6 +308,23 @@ impl Editing<'_> {
         }
     }
 
+    pub fn respell(&mut self, respelled: &[Respelled]) {
+        for Respelled {
+            entity,
+            part,
+            field,
+            value,
+        } in respelled
+        {
+            if let Some(table) = self
+                .entity(entity)
+                .and_then(|written| written.parts.get_mut(part))
+            {
+                table.insert(field.clone(), toml::Value::String(value.clone()));
+            }
+        }
+    }
+
     fn has_a_prefab_say(&mut self, path: &Path, says: &Arc<Scene>) {
         if let Some(before) = self.prefab_drafts.becomes(path, says) {
             self.prefabs_before.entry(path.to_owned()).or_insert(before);
@@ -623,6 +640,10 @@ impl Document {
             .collect()
     }
 
+    pub fn holds_clip(&self, file: &str) -> bool {
+        self.clips.holds(file)
+    }
+
     pub fn clip(&self, file: &str) -> Option<&Arc<MadeClip>> {
         self.clips.now(file)
     }
@@ -782,20 +803,7 @@ impl Document {
                 editing.clip(&file, Some(Arc::new(clip)));
             }
 
-            for Respelled {
-                entity,
-                part,
-                field,
-                value,
-            } in respelled
-            {
-                if let Some(table) = editing
-                    .entity(&entity)
-                    .and_then(|written| written.parts.get_mut(&part))
-                {
-                    table.insert(field, toml::Value::String(value));
-                }
-            }
+            editing.respell(&respelled);
         });
     }
 
@@ -1169,20 +1177,7 @@ impl Document {
                 replaces_in(editing.whole(), &anew);
             }
 
-            for Respelled {
-                entity,
-                part,
-                field,
-                value,
-            } in respelled
-            {
-                if let Some(table) = editing
-                    .entity(entity)
-                    .and_then(|written| written.parts.get_mut(part))
-                {
-                    table.insert(field.clone(), toml::Value::String(value.clone()));
-                }
-            }
+            editing.respell(respelled);
 
             for Reclipped { file, clip, .. } in clips {
                 editing.clip(file, clip.clone());

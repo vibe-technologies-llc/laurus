@@ -496,14 +496,25 @@ impl<'a> Around<'a> {
     fn naming_the_clip(&self, path: &Path, (clip_file, clip): (&Path, &str)) -> Vec<Said> {
         let lies_at = |path: &Path| path::absolute(path).ok();
         let wanted = lies_at(clip_file);
+        let is_on_disk = files::is_file(clip_file);
         let mut holds_it = HashMap::<String, bool>::new();
 
         let mut takes_it_from = |model: &str| {
             *holds_it.entry(model.to_owned()).or_insert_with(|| {
-                FilesOfClips::beside(model, self.roots)
-                    .files
-                    .get(clip)
-                    .is_some_and(|held| lies_at(held) == wanted)
+                let beside = FilesOfClips::beside(model, self.roots);
+
+                match beside.files.get(clip) {
+                    Some(held) => lies_at(held) == wanted,
+
+                    None if !is_on_disk => clip_file.file_name().is_some_and(|name| {
+                        beside
+                            .folders
+                            .iter()
+                            .any(|folder| lies_at(&folder.join(name)) == wanted)
+                    }),
+
+                    None => false,
+                }
             })
         };
 

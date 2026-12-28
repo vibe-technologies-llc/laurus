@@ -5,14 +5,16 @@ mod swapping;
 
 use std::{
     mem,
-    path::{self, PathBuf},
+    path::{self, Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
+use laurus_asset::files;
 use laurus_runtime::Stage;
 use laurus_scene::{
-    Channel, Id, Keys, MadeClip, file_of_a_made_clip, folder_of_the_clips_of, name_of_a_made_clip,
+    Channel, Id, Keys, MadeClip, file_of_a_made_clip, folder_of_the_clips_of, may_name_a_clip,
+    name_of_a_made_clip,
 };
 use tracing::Level;
 
@@ -30,7 +32,9 @@ pub use self::{
 use crate::{
     bench::Bench,
     document::{Document, Hand},
+    dragging::Refused,
     error::Result,
+    filing::{Respelled, respell_a_clip},
 };
 
 pub const SETS_KEYS: &str = "set keys";
@@ -374,7 +378,7 @@ impl Bench {
             .find(is_free);
 
         if let Some(clip_named) = free {
-            let made = self.puts_a_clip(MAKES_A_CLIP, (None, &clip_named), clip);
+            let made = self.puts_a_clip(MAKES_A_CLIP, (None, &clip_named), clip, &[]);
 
             if self.tried(made).is_some() {
                 self.clipping.opens(&clip_named);
@@ -391,6 +395,7 @@ impl Bench {
         named: &'static str,
         (before, name): (Option<&str>, &str),
         clip: MadeClip,
+        respelled: &[Respelled],
     ) -> Result<()> {
         let opened = |clip: &str| Opened {
             model: self.clipping.model.clone(),
@@ -408,6 +413,7 @@ impl Bench {
                 }
 
                 editing.clip(&becomes.file(), Some(Arc::new(clip)));
+                editing.respell(respelled);
             });
         }
 
@@ -426,10 +432,72 @@ impl Bench {
             return;
         };
 
+        if name == opened.clip {
+            return;
+        }
+
+        if !may_name_a_clip(name) {
+            self.messages.say(
+                Level::WARN,
+                Refused::NoFileCalledThat(name.to_owned()).to_string(),
+            );
+
+            return;
+        }
+
+        let becomes = Opened {
+            model: opened.model.clone(),
+            clip: name.to_owned(),
+        };
+
+        let Some((from, to)) = self
+            .path_of_a_clip(&opened)
+            .zip(self.path_of_a_clip(&becomes))
+        else {
+            return;
+        };
+
+        let Some(document) = &self.document else {
+            return;
+        };
+
+        let is_taken = document.clip(&becomes.file()).is_some()
+            || (!document.holds_clip(&becomes.file()) && files::is_file(&to));
+
+        if is_taken {
+            self.messages.say(
+                Level::WARN,
+                Refused::NameIsTaken(becomes.file()).to_string(),
+            );
+
+            return;
+        }
+
+        let Some(said) = self.tried(self.who_names_this_clip(&from, &opened.clip)) else {
+            return;
+        };
+        let folder = self
+            .project
+            .as_ref()
+            .map(|project| project.folder.as_path())
+            .or_else(|| document.path().parent())
+            .unwrap_or(Path::new("."));
+
+        let respelled = match respell_a_clip(folder, document, said, [&opened.clip, name]) {
+            Ok(respelled) => respelled,
+
+            Err(refused) => {
+                self.messages.say(Level::WARN, refused.to_string());
+
+                return;
+            }
+        };
+
         let renamed = self.puts_a_clip(
             RENAMES_A_CLIP,
             (Some(&opened.clip), name),
             MadeClip::clone(&clip),
+            &respelled,
         );
 
         if self.tried(renamed).is_some() {
@@ -437,6 +505,7 @@ impl Bench {
 
             self.clipping.opens(name);
             self.clipping.at = at;
+            self.says_which_scripts_still_say(&opened.clip);
         }
     }
 

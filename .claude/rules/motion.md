@@ -415,8 +415,10 @@ A `MadeClip` (`made_clip.rs`, text of kind `clip`) changes a clip or makes one; 
 - **Outside writes are merged joint by joint, piece by piece and shape by shape.** A file that is no clip is said so and never written over.
 - **Moving a model moves its clips, and undo brings them back** (`with_the_clips_beside`); an unsaved changed clip keeps the
   model where it is.
-- **A clip renamed in the Files pane takes its sayings with it** (`renaming_a_clip`, *The Files pane* in `editor.md`), and a
-  model moved takes the `from.file` of clips of other models with it. The pane's own name field renames the file alone.
+- **A clip renamed in the Files pane or the Clips pane takes its sayings with it** (`renaming_a_clip`, `renames_the_clip`,
+  *The Files pane* in `editor.md`), and a model moved takes the `from.file` of clips of other models with it. In the Clips pane
+  that happens in one deed with the clip's own renaming, without touching the disk until the scene is saved; an unsaved clip is
+  looked for in the open scene alone.
 - **A drag is worked out from the clip as the press found it** (`changes_the_clip_by_hand`), so keys dragged over stay.
 - **Moments are whole thousandths** (`thousandths`), so a key is found again after undo.
 - **Cutting or speeding keeps keys and marks at the same moment of the source** (`takes_otherwise`).

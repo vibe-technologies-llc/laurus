@@ -14,7 +14,7 @@ use laurus_color::ImageDescription;
 use laurus_git::{Id as CommitId, Lock, Side, Tracks};
 use laurus_render::View;
 use laurus_runtime::{
-    CodeDrafts, Folders, Opened, PrefabFiles, Sample, SceneAtHand, SharedValues, SoundGroups,
+    CodeDrafts, Folders, Opened, PrefabFiles, Said, Sample, SceneAtHand, SharedValues, SoundGroups,
     Stage, Template, Volumes, Where, drafts_by_nodes, facing_out, holds_whole, is_made_over_a_game,
     material_among, settings::NetworkChosen, who_names_a_clip,
 };
@@ -749,6 +749,26 @@ impl Bench {
         shelves.moving(name, into, document, &by)
     }
 
+    pub(crate) fn who_names_this_clip(&self, clip_file: &Path, was: &str) -> Result<Vec<Said>> {
+        let Some(document) = &self.document else {
+            return Ok(Vec::new());
+        };
+        let at_hand = SceneAtHand {
+            path: document.path(),
+            written: document.folded()?,
+            laid_out: document.scene(),
+        };
+
+        who_names_a_clip(
+            at_hand,
+            (&self.folders, document.registry()),
+            (clip_file, was),
+        )
+        .map_err(|source| Error::Runtime {
+            source: Box::new(source),
+        })
+    }
+
     pub fn would_rename_a_clip(
         &self,
         name: &str,
@@ -758,20 +778,7 @@ impl Bench {
         let document = self.document.as_ref().ok_or(Refused::NoScene)?;
 
         shelves.renaming_a_clip(name, anew, document, |clip_file, was| {
-            let at_hand = SceneAtHand {
-                path: document.path(),
-                written: document.folded()?,
-                laid_out: document.scene(),
-            };
-
-            who_names_a_clip(
-                at_hand,
-                (&self.folders, document.registry()),
-                (clip_file, was),
-            )
-            .map_err(|source| Error::Runtime {
-                source: Box::new(source),
-            })
+            self.who_names_this_clip(clip_file, was)
         })
     }
 

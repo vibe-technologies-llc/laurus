@@ -177,6 +177,34 @@ fn moved_to(path: &Path, [from, to]: &Moved) -> Option<PathBuf> {
     })
 }
 
+pub fn respell_a_clip(
+    folder: &Path,
+    document: &Document,
+    said: Vec<Said>,
+    [was, anew]: [&str; 2],
+) -> std::result::Result<Vec<Respelled>, Refused> {
+    let folder = absolute(folder);
+    let opened = absolute(document.path());
+
+    let opened = relative(&folder, &opened);
+
+    said.into_iter()
+        .map(|said| {
+            let entity = said
+                .entity
+                .filter(|_| Some(&said.file) == opened.as_ref())
+                .ok_or_else(|| Refused::NamedBy(said.file.clone()))?;
+
+            Ok(Respelled {
+                entity,
+                value: respelled(&said.is, [was, anew]),
+                part: said.part,
+                field: said.field,
+            })
+        })
+        .collect()
+}
+
 fn respelled(held: &str, [was, anew]: [&str; 2]) -> String {
     if held == was {
         return anew.to_owned();
@@ -762,24 +790,8 @@ impl Shelves {
             return Err(Refused::ClipsAreChanged);
         }
 
-        let opened = tidied(&std::path::absolute(document.path()).unwrap_or_default());
-        let opened = relative(&self.project, &opened);
         let said = said(&from, &was).map_err(|_| not_here())?;
-        let mut anew_in_the_scene = Vec::with_capacity(said.len());
-
-        for said in said {
-            let entity = said
-                .entity
-                .filter(|_| Some(&said.file) == opened.as_ref())
-                .ok_or_else(|| Refused::NamedBy(said.file.clone()))?;
-
-            anew_in_the_scene.push(Respelled {
-                entity,
-                value: respelled(&said.is, [&was, anew]),
-                part: said.part,
-                field: said.field,
-            });
-        }
+        let respelled = respell_a_clip(&self.project, document, said, [&was, anew])?;
 
         Ok(Moving {
             moved: [from, to],
@@ -789,7 +801,7 @@ impl Shelves {
             stories: Vec::new(),
             casts: Vec::new(),
             called: Vec::new(),
-            respelled: anew_in_the_scene,
+            respelled,
             clips: Vec::new(),
             texts: Vec::new(),
         })
