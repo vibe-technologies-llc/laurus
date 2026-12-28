@@ -3,7 +3,7 @@ use std::fs;
 use egui::{DragAndDrop, Pos2, vec2};
 use glam::Vec3;
 use laurus_platform::{Button, Event, Key, Modifiers, Position, Press, Size};
-use laurus_runtime::{Pointed, as_png};
+use laurus_runtime::{MaterialDrafts, Opened, Pointed, Roots, as_png, material_among};
 use laurus_scene::{Kind as Field, MaterialFile, Model, Value};
 
 use super::{Driven, button, id, moved};
@@ -591,4 +591,64 @@ fn what_is_chosen_wears_a_material_from_its_menu() {
     driven.chooses_from_the_menu_of("oak.toml", IS_WORN_BY_THE_CHOSEN);
 
     assert_eq!(driven.wears("chair"), OAK);
+}
+
+#[test]
+fn a_material_let_go_with_its_pictures_reads_in_the_scene_with_none_missing() {
+    let Some(mut driven) = Driven::in_a_project("material-whole") else {
+        return;
+    };
+
+    let steel = driven.elsewhere(
+        "steel.toml",
+        b"laurus = \"material\"\nversion = 1\n\ncolour_picture = \"bumps.png\"\n",
+    );
+    let at = driven.editor.panels.viewport.shown_in.center();
+
+    driven.elsewhere("bumps.png", &a_picture());
+    driven.found = Some(None);
+    driven.frame(&[Event::FilesDropped {
+        at: Position {
+            x: f64::from(at.x),
+            y: f64::from(at.y),
+        },
+        files: vec![steel],
+    }]);
+    driven.until("it is here", |driven| {
+        driven.was_told("materials/steel.toml is in the project now")
+    });
+
+    let game = driven.folder.join("game");
+    let scene = game.join("scenes/scene.toml");
+    let opened = Opened::around(&scene).expect("a project");
+
+    let roots = Roots::of(&scene, Some(&opened), &driven.folder.join("sources"));
+
+    let read = material_among("materials/steel.toml", &MaterialDrafts::default(), |file| {
+        roots.found(file)
+    })
+    .expect("it reads");
+
+    assert_eq!(read.material.colour_picture, "pictures/bumps.png");
+    assert!(roots.found(&read.material.colour_picture).is_ok());
+    assert!(!driven.was_told("did not come with it"));
+}
+
+#[test]
+fn what_did_not_come_with_a_material_is_told_by_name_in_one_message() {
+    let Some(mut driven) = Driven::in_a_project("material-lacking") else {
+        return;
+    };
+
+    let steel = driven.elsewhere(
+        "steel.toml",
+        b"laurus = \"material\"\nversion = 1\n\n\
+          colour_picture = \"gone.png\"\ncode = \"moss.slang\"\n",
+    );
+
+    driven.editor.bench.brings_into_a_folder(vec![steel], None);
+    driven.until("a word", |driven| {
+        driven
+            .was_told("materials/steel.toml names what did not come with it: gone.png, moss.slang")
+    });
 }

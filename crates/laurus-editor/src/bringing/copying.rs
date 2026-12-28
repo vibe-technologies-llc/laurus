@@ -1,3 +1,5 @@
+mod gathering;
+
 use std::{
     collections::BTreeSet,
     fs::{self, File, Metadata},
@@ -13,6 +15,7 @@ use laurus_asset::{files, links_of, write_through};
 use laurus_runtime::Opened;
 use parking_lot::Mutex;
 
+use self::gathering::Gathering;
 use super::name_of;
 use crate::{
     dragging::Refused,
@@ -91,6 +94,7 @@ pub struct Roots {
 pub struct Brought {
     pub found: Found,
     pub is_copied: bool,
+    pub lacking: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,8 +112,14 @@ pub struct Hands {
 
 pub struct Missing(Vec<PathBuf>);
 
+#[derive(Clone)]
+enum Held {
+    At(PathBuf),
+    Written(Vec<u8>),
+}
+
 struct Part {
-    from: PathBuf,
+    from: Held,
     to: PathBuf,
 }
 
@@ -148,6 +158,26 @@ impl Hands {
         Ok(())
     }
 
+    fn counts(&self, written: u64) {
+        if let Some(copying) = &mut *self.copying.lock() {
+            copying.copied += written;
+        }
+    }
+
+    fn puts(&self, held: &Held, into: &mut File) -> io::Result<()> {
+        match held {
+            Held::At(from) => self.copy(from, into),
+
+            Held::Written(bytes) => {
+                self.are_wanted()?;
+                into.write_all(bytes)?;
+                self.counts(bytes.len() as u64);
+
+                Ok(())
+            }
+        }
+    }
+
     fn copy(&self, from: &Path, into: &mut File) -> io::Result<()> {
         let mut from = File::open(from)?;
         let mut bytes = vec![0; BYTES_AT_A_TIME];
@@ -162,10 +192,7 @@ impl Hands {
             };
 
             into.write_all(&bytes[..read])?;
-
-            if let Some(copying) = &mut *self.copying.lock() {
-                copying.copied += read as u64;
-            }
+            self.counts(read as u64);
         }
     }
 
@@ -199,13 +226,31 @@ impl Hands {
         Ok(true)
     }
 
+    fn holds(&self, held: &Held, file: &Path) -> io::Result<bool> {
+        match held {
+            Held::At(from) if file.is_file() => self.are_alike(from, file),
+
+            Held::At(from) => Ok(fs::metadata(from)?.len() == files::bytes_of(file)?
+                && fs::read(from)? == files::read(file)?),
+
+            Held::Written(bytes) => {
+                Ok(bytes.len() as u64 == files::bytes_of(file)? && *bytes == files::read(file)?)
+            }
+        }
+    }
+
+    fn are_the_same(&self, one: &Held, other: &Held) -> io::Result<bool> {
+        match (one, other) {
+            (Held::Written(one), Held::Written(other)) => Ok(one == other),
+            (held, Held::At(file)) | (Held::At(file), held) => self.holds(held, file),
+        }
+    }
+
     fn what_stands_at(&self, part: &Part) -> Stands {
         match fs::symlink_metadata(&part.to) {
             Err(error) if error.kind() == ErrorKind::NotFound => Stands::Free,
 
-            Ok(there)
-                if there.is_file() && self.are_alike(&part.from, &part.to).unwrap_or(false) =>
-            {
+            Ok(there) if there.is_file() && self.holds(&part.from, &part.to).unwrap_or(false) => {
                 Stands::TheSame
             }
 
@@ -227,7 +272,7 @@ impl Roots {
         .find(|name| self.finds(name, file))
     }
 
-    fn finds(&self, name: &str, file: &Path) -> bool {
+    fn found(&self, name: &str) -> Option<PathBuf> {
         [
             Some(&self.beside),
             self.project.as_ref(),
@@ -237,8 +282,12 @@ impl Roots {
         .flatten()
         .map(|root| root.join(name))
         .find(|path| files::is_file(path))
-        .and_then(|path| path.canonicalize().ok())
-        .is_some_and(|path| path == file)
+    }
+
+    fn finds(&self, name: &str, file: &Path) -> bool {
+        self.found(name)
+            .and_then(|path| path.canonicalize().ok())
+            .is_some_and(|path| path == file)
     }
 
     fn hides(&self, name: &str, project: &Path) -> bool {
@@ -354,7 +403,7 @@ fn parts_of(
         let extension = text(file.extension())?;
 
         return Ok(vec![Part {
-            from: file.to_owned(),
+            from: Held::At(file.to_owned()),
             to: folder.join(format!("{stem}.{extension}")),
         }]);
     }
@@ -362,14 +411,14 @@ fn parts_of(
     let from = file.parent().unwrap_or(Path::new("/"));
     let into = folder.join(stem);
     let itself = Part {
-        from: file.to_owned(),
+        from: Held::At(file.to_owned()),
         to: into.join(name),
     };
 
     Ok(linked
         .iter()
         .map(|link| Part {
-            from: from.join(link),
+            from: Held::At(from.join(link)),
             to: into.join(link),
         })
         .chain([itself])
@@ -412,7 +461,10 @@ fn copied(parts: &[Part], hands: &Hands) -> Result<(), NotTaken> {
         .collect();
     let bytes = missing
         .iter()
-        .filter_map(|part| Some(fs::metadata(&part.from).ok()?.len()))
+        .filter_map(|part| match &part.from {
+            Held::At(from) => Some(fs::metadata(from).ok()?.len()),
+            Held::Written(bytes) => Some(bytes.len() as u64),
+        })
         .sum();
 
     *hands.copying.lock() = missing.last().map(|part| Copying {
@@ -426,7 +478,7 @@ fn copied(parts: &[Part], hands: &Hands) -> Result<(), NotTaken> {
     for (turn, part) in missing.iter().enumerate() {
         made.extend(part.to.parent().map(Missing::down_to));
 
-        let written = write_through(&part.to, |into| hands.copy(&part.from, into));
+        let written = write_through(&part.to, |into| hands.puts(&part.from, into));
 
         if let Err(source) = written {
             taken_away(&missing[..=turn], &made);
@@ -457,6 +509,7 @@ pub fn brought(
         return Ok(Brought {
             found: Found { kind, file },
             is_copied: false,
+            lacking: Vec::new(),
         });
     }
 
@@ -474,38 +527,18 @@ pub fn brought(
     }
 
     let folder = project.join(into.unwrap_or(folder_of(kind)));
-    let linked = match kind {
-        Kind::Model => linked_by(file)?,
-        _ => BTreeSet::new(),
-    };
+    let mut gathering = Gathering::for_the_one(file, roots, project, hands);
 
-    for turn in 1..=MOST_TURNS {
-        hands.are_wanted().map_err(unseen)?;
+    let name = gathering.takes(file, kind, &folder)?;
+    let (parts, lacking) = gathering.gathered();
 
-        let parts = parts_of(file, &linked, &folder, turn)?;
-        let name = parts
-            .last()
-            .and_then(|itself| relative(project, &itself.to))
-            .ok_or(NotTaken::IsNotNamedInText)?;
+    copied(&parts, hands)?;
 
-        let stand: Vec<Stands> = parts
-            .iter()
-            .map(|part| hands.what_stands_at(part))
-            .collect();
-
-        if stand.contains(&Stands::Another) || roots.hides(&name, project) {
-            continue;
-        }
-
-        copied(&parts, hands)?;
-
-        return Ok(Brought {
-            found: Found { kind, file: name },
-            is_copied: stand.last() == Some(&Stands::Free),
-        });
-    }
-
-    Err(NotTaken::NoNameIsLeft { folder })
+    Ok(Brought {
+        found: Found { kind, file: name },
+        is_copied: !parts.is_empty(),
+        lacking,
+    })
 }
 
 #[cfg(test)]

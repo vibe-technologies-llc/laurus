@@ -283,7 +283,7 @@ pub use processor::{Level, Processors, refused_by_the_processor};
 #[cfg(target_os = "linux")]
 pub use project_tables::{TableFault, table_at};
 
-pub use crate::blocks::shaped_as as block_shaped_as;
+pub use crate::blocks::{grid::is_shipped_with_laurus, shaped_as as block_shaped_as};
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
@@ -333,7 +333,7 @@ pub use crate::{
     lines_shown::{LineAt, LineShown},
     lips::is_a_voice,
     making::{block_into, hills_into, plain_into, plant_into},
-    materials::{MaterialDrafts, material_among, pictures_of_a_material},
+    materials::{MOST_BYTES_OF_A_MATERIAL, MaterialDrafts, material_among, pictures_of_a_material},
     minds::{By, Intent, Mind, Minded, Sense, Senses, States, Taken, Turn},
     models::{
         Named,

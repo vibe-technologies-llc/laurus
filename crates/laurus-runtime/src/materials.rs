@@ -38,7 +38,7 @@ use crate::{
 
 const BRINGS_A_MATERIAL: &str = "laurus-material";
 const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
-const MOST_BYTES_OF_A_MATERIAL: u64 = 1 << 20;
+pub const MOST_BYTES_OF_A_MATERIAL: u64 = 1 << 20;
 const STEPS_A_CUT_IS_COOKED_IN: f32 = 8.0;
 const WAYS_A_PICTURE_IS_USED: usize = 11;
 const SLOT_OF_THE_COLOUR: usize = 0;

@@ -2174,14 +2174,30 @@ impl Bench {
 
     pub fn takes_in_what_came(&mut self, is_still_learned: impl Fn(Ticket) -> bool) {
         for brought in self.bringing.hears_what_came() {
-            if let Some(Brought {
+            let Some(Brought {
                 found,
-                is_copied: true,
+                is_copied,
+                lacking,
             }) = self.tried(brought)
-            {
+            else {
+                continue;
+            };
+
+            if is_copied {
                 self.files.look_again();
                 self.messages
                     .say(Level::INFO, format!("{} is in the project now", found.file));
+            }
+
+            if !lacking.is_empty() {
+                self.messages.say(
+                    Level::WARN,
+                    format!(
+                        "{} names what did not come with it: {}",
+                        found.file,
+                        lacking.join(", ")
+                    ),
+                );
             }
         }
 

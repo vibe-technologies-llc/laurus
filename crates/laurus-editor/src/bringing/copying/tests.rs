@@ -1,16 +1,22 @@
 use std::{
     ffi::OsStr,
     fs,
-    os::unix::{ffi::OsStrExt as _, fs::symlink, net::UnixListener},
+    os::unix::{
+        ffi::OsStrExt as _,
+        fs::{PermissionsExt as _, symlink},
+        net::UnixListener,
+    },
     path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    thread,
 };
 
 use laurus_asset::{Error as Failed, Plain};
 use laurus_fuzz::Scratch as FuzzScratch;
+use laurus_scene::{MOST_MADE_AFTER, MaterialFile};
 use parking_lot::Mutex;
 
 use super::{Brought, Hands, NotTaken, Roots, brought};
@@ -113,6 +119,7 @@ fn copied(kind: Kind, file: &str) -> Brought {
             file: file.to_owned(),
         },
         is_copied: true,
+        lacking: Vec::new(),
     }
 }
 
@@ -501,4 +508,422 @@ fn a_folder_made_for_a_copy_stays_once_something_is_put_in_it() {
         scratch.holds("game"),
         ["scenes/", "sounds/", "sounds/kept.wav"]
     );
+}
+
+const HEADER: &str = "laurus = \"material\"\nversion = 1\n";
+const A_PROJECT: &str =
+    "laurus = \"project\"\nversion = 1\n\nname = \"Other\"\nopens = \"scene.toml\"\n";
+
+fn material(says: &str) -> Vec<u8> {
+    format!("{HEADER}\n{says}\n").into_bytes()
+}
+
+fn pictured(file: &str) -> Vec<u8> {
+    material(&format!("colour_picture = \"{file}\""))
+}
+
+impl Scratch {
+    fn names_of(&self, file: &str) -> Vec<String> {
+        let text = String::from_utf8(self.read(file)).expect("text");
+
+        MaterialFile::read(&text)
+            .expect("a material")
+            .files()
+            .collect()
+    }
+
+    fn lacks(&self, file: &Path) -> Vec<String> {
+        self.brings(file).expect("taken").lacking
+    }
+}
+
+#[test]
+fn a_material_from_elsewhere_brings_its_pictures_and_is_written_with_their_names_here() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put("elsewhere/steel.toml", &pictured("wood/oak.png"));
+
+    scratch.put("elsewhere/wood/oak.png", b"oak");
+
+    assert_eq!(
+        scratch.brings(&steel).expect("taken"),
+        copied(Kind::Material, "materials/steel.toml")
+    );
+    assert_eq!(scratch.holds("game/pictures"), ["oak.png"]);
+    assert_eq!(scratch.read("game/pictures/oak.png"), b"oak");
+    assert_eq!(
+        scratch.names_of("game/materials/steel.toml"),
+        ["pictures/oak.png"]
+    );
+}
+
+#[test]
+fn a_material_whose_names_need_no_change_is_copied_byte_for_byte() {
+    let scratch = Scratch::new();
+    let text = format!("{HEADER}\ncolour_picture    =    \"pictures/oak.png\"\n\n\n");
+
+    let steel = scratch.put("elsewhere/steel.toml", text.as_bytes());
+
+    scratch.put("elsewhere/pictures/oak.png", b"oak");
+
+    scratch.brings(&steel).expect("taken");
+
+    assert_eq!(scratch.read("game/materials/steel.toml"), text.as_bytes());
+    assert_eq!(scratch.read("game/pictures/oak.png"), b"oak");
+}
+
+#[test]
+fn a_picture_whose_bytes_are_there_already_is_used_and_not_copied_again() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put("elsewhere/steel.toml", &pictured("wood/oak.png"));
+    let iron = scratch.put("elsewhere/iron.toml", &pictured("wood/elm.png"));
+
+    scratch.put("elsewhere/wood/oak.png", b"oak");
+    scratch.put("elsewhere/wood/elm.png", b"elm");
+    scratch.put("game/pictures/oak.png", b"oak");
+    scratch.put("game/wood/elm.png", b"elm");
+
+    scratch.brings(&steel).expect("taken");
+    scratch.brings(&iron).expect("taken");
+
+    assert_eq!(scratch.holds("game/pictures"), ["oak.png"]);
+    assert_eq!(
+        scratch.names_of("game/materials/steel.toml"),
+        ["pictures/oak.png"]
+    );
+    assert_eq!(
+        scratch.read("game/materials/iron.toml"),
+        pictured("wood/elm.png")
+    );
+}
+
+#[test]
+fn a_name_another_picture_has_is_never_written_over_and_a_turn_is_taken() {
+    let scratch = Scratch::new();
+
+    let two = scratch.put(
+        "elsewhere/two.toml",
+        &material("colour_picture = \"red/oak.png\"\nfinish_picture = \"blue/oak.png\""),
+    );
+
+    scratch.put("elsewhere/red/oak.png", b"red");
+    scratch.put("elsewhere/blue/oak.png", b"blue");
+    scratch.put("game/pictures/oak.png", b"ours");
+
+    scratch.brings(&two).expect("taken");
+
+    assert_eq!(scratch.read("game/pictures/oak.png"), b"ours");
+    assert_eq!(scratch.read("game/pictures/oak-2.png"), b"blue");
+    assert_eq!(scratch.read("game/pictures/oak-3.png"), b"red");
+    assert_eq!(
+        scratch.names_of("game/materials/two.toml"),
+        ["pictures/oak-3.png", "pictures/oak-2.png"]
+    );
+}
+
+#[test]
+fn the_project_a_material_lies_in_is_looked_in_first_and_nothing_above_it() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put(
+        "elsewhere/theirs/materials/steel.toml",
+        &material("colour_picture = \"wood/oak.png\"\nfinish_picture = \"above.png\""),
+    );
+
+    scratch.put("elsewhere/theirs/project.toml", A_PROJECT.as_bytes());
+    scratch.put("elsewhere/theirs/wood/oak.png", b"of the project");
+    scratch.put("elsewhere/theirs/materials/wood/oak.png", b"beside");
+    scratch.put("elsewhere/above.png", b"above");
+
+    assert_eq!(scratch.lacks(&steel), ["above.png"]);
+    assert_eq!(scratch.holds("game/pictures"), ["oak.png"]);
+    assert_eq!(scratch.read("game/pictures/oak.png"), b"of the project");
+}
+
+#[test]
+fn without_a_project_four_folders_up_are_looked_in_and_not_a_fifth() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put(
+        "elsewhere/a/b/c/d/e/steel.toml",
+        &material("colour_picture = \"fourth.png\"\nfinish_picture = \"fifth.png\""),
+    );
+
+    scratch.put("elsewhere/a/fourth.png", b"fourth");
+    scratch.put("elsewhere/fifth.png", b"fifth");
+
+    assert_eq!(scratch.lacks(&steel), ["fifth.png"]);
+    assert_eq!(scratch.holds("game/pictures"), ["fourth.png"]);
+}
+
+#[test]
+fn the_materials_it_is_made_after_come_too_each_with_what_it_names() {
+    let scratch = Scratch::new();
+
+    let mine = scratch.put(
+        "elsewhere/mine.toml",
+        &material("after = \"base/oak.toml\""),
+    );
+
+    scratch.put(
+        "elsewhere/base/oak.toml",
+        &material("after = \"root.toml\"\ncolour_picture = \"oak.png\""),
+    );
+    scratch.put("elsewhere/base/root.toml", &pictured("root.png"));
+    scratch.put("elsewhere/base/oak.png", b"oak");
+    scratch.put("elsewhere/base/root.png", b"root");
+
+    assert_eq!(scratch.lacks(&mine), Vec::<String>::new());
+    assert_eq!(
+        scratch.holds("game/materials"),
+        ["mine.toml", "oak.toml", "root.toml"]
+    );
+    assert_eq!(scratch.holds("game/pictures"), ["oak.png", "root.png"]);
+    assert_eq!(
+        scratch.names_of("game/materials/mine.toml"),
+        ["materials/oak.toml"]
+    );
+    assert_eq!(
+        scratch.names_of("game/materials/oak.toml"),
+        ["materials/root.toml", "pictures/oak.png"]
+    );
+    assert_eq!(
+        scratch.names_of("game/materials/root.toml"),
+        ["pictures/root.png"]
+    );
+}
+
+#[test]
+fn a_ring_of_materials_brings_each_once() {
+    let scratch = Scratch::new();
+
+    let one = scratch.put("elsewhere/one.toml", &material("after = \"two.toml\""));
+
+    scratch.put("elsewhere/two.toml", &material("after = \"one.toml\""));
+
+    assert_eq!(scratch.lacks(&one), Vec::<String>::new());
+    assert_eq!(scratch.holds("game/materials"), ["one.toml", "two.toml"]);
+}
+
+#[test]
+fn a_chain_is_followed_no_deeper_than_a_material_can_be_made_after() {
+    let scratch = Scratch::new();
+    let link = |number: usize| material(&format!("after = \"{}.toml\"", number + 1));
+
+    let first = scratch.put("elsewhere/0.toml", &link(0));
+
+    for number in 1..=MOST_MADE_AFTER + 1 {
+        scratch.put(&format!("elsewhere/{number}.toml"), &link(number));
+    }
+
+    let lacking = scratch.lacks(&first);
+
+    assert_eq!(lacking, [format!("{}.toml", MOST_MADE_AFTER + 1)]);
+    assert_eq!(scratch.holds("game/materials").len(), MOST_MADE_AFTER + 1);
+}
+
+#[test]
+fn a_link_that_leads_out_of_the_folder_looked_from_is_not_taken() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put(
+        "elsewhere/a/b/c/d/e/steel.toml",
+        &material("colour_picture = \"out.png\"\nfinish_picture = \"in.png\""),
+    );
+
+    let secret = scratch.put("secret.png", b"secret");
+    let held = scratch.put("elsewhere/a/b/c/d/e/held/real.png", b"within");
+
+    symlink(&secret, scratch.folder.join("elsewhere/a/b/c/d/e/out.png")).expect("a link");
+    symlink(&held, scratch.folder.join("elsewhere/a/b/c/d/e/in.png")).expect("a link");
+
+    assert_eq!(scratch.lacks(&steel), ["out.png"]);
+    assert_eq!(scratch.holds("game/pictures"), ["real.png"]);
+}
+
+#[test]
+fn nothing_is_looked_for_by_an_absolute_name_or_by_one_that_goes_up() {
+    let scratch = Scratch::new();
+
+    let secret = scratch.put("elsewhere/secret.png", b"secret");
+    let steel = scratch.put(
+        "elsewhere/a/steel.toml",
+        &material(&format!(
+            "colour_picture = \"{}\"\nfinish_picture = \"../secret.png\"\n\
+             relief_picture = \"../a/own.png\"",
+            secret.display()
+        )),
+    );
+
+    scratch.put("elsewhere/a/own.png", b"own");
+
+    assert_eq!(
+        scratch.lacks(&steel),
+        [
+            "../a/own.png".to_owned(),
+            "../secret.png".to_owned(),
+            secret.display().to_string(),
+        ]
+    );
+    assert_eq!(
+        scratch.holds("game"),
+        ["materials/", "materials/steel.toml", "scenes/"]
+    );
+}
+
+#[test]
+fn what_is_not_found_is_said_and_the_material_comes_all_the_same() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put(
+        "elsewhere/steel.toml",
+        &material(
+            "after = \"gone.toml\"\ncolour_picture = \"gone.png\"\nfinish_picture = \"ours.png\"\n\
+             relief_picture = \"/shipped with laurus/grid/grid.png\"",
+        ),
+    );
+
+    scratch.put("game/ours.png", b"ours");
+
+    assert_eq!(scratch.lacks(&steel), ["gone.png", "gone.toml"]);
+    assert!(scratch.folder.join("game/materials/steel.toml").is_file());
+}
+
+#[test]
+fn code_is_left_behind_and_said_while_the_pictures_come() {
+    let scratch = Scratch::new();
+
+    let mine = scratch.put(
+        "elsewhere/mine.toml",
+        &material("after = \"moss.toml\"\ncolour_picture = \"oak.png\""),
+    );
+
+    scratch.put(
+        "elsewhere/moss.toml",
+        &material("code = \"looks/moss.slang\""),
+    );
+    scratch.put("elsewhere/looks/moss.slang", b"code");
+    scratch.put("elsewhere/oak.png", b"oak");
+
+    assert_eq!(scratch.lacks(&mine), ["looks/moss.slang"]);
+    assert_eq!(scratch.holds("game/pictures"), ["oak.png"]);
+    assert!(!scratch.folder.join("game/looks").exists());
+    assert!(!scratch.folder.join("game/shaders").exists());
+
+    scratch.put("game/looks/moss.slang", b"ours");
+
+    assert_eq!(scratch.lacks(&mine), Vec::<String>::new());
+}
+
+#[test]
+fn a_font_a_value_and_the_picture_of_a_node_come_by_their_kinds() {
+    let scratch = Scratch::new();
+
+    let mine = scratch.put(
+        "elsewhere/mine.toml",
+        &material(
+            "[values]\nletters = \"a.ttf\"\n\n[nodes.end]\nis = \"end\"\nsurface = \"look\"\n\n\
+             [nodes.look]\nis = \"surface\"\ncolour = \"wood\"\n\n\
+             [nodes.wood]\nis = \"picture\"\nfile = \"wood.png\"",
+        ),
+    );
+
+    scratch.put("elsewhere/a.ttf", b"a font");
+    scratch.put("elsewhere/wood.png", b"wood");
+
+    assert_eq!(scratch.lacks(&mine), Vec::<String>::new());
+    assert_eq!(scratch.holds("game/fonts"), ["a.ttf"]);
+    assert_eq!(scratch.holds("game/pictures"), ["wood.png"]);
+    assert_eq!(
+        scratch.names_of("game/materials/mine.toml"),
+        ["fonts/a.ttf", "pictures/wood.png"]
+    );
+}
+
+#[test]
+fn a_failure_half_way_takes_away_all_that_was_written() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put("elsewhere/steel.toml", &pictured("oak.png"));
+    let materials = scratch.folder.join("game/materials");
+
+    scratch.put("elsewhere/oak.png", b"oak");
+    fs::create_dir(&materials).expect("a folder");
+    fs::set_permissions(&materials, fs::Permissions::from_mode(0o500)).expect("no writing");
+
+    let why = scratch.brings(&steel).expect_err("it cannot be written");
+
+    fs::set_permissions(&materials, fs::Permissions::from_mode(0o700)).expect("writing");
+
+    assert!(matches!(why, NotTaken::Copying { .. }), "{why:?}");
+    assert_eq!(scratch.holds("game"), ["materials/", "scenes/"]);
+}
+
+#[test]
+fn a_bringing_given_up_half_way_takes_away_all_that_was_written() {
+    let scratch = Scratch::new();
+
+    let steel = scratch.put(
+        "elsewhere/steel.toml",
+        &material("colour_picture = \"small.png\"\nfinish_picture = \"large.png\""),
+    );
+    let large = fs::File::create(scratch.folder.join("elsewhere/large.png")).expect("a file");
+
+    scratch.put("elsewhere/small.png", b"small");
+    large.set_len(256 << 20).expect("room");
+
+    let hands = hands();
+    let why = thread::scope(|scope| {
+        let brought = scope.spawn(|| brought(&steel, &scratch.roots(), None, &hands));
+
+        while !brought.is_finished() {
+            let is_within_the_large_one = hands
+                .copying
+                .lock()
+                .as_ref()
+                .is_some_and(|copying| copying.copied > 5);
+
+            if is_within_the_large_one {
+                hands.give_up.store(true, Ordering::Relaxed);
+            }
+        }
+
+        brought.join().expect("a thread").expect_err("given up")
+    });
+    let copying = hands.copying.lock().clone().expect("it was told");
+
+    assert!(matches!(why, NotTaken::Copying { .. }), "{why:?}");
+    assert!(copying.copied < copying.of);
+    assert_eq!(scratch.holds("game"), ["scenes/"]);
+}
+
+#[test]
+fn the_bytes_counted_are_those_of_every_file_of_the_bringing() {
+    let scratch = Scratch::new();
+    let mine = scratch.put(
+        "elsewhere/mine.toml",
+        &material("after = \"oak.toml\"\ncolour_picture = \"oak.png\""),
+    );
+
+    scratch.put("elsewhere/oak.toml", &pictured("elm.png"));
+    scratch.put("elsewhere/oak.png", b"oak");
+    scratch.put("elsewhere/elm.png", b"an elm");
+
+    let hands = hands();
+
+    brought(&mine, &scratch.roots(), None, &hands).expect("taken");
+
+    let written: u64 = [
+        "materials/mine.toml",
+        "materials/oak.toml",
+        "pictures/oak.png",
+        "pictures/elm.png",
+    ]
+    .iter()
+    .map(|file| scratch.read(&format!("game/{file}")).len() as u64)
+    .sum();
+    let copying = hands.copying.lock().clone().expect("it was told");
+
+    assert_eq!([copying.copied, copying.of], [written; 2]);
 }

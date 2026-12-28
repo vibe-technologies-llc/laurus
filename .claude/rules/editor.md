@@ -508,6 +508,17 @@ Taken by view, tree, Files pane and file fields (`bringing.rs`).
 - A file the scene can already name stays; others are copied by kind (`models/`, `sounds/`, etc.): same bytes reused, other bytes
   numbered, never overwritten.
 - A model with linked files gets its own folder; a link leading outside, by symlink too, refuses it.
+- **A material brings what it names** (`Gathering`): pictures, fonts and the like, and the materials it is made after with
+  theirs, `MOST_MADE_AFTER` deep and a ring taken once, each to the folder of its kind.
+  - A name is looked for in the project the dropped one lies in (`Opened::around`), then in the folder of the material that
+    says it and those above, up to that project's folder, or with no project `MOST_FOLDERS_UP_WITHOUT_A_PROJECT` above the
+    dropped one. Only a plain file that lies, links followed, within the folder looked from is taken, and no absolute name or
+    one with `..` is looked for.
+  - A name this project already finds with the same bytes stays. Any other is written into the material as it is called here
+    (`MaterialFile::renamed`); a material whose names do not change is copied byte for byte.
+  - Code, scenes and clips are left behind. What did not come and is not found here is said by name in one message, and the
+    material comes all the same.
+  - Every file is chosen before any is written, so it is one bringing, the dropped document last.
 - `NotTaken`: folders, symlinks, unknown kinds, foreign scenes, new files without a project or in exports.
 - One thread (`Bringer`) copies via `write_through`, document last. Failure or abandonment removes what it wrote and only empty
   folders it made (`Missing`).

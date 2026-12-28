@@ -41,6 +41,10 @@ pub fn found(file: &str) -> Option<PathBuf> {
     (file == picture()).then(|| KEPT_AT.clone())
 }
 
+pub fn is_shipped_with_laurus(file: &str) -> bool {
+    file == GRID || file == picture()
+}
+
 fn picture() -> String {
     format!("{SHIPPED_AT}/{PICTURE}")
 }

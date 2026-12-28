@@ -75,8 +75,8 @@ in it (`asset.md`).
   outside the project is said.
 - **Dropped on the view it is worn by the slot under the pointer, Shift by all** (`Viewport::would_dress`, `Pointed`); a tree
   row wears all. *Wear a material* and *Put it on what is selected* cover selections and keys (`editor-aloud.md`).
-- A dropped outside material or picture is copied in; a material comes alone and names what is missing. Fetched ones get a file
-  (`fetch.md`).
+- A dropped outside material or picture is copied in, a material with what it names (*Files from another program* in
+  `editor.md`). Fetched ones get a file (`fetch.md`).
 
 ## How it is brought in and followed
 
