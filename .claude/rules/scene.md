@@ -370,7 +370,7 @@ Personal bindings, saves, file watching, rendering, sound output, mesh and terra
 - Oversize only when certain: identical files of 64 KiB and more, a sound recorded faster than played, a spot-only picture
   wider than thrown.
 - Material pictures out of real bounds are only remarked on (`DarkerThanReal`, `BrighterThanReal`, `HalfAMetal`, sampled up to
-  256 by 256): a non-metal, non-glowing, non-coded material's colour picture where over half of its texels with alpha above half
+  256 by 256): the colour picture of a non-glowing, non-coded material of `metal` 0 where over half of its texels with alpha above half
   have linear BT.709 luminance times colour factor under 0.01 or over 0.92 (only when it holds for every material naming it),
   and a finish picture where over a quarter of its texels have blue times `metal` in 0.25 to 0.75.
 - **`brought.toml` is read as a file of ours, never unused** (`uses/brought.rs`). Broken: one that does not read, an unknown key, a

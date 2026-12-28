@@ -577,8 +577,9 @@ fn material_pictures_darker_or_brighter_than_real_or_half_metal_are_remarked_on(
     );
     scratch.write(
         "project/dark.toml",
-        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"too_dark.png\"\n",
+        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"too_dark.png\"\nfinish_picture = \"rough.png\"\n",
     );
+    scratch.write("project/rough.png", &png_of(2, 1, &[mid; 2]));
     scratch.write(
         "project/bright.toml",
         b"laurus = \"material\"\nversion = 1\ncolour_picture = \"too_bright.png\"\n",
@@ -666,7 +667,7 @@ fn material_pictures_that_are_in_range_or_not_plain_surfaces_are_not_remarked_on
     );
     scratch.write(
         "project/finished.toml",
-        b"laurus = \"material\"\nversion = 1\ncolour_picture = \"dark_finished.png\"\nfinish_picture = \"few_half.png\"\n",
+        b"laurus = \"material\"\nversion = 1\nmetal = 1.0\ncolour_picture = \"dark_finished.png\"\nfinish_picture = \"few_half.png\"\n",
     );
     scratch.write(
         "project/dimmed.toml",

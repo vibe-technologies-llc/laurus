@@ -83,7 +83,7 @@ fn resolved_material(looking: &Looking<'_>, reads: &Reads, file: &str) -> Option
 fn is_plain_dielectric(material: &Material, is_coded: bool) -> bool {
     let glows = material.nits > 0.0 && material.glow.iter().any(|&channel| channel > 0.0);
 
-    !is_coded && material.metal == 0.0 && material.finish_picture.is_empty() && !glows
+    !is_coded && material.metal == 0.0 && !glows
 }
 
 fn sampled(picture: &Picture) -> impl Iterator<Item = [u8; 4]> + '_ {
