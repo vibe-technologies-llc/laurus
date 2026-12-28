@@ -715,3 +715,44 @@ fn material_pictures_that_are_in_range_or_not_plain_surfaces_are_not_remarked_on
 
     assert!(remarks.is_empty(), "{remarks:#?}");
 }
+
+#[test]
+fn a_colour_meant_by_a_tilemap_water_river_fog_or_murk_that_names_nothing_is_found() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let sources = scratch.path("sources");
+
+    fs::create_dir_all(&project).expect("a folder");
+
+    scratch.write(
+        "project/project.toml",
+        b"laurus = \"project\"\nversion = 2\nname = \"Mill\"\nopens = \"mill.toml\"\n",
+    );
+    scratch.write(
+        "project/mill.toml",
+        br#"laurus = "scene"
+version = 1
+[fog]
+means = "fogged"
+[entities.tiles]
+tilemap = { means = "tiled" }
+[entities.pool]
+water = { means = "watered" }
+[entities.brook]
+river = { means = "flowing" }
+[entities.mist]
+murk = { means = "misted" }
+"#,
+    );
+
+    let found: Vec<String> = Uses::of(&project, &folders_with(&sources))
+        .expect("what uses what")
+        .found
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    for name in ["fogged", "tiled", "watered", "flowing", "misted"] {
+        assert!(found.iter().any(|found| found.contains(name)), "{found:?}");
+    }
+}

@@ -21,6 +21,7 @@ use crate::{
     cutscenes::points_of,
     error::{Error, Result},
     hidden::OutOfSight,
+    meanings::as_meant,
     water::{Filled, dressed},
 };
 
@@ -254,7 +255,44 @@ fn made(
     Ok(Made { stretches, parcel })
 }
 
+pub fn rivers_shown(entities: &mut Entities) -> Vec<(Entity, River, bool)> {
+    let mut rivers = entities.query::<(Entity, &River, Has<OutOfSight>)>();
+
+    rivers
+        .iter(entities)
+        .map(|(entity, river, is_unseen)| {
+            let river = as_meant(entities, entity, river).into_owned();
+
+            (entity, river, is_unseen)
+        })
+        .collect()
+}
+
+impl Asked {
+    fn differs_in_colour_alone(&self, other: &Self) -> bool {
+        let coloured_alike = Self {
+            river: River {
+                colour: other.river.colour,
+                means: other.river.means.clone(),
+                ..self.river.clone()
+            },
+            ..self.clone()
+        };
+
+        self != other && coloured_alike == *other
+    }
+}
+
 impl Laid {
+    fn is_coloured_anew(&mut self, asked: &Asked, world: &mut World) {
+        self.asked = asked.clone();
+        self.shown = 0..0;
+
+        if let Some(made) = self.made.take() {
+            world.let_go(made.parcel);
+        }
+    }
+
     const fn asked(asked: Asked) -> Self {
         Self {
             course: None,
@@ -337,10 +375,8 @@ impl Rivers {
     }
 
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World) {
-        let mut rivers = entities.query::<(Entity, &River, Has<OutOfSight>)>();
-
-        let asked: BTreeMap<Entity, Asked> = rivers
-            .iter(entities)
+        let asked: BTreeMap<Entity, Asked> = rivers_shown(entities)
+            .into_iter()
             .map(|(entity, river, is_unseen)| {
                 let points = points_of(entities, entity)
                     .into_iter()
@@ -350,13 +386,21 @@ impl Rivers {
                 (
                     entity,
                     Asked {
-                        river: river.clone(),
+                        river,
                         points,
                         is_unseen,
                     },
                 )
             })
             .collect();
+
+        for (entity, asked) in &asked {
+            if let Some(laid) = self.of.get_mut(entity)
+                && laid.asked.differs_in_colour_alone(asked)
+            {
+                laid.is_coloured_anew(asked, world);
+            }
+        }
 
         let mut changes = false;
 
@@ -440,9 +484,9 @@ impl Rivers {
 mod tests {
     use glam::{DVec2, DVec3, Vec3};
     use laurus_core::river::Course;
-    use laurus_scene::{Standing, Water};
+    use laurus_scene::{River, Standing, Water};
 
-    use super::{DEEPER_THAN_ANY_TROUGH, ribbons_down, shown_of};
+    use super::{Asked, DEEPER_THAN_ANY_TROUGH, ribbons_down, shown_of};
 
     const DOWN: [DVec3; 5] = [
         DVec3::new(1000.0, 30.0, 0.0),
@@ -461,6 +505,34 @@ mod tests {
         DVec3::new(0.0, 6.4, 16.0),
     ];
     const APART_AT_MOST_IN_A_SHARP_BEND: f64 = 0.06;
+
+    #[test]
+    fn a_river_whose_colour_alone_differs_is_not_laid_anew() {
+        let written = Asked {
+            river: River::default(),
+            points: DOWN.to_vec(),
+            is_unseen: false,
+        };
+        let coloured = |river: River| Asked {
+            river,
+            ..written.clone()
+        };
+
+        let tinted = coloured(River {
+            colour: [1.0, 0.0, 0.0],
+            means: "danger".to_owned(),
+            ..River::default()
+        });
+        let widened = coloured(River {
+            wide: 9.0,
+            colour: [1.0, 0.0, 0.0],
+            ..River::default()
+        });
+
+        assert!(written.differs_in_colour_alone(&tinted));
+        assert!(!written.differs_in_colour_alone(&widened));
+        assert!(!written.differs_in_colour_alone(&written));
+    }
 
     #[test]
     fn a_river_is_drawn_as_high_as_what_floats_in_it_feels_it() {

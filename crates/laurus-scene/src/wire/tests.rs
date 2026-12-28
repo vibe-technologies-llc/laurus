@@ -343,7 +343,7 @@ fn a_grid_is_told_by_the_cells_that_changed_and_spelt_by_nobody() {
     tiles.put([499, 399], Some(7));
     tiles.put([3, 3], None);
 
-    for (now, most) in [(tiles, 24), (grown, 24)] {
+    for (now, most) in [(tiles, 25), (grown, 25)] {
         let now = wall(now);
         let changes = [Telling::Changes {
             number: 1,

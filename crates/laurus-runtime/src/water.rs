@@ -24,6 +24,7 @@ use crate::{
     error::{Error, Result},
     game::STEP,
     hidden::OutOfSight,
+    meanings::as_meant,
     stage::LOST_WHERE_NOTHING_IS_MADE_OUT,
 };
 
@@ -146,6 +147,7 @@ pub fn lies_in(basin: &Basin, room: &Room) -> Water {
         wide,
         long,
         colour: basin.colour,
+        means: String::new(),
         clear: basin.clear,
         murky: basin.murky,
         ripples: basin.ripples,
@@ -243,6 +245,19 @@ const fn flat(of: Vec3) -> Vec2 {
     Vec2::new(of.x, of.z)
 }
 
+pub fn waters_shown(entities: &mut Entities) -> Vec<(Entity, Water, Standing)> {
+    let mut waters = entities.query_filtered::<(Entity, &Water, &Standing), Without<OutOfSight>>();
+
+    waters
+        .iter(entities)
+        .map(|(entity, water, standing)| {
+            let water = as_meant(entities, entity, water).into_owned();
+
+            (entity, water, *standing)
+        })
+        .collect()
+}
+
 pub fn sea_in(entities: &mut Entities) -> Option<SeaNow> {
     let shown = entities.resource::<Tide>().shown;
 
@@ -308,17 +323,16 @@ impl Waters {
         self.stirred = stirs_in(entities);
         self.share_of_a_step = entities.resource::<Clock>().share_of_a_step;
 
-        let mut waters =
-            entities.query_filtered::<(Entity, &Water, &Standing), Without<OutOfSight>>();
+        let shown = waters_shown(entities);
         let shores = entities.resource::<Shores>();
 
-        let asked: BTreeMap<Entity, Asked> = waters
-            .iter(entities)
+        let asked: BTreeMap<Entity, Asked> = shown
+            .into_iter()
             .map(|(entity, water, standing)| {
                 (
                     entity,
                     Asked {
-                        water: water.clone(),
+                        water,
                         scale: standing.scale(),
                         shore: Sounded::of(entity, shores),
                         is_of_a_room: false,

@@ -419,6 +419,20 @@ impl Look {
     }
 }
 
+pub fn tilemaps_shown(entities: &mut Entities) -> BTreeMap<Entity, (Tilemap, Standing)> {
+    let mut tilemaps =
+        entities.query_filtered::<(Entity, &Tilemap, &Standing), Without<OutOfSight>>();
+
+    tilemaps
+        .iter(entities)
+        .map(|(entity, tilemap, standing)| {
+            let tilemap = as_meant(entities, entity, tilemap).into_owned();
+
+            (entity, (tilemap, *standing))
+        })
+        .collect()
+}
+
 fn shows_what_is_gone(before: [bool; 3], now: [bool; 3]) -> bool {
     before.iter().zip(now).any(|(had, has)| *had && !has)
 }
@@ -1225,6 +1239,7 @@ impl Tiled {
             tiles: self.asked.tiles.clone(),
             kinds: self.asked.kinds.clone(),
             feels: self.asked.feels.clone(),
+            means: self.asked.means.clone(),
             ..asked.clone()
         } == self.asked;
 
@@ -1602,13 +1617,7 @@ impl Sprites {
     }
 
     fn follows_the_tilemaps(&mut self, entities: &mut Entities, world: &mut World) {
-        let mut tilemaps =
-            entities.query_filtered::<(Entity, &Tilemap, &Standing), Without<OutOfSight>>();
-
-        let asked: BTreeMap<Entity, (Tilemap, Standing)> = tilemaps
-            .iter(entities)
-            .map(|(entity, tilemap, standing)| (entity, (tilemap.clone(), *standing)))
-            .collect();
+        let asked = tilemaps_shown(entities);
 
         for (_, gone) in self
             .tilemaps

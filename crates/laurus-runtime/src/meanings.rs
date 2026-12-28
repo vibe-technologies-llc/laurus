@@ -17,14 +17,23 @@ use laurus_interface::{
     Alternative, Bar, Panel, Picture, Scrolls, Sees, Slider, Style, TakesIn, Tick, Wearer, Words,
     colour_meant,
 };
-use laurus_scene::{Decal, EvenAtRest, FlatShape, Id, Known, Lamp, Part, Sprite};
+use laurus_scene::{
+    Decal, EvenAtRest, FlatShape, Fog, Id, Known, Lamp, Murk, Part, River, Sprite, Tilemap, Water,
+};
 
 use crate::{interface::Pointing, outline::Outline};
 
 pub trait Coloured: Component<Mutability = Mutable> + Clone + Part {
+    const WAITS_TO_BE_MARKED_CHANGED: bool;
+
     fn means(&self) -> &str;
 
     fn is_coloured(&mut self, colour: [f32; 3]);
+}
+
+enum Drawn {
+    WhereMarkedChanged,
+    AsReadEveryFrame,
 }
 
 #[derive(Component)]
@@ -39,6 +48,11 @@ type ChangedParts = Or<(
     Changed<Decal>,
     Changed<Lamp>,
     Changed<Outline>,
+    Changed<Tilemap>,
+    Changed<Water>,
+    Changed<River>,
+    Changed<Fog>,
+    Changed<Murk>,
 )>;
 
 type ChangedStyles = (
@@ -71,8 +85,10 @@ struct Meanings {
 }
 
 macro_rules! coloured {
-    ($part:ty, $colour:ident) => {
+    ($part:ty, $colour:ident, $drawn:expr) => {
         impl Coloured for $part {
+            const WAITS_TO_BE_MARKED_CHANGED: bool = matches!($drawn, Drawn::WhereMarkedChanged);
+
             fn means(&self) -> &str {
                 &self.means
             }
@@ -84,11 +100,16 @@ macro_rules! coloured {
     };
 }
 
-coloured!(Sprite, tint);
-coloured!(FlatShape, colour);
-coloured!(Decal, tint);
-coloured!(Lamp, tint);
-coloured!(Outline, colour);
+coloured!(Sprite, tint, Drawn::WhereMarkedChanged);
+coloured!(FlatShape, colour, Drawn::WhereMarkedChanged);
+coloured!(Decal, tint, Drawn::WhereMarkedChanged);
+coloured!(Lamp, tint, Drawn::WhereMarkedChanged);
+coloured!(Outline, colour, Drawn::WhereMarkedChanged);
+coloured!(Tilemap, tint, Drawn::AsReadEveryFrame);
+coloured!(Water, colour, Drawn::AsReadEveryFrame);
+coloured!(River, colour, Drawn::AsReadEveryFrame);
+coloured!(Fog, colour, Drawn::AsReadEveryFrame);
+coloured!(Murk, colour, Drawn::AsReadEveryFrame);
 
 pub fn as_meant<'a, P: Coloured>(world: &World, entity: Entity, part: &'a P) -> Cow<'a, P> {
     match world.get::<Meant<P>>(entity) {
@@ -166,7 +187,9 @@ impl Meanings {
             }
         }
 
-        if let Some(mut part) = held.get_mut::<P>() {
+        if P::WAITS_TO_BE_MARKED_CHANGED
+            && let Some(mut part) = held.get_mut::<P>()
+        {
             part.set_changed();
         }
     }
@@ -181,6 +204,11 @@ fn every_coloured(world: &mut World) -> Vec<Entity> {
                 With<Decal>,
                 With<Lamp>,
                 With<Outline>,
+                With<Tilemap>,
+                With<Water>,
+                With<River>,
+                With<Fog>,
+                With<Murk>,
             )>,
             EvenAtRest,
         )>()
@@ -227,6 +255,11 @@ pub fn colours_by_meaning(world: &mut World) {
             meanings.colours::<Decal>(world, entity);
             meanings.colours::<Lamp>(world, entity);
             meanings.colours::<Outline>(world, entity);
+            meanings.colours::<Tilemap>(world, entity);
+            meanings.colours::<Water>(world, entity);
+            meanings.colours::<River>(world, entity);
+            meanings.colours::<Fog>(world, entity);
+            meanings.colours::<Murk>(world, entity);
         }
     });
 }

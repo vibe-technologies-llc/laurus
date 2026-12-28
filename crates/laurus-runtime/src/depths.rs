@@ -10,6 +10,7 @@ use laurus_scene::{Clock, River, Standing, Tide, Water};
 
 use crate::{
     hidden::OutOfSight,
+    meanings::as_meant,
     regions::Afar,
     rivers,
     water::{Filled, Sounded, filled, half_of, lies_in, sea_at},
@@ -125,13 +126,15 @@ impl Depths {
             .map(|(entity, water, standing)| {
                 let shore = shores.and_then(|shores| Sounded::of(entity, shores));
 
-                Sheet::of(water, standing, f64::NEG_INFINITY, shore)
+                let water = as_meant(world, entity, water);
+
+                Sheet::of(&water, standing, f64::NEG_INFINITY, shore)
             })
             .collect();
 
         let mut rivers: Vec<(Entity, Filled)> = rivers
             .iter(world)
-            .map(|(entity, river)| (entity, rivers::filled(river)))
+            .map(|(entity, river)| (entity, rivers::filled(&as_meant(world, entity, river))))
             .collect();
 
         rivers.sort_unstable_by_key(|(entity, _)| *entity);

@@ -1,9 +1,33 @@
-use bevy_ecs::{change_detection::Tick, entity::Entity};
+use std::{fmt, sync::Arc};
+
+use bevy_ecs::{change_detection::Tick, entity::Entity, query::With};
+use glam::DVec3;
 use laurus_interface::{Sees, Style, Words};
-use laurus_scene::{Decal, FlatShape, Id, Known, Lamp, Part, Scene, Sprite};
+use laurus_scene::{
+    Decal, FlatShape, Fog, Id, Known, Lamp, Murk, Part, River, Scene, Sprite, Tilemap, Water,
+    Weather, Whole,
+};
+use parking_lot::Mutex;
+use tracing::{
+    Event, Subscriber,
+    field::{Field, Visit},
+};
+use tracing_subscriber::{
+    Layer,
+    layer::{Context, SubscriberExt},
+    registry,
+};
 
 use super::{Coloured, as_meant, colours_by_meaning};
-use crate::{game::Game, interface::Pointing};
+use crate::{
+    depths::Depths,
+    game::{Game, STEP},
+    interface::Pointing,
+    rivers::{self, rivers_shown},
+    sprites::tilemaps_shown,
+    stage::{fog_as_led, murks_into},
+    water::{Filled, dressed, filled, waters_shown},
+};
 
 const WARNS: &str = r#"laurus = "scene"
 version = 1
@@ -43,6 +67,50 @@ decal = { tint = [0.2, 0.2, 0.2], means = "dangre" }
 
 [entities.colourless]
 decal = { tint = [0.2, 0.2, 0.2], means = "nothing" }
+"#;
+
+const OF_THE_WORLD: &str = r#"laurus = "scene"
+version = 1
+
+[fog]
+colour = [0.2, 0.2, 0.2]
+means = "danger"
+visibility = 1000.0
+
+[entities.danger]
+style.otherwise = "danger-otherwise"
+words = { says = "", colour = [1.0, 0.25, 0.0] }
+
+[entities.danger-otherwise]
+style = {}
+words = { says = "", colour = [0.0, 0.25, 1.0] }
+
+[entities.tiles]
+place = {}
+tilemap = { tileset = "slime.png", tint = [0.2, 0.2, 0.2], means = "danger", tiles = "1 1 1" }
+solid.shape = "mesh"
+
+[entities.pool]
+place.at = [40.0, 0.0, 0.0]
+water = { wide = 10.0, long = 10.0, ripples = 0.0, colour = [0.2, 0.2, 0.2], means = "danger" }
+
+[entities.brook]
+place = {}
+river = { wide = 6.0, colour = [0.2, 0.2, 0.2], means = "danger" }
+
+[entities.brook-1]
+parent = "brook"
+place.at = [100.0, 0.0, 0.0]
+point.rank = 0
+
+[entities.brook-2]
+parent = "brook"
+place.at = [120.0, 0.0, 0.0]
+point.rank = 1
+
+[entities.mist]
+place = {}
+murk = { colour = [0.2, 0.2, 0.2], means = "danger" }
 "#;
 
 const AS_MADE: [f32; 3] = [1.0, 0.25, 0.0];
@@ -183,4 +251,228 @@ fn nothing_is_touched_while_nothing_changes() {
     colours_by_meaning(&mut game.world);
 
     assert_eq!(changed_at::<Sprite>(&game, "sprite"), before);
+}
+
+#[derive(Clone, Default)]
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+struct Message(String);
+
+impl Visit for Message {
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
+}
+
+impl<S: Subscriber> Layer<S> for Warnings {
+    fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+        let mut message = Message(String::new());
+
+        event.record(&mut message);
+        self.0.lock().push(message.0);
+    }
+}
+
+impl Warnings {
+    fn times(&self, said: &str) -> usize {
+        self.0
+            .lock()
+            .iter()
+            .filter(|message| message.contains(said))
+            .count()
+    }
+}
+
+struct OfTheWorld {
+    tilemap: [f32; 3],
+    water: [f32; 3],
+    under_water: [f32; 3],
+    river: [f32; 3],
+    under_the_river: [f32; 3],
+    fog: [f32; 3],
+    murk: [f32; 3],
+}
+
+fn played_of_the_world(scene: &str) -> Game {
+    let mut game = Game::default();
+
+    let scene = Scene::read(scene, game.registry()).expect("a scene");
+
+    game.begin(&scene).expect("it begins");
+    game.advance(STEP);
+    colours_by_meaning(&mut game.world);
+    game
+}
+
+fn scene_wide(game: &mut Game) -> Entity {
+    game.world
+        .query_filtered::<Entity, With<Whole>>()
+        .single(&game.world)
+        .expect("the scene's own")
+}
+
+fn fog_shown(game: &mut Game, weather: Option<&Weather>) -> laurus_render::Fog {
+    let whole = scene_wide(game);
+    let fog = game.world.get::<Fog>(whole).expect("fog");
+
+    fog_as_led(&game.world, (whole, fog), weather)
+}
+
+fn of_the_world(game: &mut Game) -> OfTheWorld {
+    let tilemap = tilemaps_shown(&mut game.world)
+        .into_values()
+        .map(|(tilemap, _)| tilemap.tint)
+        .next()
+        .expect("a tilemap");
+    let water = waters_shown(&mut game.world)
+        .into_iter()
+        .map(|(_, water, _)| dressed(&filled(&water)).colour.factor)
+        .next()
+        .expect("water");
+    let river = rivers_shown(&mut game.world)
+        .into_iter()
+        .map(|(_, river, _)| dressed(&rivers::filled(&river)).colour.factor)
+        .next()
+        .expect("a river");
+
+    let depths = Depths::of(&mut game.world);
+    let under = |at| {
+        depths
+            .murk_seen_from(&game.world, at)
+            .expect("under it")
+            .reflects
+            .to_array()
+    };
+    let under_water = under(DVec3::new(40.0, -1.0, 0.0));
+    let under_the_river = under(DVec3::new(110.0, -0.5, 0.0));
+
+    let mut murks = Vec::new();
+
+    murks_into(&mut game.world, &mut murks);
+
+    OfTheWorld {
+        tilemap,
+        water: [water[0], water[1], water[2]],
+        under_water,
+        river: [river[0], river[1], river[2]],
+        under_the_river,
+        fog: fog_shown(game, None).reflects.to_array(),
+        murk: murks[0].reflects.to_array(),
+    }
+}
+
+fn murk_of_water_coloured(colour: [f32; 3]) -> [f32; 3] {
+    Filled {
+        colour,
+        ..filled(&Water::default())
+    }
+    .murk(0.0)
+    .reflects
+    .to_array()
+}
+
+fn all_are_coloured(game: &mut Game, colour: [f32; 3]) {
+    let shown = of_the_world(game);
+
+    assert_eq!(shown.tilemap, colour, "tilemap");
+    assert_eq!(shown.water, colour, "water");
+    assert_eq!(
+        shown.under_water,
+        murk_of_water_coloured(colour),
+        "under water"
+    );
+    assert_eq!(shown.river, colour, "river");
+    assert_eq!(
+        shown.under_the_river,
+        murk_of_water_coloured(colour),
+        "under the river"
+    );
+    assert_eq!(shown.fog, colour, "fog");
+    assert_eq!(shown.murk, colour, "murk");
+}
+
+#[test]
+fn water_fog_and_tiles_take_the_colour_meant_and_follow_one_who_parts_colours() {
+    let mut game = played_of_the_world(OF_THE_WORLD);
+
+    all_are_coloured(&mut game, AS_MADE);
+
+    game.world.resource_mut::<Pointing>().sees = Sees::Otherwise;
+    colours_by_meaning(&mut game.world);
+
+    all_are_coloured(&mut game, PARTED);
+}
+
+#[test]
+fn water_fog_and_tiles_have_the_written_colour_back_as_the_style_goes() {
+    let mut game = played_of_the_world(OF_THE_WORLD);
+
+    let danger = entity(&game, "danger");
+
+    game.world.entity_mut(danger).remove::<Style>();
+    colours_by_meaning(&mut game.world);
+
+    all_are_coloured(&mut game, WRITTEN);
+}
+
+#[test]
+fn water_fog_and_tiles_keep_the_written_colour_where_the_name_is_no_style_and_it_is_logged_once() {
+    let warnings = Warnings::default();
+    let _listens = tracing::subscriber::set_default(registry().with(warnings.clone()));
+
+    let mut game =
+        played_of_the_world(&OF_THE_WORLD.replace(r#"means = "danger""#, r#"means = "dangre""#));
+
+    game.world.resource_mut::<Pointing>().sees = Sees::Otherwise;
+    colours_by_meaning(&mut game.world);
+    colours_by_meaning(&mut game.world);
+
+    all_are_coloured(&mut game, WRITTEN);
+
+    assert_eq!(
+        warnings.times("a colour is meant by no style that says one"),
+        5
+    );
+}
+
+#[test]
+fn fog_that_weather_leads_is_mixed_from_the_colour_meant() {
+    let mut game = played_of_the_world(OF_THE_WORLD);
+    let storm = Weather {
+        rain: 1.0,
+        visibility: 100.0,
+        ..Weather::default()
+    };
+
+    let clear = fog_shown(&mut game, None);
+    let led = fog_shown(&mut game, Some(&storm));
+
+    assert!(led.lost_a_metre > clear.lost_a_metre);
+    assert_eq!(led.reflects.to_array(), AS_MADE);
+}
+
+#[test]
+fn a_style_that_changes_neither_marks_a_tilemap_nor_water_as_changed_so_no_solid_is_laid_again() {
+    let mut game = played_of_the_world(OF_THE_WORLD);
+
+    let ticks = |game: &Game| {
+        [
+            changed_at::<Tilemap>(game, "tiles"),
+            changed_at::<Water>(game, "pool"),
+            changed_at::<River>(game, "brook"),
+            changed_at::<Murk>(game, "mist"),
+        ]
+    };
+
+    game.world.clear_trackers();
+
+    let before = ticks(&game);
+
+    game.world.resource_mut::<Pointing>().sees = Sees::Otherwise;
+    colours_by_meaning(&mut game.world);
+
+    assert_eq!(of_the_world(&mut game).tilemap, PARTED);
+    assert_eq!(ticks(&game), before);
 }

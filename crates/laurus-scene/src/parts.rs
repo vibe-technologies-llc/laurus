@@ -331,6 +331,7 @@ crate::part! {
         wide: f32 = 100.0, Kind::number(0.1, 1e5, "m"), "How far it reaches across, in metres.";
         long: f32 = 100.0, Kind::number(0.1, 1e5, "m"), "How far it reaches along, in metres.";
         colour: [f32; 3] = [0.04, 0.3, 0.32], Kind::Colour, "The colour of the water itself.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         clear: f32 = 8.0, Kind::number(1e-3, 1e5, "m"), "How many metres one sees into it before it is dark.";
         murky: f32 = 0.06, SHARE, "How much of its colour the water takes up, from 0 to 1.";
         ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as high its waves are.";
@@ -343,6 +344,7 @@ crate::part! {
         ]
         "Colour" [
             colour,
+            means as "Colour of",
             clear as "Clarity" in 0.0 .. 50.0,
             murky as "Murkiness",
         ]
@@ -355,6 +357,7 @@ crate::part! {
         deep: f32 = 1.5, Kind::number(0.01, 1e3, "m"), "How deep what floats in it can go, in metres.";
         speed: f32 = 1.5, Kind::number(0.0, 100.0, "m/s"), "How fast it carries what floats down it, in metres a second.";
         colour: [f32; 3] = [0.05, 0.28, 0.26], Kind::Colour, "The colour of the water itself.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         clear: f32 = 4.0, Kind::number(1e-3, 1e5, "m"), "How many metres one sees into it before it is dark.";
         murky: f32 = 0.08, SHARE, "How much of its colour the water takes up, from 0 to 1.";
         ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as rough its face is.";
@@ -368,6 +371,7 @@ crate::part! {
         ]
         "Colour" [
             colour,
+            means as "Colour of",
             clear as "Clarity" in 0.0 .. 50.0,
             murky as "Murkiness",
         ]
@@ -799,6 +803,7 @@ crate::part! {
     "fog" => Fog says "Fog over the whole scene, up to a height." {
         visibility: f32 = 1000.0, Kind::number(0.1, 1e6, "m"), "How far one sees in it, in metres.";
         colour: [f32; 3] = [0.99; 3], Kind::Colour, "What colour of the light it meets it gives back.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         forward: f32 = 0.7, Kind::number(-0.95, 0.95, ""), "How much of that light goes on ahead, from -0.95 to 0.95.";
         level: f64 = 0.0, Kind::number(-1e7, 1e7, "m"), "The height it is full up to, in metres.";
         thins_over: f32 = 30.0, Kind::number(0.01, 1e6, "m"), "How many metres above its level it falls to a third.";
@@ -807,6 +812,7 @@ crate::part! {
         "" [
             visibility,
             colour,
+            means as "Colour of",
         ]
         "Shape" [
             level as "Height",
@@ -856,6 +862,7 @@ crate::part! {
         size: [f64; 3] = [4.0; 3], Kind::Size, "How large it is along each side, in metres.";
         visibility: f32 = 10.0, Kind::number(0.1, 1e6, "m"), "How far one sees in it, in metres.";
         colour: [f32; 3] = [0.95; 3], Kind::Colour, "What colour of the light it meets it gives back.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         forward: f32 = 0.7, Kind::number(-0.95, 0.95, ""), "How much of that light goes on ahead, from -0.95 to 0.95.";
         thins_over: f32 = 0.5, Kind::number(0.0, 1e6, "m"), "How many metres at its edges it thins over.";
     },
@@ -865,6 +872,7 @@ crate::part! {
             size,
             visibility,
             colour,
+            means as "Colour of",
         ]
         "Look" [
             thins_over as "Soft edge" in 0.0 .. 5.0,
@@ -1286,11 +1294,12 @@ crate::part! {
         feels: String = String::new(), Kind::Text, "How its tiles are to the touch where it is solid, a line a way: open, platform, ladder, slope 0 1 or ceiling 0 1, and the tiles that are so, by number, as 4-7 or by kind. A tile not named is whole.";
         cycles: String = String::new(), Kind::Text, "Tiles that turn into one another by themselves, a cycle a line: the tiles in order, as 12-15, and how many go by a second.";
         tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        means: String = String::new(), Kind::Entity, "A style whose colour it takes in place of the one written, by what that colour means: what a person who asked for colours to be parted is shown follows. Nothing keeps the written one.";
         layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
         nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
     },
     shown: {
-        "" [tileset, normals as "Normal map", glow as "Glow map", nits as "Glow", tint]
+        "" [tileset, normals as "Normal map", glow as "Glow map", nits as "Glow", tint, means as "Colour of"]
         "Grid" [grid as "Cells", pixels as "Tile in pixels", pixels_high as "Picture's height", metres as "Tile in metres", metres_high as "Cell's height", tiles, kinds, feels as "To the touch", cycles as "Moving tiles"]
         "Order" [layer, nearest as "Pixel art"]
     }

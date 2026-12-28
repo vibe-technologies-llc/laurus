@@ -398,6 +398,14 @@ fn fog_of(fog: &scene::Fog) -> Fog {
     }
 }
 
+pub(crate) fn fog_as_led(
+    world: &Everything,
+    (entity, fog): (Entity, &scene::Fog),
+    weather: Option<&scene::Weather>,
+) -> Fog {
+    fog_of(&as_meant(world, entity, fog).led_by(weather))
+}
+
 const fn clouds_of(clouds: &scene::Clouds) -> Clouds {
     Clouds {
         covers: clouds.covers,
@@ -506,12 +514,13 @@ pub(crate) fn lamps_into(
 }
 
 pub(crate) fn murks_into(world: &mut Everything, murks: &mut Vec<Murk>) {
-    let mut standing = world.query_filtered::<(&scene::Murk, &Standing), Without<OutOfSight>>();
+    let mut standing =
+        world.query_filtered::<(Entity, &scene::Murk, &Standing), Without<OutOfSight>>();
 
     murks.extend(
         standing
             .iter(world)
-            .map(|(murk, standing)| murk_of(murk, standing)),
+            .map(|(entity, murk, standing)| murk_of(&as_meant(world, entity, murk), standing)),
     );
 }
 
@@ -2832,6 +2841,7 @@ impl Stage {
         decals_into(world, of_decals, &mut shown.decals);
 
         let mut whole = world.query_filtered::<(
+            Entity,
             Option<&scene::Sky>,
             Option<&scene::Day>,
             Option<&SkySetByLanes>,
@@ -2843,8 +2853,26 @@ impl Stage {
             Option<&scene::Flat>,
         ), With<Whole>>();
 
-        let (sky, day, set_by_lanes, fog, wind, clouds, grain, weather, flat) =
-            whole.iter(world).next().unwrap_or_default();
+        let (scene_wide, sky, day, set_by_lanes, fog, wind, clouds, grain, weather, flat) = whole
+            .iter(world)
+            .next()
+            .map(
+                |(entity, sky, day, set_by_lanes, fog, wind, clouds, grain, weather, flat)| {
+                    (
+                        Some(entity),
+                        sky,
+                        day,
+                        set_by_lanes,
+                        fog,
+                        wind,
+                        clouds,
+                        grain,
+                        weather,
+                        flat,
+                    )
+                },
+            )
+            .unwrap_or_default();
 
         let sky = sky.map(|sky| led_sky(sky, day, set_by_lanes));
 
@@ -2852,7 +2880,9 @@ impl Stage {
             || sky_of(&scene::Sky::default(), None, day),
             |sky| sky_of(sky, of_the_sky.shown_for(sky), day),
         );
-        shown.fog = fog.map(|fog| fog_of(&fog.led_by(weather)));
+        shown.fog = scene_wide
+            .zip(fog)
+            .map(|(entity, fog)| fog_as_led(world, (entity, fog), weather));
         shown.clouds = clouds.map(|clouds| clouds_of(&clouds.led_by(weather)));
         shown.grain = grain.map_or(0.0, |grain| grain.strength);
 
