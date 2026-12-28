@@ -126,13 +126,11 @@ impl<'a> Showing<'a> {
     }
 
     pub fn keeps(&mut self, keeps: &Scope<'_>) -> Shown {
-        let mut each: Vec<(String, &Dynamic)> = keeps
+        let each: Vec<(String, &Dynamic)> = keeps
             .iter_raw()
             .filter(|(_, is_constant, _)| !is_constant)
             .map(|(name, _, held)| (name.to_owned(), held))
             .collect();
-
-        each.reverse();
 
         let says = counted(each.len(), "variable", "variables");
 

@@ -22,7 +22,7 @@ use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, Scope, ScriptFnMe
 
 pub use self::slate::{Answered, CONSOLE, Helped, Slate};
 use crate::{
-    error::{Error, Result},
+    error::{Error, Result, parse_at},
     halting::{Attended, Halt, Halting},
     homes::Homes,
     hook::Hook,
@@ -154,7 +154,7 @@ impl Written {
             .compile(text)
             .map_err(|source| Error::NotAScript {
                 file: file.to_owned(),
-                at: source.position().into(),
+                at: parse_at(&source, text),
                 source: Box::new(source),
             })?;
 
@@ -665,15 +665,12 @@ impl Scripts {
             return Vec::new();
         };
 
-        let mut variables: Vec<_> = program
+        program
             .keeps
             .iter_raw()
             .filter(|(_, is_constant, _)| !is_constant)
             .filter_map(|(name, _, held)| Some((name.to_owned(), said(held)?)))
-            .collect();
-
-        variables.reverse();
-        variables
+            .collect()
     }
 }
 

@@ -246,7 +246,6 @@ fn held_in(context: &EvalContext<'_, '_, '_, '_, '_, '_>) -> Vec<(String, Dynami
             .this_ptr()
             .map(|this| (THIS.to_owned(), this.clone())),
     );
-    held.reverse();
     held
 }
 

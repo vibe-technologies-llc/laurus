@@ -64,13 +64,10 @@ fn read(tools: &Tools, program: Option<&Program>, line: &str) -> Result<Reads> {
 }
 
 fn oldest_first(keeps: &Scope<'_>) -> Vec<(String, Dynamic)> {
-    let mut held: Vec<_> = keeps
+    keeps
         .iter_raw()
         .map(|(name, _, held)| (name.to_owned(), held.clone()))
-        .collect();
-
-    held.reverse();
-    held
+        .collect()
 }
 
 fn holding(held: impl IntoIterator<Item = (String, Dynamic)>) -> Scope<'static> {

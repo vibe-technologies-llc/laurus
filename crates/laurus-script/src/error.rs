@@ -74,6 +74,25 @@ impl From<rhai::Position> for Where {
     }
 }
 
+pub fn parse_at(source: &rhai::ParseError, text: &str) -> Where {
+    let at = source.position();
+    let mut at = Where::from(at);
+
+    if matches!(source.err_type(), rhai::ParseErrorType::VariableExpected)
+        && let Some(line) = text.lines().nth(at.line.saturating_sub(1))
+    {
+        let from = at.column.saturating_sub(1);
+
+        at.column = line
+            .chars()
+            .enumerate()
+            .find(|(column, character)| *column >= from && !character.is_whitespace())
+            .map_or(at.column, |(column, _)| column + 1);
+    }
+
+    at
+}
+
 impl From<Where> for rhai::Position {
     fn from(at: Where) -> Self {
         match (u16::try_from(at.line), u16::try_from(at.column)) {
