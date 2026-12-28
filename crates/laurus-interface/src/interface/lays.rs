@@ -113,6 +113,7 @@ impl GoesBy {
             pressed: _,
             told_stood_on: _,
             writes_at: _,
+            rows_begun: _,
             breaks_off: _,
             copied: _,
             unworn: _,
@@ -691,6 +692,7 @@ impl Interface {
         self.settles_who_keeps();
         self.lets_go_of_what_is_gone();
         self.keeps_the_caret_in_sight();
+        self.finds_where_its_rows_begin();
     }
 
     fn works_out_what_it_leads_to(&mut self) {

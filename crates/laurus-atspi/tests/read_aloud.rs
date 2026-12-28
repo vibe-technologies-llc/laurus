@@ -5,11 +5,12 @@ use laurus_core::{Asks, Is, Read, ReadId, Reading, Slid, Typed};
 use laurus_platform::Reader as _;
 
 use crate::{
-    hosted::{Person, comes_through, is_the_game_itself},
+    hosted::{Person, Told, comes_through, is_the_game_itself},
     killed::{Hosting, nothing_remains, takes_what_it_hosted_with_it},
 };
 
 const ITSELF: &str = "read_aloud::a_reader_hears_a_game_and_plays_it";
+const BY_LINES: &str = "3";
 const A_FRAME: Duration = Duration::from_millis(10);
 
 const A_LIST_THAT_DROPS_DOWN: u64 = 11;
@@ -30,6 +31,9 @@ const CANDLE: ReadId = ReadId(6);
 const DIM: ReadId = ReadId(7);
 const NOTE: ReadId = ReadId(8);
 const A_NOTE: &str = "one\ntwo\n";
+const LETTER: ReadId = ReadId(9);
+const A_LETTER: &str = "the quick brown\nfox";
+const WHERE_IT_WAS_WRAPPED: [usize; 2] = [4, 10];
 
 struct Played {
     are_soft: bool,
@@ -62,6 +66,11 @@ impl Played {
             chosen: [3, 3],
             is_of_lines,
             is_secret: false,
+            rows_begin: Vec::new(),
+        };
+        let wrapped = Typed {
+            rows_begin: WHERE_IT_WAS_WRAPPED.to_vec(),
+            ..typed(true)
         };
 
         Reading {
@@ -99,8 +108,11 @@ impl Played {
                     "",
                 ),
                 part(NOTE, Is::Field(typed(true)), "Note", A_NOTE),
+                part(LETTER, Is::Field(wrapped), "Letter", A_LETTER),
             ],
-            tops: vec![SHADOWS, LOUDNESS, NAME, PAGE, COLOUR, CANDLE, DIM, NOTE],
+            tops: vec![
+                SHADOWS, LOUDNESS, NAME, PAGE, COLOUR, CANDLE, DIM, NOTE, LETTER,
+            ],
             stands_on: Some(self.stands_on),
         }
     }
@@ -137,6 +149,14 @@ impl Played {
             sleep(A_FRAME);
         }
     }
+}
+
+fn reads_the_line_at(person: &Person, told: &Told, letter: u32) -> String {
+    let asked = ["iu", &letter.to_string(), BY_LINES];
+
+    person
+        .asks_of_the_text(told, "GetStringAtOffset", asked)
+        .expect("a line")
 }
 
 #[test]
@@ -186,6 +206,13 @@ fn a_reader_hears_a_game_and_plays_it() {
     );
     assert_eq!(note.role, AN_ENTRY);
     assert_eq!(person.reads_the_text_of(&note).as_deref(), Some(A_NOTE));
+
+    let letter = person.hears_of("Letter");
+    let lines_of_the_letter = [0, 6, 12, 17].map(|at| reads_the_line_at(&person, &letter, at));
+
+    assert_eq!(person.reads_the_text_of(&letter).as_deref(), Some(A_LETTER));
+    assert_eq!(lines_of_the_letter, ["the ", "quick ", "brown\n", "fox"]);
+    assert_eq!(reads_the_line_at(&person, &note, 5), "two\n");
 
     let heard = person.listens();
 

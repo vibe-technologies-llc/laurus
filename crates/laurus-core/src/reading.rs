@@ -58,6 +58,7 @@ pub struct Typed {
     pub chosen: [usize; 2],
     pub is_of_lines: bool,
     pub is_secret: bool,
+    pub rows_begin: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

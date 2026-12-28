@@ -4,7 +4,7 @@ use accesskit::{
 };
 use laurus_core::{Asking, Asks, Is, Read, ReadId, Reading, Slid, Typed};
 
-use super::{WINDOW, asked_by, run_of, tree_of};
+use super::{MOST_RUNS_OF_A_FIELD, WINDOW, asked_by, lines_of, run_of, tree_of};
 
 fn part(id: u64, is: Is, name: &str, says: &str) -> Read {
     Read {
@@ -140,6 +140,7 @@ fn a_box_tells_its_text_letter_by_letter_and_what_of_it_is_chosen() {
             chosen: [0, "é".len()],
             is_of_lines: false,
             is_secret,
+            rows_begin: Vec::new(),
         })
     };
     let told = tree_of(
@@ -171,6 +172,7 @@ fn a_box_of_several_lines_tells_each_as_a_run_and_where_among_them_one_stands() 
             chosen,
             is_of_lines: true,
             is_secret: false,
+            rows_begin: Vec::new(),
         })
     };
 
@@ -199,6 +201,115 @@ fn a_box_of_several_lines_tells_each_as_a_run_and_where_among_them_one_stands() 
     assert_eq!(stands(1).focus.character_index, 1);
     assert_eq!(stands(2).focus.node, run_of(ReadId(2), 2));
     assert_eq!(stands(3).focus.node, run_of(ReadId(3), 0));
+}
+
+const WRAPPED: &str = "the quick brown\nfox";
+
+fn wrapped(chosen: [usize; 2], rows_begin: &[usize]) -> Is {
+    Is::Field(Typed {
+        hint: String::new(),
+        chosen,
+        is_of_lines: true,
+        is_secret: false,
+        rows_begin: rows_begin.to_vec(),
+    })
+}
+
+fn runs_of(told: &TreeUpdate, id: u64) -> Vec<&str> {
+    node(told, NodeId(id))
+        .children()
+        .iter()
+        .map(|run| node(told, *run).value().expect("a row"))
+        .collect()
+}
+
+fn stands(told: &TreeUpdate, id: u64) -> [(NodeId, usize); 2] {
+    let chosen = node(told, NodeId(id))
+        .text_selection()
+        .expect("what is chosen");
+
+    [chosen.anchor, chosen.focus].map(|end| (end.node, end.character_index))
+}
+
+#[test]
+fn a_wrapped_line_is_told_as_a_run_for_each_row_and_the_runs_together_are_the_text() {
+    let told = tree_of(
+        &reading(vec![part(1, wrapped([0; 2], &[4, 10]), "Note", WRAPPED)]),
+        None,
+    );
+
+    let runs = runs_of(&told, 1);
+
+    assert_eq!(runs, ["the ", "quick ", "brown\n", "fox"]);
+    assert_eq!(runs.concat(), WRAPPED);
+}
+
+#[test]
+fn a_caret_where_a_row_was_wrapped_is_told_at_the_beginning_of_the_next() {
+    let caret = |id, at| part(id, wrapped([at; 2], &[4, 10]), "Note", WRAPPED);
+
+    let told = tree_of(&reading(vec![caret(1, 3), caret(2, 4), caret(3, 5)]), None);
+
+    assert_eq!(stands(&told, 1)[1], (run_of(ReadId(1), 0), 3));
+    assert_eq!(stands(&told, 2)[1], (run_of(ReadId(2), 1), 0));
+    assert_eq!(stands(&told, 3)[1], (run_of(ReadId(3), 1), 1));
+}
+
+#[test]
+fn a_choice_over_a_wrap_begins_in_one_row_and_ends_in_another() {
+    let told = tree_of(
+        &reading(vec![part(1, wrapped([2, 12], &[4, 10]), "Note", WRAPPED)]),
+        None,
+    );
+
+    assert_eq!(
+        stands(&told, 1),
+        [(run_of(ReadId(1), 0), 2), (run_of(ReadId(1), 2), 2)]
+    );
+}
+
+#[test]
+fn a_row_said_to_begin_out_of_order_inside_a_letter_or_past_the_end_is_passed_over() {
+    let says = "né ou pas\n";
+    let places = [usize::MAX, 7, 2, 4, 4, 0, 16, says.len(), 7];
+
+    let told = tree_of(
+        &reading(vec![part(1, wrapped([2, 400], &places), "Note", says)]),
+        None,
+    );
+
+    assert_eq!(runs_of(&told, 1), ["né ", "ou ", "pas\n", ""]);
+    assert_eq!(
+        stands(&told, 1),
+        [(run_of(ReadId(1), 0), 2), (run_of(ReadId(1), 3), 0)]
+    );
+}
+
+#[test]
+fn a_field_of_one_line_heeds_no_rows() {
+    let one_line = Is::Field(Typed {
+        hint: String::new(),
+        chosen: [0; 2],
+        is_of_lines: false,
+        is_secret: false,
+        rows_begin: vec![4],
+    });
+
+    let told = tree_of(&reading(vec![part(1, one_line, "Name", WRAPPED)]), None);
+
+    assert_eq!(runs_of(&told, 1), [WRAPPED]);
+}
+
+#[test]
+fn a_field_is_told_in_no_more_runs_than_leave_their_ids_apart_from_every_part() {
+    let says = "\n".repeat(MOST_RUNS_OF_A_FIELD + 5);
+    let field = part(1, wrapped([0; 2], &[]), "Note", &says);
+
+    let runs = lines_of(&field);
+
+    assert_eq!(runs.len(), MOST_RUNS_OF_A_FIELD);
+    assert_eq!(runs.iter().map(|run| run.len()).sum::<usize>(), says.len());
+    assert!(run_of(field.id, runs.len() - 1).0 >> 63 == 1);
 }
 
 #[test]

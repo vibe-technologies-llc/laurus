@@ -161,6 +161,7 @@ pub struct Interface {
     kept: Vec<Kept>,
     told_stood_on: Option<Entity>,
     writes_at: Option<WritesAt>,
+    rows_begun: BTreeMap<Entity, Vec<usize>>,
     breaks_off: bool,
     copied: Option<String>,
     unseen: BTreeSet<Id>,
@@ -1076,6 +1077,31 @@ impl Interface {
             is_of_lines: written.is_of_lines(),
             is_secret: written.is_secret,
         });
+    }
+
+    fn finds_where_its_rows_begin(&mut self) {
+        self.rows_begun.clear();
+
+        let Some(pen) = &mut self.pen else {
+            return;
+        };
+
+        for &Ordered { block, .. } in self.laid.opened() {
+            let shown = &self.laid.shown[block];
+
+            let Does::Type(written) = &shown.does else {
+                continue;
+            };
+
+            if !written.is_of_lines() || written.is_a_hint {
+                continue;
+            }
+
+            let Penned { shaped, .. } = self.laid.penned(&mut pen.faces, (block, written), None);
+            let begin = shaped.rows.iter().skip(1).map(|row| row.from).collect();
+
+            self.rows_begun.insert(shown.of, begin);
+        }
     }
 
     pub fn draws(&mut self, ink: Ink<'_>) {

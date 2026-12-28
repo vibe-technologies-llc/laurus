@@ -1,5 +1,5 @@
 use bevy_ecs::{entity::Entity, world::World};
-use laurus_core::{Asks, Is, Reading};
+use laurus_core::{Asks, Is, Reading, Typed};
 
 use super::{SIZE, goes, said, typing_in, with_a_menu};
 use crate::{
@@ -397,4 +397,130 @@ fn a_field_of_lines_is_left_for_what_stands_below_it_once_nothing_is_typed() {
     interface.moves(&mut world, Way::Down);
 
     assert_eq!(interface.over(), Some(second));
+}
+
+fn typed_as_told(world: &World, interface: &Interface, of: Entity) -> Typed {
+    let reading = interface.reads(world, String::new());
+    let part = reading.part(read_as(of)).expect("the field");
+
+    let Is::Field(typed) = &part.is else {
+        panic!("{:?} is no field", part.is);
+    };
+
+    typed.clone()
+}
+
+fn rows_gone_down(world: &mut World, interface: &mut Interface) -> Vec<usize> {
+    types(world, interface, goes(Toward::First));
+
+    let mut begin = Vec::new();
+    let mut before = 0;
+
+    loop {
+        types(world, interface, goes(Toward::Down));
+        types(world, interface, goes(Toward::Start));
+
+        let at = stands_at(world, interface);
+
+        if at == before {
+            return begin;
+        }
+
+        begin.push(at);
+        before = at;
+    }
+}
+
+fn rows_told_as_gone_through(says: &str) -> Vec<usize> {
+    let (mut world, mut interface, of) = written_in(says, of_lines());
+
+    let told = typed_as_told(&world, &interface, of).rows_begin;
+
+    assert_eq!(told, rows_gone_down(&mut world, &mut interface), "{says:?}");
+
+    told
+}
+
+#[test]
+fn a_line_wider_than_the_field_tells_its_rows_at_the_bytes_up_and_down_go_by() {
+    let begin = rows_told_as_gone_through(LONG);
+
+    assert!(begin.len() >= 2, "{begin:?}");
+    assert!(
+        begin.iter().all(|at| LONG[..*at].ends_with(' ')),
+        "{begin:?}"
+    );
+}
+
+#[test]
+fn a_break_a_person_made_and_a_wrap_are_both_rows_of_one_text() {
+    let says = format!("{LONG}\nshort");
+
+    let begin = rows_told_as_gone_through(&says);
+
+    assert!(begin.len() >= 3, "{begin:?}");
+    assert_eq!(begin.last(), Some(&(LONG.len() + 1)));
+}
+
+#[test]
+fn an_empty_line_and_a_last_line_left_empty_are_rows_of_their_own() {
+    assert_eq!(rows_told_as_gone_through("a\n\nb"), [2, 3]);
+    assert_eq!(rows_told_as_gone_through("a\n"), [2]);
+    assert_eq!(rows_told_as_gone_through("one"), [0; 0]);
+}
+
+#[test]
+fn a_wrapped_line_that_runs_from_the_right_tells_its_rows() {
+    let begin = rows_told_as_gone_through(IN_ARABIC);
+
+    assert!(begin.len() >= 2, "{begin:?}");
+}
+
+#[test]
+fn rows_of_letters_of_several_bytes_begin_between_letters() {
+    let says = "müde Füße über größere Höhen ".repeat(4);
+
+    let begin = rows_told_as_gone_through(&says);
+
+    assert!(begin.len() >= 2, "{begin:?}");
+    assert!(
+        begin.iter().all(|at| says.is_char_boundary(*at)),
+        "{begin:?}"
+    );
+}
+
+#[test]
+fn a_field_made_wider_tells_fewer_rows() {
+    let (mut world, mut interface, of) = written_in(LONG, of_lines());
+
+    let narrow = typed_as_told(&world, &interface, of).rows_begin.len();
+
+    world.get_mut::<Panel>(of).expect("a panel").wide = Some(900.0);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let wide = typed_as_told(&world, &interface, of).rows_begin.len();
+
+    assert!(wide < narrow, "{wide} {narrow}");
+}
+
+#[test]
+fn a_field_of_one_line_a_hidden_one_and_one_that_shows_its_hint_tell_no_rows() {
+    let hinted = Field {
+        hint: LONG.to_owned(),
+        ..of_lines()
+    };
+    let hidden = Field {
+        is_secret: true,
+        ..of_lines()
+    };
+
+    for (says, field) in [(LONG, Field::default()), (LONG, hidden), ("", hinted)] {
+        let (world, interface, of) = written_in(says, field);
+
+        assert_eq!(
+            typed_as_told(&world, &interface, of).rows_begin,
+            [0; 0],
+            "{says:?}"
+        );
+    }
 }

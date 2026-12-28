@@ -102,7 +102,11 @@ F10 and Guide open Settings anywhere. **A pointer-only player needs the game's m
   that no button has. Nothing behind it is told but what `speaks_up`. A button that is off is told as unavailable
   (`is_off`) and offers nothing to do.
 - `speaks_up` speaks a panel as it appears or changes, for one-off things, never what ticks.
-- A multi-line field is told line by line as typed (wraps unknown); a secret as dots.
+- A multi-line field is told a line for each row it shows: `Typed` says where each begins (`rows_begin`, bytes of what it
+  says), gathered from the shaped words each time the interface is laid out, and `laurus-atspi` makes a text run of each,
+  breaking after every `\n` too. A caret where a row was wrapped is at the beginning of the next, as it is drawn. A place
+  that is no letter's beginning is passed over; runs stop at `MOST_RUNS_OF_A_FIELD`, so no run's id meets an entity's.
+  A secret is told as dots.
 - **A reader's requests are done as a hand would** (`Asks`), for buttons alone: a `Stroke` by stable id in a game, so
   taped. A rebuilt Settings page has new ids (`told_as`), and a story's id-less buttons are pressed by `Wishes`
   (`story.md`).

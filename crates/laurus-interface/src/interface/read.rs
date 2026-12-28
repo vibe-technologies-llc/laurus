@@ -25,6 +25,7 @@ struct Reads<'a> {
     is_taken: Option<(Entity, bool)>,
     seen: Vec<usize>,
     button_around: BTreeMap<usize, usize>,
+    rows_begun: &'a BTreeMap<Entity, Vec<usize>>,
 }
 
 const fn is_one_to_choose(shown: &Shown, is_carrying: bool) -> bool {
@@ -99,6 +100,7 @@ impl<'a> Reads<'a> {
                 .and_then(|over| Some((over, interface.is_taken_by(over)?))),
             seen,
             button_around,
+            rows_begun: &interface.rows_begun,
         }
     }
 
@@ -317,6 +319,7 @@ impl<'a> Reads<'a> {
                         chosen: chosen.unwrap_or([end; 2]),
                         is_of_lines: written.is_of_lines(),
                         is_secret: written.is_secret,
+                        rows_begin: self.rows_begun.get(&shown.of).cloned().unwrap_or_default(),
                     })
                 }
             });

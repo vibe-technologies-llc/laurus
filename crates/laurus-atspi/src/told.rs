@@ -1,3 +1,5 @@
+use std::{collections::BTreeSet, iter};
+
 use accesskit::{
     Action, ActionData, ActionRequest, Affine, Live, Node, NodeId, Rect, Role, TextDirection,
     TextPosition, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
@@ -8,6 +10,7 @@ use laurus_platform::Placed;
 pub const WINDOW: NodeId = NodeId(0);
 const WHOLE: f64 = 100.0;
 const ABOVE_AN_ENTITY: u32 = 40;
+const MOST_RUNS_OF_A_FIELD: usize = 1 << (63 - ABOVE_AN_ENTITY);
 
 const fn node_of(id: ReadId) -> NodeId {
     NodeId(id.0)
@@ -18,25 +21,29 @@ const fn run_of(id: ReadId, line: usize) -> NodeId {
 }
 
 fn lines_of(part: &Read) -> Vec<&str> {
-    let is_of_lines = matches!(
-        part.is,
-        Is::Field(Typed {
-            is_of_lines: true,
-            ..
-        })
-    );
+    let says = part.says.as_str();
 
-    if !is_of_lines {
-        return vec![&part.says];
-    }
+    let Is::Field(Typed {
+        is_of_lines: true,
+        rows_begin,
+        ..
+    }) = &part.is
+    else {
+        return vec![says];
+    };
 
-    let mut lines: Vec<_> = part.says.split_inclusive('\n').collect();
+    let wraps = rows_begin
+        .iter()
+        .copied()
+        .filter(|at| (1..says.len()).contains(at) && says.is_char_boundary(*at));
+    let breaks = says.match_indices('\n').map(|(at, _)| at + 1);
 
-    if part.says.is_empty() || part.says.ends_with('\n') {
-        lines.push("");
-    }
+    let begin: BTreeSet<usize> = wraps.chain(breaks).collect();
 
-    lines
+    let starts = iter::once(0).chain(begin.iter().copied().take(MOST_RUNS_OF_A_FIELD - 1));
+    let ends = starts.clone().skip(1).chain(iter::once(says.len()));
+
+    starts.zip(ends).map(|(from, to)| &says[from..to]).collect()
 }
 
 fn stands_at(part: &Read, lines: &[&str], byte: usize) -> TextPosition {

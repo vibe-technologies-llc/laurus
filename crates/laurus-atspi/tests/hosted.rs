@@ -329,16 +329,12 @@ impl Person {
     }
 
     pub fn reads_the_text_of(&self, told: &Told) -> Option<String> {
-        let said = self.among_readers(&[
-            "call",
-            &told.whose,
-            &told.at,
-            "org.a11y.atspi.Text",
-            "GetText",
-            "ii",
-            "0",
-            "-1",
-        ])?;
+        self.asks_of_the_text(told, "GetText", ["ii", "0", "-1"])
+    }
+
+    pub fn asks_of_the_text(&self, told: &Told, what: &str, with: [&str; 3]) -> Option<String> {
+        let call = ["call", &told.whose, &told.at, "org.a11y.atspi.Text", what];
+        let said = self.among_readers(&[&call[..], &with[..]].concat())?;
 
         said[0].as_str().map(str::to_owned)
     }

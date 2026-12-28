@@ -370,7 +370,7 @@ A field with `lines` over one (secrets have one):
 - `lines` is visible height (not the length bound); wraps are display only, `\n` only where typed or pasted.
 - Enter breaks (`Stroke::Breaks`, done in one-line fields), Ctrl+Enter is done; pads have a new-line key there.
 - Up, down and pages go by shown rows keeping position; it follows the caret, the wheel looks without moving it (only while
-  typing). Readers hear typed breaks only (`accessibility.md`).
+  typing). Readers are told the same rows (`accessibility.md`).
 
 ## What menus are made of
 

@@ -367,6 +367,7 @@ fn a_box_one_types_in_tells_its_words_what_is_chosen_of_them_and_never_a_secret(
             chosen: [0, 3],
             is_of_lines: false,
             is_secret: false,
+            rows_begin: Vec::new(),
         })
     );
 
@@ -382,6 +383,7 @@ fn a_box_one_types_in_tells_its_words_what_is_chosen_of_them_and_never_a_secret(
             chosen: [0, 0],
             is_of_lines: false,
             is_secret: false,
+            rows_begin: Vec::new(),
         })
     );
 }
