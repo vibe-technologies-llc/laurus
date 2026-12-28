@@ -764,6 +764,8 @@ test fails.
   pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--joined count] [--project] [--hub] [--crashed] [--pad name]
   [--language code] [--voices code] [--workspace name] [--views count] [--finds text]` draws it to a file (`stopped_before`,
   `recalling` reads the memory, never writes). Every change to its look is checked this way.
+- A picture follows an opening as the window does (`take_what_to_open`): the scene gets an `OnStage` of its own, which
+  settles before the next `Does` is heard; one that does not open fails the command and writes nothing.
 - States no flag names are reached by `Does`, in order, in picture pixels: `--clicks`, `--holds`, `--points`, `--menus`,
   `--carries file@X,Y`, `--drops`, `--presses Control+KeyS`, `--types`. They really act (*Save* writes), so save on a copy. The
   renderer is not asked what lies under, so drops land on the ground.
