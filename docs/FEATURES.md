@@ -360,7 +360,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Another eye in a world one joined** (`net.md`): far from who plays it sees only what the host tells of around them.
 - [S] **Languages, further** (`interface.md`, *Words in every language*): the engine's menus in further languages, a
   table each once somebody can vouch for it.
-- [S] **A colour by its meaning, further** (`accessibility.md`): tilemaps, terrain, particles, water and fog take none.
+- [S] **A colour by its meaning, further** (`accessibility.md`): what covers a terrain, particles, models and the water of a `basin` take none. Not looked at on a card: a tilemap, water and a river made again as a style changes.
 - [S] **Where a wide line of a field was wrapped, told to a reader** (`accessibility.md`): it hears the breaks a person made and no others, so up and down go by rows it does not know of.
 - [S] **Edges, shadows and marked words, looked at** (`interface.md`): seen by nobody, as `scenes/menu.toml` shows them. Left besides: marked words that run from right to left, around pictures of keys and on lines cut short are held by no test, and the preview of a translated line in the editor shows its marks as written.
 - [M] **A panel that blurs what is behind it** (`interface.md`, `color.md`): words over a bright scene ask for a dark plate. Left: how far the picture behind is blurred, in the working space, one copy for as many panels as can share it.
