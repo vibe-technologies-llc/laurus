@@ -1,10 +1,10 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 use laurus_interface::Interface;
-use laurus_platform::{Button, Modifiers, Position};
+use laurus_platform::{Button, Modifiers, PadButton, PadId, Position};
 use laurus_runtime::{
     Bound, Deck, Event, Fell, Game, Gesture, Key, Opened, Press, Rehearsal, Rehearsed, Scenario,
-    Tape,
+    Source, Tape, Taped,
 };
 use laurus_scene::{Id, Known, Name};
 
@@ -322,7 +322,23 @@ fn struck(key: Key, held: Modifiers) -> Vec<Vec<Event>> {
     ]
 }
 
-fn played_in_a_window(project: &Project, does: &[&str]) -> (Tape, Deck) {
+fn tapped(key: Key) -> Vec<Vec<Event>> {
+    struck(key, Modifiers::default())
+}
+
+fn pad_tapped(button: PadButton) -> Vec<Vec<Event>> {
+    [Press::Pressed, Press::Released]
+        .map(|press| {
+            vec![Event::PadButton {
+                pad: PadId(1),
+                button,
+                press,
+            }]
+        })
+        .to_vec()
+}
+
+fn in_a_window(project: &Project, does: &[&str]) -> (Scenario, Vec<Taped>, Vec<String>, Deck) {
     let deck = Deck::default();
     let mut game = Game::default();
 
@@ -338,6 +354,13 @@ fn played_in_a_window(project: &Project, does: &[&str]) -> (Tape, Deck) {
         scenario.advance(Duration::from_micros(16_667), events);
     };
 
+    let mut heard = Vec::new();
+
+    let mut frame = |scenario: &mut Scenario, events: &[Event]| {
+        frame(scenario, events);
+        heard.push(name_of(&scenario.game, "rebind"));
+    };
+
     frame(&mut scenario, &[]);
 
     for step in does {
@@ -345,6 +368,10 @@ fn played_in_a_window(project: &Project, does: &[&str]) -> (Tape, Deck) {
             Some(("presses", id)) => pressed(&scenario, id),
             Some(("seconds", id)) => pressed_by_the_second(&scenario, id),
             Some(("types", says)) => typed(says),
+            Some(("taps", key)) => tapped(Key::named(key).expect("a key")),
+            Some(("pads", "shoulder")) => pad_tapped(PadButton::Back),
+            Some(("waits", frames)) => vec![Vec::new(); frames.parse().expect("a count")],
+            _ if *step == "blurs" => vec![vec![Event::Focused(false)], vec![Event::Focused(true)]],
             _ => struck(
                 Key::Enter,
                 Modifiers {
@@ -361,10 +388,15 @@ fn played_in_a_window(project: &Project, does: &[&str]) -> (Tape, Deck) {
         frame(&mut scenario, &[]);
     }
 
-    let tape = Tape::of(
-        &scenario.game.recorded(),
-        &scenario.game.world.resource::<Bound>().0,
-    );
+    let recorded = scenario.game.recorded();
+
+    (scenario, recorded, heard, deck)
+}
+
+fn played_in_a_window(project: &Project, does: &[&str]) -> (Tape, Deck) {
+    let (scenario, recorded, _, deck) = in_a_window(project, does);
+
+    let tape = Tape::of(&recorded, &scenario.game.world.resource::<Bound>().0);
 
     (tape, deck)
 }
@@ -438,6 +470,16 @@ fn a_tape_from_before_reads_as_it_did_and_what_no_tape_says_is_refused() {
         "{ presses_twice = [\"go\"] }",
         "{ presses_second = \"\" }",
         "{ presses_second = true }",
+        "{ binds = \"\" }",
+        "{ binds = \"Nothing\" }",
+        "{ binds = 3 }",
+        "{ binds = [\"KeyG\"] }",
+        "{ binds = \"KeyS+KeyS\" }",
+        "{ binds = \"ControlLeft+ShiftLeft+KeyS\" }",
+        "{ binds = \"KeyG\", presses = \"go\" }",
+        "{ gives_up_binding = false }",
+        "{ gives_up_binding = 1 }",
+        "{ gives_up_binding = \"true\" }",
         "{ sings = \"a\" }",
         "{}",
     ] {
@@ -629,11 +671,9 @@ fn a_tape_played_and_recorded_again_gives_the_same_gestures() {
 }
 
 fn name_of(game: &Game, button: &str) -> String {
-    let of = game
-        .world
-        .resource::<Known>()
-        .entity(&id(button))
-        .expect("it is there");
+    let Some(of) = game.world.resource::<Known>().entity(&id(button)) else {
+        return String::new();
+    };
 
     game.world
         .get::<Name>(of)
@@ -681,4 +721,282 @@ fn what_was_kept_of_frames_with_both_presses_plays_again_telling_each_once() {
 
     assert_eq!(name_of(&played.game, "row"), "+press+double+second");
     assert_eq!(name_of(&again.game, "row"), "+press+double+second");
+}
+
+const BINDING_MENU: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.menu]
+panel = { stands = "top-left", wide = 400.0, gap = 10.0 }
+
+[entities.rebind]
+parent = "menu"
+panel = { rank = 1, wide = 200.0, high = 60.0 }
+button = { tells = "rebind" }
+script.file = "binds.rhai"
+
+[entities.take]
+parent = "menu"
+panel = { rank = 2, wide = 200.0, high = 60.0 }
+button = { tells = "take" }
+script.file = "binds.rhai"
+"#;
+
+const BINDS: &str = r#"
+fn begins() {
+    if me.button.tells == "rebind" {
+        asks("jump", "KeyJ, PadNorth");
+        asks("duck", "KeyC");
+    }
+}
+
+fn now_bound() {
+    for one in actions() {
+        if one.id == "scripted/jump" {
+            return `${one.keyboard}/${one.pad}/${one.is_listening}`;
+        }
+    }
+}
+
+fn told(what, with_it) {
+    if what == "rebind" { bind("scripted/jump"); return; }
+    if what == "take" { settle_clash("take"); return; }
+    if what == "tired" { give_up_binding(); return; }
+
+    me.name += `|${what}=${now_bound()}`;
+}
+"#;
+
+fn binding(files: &[(&str, &str)]) -> Project {
+    let mut all = vec![("menu.toml", BINDING_MENU), ("binds.rhai", BINDS)];
+
+    all.extend_from_slice(files);
+
+    Project::holding(&all)
+}
+
+fn source(name: &str) -> Source {
+    Source::named(name).expect("a source")
+}
+
+fn listening_on_a_tape(tape: &Tape) -> Vec<Gesture> {
+    let mut done = done_on(tape);
+
+    done.retain(|one| matches!(one, Gesture::Binds(_) | Gesture::GivesUpBinding));
+    done
+}
+
+fn claims_it_is_told(project: Project, tape: &Tape, told: &str) {
+    let case = format!(
+        "fn plays_it_again() {{\n    plays(\"bind.tape\");\n    claim_equal(find(\"rebind\").name, {told:?});\n}}\n"
+    );
+
+    tape.write(&project.path("tests/bind.tape"))
+        .expect("a tape");
+    fs::write(project.path("tests/again.rhai"), case).expect("a case");
+
+    assert_eq!(
+        &Tape::read(&project.path("tests/bind.tape")).expect("read"),
+        tape
+    );
+
+    project.holds_all();
+}
+
+fn recorded_again(project: &Project, tape: &Tape) -> Tape {
+    let case = "fn plays_it_again() {\n    plays(\"bind.tape\");\n}\n";
+
+    tape.write(&project.path("tests/bind.tape"))
+        .expect("a tape");
+    fs::write(project.path("tests/again.rhai"), case).expect("a case");
+
+    let deck = Deck::default();
+    let opened = Opened::at(&project.path("")).expect("a project");
+    let taped = deck.clone();
+
+    let rehearsed = Rehearsal::of(opened, &project.0.folders(), move || {
+        let mut game = Game::default();
+
+        game.is_taped_on(&taped);
+
+        Ok(game)
+    })
+    .expect("a rehearsal")
+    .plays(None, |_| {})
+    .expect("tests");
+
+    assert!(rehearsed.iter().all(|one| one.came.fell().is_none()));
+
+    deck.tape()
+}
+
+fn heard_and_played_again(does: &[&str], on_the_tape: &[Gesture]) -> String {
+    heard_and_played_again_by(binding(&[]), does, on_the_tape)
+}
+
+fn heard_and_played_again_by(project: Project, does: &[&str], on_the_tape: &[Gesture]) -> String {
+    let (scenario, recorded, heard, deck) = in_a_window(&project, does);
+
+    let tape = Tape::of(&recorded, &scenario.game.world.resource::<Bound>().0);
+    let told = heard.last().expect("a frame").clone();
+
+    assert_eq!(listening_on_a_tape(&tape), on_the_tape);
+    assert_eq!(deck.tape(), tape);
+    assert_eq!(recorded_again(&project, &tape), tape);
+
+    let settings = project.0.folders().settings;
+
+    claims_it_is_told(project, &tape, &told);
+
+    assert!(fs::read_dir(settings).map_or(true, |mut written| written.next().is_none()));
+
+    told
+}
+
+#[test]
+fn a_press_bind_waited_for_is_on_a_tape_and_binds_again() {
+    let told = heard_and_played_again(
+        &["presses rebind", "taps KeyK"],
+        &[Gesture::Binds(source("KeyK"))],
+    );
+
+    assert_eq!(told, "|bound=K/Pad North/false");
+}
+
+#[test]
+fn a_pad_button_bind_waited_for_is_on_a_tape_and_binds_again() {
+    let told = heard_and_played_again(
+        &["presses rebind", "pads shoulder"],
+        &[Gesture::Binds(source("PadBack"))],
+    );
+
+    assert!(told.starts_with("|bound=J/"), "{told}");
+    assert!(!told.contains("North"), "{told}");
+}
+
+#[test]
+fn a_clash_bound_from_a_tape_is_told_and_waits_to_be_settled() {
+    let told = heard_and_played_again(
+        &["presses rebind", "taps KeyC", "presses take"],
+        &[Gesture::Binds(source("KeyC"))],
+    );
+
+    assert_eq!(
+        told,
+        "|binding clashes=J/Pad North/false|bound=C/Pad North/false"
+    );
+}
+
+#[test]
+fn a_listening_given_up_by_escape_the_settings_key_or_the_focus_is_on_a_tape() {
+    for gives_up in ["taps Escape", "taps F10", "blurs"] {
+        let told =
+            heard_and_played_again(&["presses rebind", gives_up], &[Gesture::GivesUpBinding]);
+
+        assert_eq!(told, "|binding given up=J/Pad North/false", "{gives_up}");
+    }
+}
+
+#[test]
+fn a_listening_ended_by_time_or_by_the_script_leaves_nothing_on_a_tape() {
+    let gives_up_itself = BINDS.replace(
+        "bind(\"scripted/jump\"); return;",
+        "bind(\"scripted/jump\"); after(0.5, \"tired\"); return;",
+    );
+    let does = ["presses rebind", "waits 700", "taps KeyK"];
+
+    for project in [
+        binding(&[]),
+        binding(&[("binds.rhai", gives_up_itself.as_str())]),
+    ] {
+        let told = heard_and_played_again_by(project, &does, &[]);
+
+        assert_eq!(told, "|binding given up=J/Pad North/false");
+    }
+}
+
+#[test]
+fn a_rerun_hears_a_binding_once_and_in_the_frame_it_was_heard() {
+    let project = binding(&[]);
+    let (played, recorded, heard, _) = in_a_window(
+        &project,
+        &[
+            "presses rebind",
+            "taps KeyC",
+            "presses take",
+            "presses rebind",
+            "taps Escape",
+        ],
+    );
+    let mut again = Scenario::open_undrawn(
+        &project.path("menu.toml"),
+        &project.0.folders(),
+        None,
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let replayed: Vec<String> = recorded
+        .iter()
+        .map(|taped| {
+            again.game.replay(taped);
+            name_of(&again.game, "rebind")
+        })
+        .collect();
+
+    assert_eq!(replayed, heard);
+    assert_eq!(
+        replayed.last().expect("a frame").matches("|bound").count(),
+        1
+    );
+    assert_eq!(
+        again.game.world.resource::<Bound>().0.changes(),
+        played.game.world.resource::<Bound>().0.changes()
+    );
+}
+
+const BOUND_BY_HAND: &str = r#"laurus = "tape"
+version = 1
+
+steps = 200
+moments = [
+    { at = 1, does = [{ presses = "rebind" }] },
+    { at = 120, does = [{ binds = "KeyG" }] },
+    { at = 130, does = [{ presses = "rebind" }] },
+    { at = 190, does = [{ gives_up_binding = true }] },
+]
+"#;
+
+#[test]
+fn a_binding_from_a_tape_counts_as_a_press_of_the_person() {
+    let answers = BINDS.replace(
+        "me.name +=",
+        "try { restore_action(with_it.id); me.name += \"+answered\"; } catch (e) {}\n    me.name +=",
+    );
+    let project = binding(&[("binds.rhai", answers.as_str())]);
+    let tape = Tape::in_text(BOUND_BY_HAND).expect("text").expect("a tape");
+
+    claims_it_is_told(
+        project,
+        &tape,
+        "+answered|bound=J/Pad North/false+answered|binding given up=J/Pad North/false",
+    );
+}
+
+#[test]
+fn a_binding_where_nothing_listens_does_nothing_and_is_not_recorded_again() {
+    let project = binding(&[]);
+    let tape = Tape::in_text(
+        "laurus = \"tape\"\nversion = 1\n\nsteps = 4\nmoments = [{ at = 1, does = [{ binds = \"KeyG\" }, { gives_up_binding = true }] }]\n",
+    )
+    .expect("text")
+    .expect("a tape");
+
+    assert!(done_on(&recorded_again(&project, &tape)).is_empty());
+
+    let case = "fn plays_it_to_nobody() {\n    let one = find(\"rebind\");\n    plays(\"bind.tape\");\n    claim_equal(one.name, ());\n}\n";
+
+    fs::write(project.path("tests/again.rhai"), case).expect("a case");
+    project.holds_all();
 }

@@ -15,16 +15,18 @@ use std::{
 
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_asset::{files, write_whole};
-use laurus_input::{Controls, Input, Now, Player, Reads, is_a_word};
+use laurus_input::{Controls, Input, Now, Player, Reads, Source, is_a_word};
 use laurus_scene::{Id, Step, headed, undated};
 use parking_lot::Mutex;
 use toml::{Table, Value};
 
 use crate::{
+    choices::{self, Ends},
     error::{Error, Result},
     game::{Bound, Game, STEP, Taped},
     interface::{
-        Gesture, Gestures, KEYBOARD, LONGEST_SAID, MOST_GESTURES_IN_A_MOMENT, Strokes, chord_of,
+        Gesture, Gestures, KEYBOARD, LONGEST_SAID, MOST_GESTURES_IN_A_MOMENT, Pointing, Strokes,
+        chord_of,
     },
     screen::WINDOW,
     sketches::MAKING,
@@ -50,9 +52,12 @@ const STRIKES: &str = "strikes";
 const TAKES_BACK: &str = "takes_back";
 const ANSWERS: &str = "answers";
 const GOES_ON: &str = "goes_on";
+const BINDS: &str = "binds";
+const GIVES_UP_BINDING: &str = "gives_up_binding";
 const MOST_BYTES_OF_A_TAPE: u64 = 16 << 20;
 const MOST_STEPS_OF_A_TAPE: u32 = 36_000;
 const LONGEST_ACTION: usize = 64;
+const LONGEST_SOURCE: usize = 64;
 const PRESSED: [f32; 2] = [1.0, 0.0];
 
 type By = BTreeMap<String, [f32; 2]>;
@@ -111,6 +116,19 @@ struct Recording {
 struct Heard<'a> {
     pushed: BTreeSet<&'a str>,
     passed_over: BTreeSet<&'a str>,
+}
+
+fn is_a_press(ends: Ends) -> bool {
+    match ends {
+        Ends::GivesUp => true,
+
+        Ends::Picks(source) => source.parts().any(|part| {
+            matches!(
+                part,
+                Source::Key(_) | Source::Button { .. } | Source::Pad(_)
+            )
+        }),
+    }
 }
 
 fn number(value: &Value) -> Option<f32> {
@@ -217,6 +235,12 @@ fn gesture(said: Value) -> Option<Gesture> {
 
         ANSWERS => answers(value),
         GOES_ON => Some(Gesture::GoesOn(Id::new(&text(value)?)?)),
+        BINDS => Some(Gesture::Binds(Source::named(
+            &text(value).filter(|name| name.len() <= LONGEST_SOURCE)?,
+        )?)),
+
+        GIVES_UP_BINDING => value.as_bool()?.then_some(Gesture::GivesUpBinding),
+
         _ => None,
     }
 }
@@ -286,6 +310,8 @@ fn gesture_written(gesture: &Gesture) -> Value {
         }
 
         Gesture::GoesOn(story) => (GOES_ON, Value::String(story.to_string())),
+        Gesture::Binds(source) => (BINDS, Value::String(source.to_string())),
+        Gesture::GivesUpBinding => (GIVES_UP_BINDING, Value::Boolean(true)),
     };
 
     Value::Table(Table::from_iter([(key.to_owned(), value)]))
@@ -506,6 +532,12 @@ impl Winding {
 
             for picked in moment.does.iter().filter_map(Gesture::picks) {
                 Picks::takes(world, picked);
+            }
+
+            for ends in moment.does.iter().filter_map(Gesture::ends) {
+                if choices::ends_a_listening(world, ends) && is_a_press(ends) {
+                    world.resource_mut::<Pointing>().has_pressed = true;
+                }
             }
         }
     }

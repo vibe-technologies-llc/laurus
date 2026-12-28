@@ -16,7 +16,7 @@ use laurus_script::{Scripts, a_script_is_off, scripts_go_on_unheard, scripts_tha
 
 use crate::{
     beheld::Beheld,
-    choices::AsSet,
+    choices::{AsSet, KeptListening, listening_kept, listens_again},
     course::Kept,
     error::{Error, Result},
     game::{Bound, Game},
@@ -61,6 +61,7 @@ pub(crate) struct Footing {
     voices: Option<VoicesOfTheGame>,
     wishes: Wishes,
     is_being_made: bool,
+    listening: Option<KeptListening>,
 }
 
 struct ToWrite {
@@ -134,6 +135,7 @@ impl Footing {
             .into_iter()
             .filter_map(|entity| game.world.get::<Id>(entity).cloned())
             .collect();
+        let listening = listening_kept(&game.world);
         let named_for_it = named
             .into_iter()
             .filter_map(|entity| game.world.entity_mut(entity).take::<Id>())
@@ -158,6 +160,7 @@ impl Footing {
             voices: world.get_resource::<VoicesOfTheGame>().cloned(),
             wishes: world.resource::<Bound>().0.wishes().clone(),
             is_being_made: world.resource::<Beheld>().is_of_one_being_made(),
+            listening,
         }
     }
 
@@ -240,6 +243,10 @@ impl Footing {
             if let Some(entity) = world.resource::<Known>().entity(id) {
                 a_script_is_off(world, entity);
             }
+        }
+
+        if let Some(listening) = &self.listening {
+            listens_again(world, listening);
         }
 
         for id in &self.named_for_it {

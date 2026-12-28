@@ -4,6 +4,7 @@ use bevy_ecs::{entity::Entity, resource::Resource, world::World};
 use laurus_input::{Binding, Controls, Picking, Source};
 use laurus_interface::Speech;
 use laurus_platform::Event;
+use laurus_scene::{Id, Known};
 use laurus_script::{
     Call, Gives, Refusal, Refuses, Said, Takes, Telling, Told, Verb, running_file,
 };
@@ -12,7 +13,7 @@ use super::{BoundAnew, answers_a_press, nearest, settings::AsSet};
 use crate::{
     game::Bound,
     interface::{
-        Pointing, called, is_of_a_press,
+        Gesture, Gestures, Pointing, called, is_of_a_press,
         menu::{
             CROUCHES, LISTENS_FOR, UNBOUND, are_heard_together, may_be_pressed_once,
             title_of_a_context,
@@ -46,30 +47,58 @@ const ACTION: Gives = Gives::Table(&[
     ("is_listening", Gives::Flag),
 ]);
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Waits {
     by: Entity,
     file: String,
     binding: Binding,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Listener {
     waits: Waits,
     picking: Picking,
     left: Duration,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Clash {
     waits: Waits,
     source: Source,
 }
 
-#[derive(Debug, Default, Resource)]
+#[derive(Clone, Debug, Default, Resource)]
 pub struct Listens {
     listener: Option<Listener>,
     clash: Option<Clash>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct KeptListening {
+    by: Id,
+    listens: Listens,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ends {
+    Picks(Source),
+    GivesUp,
+}
+
+impl Listens {
+    fn waits(&self) -> Option<&Waits> {
+        self.listener
+            .as_ref()
+            .map(|listener| &listener.waits)
+            .or_else(|| self.clash.as_ref().map(|clash| &clash.waits))
+    }
+
+    fn waits_mut(&mut self) -> Option<&mut Waits> {
+        match &mut self.listener {
+            Some(listener) => Some(&mut listener.waits),
+            None => self.clash.as_mut().map(|clash| &mut clash.waits),
+        }
+    }
 }
 
 fn is_listened_for(world: &World) -> bool {
@@ -252,12 +281,7 @@ pub(super) fn listening_passes(world: &mut World, passed: Duration) {
     let listens = world.resource::<Listens>();
     let is_gone = |waits: &Waits| running_file(world, waits.by) != Some(waits.file.as_str());
 
-    let has_lost_its_script = listens
-        .listener
-        .as_ref()
-        .map(|listener| &listener.waits)
-        .or_else(|| listens.clash.as_ref().map(|clash| &clash.waits))
-        .is_some_and(is_gone);
+    let has_lost_its_script = listens.waits().is_some_and(is_gone);
 
     if has_lost_its_script {
         *world.resource_mut::<Listens>() = Listens::default();
@@ -370,6 +394,55 @@ fn picks(world: &mut World, waits: Waits, source: Source) {
     });
 }
 
+pub(crate) fn ends_a_listening(world: &mut World, ends: Ends) -> bool {
+    if !is_listened_for(world) {
+        return false;
+    }
+
+    let gesture = match ends {
+        Ends::GivesUp => {
+            gives_up_listening(world);
+
+            Gesture::GivesUpBinding
+        }
+
+        Ends::Picks(source) => {
+            if let Some(listener) = world.resource_mut::<Listens>().listener.take() {
+                picks(world, listener.waits, source);
+            }
+
+            Gesture::Binds(source)
+        }
+    };
+
+    world.get_resource_or_init::<Gestures>().notes(gesture);
+
+    true
+}
+
+pub(crate) fn listening_kept(world: &World) -> Option<KeptListening> {
+    let listens = world.resource::<Listens>();
+    let by = world.get::<Id>(listens.waits()?.by)?.clone();
+
+    Some(KeptListening {
+        by,
+        listens: listens.clone(),
+    })
+}
+
+pub(crate) fn listens_again(world: &mut World, kept: &KeptListening) {
+    let Some(by) = world.resource::<Known>().entity(&kept.by) else {
+        return;
+    };
+    let mut listens = kept.listens.clone();
+
+    if let Some(waits) = listens.waits_mut() {
+        waits.by = by;
+    }
+
+    world.insert_resource(listens);
+}
+
 pub fn listens_on<'a>(world: &mut World, events: &'a [Event]) -> Cow<'a, [Event]> {
     if !is_listened_for(world) {
         return Cow::Borrowed(events);
@@ -380,7 +453,7 @@ pub fn listens_on<'a>(world: &mut World, events: &'a [Event]) -> Cow<'a, [Event]
 
     for event in events.by_ref() {
         if matches!(event, Event::Focused(false)) || gives_up(event) {
-            gives_up_listening(world);
+            ends_a_listening(world, Ends::GivesUp);
 
             if matches!(event, Event::Focused(false)) {
                 passed_on.push(event.clone());
@@ -405,9 +478,7 @@ pub fn listens_on<'a>(world: &mut World, events: &'a [Event]) -> Cow<'a, [Event]
         }
 
         if let Some(source) = picked {
-            if let Some(listener) = world.resource_mut::<Listens>().listener.take() {
-                picks(world, listener.waits, source);
-            }
+            ends_a_listening(world, Ends::Picks(source));
 
             break;
         }

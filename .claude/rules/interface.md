@@ -37,6 +37,7 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
   or pad button of theirs being pressed or let go, of a click or choice held on the interface, or of a screen reader's
   asking. A scene as it loads has none. The tape carries it (`Pointing`'s `has_pressed`, and the actions of each step).
   Refused otherwise (`NothingWasPressed`), so a script that answers something later must catch it.
+- A tape and a rerun hear again the press `bind` waited for, and a listening given up (`game-tests.md`, `rerun.md`).
 - Only the machine at the screen: each reads its own copy, and a player from afar presses nothing here.
 - A setting the menu hides is not listed, is read by id and cannot be set; a value is a `value` of its sort (a switch a
   flag, a range a number held to it, a choice its written name), and an unknown id or choice names the nearest.

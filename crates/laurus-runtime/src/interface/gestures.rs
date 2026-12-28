@@ -2,13 +2,16 @@ use std::mem;
 
 use bevy_ecs::{entity::Entity, resource::Resource, world::World};
 use laurus_core::Asks;
-use laurus_input::Player;
+use laurus_input::{Player, Source};
 use laurus_interface::{Field, Interface, Stroke, Taken, Toward, in_lines};
 use laurus_platform::{Key, Modifiers};
 use laurus_scene::{Id, Known};
 
 use super::strokes::stroke_of;
-use crate::stories::{Chooses, Picked, Pressed};
+use crate::{
+    choices::Ends,
+    stories::{Chooses, Picked, Pressed},
+};
 
 pub const LONGEST_SAID: usize = 4096;
 pub const MOST_GESTURES_IN_A_MOMENT: usize = 64;
@@ -30,6 +33,8 @@ pub enum Gesture {
         by: Option<Player>,
     },
     GoesOn(Id),
+    Binds(Source),
+    GivesUpBinding,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -117,7 +122,7 @@ impl Gesture {
                 before: *before,
                 after: *after,
             }),
-            Self::Answers { .. } | Self::GoesOn(_) => None,
+            Self::Answers { .. } | Self::GoesOn(_) | Self::Binds(_) | Self::GivesUpBinding => None,
         }
     }
 
@@ -131,7 +136,9 @@ impl Gesture {
             | Self::PressesSecond(_)
             | Self::Says(_)
             | Self::Strikes(_)
-            | Self::TakesBack { .. } => return None,
+            | Self::TakesBack { .. }
+            | Self::Binds(_)
+            | Self::GivesUpBinding => return None,
         };
 
         Some(Picked {
@@ -140,6 +147,22 @@ impl Gesture {
             by,
             question: None,
         })
+    }
+
+    pub(crate) const fn ends(&self) -> Option<Ends> {
+        match self {
+            Self::Binds(source) => Some(Ends::Picks(*source)),
+            Self::GivesUpBinding => Some(Ends::GivesUp),
+
+            Self::Presses(_)
+            | Self::PressesTwice(_)
+            | Self::PressesSecond(_)
+            | Self::Says(_)
+            | Self::Strikes(_)
+            | Self::TakesBack { .. }
+            | Self::Answers { .. }
+            | Self::GoesOn(_) => None,
+        }
     }
 }
 
@@ -155,7 +178,7 @@ fn takes_what_is_typed(interface: &Interface) -> bool {
 }
 
 impl Gestures {
-    fn notes(&mut self, gesture: Gesture) {
+    pub(crate) fn notes(&mut self, gesture: Gesture) {
         if self.made.len() < MOST_GESTURES_IN_A_MOMENT {
             self.made.push(gesture);
         }

@@ -376,6 +376,8 @@ moments = [
     { at = 42, does = [{ strikes = "Control+Shift+ArrowLeft" }, { takes_back = [1, 0] }] },
     { at = 43, does = [{ presses = "go" }] },
     { at = 44, does = [{ presses_twice = "go" }, { presses_second = "a-row" }] },
+    { at = 45, does = [{ binds = "ControlLeft+KeyG" }, { binds = "PadSouth" }] },
+    { at = 46, does = [{ gives_up_binding = true }] },
 ]
 "#;
 const RECORD: &str = r#"laurus = "record"
@@ -562,7 +564,9 @@ make = "Dell"
 model = "U2720Q"
 connector = "DP-1"
 "#;
-const WORDS: [&str; 92] = [
+const WORDS: [&str; 94] = [
+    "binds",
+    "gives_up_binding",
     "does",
     "presses",
     "says",

@@ -1,4 +1,4 @@
-use laurus_input::Player;
+use laurus_input::{Player, Source};
 use laurus_scene::Id;
 
 use super::{Heard, Tape, Unplayable};
@@ -151,4 +151,25 @@ fn a_double_press_and_one_by_the_second_button_are_written_by_hand_and_read_as_w
         Tape::in_text(&tape.written()).expect("a tape").as_ref(),
         Ok(&tape)
     );
+}
+
+#[test]
+fn a_press_bound_is_written_by_hand_and_read_and_written_as_bindings_write_it() {
+    let tape = read(
+        "steps = 90\nmoments = [{ at = 40, does = [{ binds = \"KeyG\" }, { binds = \"ControlLeft+WheelUp\" }, { gives_up_binding = true }] }]\n",
+    )
+    .expect("a tape");
+    let bound = |name| Gesture::Binds(Source::named(name).expect("a source"));
+
+    assert_eq!(
+        tape.moments[&40].does,
+        [
+            bound("KeyG"),
+            bound("ControlLeft+WheelUp"),
+            Gesture::GivesUpBinding,
+        ]
+    );
+    assert!(tape.written().contains("binds = \"ControlLeft+WheelUp\""));
+    assert!(tape.written().contains("gives_up_binding = true"));
+    assert_eq!(Tape::in_text(&tape.written()).expect("a tape"), Ok(tape));
 }

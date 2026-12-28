@@ -1233,6 +1233,10 @@ impl Game {
             self.world.resource_mut::<Lines>().asks(line.clone());
         }
 
+        for ends in taped.gestures.made.iter().filter_map(Gesture::ends) {
+            choices::ends_a_listening(&mut self.world, ends);
+        }
+
         let picked_here = taped.gestures.made.iter().filter_map(Gesture::picks);
 
         for picked in picked_here.filter(|picked| picked.by.is_none()) {

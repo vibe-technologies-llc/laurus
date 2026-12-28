@@ -9,6 +9,9 @@ use bevy_ecs::{resource::Resource, world::World};
 use laurus_input::{Input, Player};
 use laurus_script::{Refusal, Verb};
 
+pub(crate) use self::actions::{
+    Ends, KeptListening, ends_a_listening, listening_kept, listens_again,
+};
 pub use self::{
     actions::{Listens, gives_up_listening, listens_on},
     settings::AsSet,

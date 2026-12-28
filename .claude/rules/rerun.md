@@ -21,8 +21,9 @@ one sitting and one machine: nothing of it is written anywhere.
 - **The played game is never touched**: it stands aside and goes on as one never looked back on
   (`a_game_looked_back_on_goes_on_as_one_never_looked_back_on`).
 - **A footing is what a save writes, and what a save leaves out**: time left over, the clock and its slowing, the record,
-  what was set, volumes, languages and voices, wishes of bindings, the scripts' texts, and which scripts were switched off by
-  a failure. Things with no id are given one for it, and lose it again in both games.
+  what was set, volumes, languages and voices, wishes of bindings, the scripts' texts, which scripts were switched off by
+  a failure, and a listening for a press or a clash that waits (`listening_kept`). Things with no id are given one for it,
+  and lose it again in both games.
 - What was walked on is laid again before the first frame, but only where someone navigates.
 - Things on their way out as a footing is taken are not in it.
 - **Frames are numbered over the whole run**, never twice; frame n is the game after n frames, and a stretch that begins at n

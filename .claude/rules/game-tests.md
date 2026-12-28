@@ -107,6 +107,13 @@ fn the_gate_opens() {
   nothing else. Of a button that is off, hidden or gone neither does anything.
 - A story's buttons have no id, so what a pointer or a reader picks of one is `answers = [story, answer]`, with the player's
   number after it where someone who joined gave it, or `goes_on = story` (`Gesture::picks`, taken up by `Picks`).
+- **The press `bind` waits for is `binds = "KeyG"`**, the source written as bindings write it (a chord, a pad's button),
+  and a listening the person gives up (Escape, F10, Guide, the window losing the focus) is `gives_up_binding = true`. That
+  press is heard by nothing else, so without them a replay is told it gave up after its ten seconds. Both end a listening
+  by the one path the person's press takes (`ends_a_listening`), in the frame and before its scripts, so `binds` is told
+  `bound` or `binding clashes` with the same words and counts as a press of the person. Where nothing listens they do
+  nothing. A listening ended by time, by `give_up_binding()` or with its script is on no tape: it ends again by itself.
+  A tape says actions by name, so the new key changes nothing else of a replay, and no settings are written.
 - **What is typed into a field with `is_secret` is never on a tape**, and neither are the actions of the context `keyboard`,
   which would spell it; the log and `laurus --tape` say so (`Deck::has_left_out_a_secret`).
 - A frame with no step (paused) that does something makes a step of the tape, or a menu's presses would pile on one.

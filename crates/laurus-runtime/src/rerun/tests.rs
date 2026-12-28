@@ -10,12 +10,13 @@ use std::{
 use bevy_ecs::system::{Query, Res};
 use glam::DVec3;
 use laurus_platform::{Event, Key, Press};
-use laurus_scene::{Clock, Id, Known, Place, Scene};
+use laurus_scene::{Clock, Id, Known, Name, Place, Scene};
 
 use super::{Happening, Keeper, Stray, looking::Looking, past::Past, run::Bounds};
 use crate::{
+    choices::BoundAnew,
     course::Makes,
-    game::{Game, Phase, Plugin},
+    game::{Bound, Game, Phase, Plugin},
     record::Record,
     saves::Saves,
     scenario::Scenario,
@@ -659,5 +660,116 @@ fn a_change_from_outside_is_never_gone_through_as_if_it_had_been_played() {
         looked.goes_to(frame);
         looked.waits();
         looked.is_at(frame);
+    }
+}
+
+const LISTENING_YARD: &str = r#"laurus = "scene"
+version = 1
+
+[entities.asker]
+script.file = "asker.rhai"
+"#;
+
+const ASKER: &str = r#"fn begins() {
+    asks("go", "KeyG");
+    asks("take", "KeyT");
+    asks("jump", "KeyJ");
+    asks("duck", "KeyC");
+}
+
+fn each_frame(seconds) {
+    if pressed("go") { bind("scripted/jump"); }
+    if pressed("take") { settle_clash("take"); }
+}
+
+fn told(what, with_it) {
+    me.name += `|${what}`;
+}
+"#;
+
+const FRAMES_LISTENED_FOR: u32 = 260;
+
+fn name_of_the_asker(game: &Game) -> String {
+    let world = &game.world;
+    let asker = world
+        .resource::<Known>()
+        .entity(&Id::new("asker").expect("an id"))
+        .expect("the asker");
+
+    world
+        .get::<Name>(asker)
+        .map(|name| name.0.clone())
+        .unwrap_or_default()
+}
+
+impl Playing {
+    fn hears_for(&mut self, events: &[Event], frames: u32) {
+        let passed = Duration::from_millis(16);
+
+        for frame in 0..frames {
+            let events = if frame == 0 { events } else { &[] };
+
+            self.keeper.before_a_frame(&mut self.scenario.game, passed);
+            self.scenario.advance(passed, events);
+            self.keeper.after_a_frame(&mut self.scenario.game);
+            self.frames += 1;
+        }
+    }
+
+    fn taps(&mut self, key: Key, frames: u32) {
+        for press in [Press::Pressed, Press::Released] {
+            self.hears_for(&[Event::Key { key, press }], 1);
+        }
+
+        self.hears_for(&[], frames);
+    }
+}
+
+#[test]
+fn a_rerun_from_a_footing_taken_while_listening_hears_the_binding_once() {
+    for (presses, told) in [
+        (vec![Key::KeyK], "|bound"),
+        (vec![Key::KeyC, Key::KeyT], "|binding clashes|bound"),
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.0.join("asks/asks.toml");
+
+        fs::create_dir_all(scratch.0.join("asks")).expect("a folder");
+        fs::write(&path, LISTENING_YARD).expect("a scene");
+        fs::write(scratch.0.join("asks/asker.rhai"), ASKER).expect("a script");
+
+        let mut playing = Playing::of(&path, &scratch, Game::default());
+
+        playing.hears_for(&[], 2);
+        playing.taps(Key::KeyG, FRAMES_LISTENED_FOR);
+
+        let asked_by = u64::from(playing.frames - FRAMES_LISTENED_FOR);
+
+        for key in presses {
+            playing.taps(key, FRAMES_LISTENED_FOR);
+        }
+
+        playing.keeper.stands_still(&mut playing.scenario.game);
+
+        let stretch = playing
+            .keeper
+            .run()
+            .stretches
+            .iter()
+            .position(|stretch| {
+                stretch.first > asked_by
+                    && stretch.first < asked_by + u64::from(FRAMES_LISTENED_FOR)
+            })
+            .expect("a footing while listening");
+        let past = playing.looked_back_on_from(stretch);
+
+        assert_eq!(name_of_the_asker(&playing.scenario.game), told);
+        assert_eq!(name_of_the_asker(&past.scenario.game), told);
+        assert_eq!(past.strayed(), None);
+        assert!(!past.scenario.game.world.resource::<BoundAnew>().0);
+        assert_eq!(
+            past.scenario.game.world.resource::<Bound>().0.changes(),
+            playing.scenario.game.world.resource::<Bound>().0.changes()
+        );
     }
 }
