@@ -175,6 +175,10 @@ impl Spread {
 pub fn alike(mine: &[Cover], theirs: &[Cover]) -> [Option<usize>; MOST_LAID_OVER] {
     let wherever_painted = |cover: &Cover| Cover {
         painted: String::new(),
+        kind: String::new(),
+        friction: None,
+        bounce: None,
+        sounds_like: None,
         ..cover.clone()
     };
     let theirs: Vec<Cover> = theirs

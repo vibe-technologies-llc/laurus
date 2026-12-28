@@ -13,8 +13,10 @@ use laurus_asset::{
     Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Side, Sides, Stroke,
     files::{self, Lies},
 };
-use laurus_runtime::{Stage, TerrainSpread};
-use laurus_scene::{Ground as Cover, Id, MOST_TILES, Part, Standing, Strewn, Terrain, Written};
+use laurus_runtime::{Stage, TerrainSpread, covers_alike};
+use laurus_scene::{
+    Ground as Cover, Id, MOST_TILES, Part, Road, Standing, Strewn, Terrain, Written,
+};
 
 use crate::{
     aloud::Steps,
@@ -158,6 +160,7 @@ pub struct DrawnInto {
     path: PathBuf,
     drawn_in: String,
     begins: Option<Dressing>,
+    cover: Option<Id>,
     pub of_the_game: Option<PathBuf>,
 }
 
@@ -811,7 +814,7 @@ pub fn drawn_into(
     let heights_at = found(document, &finds, &terrain.heights)?;
     let heights_of_the_game = to_be_written(&terrain.heights, &heights_at)?;
 
-    let (drawn_in, begins, path, of_the_game) = if sculpt.cuts() {
+    let (drawn_in, begins, cover, path, of_the_game) = if sculpt.cuts() {
         match terrain.holes.as_str() {
             "" if sculpt == Sculpt::Mend => return Err(Cannot::HasNoHoles),
 
@@ -822,18 +825,19 @@ pub fn drawn_into(
                     field: HOLES,
                 };
 
-                (String::new(), Some(dressing), heights_at, None)
+                (String::new(), Some(dressing), None, heights_at, None)
             }
 
             holes => {
                 let path = found(document, &finds, holes)?;
                 let of_the_game = to_be_written(holes, &path)?;
 
-                (terrain.holes.clone(), None, path, of_the_game)
+                (terrain.holes.clone(), None, None, path, of_the_game)
             }
         }
     } else if sculpt.paints() {
         let (painted, part) = over_it(document, of, id, written)?;
+        let cover = (part == Cover::NAME).then(|| id.clone());
 
         if painted.is_empty() {
             let dressing = Dressing {
@@ -842,16 +846,17 @@ pub fn drawn_into(
                 field: PAINTED,
             };
 
-            (painted, Some(dressing), heights_at, None)
+            (painted, Some(dressing), cover, heights_at, None)
         } else {
             let path = found(document, &finds, &painted)?;
             let of_the_game = to_be_written(&painted, &path)?;
 
-            (painted, None, path, of_the_game)
+            (painted, None, cover, path, of_the_game)
         }
     } else if terrain.rises > 0.0 {
         (
             terrain.heights.clone(),
+            None,
             None,
             heights_at,
             heights_of_the_game,
@@ -866,7 +871,133 @@ pub fn drawn_into(
         path,
         drawn_in,
         begins,
+        cover,
         of_the_game,
+    })
+}
+
+fn covers_of(document: &Document, terrain: &Id) -> Vec<(Id, Cover)> {
+    let mut covers: Vec<(Id, Cover)> = document
+        .scene()
+        .entities
+        .iter()
+        .filter(|(_, written)| {
+            written.parent.as_ref() == Some(terrain) && !written.parts.contains_key(Road::NAME)
+        })
+        .filter_map(|(id, written)| Some((id.clone(), written.part::<Cover>()?)))
+        .collect();
+
+    covers.sort_by(|(one_id, one), (other_id, other)| {
+        (one.over, one_id).cmp(&(other.over, other_id))
+    });
+    covers
+}
+
+fn alike_cover(document: &Document, mine: &Id, chosen: &Id, theirs: &Id) -> Option<(Id, Cover)> {
+    let own = covers_of(document, mine);
+    let slot = own
+        .iter()
+        .position(|(id, _)| id == chosen)?
+        .checked_sub(1)?;
+    let other = covers_of(document, theirs);
+
+    let own_covers: Vec<Cover> = own.into_iter().map(|(_, cover)| cover).collect();
+    let other_covers: Vec<Cover> = other.iter().map(|(_, cover)| cover.clone()).collect();
+
+    let found = covers_alike(&own_covers, &other_covers)
+        .get(slot)
+        .copied()
+        .flatten()?;
+
+    other.into_iter().nth(found + 1)
+}
+
+fn neighbour_drawn(
+    bench: &Bench,
+    document: &Document,
+    stage: &Stage,
+    land: &Land,
+    sculpt: Sculpt,
+    (id, terrain): (&Id, &Terrain),
+) -> Option<DrawnInto> {
+    if bench.kept_back.why_it_stays(document, id).is_some() || terrain.heights.is_empty() {
+        return None;
+    }
+
+    let finds = |file: &str| stage.found(file).ok();
+    let heights_at = found(document, &finds, &terrain.heights).ok()?;
+
+    let (drawn_in, begins, path) = if sculpt.cuts() {
+        match terrain.holes.as_str() {
+            "" if sculpt == Sculpt::Mend => return None,
+
+            "" => {
+                if to_be_written(&terrain.heights, &heights_at) != Ok(None) {
+                    return None;
+                }
+
+                let dressing = Dressing {
+                    id: id.clone(),
+                    part: Terrain::NAME,
+                    field: HOLES,
+                };
+
+                (String::new(), Some(dressing), heights_at)
+            }
+
+            holes => {
+                let path = found(document, &finds, holes).ok()?;
+
+                if to_be_written(holes, &path) != Ok(None) {
+                    return None;
+                }
+
+                (terrain.holes.clone(), None, path)
+            }
+        }
+    } else if sculpt.paints() {
+        let chosen = land.drawn.cover.as_ref()?;
+        let (cover_id, cover) = alike_cover(document, &land.drawn.of, chosen, id)?;
+
+        if bench.kept_back.why_it_stays(document, &cover_id).is_some() {
+            return None;
+        }
+
+        if cover.painted.is_empty() {
+            if to_be_written(&terrain.heights, &heights_at) != Ok(None) {
+                return None;
+            }
+
+            let dressing = Dressing {
+                id: cover_id,
+                part: Cover::NAME,
+                field: PAINTED,
+            };
+
+            (String::new(), Some(dressing), heights_at)
+        } else {
+            let path = found(document, &finds, &cover.painted).ok()?;
+
+            if to_be_written(&cover.painted, &path) != Ok(None) {
+                return None;
+            }
+
+            (cover.painted, None, path)
+        }
+    } else if terrain.rises > 0.0 && to_be_written(&terrain.heights, &heights_at) == Ok(None) {
+        (terrain.heights.clone(), None, heights_at)
+    } else {
+        return None;
+    };
+
+    Some(DrawnInto {
+        of: id.clone(),
+        heights: terrain.heights.clone(),
+        path,
+        drawn_in,
+        begins,
+        cover: None,
+        of_the_game: None,
     })
 }
 
@@ -942,6 +1073,7 @@ impl Stroking {
         bench: &Bench,
         stage: &Stage,
         land: &Land,
+        sculpt: Sculpt,
         world_at: DVec3,
         radius: f32,
     ) -> Vec<Land> {
@@ -950,7 +1082,11 @@ impl Stroking {
         };
 
         let mut neighbours = Vec::new();
-        let mut files = BTreeSet::from([land.drawn.path.clone()]);
+        let mut files = BTreeSet::new();
+
+        if land.drawn.begins.is_none() {
+            files.insert(land.drawn.path.clone());
+        }
 
         for (id, written) in &document.scene().entities {
             if *id == land.drawn.of {
@@ -960,11 +1096,6 @@ impl Stroking {
             let Some(terrain) = written.part::<Terrain>() else {
                 continue;
             };
-
-            if terrain.heights.is_empty() {
-                continue;
-            }
-
             let Some((standing, ground)) = stage.ground_of(id) else {
                 continue;
             };
@@ -976,22 +1107,14 @@ impl Stroking {
                 continue;
             }
 
-            let Ok(path) = found(document, &|file| stage.found(file).ok(), &terrain.heights) else {
+            let Some(drawn) = neighbour_drawn(bench, document, stage, land, sculpt, (id, &terrain))
+            else {
                 continue;
             };
 
-            if !files.insert(path.clone()) {
+            if drawn.begins.is_none() && !files.insert(drawn.path.clone()) {
                 continue;
             }
-
-            let drawn = DrawnInto {
-                of: id.clone(),
-                heights: terrain.heights.clone(),
-                path,
-                drawn_in: terrain.heights.clone(),
-                begins: None,
-                of_the_game: None,
-            };
 
             neighbours.push(Land {
                 ground,
@@ -1020,19 +1143,15 @@ impl Stroking {
         };
 
         let mut strokes = vec![main];
+        let world_at = land.standing.point(at);
+        let radius = shaping.radius_on(land);
 
-        if shaping.does.shapes_heights() {
-            let world_at = land.standing.point(at);
-            let radius = shaping.radius_on(land);
+        for neighbour in Self::neighbours(bench, stage, land, shaping.does, world_at, radius) {
+            let at = Self::local_point(&neighbour.standing, world_at);
 
-            for neighbour in Self::neighbours(bench, stage, land, world_at, radius) {
-                let at = Self::local_point(&neighbour.standing, land.standing.point(at));
-
-                if let Some(part) =
-                    Self::part(bench, stage, &neighbour, shaping, at, stamp.clone())?
-                {
-                    strokes.push(part);
-                }
+            if let Ok(Some(part)) = Self::part(bench, stage, &neighbour, shaping, at, stamp.clone())
+            {
+                strokes.push(part);
             }
         }
 
@@ -1156,17 +1275,27 @@ impl Stroking {
             self.joins_rims(world_to, brush.radius);
         }
 
-        for part in &self.strokes {
-            let heights = part.stroke.heights();
+        let changed: Vec<usize> = self
+            .strokes
+            .iter()
+            .enumerate()
+            .filter(|(_, part)| {
+                !document
+                    .picture(&part.file)
+                    .is_some_and(|drawn| Arc::ptr_eq(drawn, part.stroke.heights()))
+            })
+            .map(|(index, _)| index)
+            .collect();
 
-            if document
-                .picture(&part.file)
-                .is_some_and(|drawn| Arc::ptr_eq(drawn, heights))
-            {
-                continue;
-            }
+        if changed.is_empty() {
+            return;
+        }
 
-            document.edit(self.sculpt.name(), Some(self.hand), |editing| {
+        document.edit(self.sculpt.name(), Some(self.hand), |editing| {
+            for index in changed {
+                let part = &self.strokes[index];
+                let heights = part.stroke.heights();
+
                 if let Some(Dressing {
                     id,
                     part: field_part,
@@ -1179,8 +1308,8 @@ impl Stroking {
                 }
 
                 editing.draw(&part.file, heights);
-            });
-        }
+            }
+        });
     }
 
     fn joins_rims(&mut self, world_to: DVec3, radius: f32) {

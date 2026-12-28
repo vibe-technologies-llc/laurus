@@ -25,7 +25,7 @@ use laurus_scene::{EvenAtRest, Ground as Cover, Id, Road, Standing, Terrain};
 
 pub use crate::terrains::{
     bringing::{Shaped, pictures_of},
-    lying::Spread as TerrainSpread,
+    lying::{Spread as TerrainSpread, alike as covers_alike},
 };
 use crate::{
     error::{Error, Result},

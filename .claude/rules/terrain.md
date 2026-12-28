@@ -52,7 +52,9 @@ paths:
   row (`Lay::aside`), so nothing repeats or breaks.
 - A neighbour coming or going recuts that edge only (`Ground::changed_to`). In play a departed one is remembered, so
   ground does not stir (`Paged::only_at_the_edge`).
-- A height brush shapes both terrains at a reached border and joins their shared rim; paint and holes stay with their own terrain.
+- A brush that shapes heights, paints a cover or opens and closes holes works on both terrains at a reached border (into the
+  neighbour's `alike` cover, beginning a picture where none is there) and joins their shared rim where sizes match; what is
+  `strewn` stays with its own terrain.
 
 ## Roads
 

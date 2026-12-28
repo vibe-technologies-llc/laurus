@@ -451,7 +451,7 @@ pub use crate::{
     systems::Tells,
     tables::grading_of,
     telling::{Drew, FrameTold, Teller},
-    terrains::TerrainSpread,
+    terrains::{TerrainSpread, covers_alike},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
     uses::{
         ClipSayings, Finding, Found, NamedPart, Namer, Said, SaidIn, SceneAtHand, Tie, Unread,

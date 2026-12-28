@@ -11,11 +11,14 @@ use std::{
 
 use egui::{Pos2, accesskit::Action, pos2};
 use glam::DVec3;
-use laurus_asset::{Ground, Heights, write_whole};
+use laurus_asset::{Ground, Heights, MOST_LAID_OVER, Pack, write_whole};
 use laurus_platform::{Button, Event, Key, Modifiers, Pen, PenEnd, Press, Scroll};
+use laurus_runtime::MANIFEST;
 use laurus_scene::{Ground as Cover, Strewn, Terrain};
 
-use super::{Answer, CONTROL, Dialog, Driven, FRAME, button, id, key_event, moved, started_again};
+use super::{
+    A_PROJECT, Answer, CONTROL, Dialog, Driven, FRAME, button, id, key_event, moved, started_again,
+};
 use crate::{
     handles::Tool,
     shaping::{ByPressing, Cannot, Sculpt, land_of, readied},
@@ -70,6 +73,53 @@ place = { at = [32.0, 45.0, 30.0], pitch = -50.0 }
 view = {}
 ";
 
+const TWO_COVERED_LANDS: &str = "laurus = \"scene\"
+version = 1
+
+[entities.hills]
+terrain = { heights = \"land/hills.png\", across = 64.0, rises = 20.0 }
+
+[entities.rock]
+parent = \"hills\"
+ground = {}
+
+[entities.snow]
+parent = \"hills\"
+ground = { over = 1, tint = [0.9, 0.9, 1.0] }
+
+[entities.grass]
+parent = \"hills\"
+strewn = { model = \"grass.glb\" }
+
+[entities.right]
+place.at = [64.0, 0.0, 0.0]
+terrain = { heights = \"land/right.png\", across = 64.0, rises = 20.0 }
+
+[entities.right-rock]
+parent = \"right\"
+ground = {}
+
+[entities.right-snow]
+parent = \"right\"
+ground = { over = 1, tint = [0.9, 0.9, 1.0] }
+
+[entities.right-grass]
+parent = \"right\"
+strewn = { model = \"grass.glb\" }
+
+[entities.view]
+place = { at = [32.0, 45.0, 30.0], pitch = -50.0 }
+view = {}
+";
+
+const PACK_MANIFEST: &str = "laurus = \"pack\"
+version = 1
+
+name = \"Border pack\"
+release = \"1.0.0\"
+licence = \"CC0-1.0\"
+";
+
 fn waits_to_write(
     open: &Arc<AtomicBool>,
     refuses: bool,
@@ -117,7 +167,7 @@ impl Driven {
         Some(driven)
     }
 
-    fn over_two_terrains(named: &str) -> Option<Self> {
+    fn over_two_terrains_with(named: &str, scene: &str, extra: impl FnOnce(&Path)) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             let heights = Heights::made(SAMPLES, SAMPLES, rolls);
             let right = Heights::made(SAMPLES, SAMPLES, |x, z| rolls(x + SAMPLES / 2, z));
@@ -125,7 +175,8 @@ impl Driven {
             fs::create_dir_all(folder.join("land")).expect("a folder");
             fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
             fs::write(folder.join(RIGHT), right.as_png()).expect("a picture");
-            fs::write(folder.join("scene.toml"), TWO_LANDS).expect("a scene");
+            fs::write(folder.join("scene.toml"), scene).expect("a scene");
+            extra(folder);
         })?;
 
         driven.stage.wait_for_what_is_coming();
@@ -133,6 +184,17 @@ impl Driven {
         driven.editor.bench.tool = Tool::Shape;
         driven.editor.bench.shaping.across = 12.0;
         Some(driven)
+    }
+
+    fn over_two_terrains(named: &str) -> Option<Self> {
+        Self::over_two_terrains_with(named, TWO_LANDS, |_| {})
+    }
+
+    fn holes_of(&self, of: &str) -> String {
+        self.document().scene().entities[&id(of)]
+            .part::<Terrain>()
+            .expect("a terrain")
+            .holes
     }
 
     fn holds(&mut self, chosen: &str, sculpt: Sculpt) {
@@ -145,7 +207,7 @@ impl Driven {
     }
 
     fn over_the_ground(&self, x: f32, z: f32) -> Pos2 {
-        let height = self.ground().height_at(x, z).expect("a height");
+        let height = self.ground().height_as_if_whole(x, z).expect("a height");
 
         self.shown(DVec3::new(f64::from(x), f64::from(height), f64::from(z)))
     }
@@ -168,7 +230,11 @@ impl Driven {
     }
 
     fn picture(&self, file: &str) -> Arc<Heights> {
-        Arc::clone(self.document().picture(file).expect("a picture"))
+        Arc::clone(
+            self.document()
+                .picture(file)
+                .unwrap_or_else(|| panic!("no picture {file}")),
+        )
     }
 
     fn writes_pictures_with(
@@ -1323,4 +1389,588 @@ fn a_held_terrain_is_not_sculpted_by_pointer_or_keys_and_says_why_once() {
     assert_eq!(told, 1);
     assert_eq!(driven.document().can_undo(), None);
     assert!(!driven.document().is_unsaved());
+}
+
+#[test]
+fn a_hole_brush_over_a_terrain_border_opens_and_closes_both_and_undoes_them_together() {
+    let Some(mut driven) = Driven::over_two_terrains("border-holes") else {
+        return;
+    };
+    let right_holes = "land/right-holes.png";
+
+    driven.holds("hills", Sculpt::Pierce);
+    driven.strokes(31.0, 0.0);
+
+    let opened = [driven.picture(PIERCED), driven.picture(right_holes)];
+
+    assert_eq!(driven.holes_of("hills"), PIERCED);
+    assert_eq!(driven.holes_of("right"), right_holes);
+    assert_eq!(driven.document().can_undo(), Some("pierce"));
+    assert!(opened[0].at(SAMPLES - 1, SAMPLES / 2) > 0.5);
+    assert_eq!(
+        opened[0].at(SAMPLES - 1, SAMPLES / 2),
+        opened[1].at(0, SAMPLES / 2)
+    );
+    assert_eq!(opened[0].at(2, 2), 0.0);
+    assert_eq!(opened[1].at(SAMPLES - 3, 2), 0.0);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.holes_of("hills"), "");
+    assert_eq!(driven.holes_of("right"), "");
+    assert_eq!(driven.document().can_undo(), None);
+    assert!(!driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyY);
+    driven.saves();
+
+    assert_eq!(driven.holes_of("hills"), PIERCED);
+    assert_eq!(driven.holes_of("right"), right_holes);
+    assert_eq!(
+        Heights::read(&driven.folder.join(PIERCED)).expect("a picture"),
+        *opened[0]
+    );
+    assert_eq!(
+        Heights::read(&driven.folder.join(right_holes)).expect("a picture"),
+        *opened[1]
+    );
+
+    driven.opens(&driven.folder.join("scene.toml"));
+    driven.stage.wait_for_what_is_coming();
+
+    assert!(driven.ground().height_at(31.0, 0.0).is_none());
+    assert!(
+        driven
+            .stage
+            .ground_of(&id("right"))
+            .expect("right")
+            .1
+            .height_at(-31.0, 0.0)
+            .is_none()
+    );
+
+    driven.editor.choose("hills").expect("a terrain");
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("hills", Sculpt::Mend);
+    driven.strokes(31.0, 0.0);
+
+    let closed = [driven.picture(PIERCED), driven.picture(right_holes)];
+
+    assert_eq!(driven.document().can_undo(), Some("mend"));
+    assert_eq!(closed[0].at(SAMPLES - 1, SAMPLES / 2), 0.0);
+    assert_eq!(closed[1].at(0, SAMPLES / 2), 0.0);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(PIERCED), *opened[0]);
+    assert_eq!(*driven.picture(right_holes), *opened[1]);
+}
+
+#[test]
+fn a_hole_brush_begins_only_on_the_side_without_holes_when_opening_and_not_when_closing() {
+    let scene = TWO_LANDS.replace(
+        "heights = \"land/hills.png\", across = 64.0, rises = 20.0",
+        "heights = \"land/hills.png\", across = 64.0, rises = 20.0, holes = \"land/hills-holes.png\"",
+    );
+    let Some(mut driven) =
+        Driven::over_two_terrains_with("border-holes-one-side", &scene, |folder| {
+            let opened = Heights::made(
+                SAMPLES,
+                SAMPLES,
+                |x, _| if x > SAMPLES - 10 { 1.0 } else { 0.0 },
+            );
+
+            fs::write(folder.join(PIERCED), opened.as_png()).expect("a picture");
+        })
+    else {
+        return;
+    };
+    let right_holes = "land/right-holes.png";
+
+    driven.holds("hills", Sculpt::Mend);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.picture(PIERCED).at(SAMPLES - 1, SAMPLES / 2), 0.0);
+    assert_eq!(driven.holes_of("right"), "");
+    assert!(driven.document().picture(right_holes).is_none());
+
+    driven.press_with_control(Key::KeyZ);
+    driven.holds("hills", Sculpt::Pierce);
+    driven.strokes(31.0, 0.0);
+
+    let opened = [driven.picture(PIERCED), driven.picture(right_holes)];
+
+    assert_eq!(driven.holes_of("right"), right_holes);
+    assert!(opened[1].at(0, SAMPLES / 2) > 0.5);
+    assert_eq!(
+        opened[0].at(SAMPLES - 1, SAMPLES / 2),
+        opened[1].at(0, SAMPLES / 2)
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.holes_of("right"), "");
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_hole_stroke_given_up_over_a_border_leaves_neither_terrain_changed() {
+    let Some(mut driven) = Driven::over_two_terrains("border-holes-given-up") else {
+        return;
+    };
+
+    driven.holds("hills", Sculpt::Pierce);
+    driven.presses_over(31.0, 0.0);
+    driven.frame(&[]);
+
+    assert_eq!(driven.holes_of("hills"), PIERCED);
+    assert_eq!(driven.holes_of("right"), "land/right-holes.png");
+
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+    driven.frame(&[button(Button::Left, Press::Released)]);
+
+    assert_eq!(driven.holes_of("hills"), "");
+    assert_eq!(driven.holes_of("right"), "");
+    assert_eq!(driven.document().can_undo(), None);
+    assert_eq!(driven.document().can_redo(), None);
+    assert!(!driven.document().is_unsaved());
+}
+
+#[test]
+fn a_cover_brush_over_a_terrain_border_paints_and_wipes_both_and_undoes_them_together() {
+    let Some(mut driven) =
+        Driven::over_two_terrains_with("border-cover", TWO_COVERED_LANDS, |_| {})
+    else {
+        return;
+    };
+    let right_snow = "land/right-right-snow.png";
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    let painted = [driven.picture(SNOW), driven.picture(right_snow)];
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.painted("right-snow"), right_snow);
+    assert_eq!(driven.document().can_undo(), Some("paint"));
+    assert!(painted[0].at(SAMPLES - 1, SAMPLES / 2) > 0.5);
+    assert_eq!(
+        painted[0].at(SAMPLES - 1, SAMPLES / 2),
+        painted[1].at(0, SAMPLES / 2)
+    );
+    assert_eq!(painted[0].at(2, 2), 0.0);
+    assert_eq!(painted[1].at(SAMPLES - 3, 2), 0.0);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.painted("snow"), "");
+    assert_eq!(driven.painted("right-snow"), "");
+    assert_eq!(driven.document().can_undo(), None);
+    assert!(!driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyY);
+    driven.saves();
+
+    assert_eq!(
+        Heights::read(&driven.folder.join(SNOW)).expect("a picture"),
+        *painted[0]
+    );
+    assert_eq!(
+        Heights::read(&driven.folder.join(right_snow)).expect("a picture"),
+        *painted[1]
+    );
+
+    driven.opens(&driven.folder.join("scene.toml"));
+    driven.stage.wait_for_what_is_coming();
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.painted("right-snow"), right_snow);
+
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("snow", Sculpt::Unpaint);
+    driven.strokes(31.0, 0.0);
+
+    let wiped = [driven.picture(SNOW), driven.picture(right_snow)];
+
+    assert_eq!(driven.document().can_undo(), Some("unpaint"));
+    assert!(wiped[0].at(SAMPLES - 1, SAMPLES / 2) < painted[0].at(SAMPLES - 1, SAMPLES / 2));
+    assert_eq!(
+        wiped[0].at(SAMPLES - 1, SAMPLES / 2),
+        wiped[1].at(0, SAMPLES / 2)
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(SNOW), *painted[0]);
+    assert_eq!(*driven.picture(right_snow), *painted[1]);
+}
+
+#[test]
+fn a_cover_wiped_over_a_border_begins_white_on_a_neighbour_without_a_picture_and_escape_takes_both_back()
+ {
+    let scene = TWO_COVERED_LANDS.replace(
+        "[entities.snow]\nparent = \"hills\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+        "[entities.snow]\nparent = \"hills\"\nground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/hills-snow.png\" }",
+    );
+    let Some(mut driven) =
+        Driven::over_two_terrains_with("border-cover-one-side", &scene, |folder| {
+            let full = Heights::made(SAMPLES, SAMPLES, |_, _| 1.0);
+
+            fs::write(folder.join(SNOW), full.as_png()).expect("a picture");
+        })
+    else {
+        return;
+    };
+    let right_snow = "land/right-right-snow.png";
+
+    driven.holds("snow", Sculpt::Unpaint);
+    driven.presses_over(31.0, 0.0);
+    driven.frame(&[]);
+
+    assert_eq!(driven.painted("right-snow"), right_snow);
+
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+    driven.frame(&[button(Button::Left, Press::Released)]);
+
+    assert_eq!(driven.painted("right-snow"), "");
+    assert_eq!(driven.document().can_undo(), None);
+    assert_eq!(driven.document().can_redo(), None);
+    assert!(!driven.document().is_unsaved());
+
+    driven.strokes(31.0, 0.0);
+
+    let wiped = [driven.picture(SNOW), driven.picture(right_snow)];
+
+    assert_eq!(driven.painted("right-snow"), right_snow);
+    assert!(wiped[1].at(0, SAMPLES / 2) < 0.5);
+    assert_eq!(wiped[1].at(SAMPLES - 3, 2), 1.0);
+    assert_eq!(
+        wiped[0].at(SAMPLES - 1, SAMPLES / 2),
+        wiped[1].at(0, SAMPLES / 2)
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.painted("right-snow"), "");
+    assert_eq!(driven.picture(SNOW).at(SAMPLES - 1, SAMPLES / 2), 1.0);
+}
+
+#[test]
+fn covers_of_different_picture_sizes_are_each_painted_by_the_brush_alone() {
+    let scene = TWO_COVERED_LANDS
+        .replace(
+            "[entities.snow]\nparent = \"hills\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+            "[entities.snow]\nparent = \"hills\"\nground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/hills-snow.png\" }",
+        )
+        .replace(
+            "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+            "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/right-snow.png\" }",
+        );
+    let right_snow = "land/right-snow.png";
+
+    let Some(mut driven) = Driven::over_two_terrains_with("border-cover-sizes", &scene, |folder| {
+        let large = Heights::made(SAMPLES, SAMPLES, |_, _| 0.0);
+        let small = Heights::made(65, 65, |_, _| 0.0);
+
+        fs::write(folder.join(SNOW), large.as_png()).expect("a picture");
+        fs::write(folder.join(right_snow), small.as_png()).expect("a picture");
+    }) else {
+        return;
+    };
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    let left = driven.picture(SNOW);
+    let right = driven.picture(right_snow);
+
+    assert_eq!([left.wide(), left.deep()], [SAMPLES, SAMPLES]);
+    assert_eq!([right.wide(), right.deep()], [65, 65]);
+    assert!(left.at(SAMPLES - 1, SAMPLES / 2) > 0.5);
+    assert!(right.at(0, 32) > 0.5);
+    assert_eq!(driven.document().can_undo(), Some("paint"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.picture(SNOW).at(SAMPLES - 1, SAMPLES / 2), 0.0);
+    assert_eq!(driven.picture(right_snow).at(0, 32), 0.0);
+}
+
+#[test]
+fn a_neighbour_with_no_alike_cover_or_one_under_all_or_over_too_many_is_left_alone_and_strewn_stays()
+ {
+    let not_alike = TWO_COVERED_LANDS.replace(
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.3, 0.4, 0.2] }",
+    );
+    let Some(mut driven) = Driven::over_two_terrains_with("border-not-alike", &not_alike, |_| {})
+    else {
+        return;
+    };
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.painted("right-snow"), "");
+
+    driven.holds("grass", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("grass"), "land/hills-grass.png");
+    assert_eq!(driven.painted("right-grass"), "");
+
+    let under_all = TWO_COVERED_LANDS.replace(
+        "[entities.right-rock]\nparent = \"right\"\nground = {}\n\n",
+        "",
+    );
+
+    fs::write(driven.folder.join("under-all.toml"), under_all).expect("a scene");
+    driven.opens(&driven.folder.join("under-all.toml"));
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.painted("right-snow"), "");
+
+    let mut over_many = TWO_COVERED_LANDS.to_owned();
+
+    for index in 0..MOST_LAID_OVER {
+        over_many.push_str(&format!(
+            "\n[entities.extra-{index}]\nparent = \"right\"\nground = {{ over = 1, tint = [0.{index}, 0.2, 0.2] }}\n"
+        ));
+    }
+
+    let over_many = over_many.replace(
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 9, tint = [0.9, 0.9, 1.0] }",
+    );
+
+    fs::write(driven.folder.join("over-many.toml"), over_many).expect("a scene");
+    driven.opens(&driven.folder.join("over-many.toml"));
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.painted("right-snow"), "");
+}
+
+#[test]
+fn a_shared_cover_or_hole_picture_is_stroked_once_and_an_unreached_neighbour_is_left_out() {
+    let shared_scene = TWO_COVERED_LANDS
+        .replace(
+            "heights = \"land/hills.png\", across = 64.0, rises = 20.0",
+            "heights = \"land/hills.png\", across = 64.0, rises = 20.0, holes = \"land/shared-holes.png\"",
+        )
+        .replace(
+            "heights = \"land/right.png\", across = 64.0, rises = 20.0",
+            "heights = \"land/right.png\", across = 64.0, rises = 20.0, holes = \"land/shared-holes.png\"",
+        )
+        .replace(
+            "ground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+            "ground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/shared-snow.png\" }",
+        );
+    let shared_snow = "land/shared-snow.png";
+    let shared_holes = "land/shared-holes.png";
+
+    let Some(mut driven) =
+        Driven::over_two_terrains_with("border-shared", &shared_scene, |folder| {
+            let blank = Heights::made(SAMPLES, SAMPLES, |_, _| 0.0);
+
+            fs::write(folder.join(shared_snow), blank.as_png()).expect("a picture");
+            fs::write(folder.join(shared_holes), blank.as_png()).expect("a picture");
+        })
+    else {
+        return;
+    };
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    let snow = driven.picture(shared_snow);
+
+    assert!(snow.at(SAMPLES - 1, SAMPLES / 2) > 0.5);
+    assert_eq!(snow.at(0, SAMPLES / 2), 0.0);
+
+    driven.holds("hills", Sculpt::Pierce);
+    driven.strokes(31.0, 0.0);
+
+    let holes = driven.picture(shared_holes);
+
+    assert!(holes.at(SAMPLES - 1, SAMPLES / 2) > 0.5);
+    assert_eq!(holes.at(0, SAMPLES / 2), 0.0);
+
+    let separate = TWO_COVERED_LANDS
+        .replace(
+            "heights = \"land/right.png\", across = 64.0, rises = 20.0",
+            "heights = \"land/right.png\", across = 64.0, rises = 20.0, holes = \"land/right-holes.png\"",
+        )
+        .replace(
+            "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+            "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/right-snow.png\" }",
+        );
+    let blank = Heights::made(SAMPLES, SAMPLES, |_, _| 0.0);
+
+    fs::write(driven.folder.join("land/right-holes.png"), blank.as_png()).expect("a picture");
+    fs::write(driven.folder.join("land/right-snow.png"), blank.as_png()).expect("a picture");
+    fs::write(driven.folder.join("separate.toml"), separate).expect("a scene");
+    driven.opens(&driven.folder.join("separate.toml"));
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(0.0, 0.0);
+
+    assert!(driven.document().picture("land/right-snow.png").is_none());
+
+    driven.holds("hills", Sculpt::Pierce);
+    driven.strokes(0.0, 0.0);
+
+    assert!(driven.document().picture("land/right-holes.png").is_none());
+}
+
+#[test]
+fn a_neighbour_with_a_wrong_size_damaged_missing_or_packed_picture_is_left_out_quietly() {
+    let wrong_size = TWO_COVERED_LANDS.replace(
+        "heights = \"land/right.png\", across = 64.0, rises = 20.0",
+        "heights = \"land/right.png\", across = 64.0, rises = 20.0, holes = \"land/misfit.png\"",
+    );
+    let Some(mut driven) =
+        Driven::over_two_terrains_with("border-bad-neighbour", &wrong_size, |folder| {
+            let misfit = Heights::made(65, 65, |_, _| 0.0);
+
+            fs::write(folder.join("land/misfit.png"), misfit.as_png()).expect("a picture");
+        })
+    else {
+        return;
+    };
+
+    driven.holds("hills", Sculpt::Pierce);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.holes_of("hills"), PIERCED);
+    assert_eq!(driven.document().can_undo(), Some("pierce"));
+
+    let damaged = TWO_COVERED_LANDS.replace(
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/broken.png\" }",
+    );
+
+    fs::write(driven.folder.join("land/broken.png"), b"not a png").expect("a file");
+    fs::write(driven.folder.join("damaged.toml"), damaged).expect("a scene");
+    driven.opens(&driven.folder.join("damaged.toml"));
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert!(driven.document().picture("land/broken.png").is_none());
+
+    let missing = TWO_COVERED_LANDS.replace(
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0], painted = \"land/gone.png\" }",
+    );
+
+    fs::write(driven.folder.join("missing.toml"), missing).expect("a scene");
+    driven.opens(&driven.folder.join("missing.toml"));
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert!(driven.document().picture("land/gone.png").is_none());
+
+    let packed_file = "packs/border/land/right-snow.png";
+    let packed = TWO_COVERED_LANDS.replace(
+        "[entities.right-snow]\nparent = \"right\"\nground = { over = 1, tint = [0.9, 0.9, 1.0] }",
+        &format!(
+            "[entities.right-snow]\nparent = \"right\"\nground = {{ over = 1, tint = [0.9, 0.9, 1.0], painted = \"{packed_file}\" }}"
+        ),
+    );
+    let project = A_PROJECT.replace("opens =", "packs = [\"border\"]\nopens =");
+    let blank = Heights::made(SAMPLES, SAMPLES, |_, _| 0.0).as_png();
+
+    fs::create_dir_all(driven.folder.join("packs")).expect("a folder");
+    fs::write(driven.folder.join("project.toml"), project).expect("a project");
+    Pack::written_with(
+        &driven.folder.join("packs/border.laurus"),
+        &[],
+        &[
+            (MANIFEST, PACK_MANIFEST.as_bytes()),
+            ("land/right-snow.png", &blank),
+        ],
+    )
+    .expect("a pack");
+    fs::write(driven.folder.join("packed.toml"), packed).expect("a scene");
+    driven.opens(&driven.folder.join("packed.toml"));
+    driven.stage.wait_for_what_is_coming();
+    driven.editor.bench.tool = Tool::Shape;
+    driven.editor.bench.shaping.across = 12.0;
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert!(driven.document().picture(packed_file).is_none());
+}
+
+#[test]
+fn a_held_neighbour_is_not_shaped_painted_or_pierced_over_the_border() {
+    let Some(mut driven) =
+        Driven::over_two_terrains_with("border-held-neighbour", TWO_COVERED_LANDS, |_| {})
+    else {
+        return;
+    };
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("right")].into());
+
+    driven.holds("hills", Sculpt::Raise);
+    driven.strokes(31.0, 0.0);
+
+    assert!(driven.document().picture(RIGHT).is_none());
+
+    driven.holds("hills", Sculpt::Pierce);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.holes_of("hills"), PIERCED);
+    assert_eq!(driven.holes_of("right"), "");
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.painted("right-snow"), "");
+
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("right")].into());
+    driven
+        .editor
+        .bench
+        .kept_back
+        .turns_held(&[id("right-snow")].into());
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(31.0, 0.0);
+
+    assert_eq!(driven.painted("right-snow"), "");
 }
