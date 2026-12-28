@@ -522,12 +522,14 @@ impl Free {
 
             None => {
                 let title = format!("{named} gives its {kinds} away under {LICENCE}");
+                let description = format!(
+                    "Search for something, or see what is fetched most. {named} is not asked before that."
+                );
+
                 let told = look::Blank {
                     icon: Some(glyph_of(self.kind)),
                     title: &title,
-                    line: &format!(
-                        "Search for something, or see what is fetched most. {named} is not asked before that."
-                    ),
+                    line: &description,
                 };
 
                 let asks = look::blank(ui, told, |ui| ui.button(format!("Ask {named}")).clicked());

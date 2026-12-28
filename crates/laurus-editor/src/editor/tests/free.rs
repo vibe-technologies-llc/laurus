@@ -57,6 +57,26 @@ impl Driven {
         Some(driven)
     }
 
+    fn with_free_assets_at(
+        named: &str,
+        through: Through,
+        size: laurus_platform::Size,
+    ) -> Option<Self> {
+        let mut driven = Self::with(named, |folder| {
+            fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+            fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
+            fs::write(folder.join("laurus-game"), "a program").expect("a program");
+        })?;
+
+        driven.editor.bench.fetching = Fetching::through(through);
+        driven.editor.docks.puts_back();
+        driven.editor.brings_up(Some(Pane::Free));
+        driven.frame_at(&[], size, 1.0);
+        driven.frame_at(&[], size, 1.0);
+
+        Some(driven)
+    }
+
     fn from_the_served(named: &str, served: &Served) -> Option<Self> {
         Self::with_free_assets(named, Through::Loopback(served.port()))
     }
@@ -600,4 +620,46 @@ fn nothing_the_pane_says_is_cut_short_in_any_window_at_any_scale() {
     driven.until_said(CHAIR);
     driven.chooses_the_smallest_of(CHAIR);
     fits_everywhere(&mut driven);
+}
+
+#[test]
+fn empty_free_assets_are_whole_in_a_narrow_window_for_both_libraries() {
+    let served = Served::as_recorded();
+
+    for library in ["Poly Haven", "ambientCG"] {
+        let Some(mut driven) = Driven::with_free_assets_at(
+            "free-narrow",
+            Through::Loopback(served.port()),
+            laurus_platform::Size {
+                width: 640,
+                height: 360,
+            },
+        ) else {
+            return;
+        };
+
+        if library == "ambientCG" {
+            driven.click_on(library);
+            driven.frame(&[]);
+        }
+
+        assert!(driven.is_said(&format!("{library} gives its")));
+        assert!(
+            driven.editor.face.cut_short.is_empty(),
+            "{:?}",
+            driven.editor.face.cut_short
+        );
+
+        driven.scrolls_to(ASKS);
+
+        assert!(
+            driven.is_said("is not asked before that"),
+            "{:?}",
+            driven.said()
+        );
+
+        driven.click_on(ASKS);
+
+        assert!(!driven.editor.bench.fetching.has_asked_nothing());
+    }
 }
