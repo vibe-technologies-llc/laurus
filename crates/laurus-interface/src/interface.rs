@@ -2,6 +2,7 @@ mod bars;
 mod beside;
 mod carried;
 mod choosing;
+mod cut_away;
 mod gathered;
 mod hands;
 mod kept;
@@ -859,7 +860,7 @@ impl Interface {
             .laid
             .opened()
             .map(|ordered| self.laid.reached(ordered))
-            .filter(|one| one.is_at(at))
+            .filter(|one| self.laid.is_at(one, at))
             .collect();
 
         let mut belongs_to_what_is_seen = BTreeSet::new();

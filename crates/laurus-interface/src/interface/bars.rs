@@ -122,7 +122,11 @@ impl Interface {
 
     fn bar_under(&self, at: [f32; 2]) -> Option<UnderThePointer> {
         let innermost = self.laid.innermost_that_keeps(&self.opened);
-        let topmost = self.buttons.iter().rev().find(|button| button.is_at(at));
+        let topmost = self
+            .buttons
+            .iter()
+            .rev()
+            .find(|button| self.laid.is_at(button, at));
 
         self.laid
             .order
@@ -139,7 +143,8 @@ impl Interface {
                 let is_seen = opacity > 0.0 && (is_gone_through || scrolls.opacity > 0.0);
                 let is_cut_away = self.laid.within[block]
                     .cut
-                    .is_some_and(|cut| !cut.holds(at));
+                    .is_some_and(|cut| !cut.holds(at))
+                    || self.laid.is_cut_by_a_corner(block, at);
 
                 if !is_seen || is_cut_away || !self.laid.is_reached(block, innermost) {
                     return None;

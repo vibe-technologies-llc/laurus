@@ -437,7 +437,15 @@ A field with `lines` over one (secrets have one):
 - A `scrolls` panel clips its inside by arithmetic on corners.
 - **What scrolls is cut by the round corners of its list**, and of the lists that one scrolls in: the triangles are cut
   against the outline as they are drawn (`is_rounded_by`), faded over a pixel at the arc, with no shader and nothing done
-  where corners are square or nothing reaches one. What is cut away there still answers the pointer.
+  where corners are square or nothing reaches one.
+- **What is cut away takes no pointer** (`is_cut_by_a_corner`): no press, hover, hint, wheel or paste there, and nothing
+  that scrolls in the list lies there; it goes to what is behind, the list's own panel or one beneath. The point is held
+  against the arc, the middle of the faded pixel, by the `Rounding` the drawing cuts by, for each list it scrolls in.
+  - A button's own round corners and those of a panel that does not scroll cut nothing: it is pressed over its whole
+    rectangle. A list's bar is no row of its list and is cut only by the lists that list scrolls in; where a row under it
+    is cut away, the bar takes the press as where no button lies.
+  - `place_to_press` and `place_in_sight` give a place inside the arcs while any part of the thing is (`place_no_corner_cuts`),
+    and one wholly in a corner is `OutOfItsPanel`. Keys, pads and a screen reader still reach it.
 - **The bar of a list is dragged by the pointer, and a press beside it goes a page toward it** (`presses_a_bar`); keys and
   pad go through the list as ever. The platform seam has no touch.
   - It takes a press over `WIDE_TO_BE_PRESSED_AT_LEAST` (24) across where no button lies under the pointer. Where one does,

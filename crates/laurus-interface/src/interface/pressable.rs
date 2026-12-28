@@ -48,10 +48,12 @@ impl Interface {
             return Err(Unpressable::OutOfItsPanel);
         }
 
-        Ok(Visible {
-            reachable,
-            at: seen.middle(),
-        })
+        let at = self
+            .laid
+            .place_no_corner_cuts(reachable.block, &seen)
+            .ok_or(Unpressable::OutOfItsPanel)?;
+
+        Ok(Visible { reachable, at })
     }
 
     pub fn place_in_sight(&self, of: Entity) -> Result<[f32; 2], Unpressable> {
@@ -75,7 +77,7 @@ impl Interface {
             .laid
             .opened()
             .map(|ordered| self.laid.reached(ordered))
-            .filter(|one| one.is_at(at) && self.laid.is_seen(one.block))
+            .filter(|one| self.laid.is_at(one, at) && self.laid.is_seen(one.block))
             .last();
         let is_covered = uppermost.is_some_and(|uppermost| {
             self.laid

@@ -43,7 +43,7 @@ pub struct Drawn {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Rounding {
+pub(crate) struct Rounding {
     from: [f32; 2],
     to: [f32; 2],
     radius: f32,
@@ -679,13 +679,50 @@ fn around_cut_to(cut: Option<&Rect>, around: Vec<Pinned>) -> Vec<Pinned> {
 }
 
 impl Rounding {
-    fn of(rect: &Rect, round: f32) -> Option<Self> {
+    pub(crate) fn of(rect: &Rect, round: f32) -> Option<Self> {
+        if round < 1.0 {
+            return None;
+        }
+
         let from = rect.at.map(f32::round);
         let to = [0, 1].map(|axis| (rect.at[axis] + rect.size[axis]).round());
 
         let radius = corner_radius(round, [0, 1].map(|axis| to[axis] - from[axis]));
 
         (radius >= 1.0).then_some(Self { from, to, radius })
+    }
+
+    fn middles(&self) -> [[f32; 2]; 2] {
+        [
+            [0, 1].map(|axis| self.from[axis] + self.radius),
+            [0, 1].map(|axis| self.to[axis] - self.radius),
+        ]
+    }
+
+    fn past_the_middles(&self, at: [f32; 2]) -> ([f32; 2], [f32; 2]) {
+        let [low, high] = self.middles();
+
+        let nearest = [0, 1].map(|axis| at[axis].clamp(low[axis], high[axis]));
+
+        (nearest, [0, 1].map(|axis| at[axis] - nearest[axis]))
+    }
+
+    pub(crate) fn cuts_away(&self, at: [f32; 2]) -> bool {
+        let (_, [across, down]) = self.past_the_middles(at);
+
+        across != 0.0 && down != 0.0 && across.hypot(down) > self.radius
+    }
+
+    pub(crate) fn nearest_short_of_the_arc(&self, at: [f32; 2], short: f32) -> [f32; 2] {
+        let (nearest, past) = self.past_the_middles(at);
+        let reach = self.radius - short;
+        let long = past[0].hypot(past[1]);
+
+        if past.contains(&0.0) || long <= reach {
+            return at;
+        }
+
+        [0, 1].map(|axis| nearest[axis] + past[axis] * reach / long)
     }
 
     fn has_a_corner_under(&self, around: &[Pinned]) -> bool {
@@ -710,8 +747,7 @@ impl Rounding {
             return vec![piece];
         }
 
-        let low = [0, 1].map(|axis| self.from[axis] + self.radius);
-        let high = [0, 1].map(|axis| self.to[axis] - self.radius);
+        let [low, high] = self.middles();
 
         let between = |piece: Vec<Pinned>, axis: usize| {
             let past_the_first = kept_where(piece, |pinned| pinned.at[axis] - low[axis]);
@@ -911,7 +947,7 @@ fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
 mod tests {
     use std::f32::consts::PI;
 
-    use super::{Drawn, Source, cut_to};
+    use super::{Drawn, Rounding, Source, cut_to};
     use crate::{
         laid::Rect,
         pictures::{Cut, PictureId},
@@ -1082,6 +1118,18 @@ mod tests {
         let exactly = 6000.0 - (4.0 - PI) * round * round;
 
         assert!((covered - exactly).abs() < 10.0, "{covered} of {exactly}");
+    }
+
+    #[test]
+    fn square_corners_have_no_rounding_to_hold_a_point_against() {
+        let outline = Rect {
+            at: [10.0, 20.0],
+            size: [100.0, 60.0],
+        };
+
+        assert_eq!(Rounding::of(&outline, 0.0), None);
+        assert_eq!(Rounding::of(&outline, 0.9), None);
+        assert!(Rounding::of(&outline, 1.0).is_some());
     }
 
     #[test]

@@ -63,6 +63,7 @@ impl Interface {
             self.laid.rects[block]
                 .cut_to(self.laid.within[block].cut.as_ref())
                 .holds(at)
+                && !self.laid.is_cut_by_a_corner(block, at)
         };
         let is_over_it = lies_under(holder)
             || self.laid.raised.iter().any(|raised| {
@@ -71,7 +72,12 @@ impl Interface {
                     && lies_under(raised.block)
             });
 
-        !is_over_it && !self.is_open() && !self.buttons.iter().any(|button| button.is_at(at))
+        !is_over_it
+            && !self.is_open()
+            && !self
+                .buttons
+                .iter()
+                .any(|button| self.laid.is_at(button, at))
     }
 
     pub(super) fn settles_who_keeps(&mut self) {

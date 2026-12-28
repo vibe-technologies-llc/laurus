@@ -93,10 +93,6 @@ pub(super) struct Page {
 }
 
 impl Reachable {
-    pub(super) fn is_at(&self, at: [f32; 2]) -> bool {
-        self.rect.holds(at) && self.cut.is_none_or(|cut| cut.holds(at))
-    }
-
     fn is_seen(&self) -> bool {
         self.cut.is_none_or(|cut| cut.holds(self.rect.middle()))
     }
@@ -135,7 +131,7 @@ impl Interface {
             self.buttons
                 .iter()
                 .rev()
-                .find(|button| button.is_at(at))
+                .find(|button| self.laid.is_at(button, at))
                 .map(|button| button.of)
         });
 
@@ -361,7 +357,7 @@ impl Interface {
         let is_over = self
             .typed_in()
             .and_then(|of| self.reachable(of))
-            .filter(|field| field.is_at(at))
+            .filter(|field| self.laid.is_at(field, at))
             .is_some_and(|field| match &self.laid.shown[field.block].does {
                 Does::Type(written) => written.is_of_lines(),
                 _ => false,
@@ -384,7 +380,9 @@ impl Interface {
             let is_under = |scrolled: &Scrolled| {
                 let cut = self.laid.within[ordered.block].cut;
 
-                scrolled.most > 0.0 && scrolled.inside.cut_to(cut.as_ref()).holds(at)
+                scrolled.most > 0.0
+                    && scrolled.inside.cut_to(cut.as_ref()).holds(at)
+                    && !self.laid.is_cut_by_a_corner(ordered.block, at)
             };
 
             self.laid.scrolled.get(&ordered.block).is_some_and(is_under)
@@ -538,7 +536,7 @@ impl Interface {
         self.buttons
             .iter()
             .rev()
-            .find(|button| button.is_at(at))
+            .find(|button| self.laid.is_at(button, at))
             .map(|button| button.of)
     }
 
@@ -843,7 +841,7 @@ impl Interface {
         self.buttons
             .iter()
             .rev()
-            .find(|button| button.is_at(at))
+            .find(|button| self.laid.is_at(button, at))
             .is_some_and(|button| world.get::<Field>(button.of).is_some())
     }
 
