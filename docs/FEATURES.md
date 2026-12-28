@@ -378,7 +378,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Editing a game that plays, further** (`editor.md`): the corners of flat shapes, the Rooms tool and posing still wait until nothing plays. Brushing a running game, a click, Enter and Escape there, and
   the `part` that plumb lines come down on are to be tried on a card.
 - [S] **Things set down in the plane and turned to surfaces, looked at** (`editor.md`): the two states in the bar, a drag along outlines in a flat scene, which snaps to the nearest however far it is, a thing led round several faces, which may end turned about its own axis, and G with a device behind it. A model whose solid is a `mesh` counts there by its hull.
-- [S] **Materials of a project's own, further** (`materials.md`). Left: what a material let go from outside the project names, which stays behind and is only said to be missing; and the balls of
+- [S] **Materials of a project's own, further** (`materials.md`). Left: the code (`.slang`, and what it imports) of a material let go from outside the project, which stays behind and is only said to be missing; and the balls of
   the Files pane, drawn anew each time the editor is opened and kept nowhere.
 - [M] **Materials made of nodes, further** (`materials.md`, *A surface made of nodes*). Left: a graph kept in a file and used as a node by several materials, where a group is copied today;
   a property set by a lane of a cutscene or a script on one that wears it, which takes a material made after it now; the ball lit as the scene is and not by the lamps of a studio;
