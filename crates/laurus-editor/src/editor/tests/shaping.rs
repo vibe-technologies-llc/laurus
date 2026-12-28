@@ -386,6 +386,38 @@ fn a_shared_height_file_is_stroked_once() {
 }
 
 #[test]
+fn a_gentle_border_stroke_keeps_its_accumulation() {
+    let Some(mut alone) = Driven::over_a_terrain("gentle-alone") else {
+        return;
+    };
+    let Some(mut beside) = Driven::over_two_terrains("gentle-border") else {
+        return;
+    };
+
+    for driven in [&mut alone, &mut beside] {
+        driven.editor.bench.shaping.strength = 0.01;
+        driven.editor.bench.shaping.softness = 0.8;
+        driven.strokes(31.0, 0.0);
+    }
+
+    assert_eq!(
+        alone.picture(HILLS).at(SAMPLES - 3, SAMPLES / 2),
+        beside.picture(HILLS).at(SAMPLES - 3, SAMPLES / 2)
+    );
+}
+
+#[test]
+fn a_neighbour_outside_the_brush_is_not_taken_into_the_document() {
+    let Some(mut driven) = Driven::over_two_terrains("unreached-neighbour") else {
+        return;
+    };
+
+    driven.strokes(0.0, 0.0);
+
+    assert!(driven.document().picture(RIGHT).is_none());
+}
+
+#[test]
 fn a_hole_is_opened_undone_redone_saved_and_closed_again_by_a_brush() {
     let Some(mut driven) = Driven::over_a_terrain("pierced") else {
         return;

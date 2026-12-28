@@ -8,12 +8,12 @@ use std::{
 };
 
 use egui::Key;
-use glam::{DVec2, DVec3, Vec2, Vec3};
+use glam::{DVec3, Vec2, Vec3};
 use laurus_asset::{
     Brush, Does, Ground, Heights, Limit, MOST_LAID_OVER, Side, Sides, Stroke,
     files::{self, Lies},
 };
-use laurus_runtime::Stage;
+use laurus_runtime::{Stage, TerrainSpread};
 use laurus_scene::{Ground as Cover, Id, MOST_TILES, Part, Standing, Strewn, Terrain, Written};
 
 use crate::{
@@ -938,14 +938,17 @@ impl Stroking {
         standing.turned.inverse() * (point - standing.at).as_vec3()
     }
 
-    fn neighbours(bench: &Bench, stage: &Stage, land: &Land) -> Vec<Land> {
+    fn neighbours(
+        bench: &Bench,
+        stage: &Stage,
+        land: &Land,
+        world_at: DVec3,
+        radius: f32,
+    ) -> Vec<Land> {
         let Some(document) = &bench.document else {
             return Vec::new();
         };
 
-        let size = land.ground.size();
-        let tolerance = f64::from(size.x) / f64::from(land.ground.heights().wide() - 1) * 0.01;
-        let size = DVec2::new(f64::from(size.x), f64::from(size.z));
         let mut neighbours = Vec::new();
         let mut files = BTreeSet::from([land.drawn.path.clone()]);
 
@@ -965,18 +968,11 @@ impl Stroking {
             let Some((standing, ground)) = stage.ground_of(id) else {
                 continue;
             };
-            let relative = land.standing.place_of(&standing);
-            let steps = (DVec2::new(relative.at[0], relative.at[2]) / size).round();
-            let is_level = relative.at[1].abs() < tolerance;
-            let is_turned_alike = land.standing.turned.abs_diff_eq(standing.turned, 1e-6);
+            let Some(side) = Self::terrain_side_of(&land.ground, &land.standing, &standing) else {
+                continue;
+            };
 
-            let is_beside = (DVec2::new(relative.at[0], relative.at[2]) - steps * size)
-                .abs()
-                .max_element()
-                < tolerance;
-            let is_next_to_it = steps != DVec2::ZERO && steps.abs().max_element() <= 1.0;
-
-            if !is_level || !is_beside || !is_next_to_it || !is_turned_alike {
+            if !Self::reaches_side(&land.standing, &land.ground, side, world_at, radius) {
                 continue;
             }
 
@@ -1026,7 +1022,10 @@ impl Stroking {
         let mut strokes = vec![main];
 
         if shaping.does.shapes_heights() {
-            for neighbour in Self::neighbours(bench, stage, land) {
+            let world_at = land.standing.point(at);
+            let radius = shaping.radius_on(land);
+
+            for neighbour in Self::neighbours(bench, stage, land, world_at, radius) {
                 let at = Self::local_point(&neighbour.standing, land.standing.point(at));
 
                 if let Some(part) =
@@ -1200,7 +1199,13 @@ impl Stroking {
                         .find(|(other, other_part)| {
                             *other != index
                                 && Self::side_of(part, other_part) == Some(side)
-                                && Self::reaches_side(part, Some(side), world_to, radius)
+                                && Self::reaches_side(
+                                    &part.standing,
+                                    &part.ground,
+                                    side,
+                                    world_to,
+                                    radius,
+                                )
                         })
                         .map(|(other, _)| Arc::clone(&heights[other]))
                 });
@@ -1214,39 +1219,33 @@ impl Stroking {
             .collect();
 
         for (part, heights) in self.strokes.iter_mut().zip(joined) {
-            part.stroke.takes_heights(heights);
+            if !Arc::ptr_eq(part.stroke.heights(), &heights) {
+                part.stroke.takes_rim(heights);
+            }
         }
     }
 
     fn side_of(one: &StrokePart, other: &StrokePart) -> Option<Side> {
-        if !one.standing.turned.abs_diff_eq(other.standing.turned, 1e-6) {
-            return None;
-        }
-
-        let size = one.ground.size();
-        let size = DVec2::new(f64::from(size.x), f64::from(size.z));
-        let relative = one.standing.place_of(&other.standing);
-
-        let steps = (DVec2::new(relative.at[0], relative.at[2]) / size).round();
-        let tolerance = size.x / f64::from(one.ground.heights().wide() - 1) * 0.01;
-        let is_level = relative.at[1].abs() < tolerance;
-
-        let is_beside = (DVec2::new(relative.at[0], relative.at[2]) - steps * size)
-            .abs()
-            .max_element()
-            < tolerance;
-        let is_next_to_it = steps != DVec2::ZERO && steps.abs().max_element() <= 1.0;
-
-        (is_level && is_beside && is_next_to_it).then(|| Side::of([steps.x as i32, steps.y as i32]))
+        Self::terrain_side_of(&one.ground, &one.standing, &other.standing)
     }
 
-    fn reaches_side(part: &StrokePart, side: Option<Side>, world_to: DVec3, radius: f32) -> bool {
-        let Some(side) = side else {
-            return false;
-        };
+    fn terrain_side_of(ground: &Ground, standing: &Standing, other: &Standing) -> Option<Side> {
+        TerrainSpread {
+            across: ground.size().x,
+            samples: Some([ground.heights().wide(), ground.heights().deep()]),
+        }
+        .side_of(standing, other)
+    }
 
-        let at = Self::local_point(&part.standing, world_to);
-        let size = part.ground.size() * 0.5;
+    fn reaches_side(
+        standing: &Standing,
+        ground: &Ground,
+        side: Side,
+        world_to: DVec3,
+        radius: f32,
+    ) -> bool {
+        let at = Self::local_point(standing, world_to);
+        let size = ground.size() * 0.5;
         let [right, down] = side.toward();
 
         let distance = Vec2::new(

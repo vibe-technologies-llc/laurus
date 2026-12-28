@@ -229,9 +229,43 @@ impl Stroke {
         &self.heights
     }
 
-    pub fn takes_heights(&mut self, heights: Arc<Heights>) {
-        self.heights = heights;
-        self.worked.clear();
+    pub fn takes_rim(&mut self, heights: Arc<Heights>) {
+        if Arc::ptr_eq(&self.heights, &heights) {
+            return;
+        }
+
+        let current = Arc::clone(&self.heights);
+        let last = [current.wide() - 1, current.deep() - 1];
+
+        for ([page_x, page_z], worked) in &mut self.worked {
+            let least = [*page_x, *page_z].map(|page| page * ACROSS_A_PATCH);
+
+            for z in 0..ACROSS_A_PATCH {
+                for x in 0..ACROSS_A_PATCH {
+                    let [x, z] = [x + least[0], z + least[1]];
+
+                    if x <= last[0]
+                        && z <= last[1]
+                        && (x == 0 || z == 0 || x == last[0] || z == last[1])
+                    {
+                        let at =
+                            (z % ACROSS_A_PATCH * ACROSS_A_PATCH + x % ACROSS_A_PATCH) as usize;
+
+                        if current.steps_at(x, z) != heights.steps_at(x, z) {
+                            worked[at] = heights.steps_at(x, z);
+                        }
+                    }
+                }
+            }
+        }
+
+        self.heights = Arc::new(current.with(Area::whole(last[0] + 1, last[1] + 1), |x, z| {
+            if x == 0 || z == 0 || x == last[0] || z == last[1] {
+                step_of(heights.steps_at(x, z))
+            } else {
+                step_of(current.steps_at(x, z))
+            }
+        }));
     }
 
     pub const fn lifts(&mut self) {

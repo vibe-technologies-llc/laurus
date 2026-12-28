@@ -23,7 +23,10 @@ use laurus_physics::{Cast, Forms, LaidForm, Solid, Sounds, Surface, Surfaced};
 use laurus_render::{MeshId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{EvenAtRest, Ground as Cover, Id, Road, Standing, Terrain};
 
-pub use crate::terrains::bringing::{Shaped, pictures_of};
+pub use crate::terrains::{
+    bringing::{Shaped, pictures_of},
+    lying::Spread as TerrainSpread,
+};
 use crate::{
     error::{Error, Result},
     hands::{IN_ITS_TIME, SOON},

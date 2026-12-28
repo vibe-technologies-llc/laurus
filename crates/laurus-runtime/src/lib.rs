@@ -450,6 +450,7 @@ pub use crate::{
     sums::SUMS,
     systems::Tells,
     telling::{Drew, FrameTold, Teller},
+    terrains::TerrainSpread,
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
     uses::{
         Finding, Found, NamedPart, Namer, Said, SaidIn, SceneAtHand, Tie, Unread, Uses, Where,
