@@ -10,7 +10,9 @@ use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use laurus_asset::grading_table;
 use laurus_color::{Expects, Grade, Vignette};
 use laurus_render::{Grading, Loader, Parcel, ParcelId, TableId, Tables, World};
-use laurus_scene::{ACES_CCT, EvenAtRest, LOG_C3, View};
+use laurus_scene::{
+    ACES_CCT, DA_VINCI_INTERMEDIATE, EvenAtRest, LOG_C3, LOG_C4, LOG3G10, S_LOG3, V_LOG, View,
+};
 
 use crate::{
     error::Error,
@@ -57,6 +59,11 @@ fn asked_by(view: &View) -> Option<Asked> {
     let expects = match view.table_expects.as_str() {
         ACES_CCT => Expects::AcesCct,
         LOG_C3 => Expects::LogC3,
+        S_LOG3 => Expects::SLog3,
+        V_LOG => Expects::VLog,
+        LOG_C4 => Expects::LogC4,
+        LOG3G10 => Expects::Log3G10,
+        DA_VINCI_INTERMEDIATE => Expects::DaVinciIntermediate,
         _ => Expects::FinishedPicture,
     };
 
@@ -298,6 +305,53 @@ impl Drop for GradingTables {
     fn drop(&mut self) {
         for coming in self.coming.drain(..) {
             coming.thread.join().ok();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::world::World as Entities;
+    use laurus_color::Expects;
+    use laurus_scene::{Known, Registry, Scene, View};
+
+    use super::asked_by;
+
+    #[test]
+    fn each_word_a_scene_may_say_leads_its_table_to_the_space_it_names() {
+        let registry = Registry::default();
+        let words = [
+            ("srgb", Expects::FinishedPicture),
+            ("acescct", Expects::AcesCct),
+            ("logc3", Expects::LogC3),
+            ("slog3", Expects::SLog3),
+            ("vlog", Expects::VLog),
+            ("logc4", Expects::LogC4),
+            ("log3g10", Expects::Log3G10),
+            ("davinci", Expects::DaVinciIntermediate),
+        ];
+
+        assert_eq!(words.map(|(_, expects)| expects), Expects::ALL);
+
+        for (word, expects) in words {
+            let text = format!(
+                "laurus = \"scene\"\nversion = 1\n\n[entities.front]\nview = {{ table = \"dusk.cube\", table_expects = \"{word}\" }}\n"
+            );
+            let scene = Scene::read(&text, &registry).expect(word);
+            let mut entities = Entities::new();
+
+            entities.init_resource::<Known>();
+            scene.spawned(&mut entities, &registry).expect("a world");
+
+            let mut views = entities.query::<&View>();
+
+            let view = views.single(&entities).expect("one view");
+
+            assert_eq!(
+                asked_by(view).map(|asked| asked.expects),
+                Some(expects),
+                "{word}"
+            );
         }
     }
 }

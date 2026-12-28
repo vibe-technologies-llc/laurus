@@ -1,3 +1,5 @@
+use std::f64::consts::{LN_2, LOG2_10};
+
 use crate::{
     developing::CONTRAST,
     grade::{BRIGHTEST_GRADED, brightest_of, contrasted},
@@ -23,13 +25,43 @@ const ALEXA_WIDE_GAMUT: Primaries = Primaries {
     blue: Chromaticity::at(0.0861, -0.1020),
     white: Chromaticity::D65,
 };
+const S_GAMUT3_CINE: Primaries = Primaries {
+    red: Chromaticity::at(0.766, 0.275),
+    green: Chromaticity::at(0.225, 0.800),
+    blue: Chromaticity::at(0.089, -0.087),
+    white: Chromaticity::D65,
+};
+const V_GAMUT: Primaries = Primaries {
+    red: Chromaticity::at(0.730, 0.280),
+    green: Chromaticity::at(0.165, 0.840),
+    blue: Chromaticity::at(0.100, -0.030),
+    white: Chromaticity::D65,
+};
+const ARRI_WIDE_GAMUT_4: Primaries = Primaries {
+    red: Chromaticity::at(0.7347, 0.2653),
+    green: Chromaticity::at(0.1424, 0.8576),
+    blue: Chromaticity::at(0.0991, -0.0308),
+    white: Chromaticity::D65,
+};
+const RED_WIDE_GAMUT: Primaries = Primaries {
+    red: Chromaticity::at(0.780_308, 0.304_253),
+    green: Chromaticity::at(0.121_595, 1.493_994),
+    blue: Chromaticity::at(0.095_612, -0.084_589),
+    white: Chromaticity::D65,
+};
+const DA_VINCI_WIDE_GAMUT: Primaries = Primaries {
+    red: Chromaticity::at(0.8000, 0.3130),
+    green: Chromaticity::at(0.1682, 0.9877),
+    blue: Chromaticity::at(0.0790, -0.1155),
+    white: Chromaticity::D65,
+};
 const STOPS_OF_ACES_CCT: f64 = 17.52;
 const STOPS_BELOW_ONE_OF_ACES_CCT: f64 = 9.72;
 const ACES_CCT: LogCurve = LogCurve {
     cut: 0.007_812_5,
     a: 1.0,
     b: 0.0,
-    c: std::f64::consts::LOG2_10 / STOPS_OF_ACES_CCT,
+    c: LOG2_10 / STOPS_OF_ACES_CCT,
     d: STOPS_BELOW_ONE_OF_ACES_CCT / STOPS_OF_ACES_CCT,
     e: 10.540_237_741_654_5,
     f: 0.072_905_534_195_835_5,
@@ -43,6 +75,79 @@ const LOG_C3_AT_800: LogCurve = LogCurve {
     e: 5.367_655,
     f: 0.092_809,
 };
+
+const MOST_CODE_OF_S_LOG3: f64 = 1023.0;
+const CUT_OF_S_LOG3: f64 = 0.011_250_00;
+const CODE_AT_THE_CUT_OF_S_LOG3: f64 = 171.210_294_692_9;
+const CODE_OF_BLACK_IN_S_LOG3: f64 = 95.0;
+const S_LOG3: LogCurve = LogCurve {
+    cut: CUT_OF_S_LOG3,
+    a: 1.0 / (0.18 + 0.01),
+    b: 0.01 / (0.18 + 0.01),
+    c: 261.5 / MOST_CODE_OF_S_LOG3,
+    d: 420.0 / MOST_CODE_OF_S_LOG3,
+    e: (CODE_AT_THE_CUT_OF_S_LOG3 - CODE_OF_BLACK_IN_S_LOG3) / CUT_OF_S_LOG3 / MOST_CODE_OF_S_LOG3,
+    f: CODE_OF_BLACK_IN_S_LOG3 / MOST_CODE_OF_S_LOG3,
+};
+const V_LOG: LogCurve = LogCurve {
+    cut: 0.01,
+    a: 1.0,
+    b: 0.008_73,
+    c: 0.241_514,
+    d: 0.598_206,
+    e: 5.6,
+    f: 0.125,
+};
+
+const GAIN_OF_LOG_C4: f64 = ((1_u32 << 18) - 16) as f64 / 117.45;
+const SPAN_OF_LOG_C4: f64 = (1023.0 - 95.0) / 1023.0;
+const BLACK_OF_LOG_C4: f64 = 95.0 / 1023.0;
+
+const OFFSET_OF_LOG3G10: f64 = 0.01;
+const A_OF_LOG3G10: f64 = 0.224_282;
+const B_OF_LOG3G10: f64 = 155.975_327;
+const GRADIENT_OF_LOG3G10: f64 = 15.1927;
+const LOG3G10: LogCurve = LogCurve {
+    cut: -OFFSET_OF_LOG3G10,
+    a: B_OF_LOG3G10,
+    b: B_OF_LOG3G10 * OFFSET_OF_LOG3G10 + 1.0,
+    c: A_OF_LOG3G10,
+    d: 0.0,
+    e: GRADIENT_OF_LOG3G10,
+    f: GRADIENT_OF_LOG3G10 * OFFSET_OF_LOG3G10,
+};
+
+const DI_A: f64 = 0.0075;
+const DI_B: f64 = 7.0;
+const DI_C: f64 = 0.073_292_48;
+const DI_M: f64 = 10.444_268_55;
+const DI_LIN_CUT: f64 = 0.002_624_09;
+const DA_VINCI_INTERMEDIATE: LogCurve = LogCurve {
+    cut: DI_LIN_CUT,
+    a: 1.0,
+    b: DI_A,
+    c: DI_C * LOG2_10,
+    d: DI_B * DI_C,
+    e: DI_M,
+    f: 0.0,
+};
+
+fn log_c4() -> LogCurve {
+    let stops_below_black = 14.0 * (-BLACK_OF_LOG_C4 / SPAN_OF_LOG_C4);
+    let cut = ((stops_below_black + 6.0).exp2() - 64.0) / GAIN_OF_LOG_C4;
+    let inverse_slope =
+        7.0 * LN_2 * (stops_below_black + 7.0).exp2() / (GAIN_OF_LOG_C4 * SPAN_OF_LOG_C4);
+
+    LogCurve {
+        cut,
+        a: GAIN_OF_LOG_C4,
+        b: 64.0,
+        c: SPAN_OF_LOG_C4 * LOG2_10 / 14.0,
+        d: BLACK_OF_LOG_C4 - 6.0 * SPAN_OF_LOG_C4 / 14.0,
+        e: inverse_slope.recip(),
+        f: -cut / inverse_slope,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LogCurve {
@@ -60,6 +165,11 @@ pub enum Expects {
     FinishedPicture,
     AcesCct,
     LogC3,
+    SLog3,
+    VLog,
+    LogC4,
+    Log3G10,
+    DaVinciIntermediate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,11 +215,27 @@ impl LogCurve {
 }
 
 impl Expects {
-    pub const fn curve(self) -> Option<LogCurve> {
+    pub const ALL: [Self; 8] = [
+        Self::FinishedPicture,
+        Self::AcesCct,
+        Self::LogC3,
+        Self::SLog3,
+        Self::VLog,
+        Self::LogC4,
+        Self::Log3G10,
+        Self::DaVinciIntermediate,
+    ];
+
+    pub fn curve(self) -> Option<LogCurve> {
         match self {
             Self::FinishedPicture => None,
             Self::AcesCct => Some(ACES_CCT),
             Self::LogC3 => Some(LOG_C3_AT_800),
+            Self::SLog3 => Some(S_LOG3),
+            Self::VLog => Some(V_LOG),
+            Self::LogC4 => Some(log_c4()),
+            Self::Log3G10 => Some(LOG3G10),
+            Self::DaVinciIntermediate => Some(DA_VINCI_INTERMEDIATE),
         }
     }
 
@@ -118,6 +244,11 @@ impl Expects {
             Self::FinishedPicture => Primaries::BT709,
             Self::AcesCct => AP1,
             Self::LogC3 => ALEXA_WIDE_GAMUT,
+            Self::SLog3 => S_GAMUT3_CINE,
+            Self::VLog => V_GAMUT,
+            Self::LogC4 => ARRI_WIDE_GAMUT_4,
+            Self::Log3G10 => RED_WIDE_GAMUT,
+            Self::DaVinciIntermediate => DA_VINCI_WIDE_GAMUT,
         }
     }
 
@@ -300,273 +431,4 @@ impl GradingTable {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Expects, GradingTable, Runs};
-    use crate::{primaries::Primaries, transfer::Transfer};
-
-    const WHOLE: [[f32; 3]; 2] = [[0.0; 3], [1.0; 3]];
-    const ALL: [Expects; 3] = [Expects::FinishedPicture, Expects::AcesCct, Expects::LogC3];
-    const LIGHTS: [[f64; 3]; 8] = [
-        [0.0; 3],
-        [0.001, 0.002, 0.0005],
-        [0.18; 3],
-        [0.42, 0.27, 0.19],
-        [0.9, 0.05, 0.02],
-        [1.0; 3],
-        [12.0, 7.0, 3.0],
-        [900.0, 4.0, 0.0],
-    ];
-
-    fn cube(across: u32, gives: impl Fn([f32; 3]) -> [f32; 3]) -> GradingTable {
-        let share = |step: u32| step as f32 / (across - 1) as f32;
-
-        let nodes = (0..across.pow(3))
-            .map(|at| {
-                gives([
-                    share(at % across),
-                    share(at / across % across),
-                    share(at / across.pow(2)),
-                ])
-            })
-            .collect();
-
-        GradingTable::of(Runs::ThroughACube, across, WHOLE, nodes).expect("a table")
-    }
-
-    fn curves(across: u32, gives: impl Fn(f32) -> [f32; 3]) -> GradingTable {
-        let nodes = (0..across)
-            .map(|step| gives(step as f32 / (across - 1) as f32))
-            .collect();
-
-        GradingTable::of(Runs::AlongEachChannel, across, WHOLE, nodes).expect("a table")
-    }
-
-    fn close(found: [f64; 3], wanted: [f64; 3], tolerance: f64) -> bool {
-        (0..3).all(|part| {
-            (found[part] - wanted[part]).abs() < tolerance * wanted[part].abs().max(1.0)
-        })
-    }
-
-    #[test]
-    fn the_log_curves_put_light_where_their_makers_publish_it() {
-        for (expects, light, published) in [
-            (Expects::AcesCct, 0.0, 0.072_905_5),
-            (Expects::AcesCct, 0.18, 0.413_588),
-            (Expects::AcesCct, 1.0, 0.554_795),
-            (Expects::LogC3, 0.0, 0.092_809),
-            (Expects::LogC3, 0.18, 0.391_007),
-        ] {
-            let found = expects.encoded(light);
-
-            assert!((found - published).abs() < 1e-5, "{expects:?} {found}");
-        }
-
-        for expects in ALL {
-            for light in [0.0, 0.0001, 0.0078, 0.0079, 0.0105, 0.0106, 0.18, 1.0, 40.0] {
-                let again = expects.decoded(expects.encoded(light));
-
-                assert!((again - light).abs() < 1e-6 * light.max(1.0), "{expects:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_table_that_changes_nothing_leaves_every_light_and_every_colour_of_it() {
-        for expects in ALL {
-            for table in [cube(17, |code| code), curves(64, |code| [code; 3])] {
-                for light in LIGHTS {
-                    let found = table.led(expects, light).expect("a matrix");
-
-                    assert!(
-                        close(found, light, 1e-5),
-                        "{expects:?} {:?} {light:?} {found:?}",
-                        table.runs()
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_table_is_read_red_first_and_between_its_nodes_along_a_straight_line() {
-        let mixes = cube(2, |[red, green, blue]| [green, blue, red]);
-        let bends = curves(3, |code| [code * code, code, 1.0 - code]);
-
-        assert!(close(mixes.gives([0.2, 0.5, 0.9]), [0.5, 0.9, 0.2], 1e-7));
-        assert!(close(
-            bends.gives([0.25, 0.25, 0.25]),
-            [0.125, 0.25, 0.75],
-            1e-7
-        ));
-        assert!(close(bends.gives([-1.0, 2.0, 7.0]), [0.0, 1.0, 0.0], 1e-7));
-    }
-
-    #[test]
-    fn what_a_table_for_a_finished_picture_gives_is_what_that_picture_has() {
-        let table = cube(2, |[red, green, blue]| {
-            [red * 0.8 + 0.1, green * 0.5, blue * 0.5 + 0.2]
-        });
-
-        let light = [0.12, 0.09, 0.05];
-        let shown = |light: [f64; 3]| {
-            let there = Primaries::WORKING.to(Primaries::BT709).expect("a matrix");
-
-            super::contrasted(there * light, super::CONTRAST)
-                .map(|part| Transfer::Srgb.encoded(part))
-        };
-
-        let [red, green, blue] = shown(light);
-        let found = shown(
-            table
-                .led(Expects::FinishedPicture, light)
-                .expect("a matrix"),
-        );
-
-        assert!(
-            close(
-                found,
-                [red * 0.8 + 0.1, green * 0.5, blue * 0.5 + 0.2],
-                1e-6
-            ),
-            "{found:?}"
-        );
-    }
-
-    #[test]
-    fn light_past_the_end_of_a_table_is_led_as_its_brightest_is_and_kept_as_bright() {
-        for expects in ALL {
-            let table = cube(9, |[red, green, blue]| [red, green * 0.95, blue * 0.9]);
-            let [_, most] = [0, 1].map(|_| table.laid_for(expects).expect("a matrix").most[0]);
-
-            let mut before = 0.0;
-
-            for times in [0.25, 0.5, 0.99, 1.0, 1.01, 2.0, 20.0] {
-                let [red, _, blue] = table.led(expects, [most * times; 3]).expect("a matrix");
-
-                assert!(red > before, "{expects:?} {times}");
-                assert!(blue < red);
-
-                before = red;
-            }
-
-            let [near, far] =
-                [1.0, 50.0].map(|times| table.led(expects, [most * times; 3]).expect("a matrix"));
-
-            assert!(far[0] > near[0] * 20.0, "{expects:?} {near:?} {far:?}");
-        }
-    }
-
-    #[test]
-    fn what_is_no_whole_table_is_none() {
-        let runs = Runs::ThroughACube;
-
-        assert!(GradingTable::of(runs, 2, WHOLE, vec![[0.0; 3]; 7]).is_none());
-        assert!(GradingTable::of(runs, 1, WHOLE, vec![[0.0; 3]; 1]).is_none());
-        assert!(GradingTable::of(runs, u32::MAX, WHOLE, vec![[0.0; 3]; 8]).is_none());
-        assert!(GradingTable::of(runs, 2, WHOLE, vec![[f32::NAN; 3]; 8]).is_none());
-        assert!(GradingTable::of(runs, 2, [[0.0; 3]; 2], vec![[0.0; 3]; 8]).is_none());
-        assert!(GradingTable::of(runs, 2, WHOLE, vec![[0.5; 3]; 8]).is_some());
-    }
-
-    #[test]
-    fn a_curve_that_changes_nothing_before_a_cube_changes_nothing_of_it() {
-        let bent = |[red, green, blue]: [f32; 3]| [green, blue * 0.5, red];
-        let alone = cube(5, bent);
-        let after = cube(5, bent)
-            .after(curves(17, |code| [code; 3]))
-            .expect("a curve before a cube");
-
-        for expects in ALL {
-            for light in LIGHTS {
-                let [wanted, found] =
-                    [&alone, &after].map(|table| table.led(expects, light).expect("a matrix"));
-
-                assert!(close(found, wanted, 1e-6), "{expects:?} {light:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn what_a_curve_gives_is_what_the_cube_after_it_reads() {
-        let table = cube(2, |[red, green, blue]| [blue, red * 0.5, green])
-            .after(curves(3, |code| [code * code, code, 1.0 - code]))
-            .expect("a curve before a cube");
-
-        assert!(close(
-            table.gives([0.25, 0.25, 0.25]),
-            [0.75, 0.0625, 0.25],
-            1e-7
-        ));
-        assert!(close(table.gives([1.0, 0.5, 0.0]), [1.0, 0.5, 0.5], 1e-7));
-    }
-
-    #[test]
-    fn what_a_curve_gives_past_the_range_of_its_cube_is_held_to_it() {
-        let table = cube(2, |code| code)
-            .after(curves(2, |code| [code * 3.0 - 1.0; 3]))
-            .expect("a curve before a cube");
-
-        assert!(close(table.gives([0.0, 0.5, 1.0]), [0.0, 0.5, 1.0], 1e-7));
-    }
-
-    #[test]
-    fn light_is_held_to_the_range_of_the_curve_that_is_read_first() {
-        let wide = [[0.0; 3], [2.0; 3]];
-        let curve = GradingTable::of(Runs::AlongEachChannel, 2, wide, vec![[0.0; 3], [1.0; 3]])
-            .expect("a curve");
-        let table = cube(2, |code| code)
-            .after(curve)
-            .expect("a curve before a cube");
-
-        let laid = table.laid_for(Expects::AcesCct).expect("a matrix");
-
-        assert_eq!(laid.most, [Expects::AcesCct.decoded(2.0); 3]);
-    }
-
-    #[test]
-    fn only_a_curve_goes_before_a_cube_and_only_one() {
-        let curve = || curves(2, |code| [code; 3]);
-        let bare = || cube(2, |code| code);
-
-        let both = || bare().after(curve()).expect("a curve before a cube");
-
-        assert!(curve().after(curve()).is_none());
-        assert!(bare().after(bare()).is_none());
-        assert!(curve().after(bare()).is_none());
-        assert!(both().after(curve()).is_none());
-        assert!(bare().after(both()).is_none());
-    }
-
-    #[test]
-    fn a_table_that_changes_nothing_of_video_codes_changes_nothing_once_they_are_full() {
-        let range = [0.0, 1.0].map(|end| [super::full_of_video(end); 3]);
-        let nodes = cube(5, |code| code.map(super::full_of_video))
-            .nodes()
-            .to_vec();
-
-        let table = GradingTable::of(Runs::ThroughACube, 5, range, nodes).expect("a table");
-
-        for expects in ALL {
-            for light in LIGHTS {
-                let found = table.led(expects, light).expect("a matrix");
-
-                assert!(close(found, light, 1e-5), "{expects:?} {light:?} {found:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn whatever_a_table_holds_the_light_it_gives_is_a_number() {
-        for expects in ALL {
-            for held in [-65_504.0, 65_504.0] {
-                let table = cube(2, |_| [held; 3]);
-
-                for light in LIGHTS {
-                    let found = table.led(expects, light).expect("a matrix");
-
-                    assert!(found.iter().all(|part| (*part as f32).is_finite()));
-                }
-            }
-        }
-    }
-}
+mod tests;

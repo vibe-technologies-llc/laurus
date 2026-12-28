@@ -74,7 +74,7 @@ spot = { inner = 20.0, outer = 45.0 }
   picture's (unsaid), the scene's or none (`Sky::sun_that_shines`). No moon, stars or clouds over one, which holds its own.
   `PictureOfTheSky` brings it on a thread; a scene opened to play waits; unreadable is told as missing and the air is used.
 - **A `view` may be graded** (*Display mapping* in `color.md`): `lift`, `gamma`, `gain`, `contrast`, `saturation`, `warmth`,
-  `tint`, a `.cube` `table` (`table_expects`, `table_shows`) and a `vignette`. Unsaid all are none. They are ordinary fields, so
+  `tint`, a `.cube` `table` (`table_expects`: a finished picture or the log of a camera, `table_shows`) and a `vignette`. Unsaid all are none. They are ordinary fields, so
   lanes and scripts set them.
 - **A `view` may have a lens and a shutter** (`lens.md`); unsaid, neither.
 - **`GradingTables` brings the tables of all views**, looked through or not, so a cut finds its table. A view given another

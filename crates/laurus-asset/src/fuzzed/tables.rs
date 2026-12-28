@@ -49,7 +49,7 @@ fn a_cube_of_any_text_is_a_table_that_gives_finite_light_or_refused() {
 
             assert_eq!(&again, table);
 
-            for expects in [Expects::FinishedPicture, Expects::AcesCct, Expects::LogC3] {
+            for expects in Expects::ALL {
                 for light in LIGHTS {
                     let led = table.led(expects, light).expect("a matrix");
 

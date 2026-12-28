@@ -75,7 +75,11 @@ The last step, the only one that knows a display.
     warmth follows black bodies, white staying as bright.
   - A `GradingTable` may hold a curve for each channel before its cube (`after`), kept exactly and never baked in: what it
     gives is held to the cube's range, and light is held to the range of the curve. On the card its nodes follow the cube's.
-  - **A table is sampled in the space the scene says** (`Expects`: sRGB, ACEScct AP1, LogC3 800); cubes tetrahedrally. The
+  - **A table is sampled in the space the scene says** (`Expects`: sRGB, ACEScct AP1, LogC3 800, S-Log3 with S-Gamut3.Cine,
+    V-Log with V-Gamut, LogC4 with ARRI Wide Gamut 4, Log3G10 with REDWideGamutRGB, DaVinci Intermediate with DaVinci Wide
+    Gamut); cubes tetrahedrally. Each log's numbers and primaries are its maker's printed ones, and all are one shape
+    (`LogCurve`), so the card is told numbers and no shader names a camera. A new one is a variant of `Expects` in its `ALL`,
+    a word in the scene and a line in the runtime. The
     operator's contrast goes before and comes off after a finished-picture table. Light past its end is scaled down, led and
     back, what is below added, so an identity table changes nothing.
   - Grades ease by numbers, tables by mixing light (`Tables::between`, `MOST_TABLES`).

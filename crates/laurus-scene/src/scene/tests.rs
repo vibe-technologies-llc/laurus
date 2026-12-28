@@ -276,6 +276,23 @@ fn a_view_from_before_it_could_be_graded_is_written_as_it_was_and_one_that_is_go
         assert_eq!(Scene::of(&mut world, &registry), scene);
     }
 
+    for word in [
+        "acescct", "logc3", "slog3", "vlog", "logc4", "log3g10", "davinci",
+    ] {
+        let text = graded.replace("acescct", word);
+        let scene = Scene::read(&text, &registry).expect(word);
+
+        assert_eq!(scene.written(&registry), text);
+    }
+
+    assert!(
+        Scene::read(
+            &plain.replace("field = 40.0", "table_expects = \"srgb\""),
+            &registry
+        )
+        .is_ok()
+    );
+
     for refused in [
         "lift = [0.6, 0, 0]",
         "gamma = [1, 0.1, 1]",

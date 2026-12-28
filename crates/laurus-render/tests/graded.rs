@@ -384,9 +384,12 @@ fn a_table_of_either_kind_is_laid_as_it_is_worked_out_whatever_it_expects() {
 
     let mut lit = of_patches(&PATCHES);
 
-    for expects in [Expects::FinishedPicture, Expects::AcesCct, Expects::LogC3] {
+    for expects in Expects::ALL {
+        let grey = expects.encoded(developing::MIDDLE_GREY) as f32;
+        let flatter = move |code: [f32; 3]| code.map(|part| grey + (part - grey) * 0.5);
+
         for (runs, across) in [(Runs::AlongEachChannel, 33), (Runs::ThroughACube, 9)] {
-            let table = a_table(runs, across, bent);
+            let table = a_table(runs, across, flatter);
 
             takes_in(&mut lit, ONE, &table, expects);
 
@@ -424,7 +427,7 @@ fn a_table_with_a_curve_before_its_cube_is_laid_as_it_is_worked_out() {
         .after(curve)
         .expect("a curve before a cube");
 
-    for expects in [Expects::FinishedPicture, Expects::AcesCct, Expects::LogC3] {
+    for expects in Expects::ALL {
         takes_in(&mut lit, ONE, &table, expects);
 
         holds_to(&mut lit, led_by(ONE), |light| {
