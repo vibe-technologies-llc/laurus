@@ -670,6 +670,45 @@ impl Rules {
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty() && self.besides.is_empty()
     }
+
+    pub fn touches(&self, name: &str, is_a_folder: bool) -> bool {
+        self.rules
+            .iter()
+            .any(|rule| rule.named_anew(name, name, is_a_folder).is_some())
+    }
+
+    pub fn names_anew(&mut self, from: &str, to: &str, is_a_folder: bool) -> bool {
+        let mut changed = false;
+
+        for rule in &mut self.rules {
+            if let Some(anew) = rule.named_anew(from, to, is_a_folder)
+                && rule.named.as_ref() != Some(&anew)
+            {
+                rule.named = Some(anew);
+                changed = true;
+            }
+        }
+
+        changed
+    }
+
+    pub fn hands_over(&mut self, from: &str, to: &str, is_a_folder: bool, into: &mut Self) -> bool {
+        let mut moved = false;
+        let mut kept = Vec::with_capacity(self.rules.len());
+
+        for mut rule in self.rules.drain(..) {
+            if let Some(anew) = rule.named_anew(from, to, is_a_folder) {
+                rule.named = Some(anew);
+                into.rules.push(rule);
+                moved = true;
+            } else {
+                kept.push(rule);
+            }
+        }
+
+        self.rules = kept;
+        moved
+    }
 }
 
 impl Rule {
@@ -677,6 +716,22 @@ impl Rule {
         self.named
             .as_ref()
             .is_some_and(|named| named.as_str() == file)
+    }
+
+    fn named_anew(&self, from: &str, to: &str, is_a_folder: bool) -> Option<Pattern> {
+        let named = self.named.as_ref().filter(|named| !named.has_a_star())?;
+        let text = named.as_str();
+
+        if !is_a_folder {
+            return (text == from).then(|| Pattern::read(to).ok()).flatten();
+        }
+
+        let rest = text
+            .strip_prefix(from)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .filter(|rest| !rest.is_empty())?;
+
+        Pattern::read(&format!("{to}/{rest}")).ok()
     }
 }
 

@@ -391,3 +391,124 @@ fn rules_with_a_number_that_is_none_are_still_the_same_as_themselves() {
 
     assert_eq!(odd, odd.clone());
 }
+
+#[test]
+fn respelling_a_rule_in_place_keeps_its_order_fields_and_unknown_keys() {
+    let mut read = Rules::read(&rules(
+        "[[files]]\nnamed = \"*.wav\"\nmono = true\n\
+         [[files]]\nnamed = \"a/hum.wav\"\nmono = false\nsilence_under = -70.0\nextra = \"kept\"\n\
+         [[files]]\nnamed = \"other.wav\"\nloops_over = 1.0\n",
+    ))
+    .expect("rules");
+
+    assert!(read.names_anew("a/hum.wav", "b/wind.wav", false));
+    assert!(!read.names_anew("a/hum.wav", "b/wind.wav", false));
+
+    let names: Vec<Option<&str>> = read
+        .rules
+        .iter()
+        .map(|rule| rule.named.as_ref().map(Pattern::as_str))
+        .collect();
+
+    assert_eq!(
+        names,
+        [Some("*.wav"), Some("b/wind.wav"), Some("other.wav")]
+    );
+    assert_eq!(
+        read.says_of_one("b/wind.wav"),
+        Tailored {
+            mono: Some(false),
+            silence_under: Some(-70.0),
+            ..Tailored::default()
+        }
+    );
+    assert!(read.written().contains("extra = \"kept\""));
+}
+
+#[test]
+fn handing_over_takes_rules_out_and_appends_them_in_order_while_starred_rules_stay() {
+    let mut source = Rules::read(&rules(
+        "[[files]]\nnamed = \"*.wav\"\nmono = true\n\
+         [[files]]\nnamed = \"hum.wav\"\nsilence_under = -60.0\nkept = 1\n\
+         [[files]]\nnamed = \"hum.wav\"\nsilence_under = -70.0\n",
+    ))
+    .expect("rules");
+    let mut dest = Rules::read(&rules(
+        "[[files]]\nnamed = \"*.wav\"\nmono = false\nsilence_under = -40.0\n",
+    ))
+    .expect("rules");
+
+    assert!(source.hands_over("hum.wav", "hum.wav", false, &mut dest));
+    assert!(!source.hands_over("*.wav", "wind.wav", false, &mut dest));
+
+    let source_names: Vec<Option<&str>> = source
+        .rules
+        .iter()
+        .map(|rule| rule.named.as_ref().map(Pattern::as_str))
+        .collect();
+    let dest_names: Vec<Option<&str>> = dest
+        .rules
+        .iter()
+        .map(|rule| rule.named.as_ref().map(Pattern::as_str))
+        .collect();
+
+    assert_eq!(source_names, [Some("*.wav")]);
+    assert_eq!(
+        dest_names,
+        [Some("*.wav"), Some("hum.wav"), Some("hum.wav")]
+    );
+    assert_eq!(dest.say_of("hum.wav").silence_under, Some(-70.0));
+    assert_eq!(dest.say_of("hum.wav").mono, Some(false));
+    assert!(dest.written().contains("kept = 1"));
+}
+
+#[test]
+fn folder_rules_are_respelled_and_handed_over_without_touching_starred_or_sibling_rules() {
+    let mut source = Rules::read(&rules(
+        "[[files]]\nnamed = \"sub/hum.wav\"\nmono = true\n\
+         [[files]]\nnamed = \"sub/deep/rock.png\"\nmost_across = 512\n\
+         [[files]]\nnamed = \"sub/*.wav\"\nloops_over = 1.0\n\
+         [[files]]\nnamed = \"sub2/hum.wav\"\nmono = false\n",
+    ))
+    .expect("rules");
+
+    let mut respelled = source.clone();
+
+    assert!(respelled.names_anew("sub", "other/sub", true));
+
+    let respelled_names: Vec<Option<&str>> = respelled
+        .rules
+        .iter()
+        .map(|rule| rule.named.as_ref().map(Pattern::as_str))
+        .collect();
+
+    assert_eq!(
+        respelled_names,
+        [
+            Some("other/sub/hum.wav"),
+            Some("other/sub/deep/rock.png"),
+            Some("sub/*.wav"),
+            Some("sub2/hum.wav"),
+        ]
+    );
+
+    let mut dest = Rules::default();
+
+    assert!(source.hands_over("sub", "sub", true, &mut dest));
+    assert!(!source.touches("sub", true));
+    assert!(dest.touches("sub", true));
+
+    let source_names: Vec<Option<&str>> = source
+        .rules
+        .iter()
+        .map(|rule| rule.named.as_ref().map(Pattern::as_str))
+        .collect();
+    let dest_names: Vec<Option<&str>> = dest
+        .rules
+        .iter()
+        .map(|rule| rule.named.as_ref().map(Pattern::as_str))
+        .collect();
+
+    assert_eq!(source_names, [Some("sub/*.wav"), Some("sub2/hum.wav")]);
+    assert_eq!(dest_names, [Some("sub/hum.wav"), Some("sub/deep/rock.png")]);
+}

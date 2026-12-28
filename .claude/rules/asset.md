@@ -450,6 +450,10 @@ to the file itself.
   A sound that cannot be made goes as it is.
 - **Followed**: what is asked of a file is part of its `Stamp` (`scene.md`, *Files written again*), so a rule written, changed or taken
   out has the files it is for read again and no others.
+- **Rules that go along with a moved file**: rules without a star that name a file or a file within a moved folder are respelled in
+  place (`Rules::names_anew`, keeping their position, fields and unknown keys) where the file stays under that `brought.toml`, or
+  taken out and appended (`Rules::hands_over`, farther folders first so the nearer rule still holds) into the destination folder's
+  `brought.toml`; `Rules::touches` checks whether a file is named. Starred rules stay as they are.
 - `Around` remembers the folders it looked in and is made anew for each look around; a broken file is logged once.
 
 ## Packs

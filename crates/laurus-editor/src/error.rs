@@ -574,6 +574,12 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("{} could not be taken away", path.display())]
+    RemovingAFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("{} is of the pack {pack}, which is read and never written; copy it into the project to change it", path.display())]
     ScriptOfAPack { path: PathBuf, pack: String },
     #[error("the scene is in no project to copy {} into", path.display())]

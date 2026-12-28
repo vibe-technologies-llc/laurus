@@ -1,11 +1,12 @@
 use std::{
     cell::RefCell,
     collections::BTreeMap,
-    fs,
+    ffi::OsStr,
+    fs, io,
     path::{Component, Path, PathBuf},
 };
 
-use laurus_asset::{files, write_whole};
+use laurus_asset::{BROUGHT, Rules, files, write_whole};
 use laurus_runtime::{
     FieldOfAFile, Lane, NamedPart, Roots, Said, Spelt, brought_in_by, files_named_in,
     is_made_over_a_game, names_a_file, read_a_made_clip,
@@ -72,10 +73,16 @@ pub struct Moving {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Held {
+    NoFile,
+    Text(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rewritten {
     pub path: PathBuf,
-    pub was: String,
-    pub is: String,
+    pub was: Held,
+    pub is: Held,
 }
 
 impl Rewritten {
@@ -88,7 +95,10 @@ impl Rewritten {
     }
 
     pub fn still_holds_what_it_did(&self) -> bool {
-        text_of(&self.path).is_some_and(|held| held == self.was)
+        match &self.was {
+            Held::NoFile => !is_there(&self.path),
+            Held::Text(was) => text_of(&self.path).is_some_and(|held| held == *was),
+        }
     }
 }
 
@@ -576,7 +586,9 @@ impl Shelves {
             .into_values()
             .collect();
 
-        let texts = self.texts_named_anew(by, &moved)?;
+        let mut texts = self.texts_named_anew(by, &moved)?;
+
+        texts.extend(self.rules_named_anew(document, &moved)?);
 
         let project_file = self.project.join(PROJECT);
 
@@ -805,7 +817,137 @@ impl Shelves {
             if is != was {
                 rewritten.push(Rewritten {
                     path: path_anew,
-                    was,
+                    was: Held::Text(was),
+                    is: Held::Text(is),
+                });
+            }
+        }
+
+        Ok(rewritten)
+    }
+
+    pub(crate) fn rules_named_anew(
+        &self,
+        document: &Document,
+        moved: &Moved,
+    ) -> std::result::Result<Vec<Rewritten>, Refused> {
+        let [from, to] = moved;
+        let is_a_folder = from.is_dir();
+
+        let changed_rules: Vec<(PathBuf, Rules)> = document
+            .changed_rules()
+            .into_iter()
+            .map(|drafted| (absolute(&drafted.stands.path), drafted.says))
+            .collect();
+
+        for (path, rules) in &changed_rules {
+            let touches = path.starts_with(from)
+                || path
+                    .parent()
+                    .and_then(|folder| relative(folder, from))
+                    .is_some_and(|from_rel| rules.touches(&from_rel, is_a_folder));
+
+            if touches {
+                return Err(Refused::HasChangesNotSaved(self.name_in_the_project(path)));
+            }
+        }
+
+        if from.file_name() == Some(OsStr::new(BROUGHT)) {
+            return Ok(Vec::new());
+        }
+
+        let Some(from_folder) = from.parent() else {
+            return Ok(Vec::new());
+        };
+        let Some(to_folder) = to.parent() else {
+            return Ok(Vec::new());
+        };
+        let Some(to_in_dest) = relative(to_folder, to) else {
+            return Ok(Vec::new());
+        };
+
+        let mut ancestors: Vec<&Path> = from_folder
+            .ancestors()
+            .take_while(|folder| folder.starts_with(&self.project))
+            .collect();
+
+        ancestors.reverse();
+
+        let dest_path = to_folder.join(BROUGHT);
+        let mut entries: BTreeMap<PathBuf, RulesEntry> = BTreeMap::new();
+        let mut dest_is_unreadable = false;
+
+        for folder in ancestors {
+            let Some(from_rel) = relative(folder, from) else {
+                continue;
+            };
+            let source_path = folder.join(BROUGHT);
+
+            if to.starts_with(folder) {
+                let Some(to_rel) = relative(folder, to) else {
+                    continue;
+                };
+
+                if let Some(entry) = load_rules(&mut entries, &source_path, false)
+                    && entry.rules.names_anew(&from_rel, &to_rel, is_a_folder)
+                {
+                    entry.changed = true;
+                }
+            } else {
+                if dest_is_unreadable {
+                    continue;
+                }
+
+                let has_rules = load_rules(&mut entries, &source_path, false)
+                    .is_some_and(|entry| entry.rules.touches(&from_rel, is_a_folder));
+
+                if !has_rules {
+                    continue;
+                }
+
+                if load_rules(&mut entries, &dest_path, true).is_none() {
+                    dest_is_unreadable = true;
+                    continue;
+                }
+
+                let mut taken = Rules::default();
+
+                if let Some(source) = entries.get_mut(&source_path)
+                    && source
+                        .rules
+                        .hands_over(&from_rel, &to_in_dest, is_a_folder, &mut taken)
+                {
+                    source.changed = true;
+
+                    if let Some(dest) = entries.get_mut(&dest_path) {
+                        dest.rules.rules.extend(taken.rules);
+                        dest.changed = true;
+                    }
+                }
+            }
+        }
+
+        let mut rewritten = Vec::new();
+
+        for (path, entry) in entries {
+            if !entry.changed {
+                continue;
+            }
+
+            if changed_rules.iter().any(|(changed, _)| *changed == path) {
+                return Err(Refused::HasChangesNotSaved(self.name_in_the_project(&path)));
+            }
+
+            let is = if entry.rules.is_empty() {
+                Held::NoFile
+            } else {
+                Held::Text(entry.rules.written())
+            };
+
+            if is != entry.was {
+                rewritten.push(Rewritten {
+                    path,
+                    was: entry.was,
                     is,
                 });
             }
@@ -1100,6 +1242,43 @@ pub fn takes_back(written: &[PathBuf]) {
     }
 }
 
+struct RulesEntry {
+    was: Held,
+    rules: Rules,
+    changed: bool,
+}
+
+fn load_rules<'a>(
+    entries: &'a mut BTreeMap<PathBuf, RulesEntry>,
+    path: &Path,
+    or_new: bool,
+) -> Option<&'a mut RulesEntry> {
+    if !entries.contains_key(path) {
+        let entry = if is_there(path) {
+            let text = text_of(path)?;
+            let rules = Rules::read(&text).ok()?;
+
+            RulesEntry {
+                was: Held::Text(text),
+                rules,
+                changed: false,
+            }
+        } else if or_new {
+            RulesEntry {
+                was: Held::NoFile,
+                rules: Rules::default(),
+                changed: false,
+            }
+        } else {
+            return None;
+        };
+
+        entries.insert(path.to_owned(), entry);
+    }
+
+    entries.get_mut(path)
+}
+
 fn text_of(path: &Path) -> Option<String> {
     if files::bytes_of(path).ok()? > MOST_BYTES_LOOKED_THROUGH {
         return None;
@@ -1141,7 +1320,7 @@ pub fn moves(moved: &Moved) -> Result<()> {
 
 pub fn rewrites(texts: &[Rewritten]) -> Result<()> {
     for (at, text) in texts.iter().enumerate() {
-        if let Err(error) = writes_a_text(&text.path, &text.is) {
+        if let Err(error) = puts_in_place(&text.path, &text.is) {
             puts_back(&texts[..at]);
 
             return Err(error);
@@ -1152,8 +1331,8 @@ pub fn rewrites(texts: &[Rewritten]) -> Result<()> {
 }
 
 fn puts_back(texts: &[Rewritten]) {
-    for text in texts {
-        if let Err(error) = writes_a_text(&text.path, &text.was) {
+    for text in texts.iter().rev() {
+        if let Err(error) = puts_in_place(&text.path, &text.was) {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,
                 path = %text.path.display(),
@@ -1163,10 +1342,35 @@ fn puts_back(texts: &[Rewritten]) {
     }
 }
 
+fn puts_in_place(path: &Path, held: &Held) -> Result<()> {
+    match held {
+        Held::Text(text) => writes_a_text(path, text),
+
+        Held::NoFile => match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+
+            Err(source) => Err(Error::RemovingAFile {
+                path: path.to_owned(),
+                source,
+            }),
+        },
+    }
+}
+
 fn writes_a_text(path: &Path, text: &str) -> Result<()> {
-    writes_text(path, text, |source| Error::SavingAScript {
-        path: path.to_owned(),
-        source,
+    writes_text(path, text, |source| {
+        if path.file_name() == Some(OsStr::new(BROUGHT)) {
+            Error::SavingRules {
+                path: path.to_owned(),
+                source,
+            }
+        } else {
+            Error::SavingAScript {
+                path: path.to_owned(),
+                source,
+            }
+        }
     })
 }
 
@@ -1221,14 +1425,17 @@ pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     use std::{fs, path::Path};
 
+    use laurus_asset::{Around, BROUGHT, Rules, Tailored};
     use laurus_fuzz::Scratch;
-    use laurus_runtime::{Folders, Game, PrefabFiles, Roots};
-    use laurus_scene::Scene;
+    use laurus_runtime::{Folders, Game, Opened, PrefabFiles, Roots};
+    use laurus_scene::{Registry, Scene};
 
-    use super::{Moving, Naming, Refused, Shelves, moves, quoted_in, rewrites};
-    use crate::document::Document;
+    use super::{Held, Moving, Naming, Refused, Shelves, moves, quoted_in, rewrites};
+    use crate::{bench::Bench, document::Document, log::Messages};
 
     fn folders_of(project: &Path) -> Folders {
         Folders {
@@ -1537,7 +1744,9 @@ mod tests {
         let read = code.moving("looks/shared/noise.slang", "other");
 
         assert!(unread.is_ok_and(|moving| moving.texts.is_empty()));
-        assert!(matches!(read, Ok(moving) if moving.texts[0].is == "import other.noise;\n"));
+        assert!(
+            matches!(read, Ok(moving) if moving.texts[0].is == Held::Text("import other.noise;\n".to_owned()))
+        );
     }
 
     #[test]
@@ -1546,5 +1755,477 @@ mod tests {
             "file = \"models/a.glb\"\nsays = \"a \\\"b\\\" c\"\nbroken = \"no end\nnext = \"x\"";
 
         assert_eq!(quoted_in(text), ["models/a.glb", "a \\\"b\\\" c", "x"]);
+    }
+
+    struct BroughtBench {
+        scratch: Scratch,
+        bench: Bench,
+    }
+
+    impl BroughtBench {
+        fn holding(named: &str, files: &[(&str, &str)]) -> Self {
+            let scratch = Scratch::named(named);
+            let game = scratch.folder().join("game");
+            let scene = game.join("scene.toml");
+
+            fs::create_dir_all(&game).expect("a project folder");
+            fs::write(
+                game.join("project.toml"),
+                "laurus = \"project\"\nversion = 2\nname = \"Rules\"\nopens = \"scene.toml\"\n",
+            )
+            .expect("a project");
+            fs::write(&scene, "laurus = \"scene\"\nversion = 1\n").expect("a scene");
+
+            for (file, text) in files {
+                let path = game.join(file);
+
+                fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
+                fs::write(path, text).expect("a file");
+            }
+
+            let folders = folders_of(scratch.folder());
+            let registry = Registry::default();
+            let mut prefabs = PrefabFiles::beside(&scene, &folders);
+
+            let read = prefabs.opened(&scene, &registry).expect("a scene");
+            let mut bench = Bench::new(Messages::default(), folders);
+
+            bench.document = Some(Document::of(&scene, read, prefabs, registry));
+            bench.project = Some(Opened::at(&game).expect("a project"));
+
+            Self { scratch, bench }
+        }
+
+        fn path(&self, file: &str) -> std::path::PathBuf {
+            self.scratch.folder().join("game").join(file)
+        }
+
+        fn shelves(&self) -> Shelves {
+            self.bench.shelves().expect("shelves")
+        }
+
+        fn document(&self) -> &Document {
+            self.bench.document.as_ref().expect("a document")
+        }
+
+        fn document_mut(&mut self) -> &mut Document {
+            self.bench.document.as_mut().expect("a document")
+        }
+
+        fn moving(&self, name: &str, into: Option<&str>) -> Result<Moving, Refused> {
+            if let Some(into) = into {
+                fs::create_dir_all(self.path(into)).expect("a folder");
+            }
+
+            let scene = self.path("scene.toml");
+            let by = Naming {
+                others: Vec::new(),
+                materials: Vec::new(),
+                effects: Vec::new(),
+                stories: Vec::new(),
+                casts: Vec::new(),
+                clips: Vec::new(),
+                texts: Vec::new(),
+                roots: Roots::of(&scene, None, &self.scratch.folder().join("sources")),
+            };
+
+            self.shelves().moving(name, into, self.document(), &by)
+        }
+
+        fn move_file(&mut self, name: &str, into: Option<&str>) {
+            let moving = self.moving(name, into).expect("it may move");
+
+            self.bench.moves(&moving);
+        }
+
+        fn tailored(&self, file: &str) -> Tailored {
+            Around::default().tailored(&self.path(file))
+        }
+
+        fn says(&self, file: &str) -> String {
+            fs::read_to_string(self.path(file)).expect("a file")
+        }
+
+        fn undoes(&mut self) {
+            self.document_mut().undo();
+            self.bench.does_what_was_undone();
+        }
+
+        fn redoes(&mut self) {
+            self.document_mut().redo();
+            self.bench.does_what_was_undone();
+        }
+
+        fn was_told(&self, words: &str) -> bool {
+            let messages = &self.bench.messages;
+
+            messages
+                .among(0..messages.count())
+                .iter()
+                .any(|message| message.said.contains(words))
+        }
+    }
+
+    fn brought_file(body: &str) -> String {
+        format!("laurus = \"brought\"\nversion = 1\n\n{body}")
+    }
+
+    #[test]
+    fn a_file_renamed_in_one_folder_has_its_rule_respelled_in_place() {
+        let project = BroughtBench::holding(
+            "laurus-filing-rules-rename",
+            &[
+                ("sounds/hum.wav", ""),
+                (
+                    "sounds/brought.toml",
+                    &brought_file(
+                        "[[files]]\nnamed = \"*.wav\"\nloops_over = 1.0\n\n\
+                         [[files]]\nnamed = \"hum.wav\"\nmono = true\nextra = \"kept\"\n",
+                    ),
+                ),
+            ],
+        );
+        let before = project.tailored("sounds/hum.wav");
+        let moved = [
+            project.path("sounds/hum.wav"),
+            project.path("sounds/wind.wav"),
+        ];
+
+        let texts = project
+            .shelves()
+            .rules_named_anew(project.document(), &moved)
+            .expect("rules go along");
+
+        moves(&moved).expect("it moves");
+        rewrites(&texts).expect("rules are written");
+
+        assert_eq!(project.tailored("sounds/wind.wav"), before);
+        assert!(
+            project
+                .says("sounds/brought.toml")
+                .contains("extra = \"kept\"")
+        );
+        assert_eq!(
+            Rules::at(&project.path("sounds/brought.toml"))
+                .expect("rules")
+                .rules
+                .iter()
+                .map(|rule| rule.named.as_ref().map(|named| named.as_str().to_owned()))
+                .collect::<Vec<_>>(),
+            [Some("*.wav".to_owned()), Some("wind.wav".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_file_moved_below_the_same_brought_file_respells_its_rule_in_place() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-below",
+            &[
+                ("sounds/hum.wav", ""),
+                (
+                    "sounds/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"hum.wav\"\nmono = true\n"),
+                ),
+            ],
+        );
+
+        let before = project.tailored("sounds/hum.wav");
+
+        project.move_file("sounds/hum.wav", Some("sounds/deep"));
+
+        assert_eq!(project.tailored("sounds/deep/hum.wav"), before);
+        assert!(!project.path("sounds/deep/brought.toml").exists());
+        assert_eq!(
+            Rules::at(&project.path("sounds/brought.toml"))
+                .expect("rules")
+                .says_of_one("deep/hum.wav"),
+            before
+        );
+    }
+
+    #[test]
+    fn a_file_moved_out_of_its_folder_creates_destination_rules_and_deletes_an_emptied_source() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-out-new",
+            &[
+                ("a/hum.wav", ""),
+                (
+                    "a/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"hum.wav\"\nmono = true\n"),
+                ),
+            ],
+        );
+
+        let before = project.tailored("a/hum.wav");
+
+        project.move_file("a/hum.wav", Some("b"));
+
+        assert_eq!(project.tailored("b/hum.wav"), before);
+        assert!(!project.path("a/brought.toml").exists());
+        assert!(project.path("b/brought.toml").is_file());
+    }
+
+    #[test]
+    fn a_file_moved_into_a_folder_with_rules_appends_its_rule_at_the_end() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-out-existing",
+            &[
+                ("a/hum.wav", ""),
+                (
+                    "a/brought.toml",
+                    &brought_file(
+                        "[[files]]\nnamed = \"*.wav\"\nloops_over = 2.0\n\n\
+                         [[files]]\nnamed = \"hum.wav\"\nmono = true\n",
+                    ),
+                ),
+                (
+                    "b/brought.toml",
+                    &brought_file(
+                        "[[files]]\nnamed = \"*.wav\"\nmono = false\nsilence_under = -50.0\n",
+                    ),
+                ),
+            ],
+        );
+
+        project.move_file("a/hum.wav", Some("b"));
+
+        assert!(project.path("a/brought.toml").is_file());
+        assert_eq!(
+            Rules::at(&project.path("a/brought.toml"))
+                .expect("rules")
+                .rules
+                .len(),
+            1
+        );
+        assert_eq!(
+            project.tailored("b/hum.wav"),
+            Tailored {
+                mono: Some(true),
+                silence_under: Some(-50.0),
+                ..Tailored::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_moved_folder_carries_rules_above_it_and_leaves_its_own_brought_file_untouched() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-folder",
+            &[
+                ("a/sub/hum.wav", ""),
+                ("a/sub/deep/rock.png", ""),
+                (
+                    BROUGHT,
+                    &brought_file("[[files]]\nnamed = \"a/sub/hum.wav\"\nloops_over = 3.0\n"),
+                ),
+                (
+                    "a/brought.toml",
+                    &brought_file(
+                        "[[files]]\nnamed = \"sub/hum.wav\"\nsilence_under = -50.0\n\n\
+                         [[files]]\nnamed = \"sub/deep/rock.png\"\nmost_across = 1024\n\n\
+                         [[files]]\nnamed = \"sub/*.wav\"\nmono = false\n",
+                    ),
+                ),
+                (
+                    "a/sub/brought.toml",
+                    &brought_file(
+                        "[[files]]\nnamed = \"hum.wav\"\nmono = true\nsilence_under = -70.0\n",
+                    ),
+                ),
+            ],
+        );
+
+        let hum_before = project.tailored("a/sub/hum.wav");
+        let rock_before = project.tailored("a/sub/deep/rock.png");
+        let inner_before = project.says("a/sub/brought.toml");
+
+        project.move_file("a/sub", Some("b"));
+
+        assert_eq!(project.tailored("b/sub/hum.wav"), hum_before);
+        assert_eq!(project.tailored("b/sub/deep/rock.png"), rock_before);
+        assert_eq!(project.says("b/sub/brought.toml"), inner_before);
+        assert_eq!(
+            Rules::at(&project.path("a/brought.toml"))
+                .expect("rules")
+                .rules
+                .len(),
+            1
+        );
+        assert_eq!(
+            Rules::at(&project.path(BROUGHT))
+                .expect("rules")
+                .says_of_one("b/sub/hum.wav")
+                .loops_over,
+            Some(3.0)
+        );
+    }
+
+    #[test]
+    fn two_levels_of_rules_on_one_file_keep_saying_together_what_they_said() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-two-levels",
+            &[
+                ("a/b/hum.wav", ""),
+                (
+                    "a/brought.toml",
+                    &brought_file(
+                        "[[files]]\nnamed = \"b/hum.wav\"\nmono = true\nsilence_under = -50.0\n",
+                    ),
+                ),
+                (
+                    "a/b/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"hum.wav\"\nsilence_under = -70.0\n"),
+                ),
+            ],
+        );
+
+        let before = project.tailored("a/b/hum.wav");
+
+        project.move_file("a/b/hum.wav", Some("c"));
+
+        assert_eq!(project.tailored("c/hum.wav"), before);
+        assert!(!project.path("a/brought.toml").exists());
+        assert!(!project.path("a/b/brought.toml").exists());
+    }
+
+    #[test]
+    fn an_unreadable_brought_file_stays_as_it_is_and_does_not_stop_the_move() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-unreadable",
+            &[
+                ("a/hum.wav", ""),
+                ("a/brought.toml", "= 3\n"),
+                ("b/brought.toml", "= 4\n"),
+            ],
+        );
+
+        project.move_file("a/hum.wav", Some("b"));
+
+        assert!(project.path("b/hum.wav").is_file());
+        assert_eq!(project.says("a/brought.toml"), "= 3\n");
+        assert_eq!(project.says("b/brought.toml"), "= 4\n");
+    }
+
+    #[test]
+    fn unsaved_rules_changed_in_the_inspector_refuse_the_move() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-unsaved",
+            &[("a/hum.wav", ""), ("a/other.wav", "")],
+        );
+
+        project.bench.opens_what_is_asked_of("a/hum.wav");
+        project.bench.asks_of_the_file(
+            Tailored {
+                mono: Some(true),
+                ..Tailored::default()
+            },
+            None,
+        );
+
+        let refused = project.moving("a/hum.wav", Some("b"));
+        let unrelated = project.moving("a/other.wav", Some("b"));
+
+        assert!(
+            matches!(refused, Err(Refused::HasChangesNotSaved(file)) if file == "a/brought.toml")
+        );
+        assert!(unrelated.is_ok());
+    }
+
+    #[test]
+    fn undo_and_redo_delete_a_created_brought_file_and_restore_an_emptied_one() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-undo",
+            &[
+                ("a/hum.wav", ""),
+                (
+                    "a/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"hum.wav\"\nmono = true\n"),
+                ),
+            ],
+        );
+
+        let original = project.says("a/brought.toml");
+
+        project.move_file("a/hum.wav", Some("b"));
+
+        assert!(!project.path("a/brought.toml").exists());
+        assert!(project.path("b/brought.toml").is_file());
+
+        project.undoes();
+
+        assert!(project.path("a/hum.wav").is_file());
+        assert!(!project.path("b/brought.toml").exists());
+        assert_eq!(project.says("a/brought.toml"), original);
+
+        project.redoes();
+
+        assert!(project.path("b/hum.wav").is_file());
+        assert!(!project.path("a/brought.toml").exists());
+        assert!(project.path("b/brought.toml").is_file());
+    }
+
+    #[test]
+    fn undo_leaves_a_brought_file_written_by_something_else_since_and_says_so() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-changed-since",
+            &[
+                ("a/hum.wav", ""),
+                (
+                    "a/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"hum.wav\"\nmono = true\n"),
+                ),
+            ],
+        );
+
+        let original = project.says("a/brought.toml");
+        let hand_edited = brought_file("[[files]]\nnamed = \"hum.wav\"\nmono = false\n");
+
+        project.move_file("a/hum.wav", Some("b"));
+        fs::write(project.path("b/brought.toml"), &hand_edited).expect("hand edited");
+
+        project.undoes();
+
+        assert!(project.path("a/hum.wav").is_file());
+        assert_eq!(project.says("a/brought.toml"), original);
+        assert_eq!(project.says("b/brought.toml"), hand_edited);
+        assert!(project.was_told("b/brought.toml was changed since and is left as it is"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_rules_write_puts_the_moved_file_and_earlier_rules_back() {
+        let mut project = BroughtBench::holding(
+            "laurus-filing-rules-failed-write",
+            &[
+                ("a/b/hum.wav", ""),
+                (
+                    "a/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"b/hum.wav\"\nloops_over = 2.0\n"),
+                ),
+                (
+                    "a/b/brought.toml",
+                    &brought_file("[[files]]\nnamed = \"hum.wav\"\nmono = true\n"),
+                ),
+            ],
+        );
+
+        let original_a = project.says("a/brought.toml");
+        let original_ab = project.says("a/b/brought.toml");
+        let held = project.path("a");
+        let allows = |mode| fs::set_permissions(&held, fs::Permissions::from_mode(mode));
+
+        let moving = project
+            .moving("a/b/hum.wav", Some("a/c"))
+            .expect("it may move");
+
+        allows(0o500).expect("shut");
+        project.bench.moves(&moving);
+        allows(0o700).expect("opened");
+
+        assert!(project.path("a/b/hum.wav").is_file());
+        assert!(!project.path("a/c/hum.wav").exists());
+        assert_eq!(project.says("a/brought.toml"), original_a);
+        assert_eq!(project.says("a/b/brought.toml"), original_ab);
+        assert!(!project.path("a/c/brought.toml").exists());
     }
 }

@@ -79,6 +79,10 @@ impl Pattern {
         &self.0
     }
 
+    pub fn has_a_star(&self) -> bool {
+        self.0.contains('*')
+    }
+
     pub fn names(&self, file: &str) -> bool {
         let pattern: Vec<&str> = self.0.split('/').collect();
         let parts: Vec<&str> = file.split('/').collect();
