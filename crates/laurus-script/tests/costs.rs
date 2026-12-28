@@ -9,7 +9,7 @@ use laurus_script::{
 use crate::stood::{Stood, id};
 
 const LIGHT: &str = "fn each_frame(seconds) { let total = 0; for at in 0..5 { total += at; } }";
-const HEAVY: &str = "fn each_frame(seconds) { let total = 0; for at in 0..10000 { total += at; } }";
+const HEAVY: &str = "fn each_frame(seconds) { let total = 0; for at in 0..40000 { total += at; } }";
 const SCALED: &str =
     "let loops = 1;\nfn each_frame(seconds) { let total = 0; for at in 0..loops { total += at; } }";
 
@@ -41,6 +41,7 @@ fn timing_only_depth_records_times_without_operations() {
     stood.put("fast", "light.rhai", &[]);
     stood.put("slow", "heavy.rhai", &[]);
 
+    stood.frames(1);
     records_script_costs(Tallying::Times);
     stood.frames(1);
 
@@ -71,6 +72,7 @@ fn two_scripts_of_unequal_work_are_sorted_by_time_and_counted_the_same_twice() {
     stood.put("fast", "light.rhai", &[]);
     stood.put("slow", "heavy.rhai", &[]);
 
+    stood.frames(1);
     records_script_costs(Tallying::Operations);
     stood.frames(1);
 
