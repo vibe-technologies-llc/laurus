@@ -934,8 +934,13 @@ fn unused_beside(
 }
 
 impl Stroking {
-    fn local_point(standing: &Standing, point: DVec3) -> Vec3 {
-        standing.turned.inverse() * (point - standing.at).as_vec3()
+    fn local_point(standing: &Standing, ground: &Ground, point: DVec3) -> Vec3 {
+        let local = standing.turned.inverse() * (point - standing.at).as_vec3();
+        let height = ground
+            .height_as_if_whole(local.x, local.z)
+            .unwrap_or(local.y);
+
+        Vec3::new(local.x, height, local.z)
     }
 
     fn neighbours(
@@ -1026,7 +1031,11 @@ impl Stroking {
             let radius = shaping.radius_on(land);
 
             for neighbour in Self::neighbours(bench, stage, land, world_at, radius) {
-                let at = Self::local_point(&neighbour.standing, land.standing.point(at));
+                let at = Self::local_point(
+                    &neighbour.standing,
+                    &neighbour.ground,
+                    land.standing.point(at),
+                );
 
                 if let Some(part) =
                     Self::part(bench, stage, &neighbour, shaping, at, stamp.clone())?
@@ -1138,11 +1147,13 @@ impl Stroking {
             None => self.strokes.iter_mut().for_each(|part| part.stroke.lifts()),
 
             Some(to) => {
+                let world_to = self.strokes[0].standing.point(to);
+
                 for part in &mut self.strokes {
-                    let at = Self::local_point(&part.standing, to.as_dvec3());
+                    let at = Self::local_point(&part.standing, &part.ground, world_to);
                     let corner = part.ground.size() * 0.5;
 
-                    let to = Vec2::new(at.x + corner.x, at.z + corner.y);
+                    let to = Vec2::new(at.x + corner.x, at.z + corner.z);
                     let does = of_its_strength(part.does, self.by_pressing.strong(self.presses));
 
                     part.stroke.goes(to, for_.as_secs_f32(), &brush, does);
@@ -1244,7 +1255,7 @@ impl Stroking {
         world_to: DVec3,
         radius: f32,
     ) -> bool {
-        let at = Self::local_point(standing, world_to);
+        let at = Self::local_point(standing, ground, world_to);
         let size = ground.size() * 0.5;
         let [right, down] = side.toward();
 
