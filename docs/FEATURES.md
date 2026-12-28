@@ -140,8 +140,8 @@ and holds what comes next.
   `hidden` hides from all; this chooses by eye, for raster and for rays.
 - [M] **Materials that know the ground they stand in** (`materials.md`, `terrain.md`): a stone or the foot of a wall ends in a hard line. Left: the colour, the roughness and the way up of the terrain there, asked by code and by a node, the same for the eye and
   for every ray, so that a model melts into it.
-- [S] **Views that find what was authored wrong** (`render.md`): `--shows` tells a colour and not that it is darker or brighter than anything real, that something is half a metal, or how many texels a metre a surface has. The first two could be said by
-  `laurus check` from the pictures alone.
+- [S] **Views that find what was authored wrong** (`render.md`): `--shows` tells a colour and not that it is darker or brighter than anything real, that something is half a metal, or how many texels a metre a surface has.
+  `laurus check` says the first two of the pictures of material files, and not of those inside models.
 - [M] **Things that fade** (`materials.md`, `2d.md`): no model, sprite, flat shape or tilemap can be shown in part, so a wall between the eye and the player, a ghost or a body that goes can only vanish, and a sprite is cut hard at half its alpha (`CUT_BELOW`), so soft shadows and glows in 2D are not to be had. Left: a share shown of each, by chance as `alpha` is, seen alike by rays; and the soft edges of sprites, to be weighed against what particles are drawn by.
 - [M] **A 3D scene seen without perspective, and hands before the eye** (`2d.md`, `render.md`): only a flat scene is seen from far back, and only straight on. Left: the same far eye turned as a view is, for games seen from a slant; and what is held in the hand drawn with a field of its own and never through a wall, beside *What each eye sees and does not*.
 - [S] **Lamps that light less of the air, or throw no shadow** (`render.md`): a beam that shows in fog lights the wall as strongly, and a lamp set to fill a room throws shadows. To decide: whether a lamp may be untrue at all.
@@ -226,7 +226,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Assets
 
-- [S] **Free assets, further** (`fetch.md`). Left: ambientCG's models, whose OBJ is read now and which nothing takes out of their archive or offers; and several skies let go over the view at once, of which each is set in turn
+- [S] **Free assets, further** (`fetch.md`). Left: several skies let go over the view at once, of which each is set in turn
   and undone by itself, and a ring that is shown for one while it is copied from outside.
 - [M] **FBX, further** (`asset.md`, *Formats that are not glTF*), each told now as left out: light under the surface, thin films, displacement, layers of texture past the first, and textures of ShaderFX, Stingray and OSL; skins by dual
   quaternions, more than one set of colours, NURBS and shapes kept frame by frame; constraints, and clips that move anything but nodes and morphs; lamps and cameras. And one modelled far from its origin is not brought back to it, as an OBJ is.
