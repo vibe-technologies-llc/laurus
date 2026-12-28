@@ -5,14 +5,24 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use super::{SIZE, ink, menus};
 use crate::{
     drawn::Corner,
+    emphasis::UNEMPHASISED,
+    faces::{Faces, Line},
     interface::Interface,
     laid::Rect,
     parts::{Field, Panel, Scrolls, Words},
-    speech::{Speech, Tongue, Vocabulary},
+    signs::{Sign, Toward},
+    speech::{
+        Speech, Tongue, Vocabulary,
+        keys::{Around, Keys, Shows},
+    },
 };
 
 const RED: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
+const ARABIC: &str = "arabic.ttf";
+const HEBREW: &str = "hebrew.ttf";
+const FEW_ARABIC: &[u8] = include_bytes!("../../speech/fonts/few-arabic.ttf");
+const FEW_HEBREW: &[u8] = include_bytes!("../../speech/fonts/few-hebrew.ttf");
 
 fn a_box() -> Panel {
     Panel {
@@ -338,4 +348,256 @@ wears.style = "framed"
 
     assert!(!of_colour(&drawn, RED).is_empty());
     assert!(!of_colour(&drawn, GREEN).is_empty());
+}
+
+fn with_right_to_left_fonts() -> Interface {
+    let mut interface = Interface::default();
+
+    assert!(interface.give_font(ARABIC, FEW_ARABIC.to_vec()));
+    assert!(interface.give_font(HEBREW, FEW_HEBREW.to_vec()));
+
+    interface
+}
+
+fn right_to_left_speech() -> Speech {
+    let words = Vocabulary::read("laurus = \"words\"\nversion = 1\na = \"a\"").expect("words");
+    let tongue = Tongue {
+        language: "en",
+        of_the_game: vec![Arc::new(words)],
+        of_the_engine: None,
+    };
+
+    Speech::of(
+        vec![tongue],
+        None,
+        [
+            ("arabic".to_owned(), ARABIC.to_owned()),
+            ("hebrew".to_owned(), HEBREW.to_owned()),
+        ]
+        .into(),
+    )
+}
+
+fn span_of(plain: &str, word: &str) -> [f32; 2] {
+    let mut faces = Faces::default();
+
+    faces.give(ARABIC, FEW_ARABIC.to_vec());
+    faces.give(HEBREW, FEW_HEBREW.to_vec());
+    faces.follow_the_fonts_of(right_to_left_speech().fonts());
+
+    let shaped = faces.shaped(&Line {
+        says: plain,
+        font: "",
+        size: 24.0,
+        within: None,
+        across: 0.0,
+        emphasised: &UNEMPHASISED,
+    });
+    let at = plain.find(word).expect("word in line");
+
+    match shaped.spans(plain, at..at + word.len())[..] {
+        [span] => span.ends,
+        ref spans => panic!("{word} lies in {spans:?}"),
+    }
+}
+
+#[test]
+fn marked_words_written_from_right_to_left_and_mixed_with_latin_keep_their_place_and_underline() {
+    let cases = [
+        ("لديك <c warn><u>عملة</u></c> لعب", "لديك عملة لعب", "عملة"),
+        (
+            "הדלת <c warn><u>Exit</u></c> 7 פתוחה",
+            "הדלת Exit 7 פתוחה",
+            "Exit",
+        ),
+        (
+            "הדלת Exit 7 <c warn><u>פתוחה</u></c>",
+            "הדלת Exit 7 פתוחה",
+            "פתוחה",
+        ),
+    ];
+
+    for (says, plain, word) in cases {
+        let mut world = World::new();
+        let mut interface = with_right_to_left_fonts();
+
+        world.insert_resource(right_to_left_speech());
+
+        let of = world
+            .spawn((
+                Panel::default(),
+                Words {
+                    wraps: false,
+                    ..marked(says)
+                },
+            ))
+            .id();
+
+        let drawn = corners(&mut world, &mut interface);
+        let lies = interface.is_laid_in(of).expect("a panel");
+        let red = of_colour(&drawn, RED);
+        let [expected_left, expected_right] = span_of(plain, word).map(|at| lies.at[0] + at);
+
+        assert!(red.len() > 4, "{says}");
+
+        let underline = bounds(&red[..4]);
+        let letters = bounds(&red[4..]);
+
+        assert!(
+            (underline.at[0] - expected_left).abs() <= 2.0,
+            "{says}: {underline:?} vs {expected_left}..{expected_right}"
+        );
+        assert!(
+            (underline.at[0] + underline.size[0] - expected_right).abs() <= 2.0,
+            "{says}: {underline:?} vs {expected_left}..{expected_right}"
+        );
+        assert!(
+            underline.size[0] <= expected_right - expected_left + 2.0,
+            "{says}: {underline:?}"
+        );
+        assert!(
+            underline.at[1] > letters.at[1],
+            "{says}: {underline:?} {letters:?}"
+        );
+        assert!(
+            (letters.at[0] - expected_left).abs() <= 4.0,
+            "{says}: {letters:?} vs {expected_left}..{expected_right}"
+        );
+        assert_eq!(read_aloud(&mut world, &mut interface), [plain]);
+    }
+}
+
+fn key_pictures(_: &World, action: &str) -> Option<Vec<Shows>> {
+    match action {
+        "open" => Some(vec![Shows {
+            letters: "Left Shift".to_owned(),
+            around: Around::Cap,
+            called: "Left Shift".to_owned(),
+        }]),
+        "knock" => Some(vec![Shows {
+            letters: Sign::Place(Toward::Down).letter().to_string(),
+            around: Around::Nothing,
+            called: "Pad South".to_owned(),
+        }]),
+        _ => None,
+    }
+}
+
+fn drawn_with_keys(says: &str) -> (Vec<Corner>, Vec<String>) {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    world.insert_resource(Keys(key_pictures));
+    world.spawn((
+        Panel::default(),
+        Words {
+            wraps: false,
+            ..marked(says)
+        },
+    ));
+
+    let drawn = corners(&mut world, &mut interface);
+    let told = read_aloud(&mut world, &mut interface);
+
+    (drawn, told)
+}
+
+#[test]
+fn a_keys_picture_within_or_beside_marks_keeps_its_place_and_is_not_cut_by_an_underline() {
+    let (plain_cap, _) = drawn_with_keys("Press {open} now");
+    let (marked_cap, told_cap) = drawn_with_keys("<c warn><u>Press {open} now</u></c>");
+    let (beside_cap, told_beside) =
+        drawn_with_keys("<c warn><u>Press</u></c> {open} <c warn><u>now</u></c>");
+
+    let cap_of = |drawn: &[Corner]| {
+        let cap: Vec<&Corner> = drawn
+            .iter()
+            .filter(|corner| corner.colour[3] > 0.0 && corner.colour[3] < 0.5)
+            .collect();
+
+        assert!(!cap.is_empty());
+
+        bounds(&cap)
+    };
+    let expected_cap = cap_of(&plain_cap);
+
+    assert_eq!(cap_of(&marked_cap), expected_cap);
+    assert_eq!(cap_of(&beside_cap), expected_cap);
+    assert_eq!(told_cap, ["Press Left Shift now"]);
+    assert_eq!(told_beside, ["Press Left Shift now"]);
+
+    for (says, drawn) in [("within", &marked_cap), ("beside", &beside_cap)] {
+        let red = of_colour(drawn, RED);
+
+        assert!(red.len() > 8, "{says}");
+
+        let [first, second] = [bounds(&red[..4]), bounds(&red[4..8])];
+
+        assert!(
+            first.at[0] + first.size[0] <= expected_cap.at[0] + 1.0,
+            "{says}: {first:?} vs {expected_cap:?}"
+        );
+        assert!(
+            second.at[0] >= expected_cap.at[0] + expected_cap.size[0] - 1.0,
+            "{says}: {second:?} vs {expected_cap:?}"
+        );
+    }
+
+    let (marked_sign, told_sign) = drawn_with_keys("<c warn><u>Press {knock} now</u></c>");
+    let (beside_sign, _) =
+        drawn_with_keys("<c warn><u>Press</u></c> {knock} <c warn><u>now</u></c>");
+
+    assert_eq!(told_sign, ["Press Pad South now"]);
+    assert!(!of_colour(&marked_sign, RED).is_empty());
+    assert!(!of_colour(&beside_sign, RED).is_empty());
+}
+
+#[test]
+fn marked_words_cut_short_by_a_panel_leave_no_colour_or_underline_past_the_end() {
+    for says in [
+        "<c warn><u>Keep</u></c> long middle words <c other><u>gone</u></c>",
+        "<c warn><u>Keep straddling past the edge</u></c> <c other><u>gone</u></c>",
+    ] {
+        let mut world = World::new();
+        let mut interface = Interface::default();
+
+        let list = world
+            .spawn((
+                Panel {
+                    wide: Some(120.0),
+                    high: Some(60.0),
+                    ..Panel::default()
+                },
+                Scrolls::default(),
+            ))
+            .id();
+
+        world.spawn((
+            Panel::default(),
+            Words {
+                wraps: false,
+                colours: "warn = [1, 0, 0]\nother = [0, 1, 0]".to_owned(),
+                ..marked(says)
+            },
+            ChildOf(list),
+        ));
+
+        let drawn = corners(&mut world, &mut interface);
+        let cut = interface.is_laid_in(list).expect("a panel");
+        let red = of_colour(&drawn, RED);
+
+        assert!(red.len() > 4, "{says}");
+        assert!(of_colour(&drawn, GREEN).is_empty(), "{says}");
+
+        let red_bounds = bounds(&red);
+
+        assert!(
+            red_bounds.at[0] >= cut.at[0] - 1.0,
+            "{says}: {red_bounds:?}"
+        );
+        assert!(
+            red_bounds.at[0] + red_bounds.size[0] <= cut.at[0] + cut.size[0] + 1.0,
+            "{says}: {red_bounds:?} vs {cut:?}"
+        );
+    }
 }

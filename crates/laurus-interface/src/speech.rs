@@ -32,7 +32,7 @@ use self::{
 };
 use crate::{
     faces::is_built_in_or_of,
-    marked::{MOST_COLOURS, Marking, marks_in},
+    marked::{MOST_COLOURS, Marking, Named as NamedColours, marks_in},
 };
 
 pub const OF_THE_ENGINE: &str = "engine.";
@@ -493,6 +493,12 @@ impl Speech {
 
     pub fn says(&self, key: &str, values: &Values) -> Answer {
         self.says_naming(key, values, &none_of_the_keys)
+    }
+
+    pub fn says_without_marks(&self, key: &str, values: &Values) -> Answer {
+        let mut marking = Marking::over(NamedColours::Unknown);
+
+        self.says_marked(key, values, &none_of_the_keys, Some(&mut marking))
     }
 
     pub fn says_naming(&self, key: &str, values: &Values, keys: KeysOf<'_>) -> Answer {

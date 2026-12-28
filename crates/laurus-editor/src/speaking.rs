@@ -17,6 +17,7 @@ use crate::{
 const WORDS: &str = "words";
 const KEY: &str = "key";
 const GIVEN: &str = "given";
+const MARKED: &str = "marked";
 const FIELD: &str = "field";
 const HINT_KEY: &str = "hint_key";
 const LINE: &str = "line";
@@ -56,6 +57,15 @@ pub fn is_a_key(part: &str, field: &str) -> bool {
     ]
     .contains(&(part, field))
         || (part, field) == (OF_A_STORY, noded::KEY)
+}
+
+pub fn is_marked_words(written: &OfAnEntity) -> bool {
+    written
+        .parts
+        .get(WORDS)
+        .and_then(|words| words.get(MARKED))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(false)
 }
 
 fn said<'a>(written: &'a OfAnEntity, part: &str, field: &str) -> Option<&'a str> {
@@ -116,9 +126,34 @@ impl Speaking {
     }
 
     pub fn says(&self, key: &str, given: &str) -> Answer {
+        self.says_as(key, given, false)
+    }
+
+    pub fn says_as(&self, key: &str, given: &str, is_marked: bool) -> Answer {
         let values = values_read(given).unwrap_or_default();
 
-        self.speech.says(key, &values)
+        if is_marked {
+            self.speech.says_without_marks(key, &values)
+        } else {
+            self.speech.says(key, &values)
+        }
+    }
+
+    fn shown_for(&self, written: &OfAnEntity) -> Vec<String> {
+        let given = said(written, WORDS, GIVEN).unwrap_or_default();
+        let is_marked = is_marked_words(written);
+
+        [
+            (WORDS, KEY, given, is_marked),
+            (FIELD, HINT_KEY, "", false),
+            (PANEL, CALLED_KEY, "", false),
+        ]
+        .into_iter()
+        .filter_map(|(part, field, given, is_marked)| {
+            self.says_as(said(written, part, field)?, given, is_marked)
+                .says
+        })
+        .collect()
     }
 
     pub fn wants_drawn(&mut self, says: &str) {
@@ -127,6 +162,11 @@ impl Speaking {
 
     pub fn drawn(&self, says: &str) -> Option<&Drawn> {
         self.drawn.get(says)
+    }
+
+    #[cfg(test)]
+    pub fn keep_drawn(&mut self, says: &str, drawn: Drawn) {
+        self.drawn.insert(says.to_owned(), drawn);
     }
 
     pub fn follows(
@@ -161,19 +201,7 @@ impl Speaking {
         let wanted = std::mem::take(&mut self.wanted);
         let shown: Vec<String> = foremost
             .into_iter()
-            .flat_map(|written| {
-                let given = said(written, WORDS, GIVEN).unwrap_or_default();
-
-                [
-                    (WORDS, KEY, given),
-                    (FIELD, HINT_KEY, ""),
-                    (PANEL, CALLED_KEY, ""),
-                ]
-                .into_iter()
-                .filter_map(|(part, field, given)| {
-                    self.says(said(written, part, field)?, given).says
-                })
-            })
+            .flat_map(|written| self.shown_for(written))
             .chain(wanted)
             .filter(|says| !says.is_ascii())
             .collect();
@@ -202,5 +230,134 @@ impl Speaking {
                 },
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeMap, sync::Arc};
+
+    use laurus_runtime::{Speech, Tongue, Vocabulary};
+    use laurus_scene::Written as OfAnEntity;
+    use toml::Table;
+
+    use super::{Speaking, is_marked_words};
+
+    fn speaking(language: Option<&'static str>) -> Speaking {
+        let tongue = |language, body| Tongue {
+            language,
+            of_the_game: vec![Arc::new(
+                Vocabulary::read(&format!("laurus = \"words\"\nversion = 1\n{body}"))
+                    .expect("words"),
+            )],
+            of_the_engine: None,
+        };
+        let speech = Speech::of(
+            vec![
+                tongue(
+                    "en",
+                    r#"
+greet = "<b>Hi</b> <c warn>{who}</c> << here"
+tip = "<b>Tip</b>"
+close = "<u>Close</u>"
+"#,
+                ),
+                tongue(
+                    "ar",
+                    r#"
+greet = "<c warn>فاكهة</c>"
+tip = "<b>نصيحة</b>"
+close = "<u>إغلاق</u>"
+"#,
+                ),
+            ],
+            None,
+            [].into(),
+        )
+        .speaking(language);
+
+        Speaking {
+            speech,
+            ..Speaking::default()
+        }
+    }
+
+    fn entity(marked: bool) -> OfAnEntity {
+        let mut parts = BTreeMap::new();
+        let mut words = Table::new();
+        let mut field = Table::new();
+        let mut panel = Table::new();
+
+        words.insert("key".to_owned(), toml::Value::String("greet".to_owned()));
+        words.insert(
+            "given".to_owned(),
+            toml::Value::String("who = \"Ada\"".to_owned()),
+        );
+        words.insert("marked".to_owned(), toml::Value::Boolean(marked));
+        field.insert("hint_key".to_owned(), toml::Value::String("tip".to_owned()));
+        panel.insert(
+            "called_key".to_owned(),
+            toml::Value::String("close".to_owned()),
+        );
+
+        parts.insert("words".to_owned(), words);
+        parts.insert("field".to_owned(), field);
+        parts.insert("panel".to_owned(), panel);
+
+        OfAnEntity {
+            parts,
+            ..OfAnEntity::default()
+        }
+    }
+
+    #[test]
+    fn a_marked_words_entity_previews_without_marks_and_keeps_them_for_unmarked_hints_and_panel_names()
+     {
+        let english = speaking(None);
+        let arabic = speaking(Some("ar"));
+
+        let marked = entity(true);
+        let unmarked = entity(false);
+
+        assert!(is_marked_words(&marked));
+        assert!(!is_marked_words(&unmarked));
+        assert_eq!(
+            english
+                .says_as("greet", "who = \"<c warn>Ada</c>\"", true)
+                .says
+                .as_deref(),
+            Some("Hi <c warn>Ada</c> < here")
+        );
+        assert_eq!(
+            english
+                .says_as("greet", "who = \"<c warn>Ada</c>\"", false)
+                .says
+                .as_deref(),
+            Some("<b>Hi</b> <c warn><c warn>Ada</c></c> << here")
+        );
+        assert_eq!(
+            english.shown_for(&marked),
+            ["Hi Ada < here", "<b>Tip</b>", "<u>Close</u>"]
+        );
+        assert_eq!(
+            english.shown_for(&unmarked),
+            [
+                "<b>Hi</b> <c warn>Ada</c> << here",
+                "<b>Tip</b>",
+                "<u>Close</u>"
+            ]
+        );
+        assert_eq!(
+            arabic.shown_for(&marked),
+            ["فاكهة", "\u{200f}<b>نصيحة</b>", "\u{200f}<u>إغلاق</u>"]
+        );
+        assert_eq!(
+            arabic.shown_for(&unmarked),
+            [
+                "\u{200f}<c warn>فاكهة</c>",
+                "\u{200f}<b>نصيحة</b>",
+                "\u{200f}<u>إغلاق</u>"
+            ]
+        );
     }
 }

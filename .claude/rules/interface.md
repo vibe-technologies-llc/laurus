@@ -81,7 +81,8 @@ What a game shows over its world is entities with the parts `panel`, `words`, `p
   field's text is never marked. A screen reader is told the words without marks.
 - `en-XA` and `ar-XB` keep marks whole, `.po` carries them as written, and a translation whose marks are not those of its line
   is reported (`MarksDiffer`).
-- Heavy and slanted shape as subtitles do (`Emphasised`); an underline takes the colour of what it lies under.
+- Heavy and slanted shape as subtitles do (`Emphasised`); an underline takes the colour of what it lies under and breaks around
+  a key's cap or disc so it never cuts it.
 
 ## What is kept
 

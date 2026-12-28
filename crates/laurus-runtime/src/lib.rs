@@ -260,7 +260,7 @@ pub use laurus_audio::{Desk, MadeUpMicrophones, Microphones};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{
     Answer, FoundStyle, INTER, Inked, Lack, Language, MadeUp, Saying, Sees, Speech, Style, Styles,
-    Vocabulary, Wears, values_read,
+    Tongue, Vocabulary, Wears, values_read,
 };
 pub use laurus_net::{
     Code as MeetingCode, Conditions as NetworkConditions, Key as NetworkKey, PublicKey,

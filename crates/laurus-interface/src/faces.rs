@@ -253,7 +253,7 @@ fn underlined(says: &str, glyphs: &[LayoutGlyph]) -> Vec<([f32; 2], usize)> {
     let mut open: Option<([f32; 2], usize)> = None;
 
     for glyph in glyphs {
-        if glyph.metadata & UNDERLINED == 0 {
+        if glyph.metadata & UNDERLINED == 0 || glyph.metadata & (IN_A_CAP | IN_A_DISC) != 0 {
             lines.extend(open.take());
 
             continue;

@@ -50,6 +50,7 @@ impl OneOf<'_> {
                 .flatten()
                 .map(|document| &document.scene().entities),
             is_a_key: false,
+            is_marked: false,
             may_be_of_lines: false,
             called: self.said(),
         };

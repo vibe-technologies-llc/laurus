@@ -58,7 +58,7 @@ use crate::{
     },
     parts_copied::{COPIES_THE_PART, PASTES_A_PART, PUTS_IT_BACK},
     pictured::Pictured,
-    speaking::is_a_key,
+    speaking::{is_a_key, is_marked_words},
     timing::{AtTheMoment, exact, kind_of as kind_of_a_lane},
 };
 
@@ -77,7 +77,10 @@ const WHAT_CODE_IS: &str =
     "Write Slang that works the surface out, beside this material and in place of its values";
 const SCRIPT: &str = "script";
 const WEARS: &str = "wears";
+const WORDS: &str = "words";
+const KEY: &str = "key";
 const GIVEN: &str = "given";
+const MARKED: &str = "marked";
 const WHICH_VALUE: &str = "value";
 const COME_FIRST: [&str; 2] = ["place", "sky"];
 const PARENT: &str = "Parent";
@@ -1661,8 +1664,16 @@ impl Row<'_> {
                 Some((Value::Text(given), _)) => given,
                 _ => String::new(),
             };
+            let is_marked = part.name == WORDS
+                && matches!(shown.value(MARKED), Some((Value::Flag(true), true)));
 
-            what_a_key_says(ui, &bench.speaking, key, &given, width_of_a_label(ui));
+            what_a_key_says(
+                ui,
+                &bench.speaking,
+                key,
+                (&given, is_marked),
+                width_of_a_label(ui),
+            );
         }
 
         if let Value::Text(files) = &value
@@ -2243,6 +2254,15 @@ impl Edited<'_> {
                             .flatten()
                             .map(|document| &document.scene().entities),
                         is_a_key: is_a_key(part, name),
+                        is_marked: (part, name) == (WORDS, KEY)
+                            && bench
+                                .document
+                                .as_ref()
+                                .zip(bench.foremost.as_ref())
+                                .and_then(|(document, foremost)| {
+                                    document.scene().entities.get(foremost)
+                                })
+                                .is_some_and(is_marked_words),
                         may_be_of_lines: may_be_of_lines(part, name),
                         called,
                     },
@@ -2506,6 +2526,7 @@ struct Offers<'a> {
     names: Vec<&'a str>,
     entities: Option<&'a BTreeMap<Id, Written>>,
     is_a_key: bool,
+    is_marked: bool,
     may_be_of_lines: bool,
     called: String,
 }
@@ -2671,7 +2692,9 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         }
     }
 
-    if let Some(key) = keys.and_then(|keys| keys.taken(ui, &bench.speaking, &response)) {
+    if let Some(key) =
+        keys.and_then(|keys| keys.taken(ui, &bench.speaking, &response, offers.is_marked))
+    {
         ui.data_mut(|data| data.remove_temp::<String>(salt));
         ui.memory_mut(|memory| memory.surrender_focus(field));
         picked = Some(key);

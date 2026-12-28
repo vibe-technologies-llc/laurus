@@ -60,6 +60,7 @@ impl Slot<'_> {
             names: Vec::new(),
             entities: None,
             is_a_key: false,
+            is_marked: false,
             may_be_of_lines: false,
             called: format!("what {} wears", self.said()),
         };

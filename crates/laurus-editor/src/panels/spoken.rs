@@ -54,8 +54,14 @@ fn lacks_of(lacks: &[Lack]) -> Option<String> {
     })
 }
 
-pub fn what_a_key_says(ui: &mut Ui, speaking: &Speaking, key: &str, given: &str, label: f32) {
-    let answer = speaking.says(key, given);
+pub fn what_a_key_says(
+    ui: &mut Ui,
+    speaking: &Speaking,
+    key: &str,
+    (given, is_marked): (&str, bool),
+    label: f32,
+) {
+    let answer = speaking.says_as(key, given, is_marked);
     let across = ui.available_width();
     let beside_the_label = |ui: &mut Ui| {
         let (row, response) = ui.allocate_exact_size(vec2(across, look::CONTROL), Sense::hover());
@@ -188,7 +194,13 @@ impl<'a> Keys<'a> {
         })
     }
 
-    pub fn taken(self, ui: &Ui, speaking: &Speaking, typed_in: &Response) -> Option<String> {
+    pub fn taken(
+        self,
+        ui: &Ui,
+        speaking: &Speaking,
+        typed_in: &Response,
+        is_marked: bool,
+    ) -> Option<String> {
         let is_given = ui.input(|input| input.key_pressed(Key::Enter));
 
         if is_given && let Some(at) = self.pointed_out {
@@ -213,7 +225,7 @@ impl<'a> Keys<'a> {
                             for at in rows {
                                 let is_pointed_out = self.pointed_out == Some(at);
 
-                                if row(ui, speaking, self.offered[at], is_pointed_out) {
+                                if row(ui, speaking, self.offered[at], is_pointed_out, is_marked) {
                                     taken = Some(self.offered[at].to_owned());
                                 }
                             }
@@ -225,7 +237,7 @@ impl<'a> Keys<'a> {
     }
 }
 
-fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool) -> bool {
+fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool, is_marked: bool) -> bool {
     let room = vec2(ui.available_width(), look::ROW);
     let (rect, response) = ui.allocate_exact_size(room, Sense::CLICK);
     let inner = rect.shrink2(vec2(look::PAD, 0.0));
@@ -240,7 +252,7 @@ fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool) -> boo
     look::band(ui, &response, marked);
     look::name(ui, label, key, look::TEXT);
 
-    if let Some(says) = speaking.says(key, "").says
+    if let Some(says) = speaking.says_as(key, "", is_marked).says
         && has_the_letters_of(ui, &says)
     {
         let detail = inner.with_min_x(label.right() + look::GAP);
@@ -395,9 +407,150 @@ pub fn said_of_the_voices_lacking(language: Language, files: &BTreeSet<String>) 
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, sync::Arc};
 
-    use super::{LACKS_NAMED, said_of_the_voices_lacking, said_of_what_is_lacking};
+    use egui::{ColorImage, Context, RawInput, Shape, TextureOptions};
+    use laurus_runtime::{Speech, Tongue, Vocabulary};
+
+    use super::{
+        LACKS_NAMED, row, said_of_the_voices_lacking, said_of_what_is_lacking, what_a_key_says,
+    };
+    use crate::{
+        look,
+        speaking::{Drawn, Speaking},
+    };
+
+    fn speaking(language: Option<&'static str>) -> Speaking {
+        let tongue = |language, body| Tongue {
+            language,
+            of_the_game: vec![Arc::new(
+                Vocabulary::read(&format!("laurus = \"words\"\nversion = 1\n{body}"))
+                    .expect("words"),
+            )],
+            of_the_engine: None,
+        };
+        let speech = Speech::of(
+            vec![
+                tongue(
+                    "en",
+                    "title = \"<b>Fruit</b> << fresh\"\nother = \"<c warn>Gold</c>\"\n",
+                ),
+                tongue("ar", "title = \"<c warn>فاكهة</c>\"\n"),
+            ],
+            None,
+            [].into(),
+        )
+        .speaking(language);
+
+        let mut speaking = Speaking::default();
+
+        speaking.speech = speech;
+
+        speaking
+    }
+
+    fn texts_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let mut said = Vec::new();
+
+        for shape in shapes {
+            match &shape.shape {
+                Shape::Text(text) => said.push(text.galley.text().to_owned()),
+
+                Shape::Vec(nested) => {
+                    for shape in nested {
+                        if let Shape::Text(text) = shape {
+                            said.push(text.galley.text().to_owned());
+                        }
+                    }
+                }
+
+                _ => {}
+            }
+        }
+
+        said
+    }
+
+    fn has_a_mesh(shapes: &[egui::epaint::ClippedShape]) -> bool {
+        shapes.iter().any(|shape| match &shape.shape {
+            Shape::Mesh(_) => true,
+            Shape::Vec(nested) => nested.iter().any(|shape| matches!(shape, Shape::Mesh(_))),
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn a_key_preview_and_offered_rows_drop_marks_only_where_marked_is_on() {
+        let speaking = speaking(None);
+        let draw = |is_marked| {
+            let context = Context::default();
+
+            look::dressed(&context);
+
+            let mut output = context.run_ui(RawInput::default(), |ui| {
+                what_a_key_says(ui, &speaking, "title", ("", is_marked), 80.0);
+                row(ui, &speaking, "other", false, is_marked);
+            });
+
+            output.textures_delta.clear();
+
+            texts_in(&output.shapes)
+        };
+
+        let marked = draw(true);
+        let unmarked = draw(false);
+
+        assert!(
+            marked.iter().any(|said| said == "Fruit < fresh"),
+            "{marked:?}"
+        );
+        assert!(marked.iter().any(|said| said == "Gold"), "{marked:?}");
+        assert!(
+            marked.iter().all(|said| !said.contains("<b>")),
+            "{marked:?}"
+        );
+        assert!(
+            unmarked.iter().any(|said| said == "<b>Fruit</b> << fresh"),
+            "{unmarked:?}"
+        );
+        assert!(
+            unmarked.iter().any(|said| said == "<c warn>Gold</c>"),
+            "{unmarked:?}"
+        );
+    }
+
+    #[test]
+    fn a_drawn_picture_preview_looks_up_the_unmarked_words_where_marked_is_on() {
+        let context = Context::default();
+
+        look::dressed(&context);
+
+        let mut speaking = speaking(Some("ar"));
+
+        let texture =
+            context.load_texture("arabic", ColorImage::example(), TextureOptions::NEAREST);
+
+        speaking.keep_drawn(
+            "فاكهة",
+            Drawn {
+                texture,
+                runs_left: true,
+            },
+        );
+
+        let draw = |is_marked| {
+            let mut output = context.run_ui(RawInput::default(), |ui| {
+                what_a_key_says(ui, &speaking, "title", ("", is_marked), 80.0);
+            });
+
+            output.textures_delta.clear();
+
+            has_a_mesh(&output.shapes)
+        };
+
+        assert!(draw(true));
+        assert!(!draw(false));
+    }
 
     #[test]
     fn what_a_language_lacks_is_said_a_line_each_and_no_more_than_fit() {

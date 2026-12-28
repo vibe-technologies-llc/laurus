@@ -565,7 +565,9 @@ The Shape tool on a tilemap (`tiling.rs`, `panels/tiling.rs`; `2d.md`).
 - A field a style gives is shown dimmed with a button to the style (`worn.rs`, `Styles::worn`, one wearer only); a change is said
   by the wearer and a button returns it.
 - **A key field shows what it says** in the view's language, warning if missing. Scripts egui cannot write are inked by the game's
-  fonts (`Stage::inks`, `Speaking`). Keys are offered while typing (`panels/spoken.rs`, `is_a_key`).
+  fonts (`Stage::inks`, `Speaking`). Where the entity's `words.marked` is on, the preview and the keys offered while typing strip
+  marks (`Speech::says_without_marks`) in letters and inked pictures alike; unmarked words, hints and panel names stay as written.
+  Keys are offered while typing (`panels/spoken.rs`, `is_a_key`).
 - The view's language (Display) is the bench's, changes no setting; missing keys are said (`Tells`); made-up languages follow
   (`interface.md`). A table is not a scene (`is_a_table_of_words`).
 - Sound and video fields say which languages lie beside (`OfAVoice`, `Files::voices_of`), worked out off the frame. *Voices* sets
