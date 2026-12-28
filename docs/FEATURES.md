@@ -393,9 +393,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **What code makes glow, aimed at** (`materials.md`): it is found by light that happens on it alone, so a small bright one is grainy where a plain one is not.
 - [M] **Corners moved by code** (`materials.md`): a surface pushed out or swayed where it is drawn and where a ray meets it, alike.
 - [M] **Materials of code on more than models** (`materials.md`): the covers of a terrain, decals and particles are plain ones only.
-- [S] **Slang in the editor, further** (`materials.md`, `editor.md`): what lies in a `namespace`, `extension` or `interface` is neither hinted nor gone to; a text
-  open and not saved writes over what a move made of its imports as it is saved, and no test holds that undoing leaves a text changed since
-  alone, nor that a move is refused where only the game under a mod imports the text.
+- [S] **Slang in the editor, further** (`materials.md`, `editor.md`): what lies in a `namespace`, `extension` or `interface` is neither hinted nor gone to.
 - [S] **The debugger for scripts, further** (`script.md`, *Standing still at a mark*). Left: a game that runs outside of the editor, on its own, over the network or for an agent; and in a window a variable typed over at a mark, the list of every mark in a low pane and one who joined standing at one looked at.
 - [S] **Effects on the canvas, further** (`effects.md`): the rows of what an effect offers show what the scene says and not what a game that plays or a cutscene has made of it at that moment; and an effect made of `particles` leaves out what
   they splash, which could be an emitter let go by a strike.
