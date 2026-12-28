@@ -166,15 +166,21 @@ pub struct Trodden<'a> {
 }
 
 pub struct Stroking {
-    stroke: Stroke,
-    file: String,
-    begins: Option<Dressing>,
+    strokes: Vec<StrokePart>,
     sculpt: Sculpt,
-    does: Does,
     brush: Brush,
     by_pressing: ByPressing,
     presses: Option<f32>,
     hand: Hand,
+}
+
+struct StrokePart {
+    stroke: Stroke,
+    file: String,
+    begins: Option<Dressing>,
+    standing: Standing,
+    ground: Arc<Ground>,
+    does: Does,
 }
 
 impl Sculpt {
@@ -927,6 +933,74 @@ fn unused_beside(
 }
 
 impl Stroking {
+    fn local_point(standing: &Standing, ground: &Ground, point: DVec3) -> Vec3 {
+        let local = standing.turned.inverse() * (point - standing.at).as_vec3();
+        let height = ground
+            .height_as_if_whole(local.x, local.z)
+            .unwrap_or(local.y);
+
+        Vec3::new(local.x, height, local.z)
+    }
+
+    fn neighbours(bench: &Bench, stage: &Stage, land: &Land, shaping: &Shaping) -> Vec<Land> {
+        let Some(document) = &bench.document else {
+            return Vec::new();
+        };
+
+        let radius = shaping.radius_on(land);
+        let size = land.ground.size();
+        let mut neighbours = Vec::new();
+
+        for (id, written) in &document.scene().entities {
+            if *id == land.drawn.of {
+                continue;
+            }
+
+            let Some(terrain) = written.part::<Terrain>() else {
+                continue;
+            };
+
+            if terrain.heights.is_empty() {
+                continue;
+            }
+
+            let Some((standing, ground)) = stage.ground_of(id) else {
+                continue;
+            };
+            let relative = land.standing.place_of(&standing);
+            let half = (size + ground.size()) * 0.5;
+
+            let x_edge = (relative.at[0].abs() - f64::from(half.x)).abs() <= f64::from(radius);
+            let z_edge = (relative.at[2].abs() - f64::from(half.y)).abs() <= f64::from(radius);
+            let x_inside = relative.at[2].abs() <= f64::from(half.y + radius);
+            let z_inside = relative.at[0].abs() <= f64::from(half.x + radius);
+
+            if !(x_edge && x_inside || z_edge && z_inside) {
+                continue;
+            }
+
+            let Ok(path) = found(document, &|file| stage.found(file).ok(), &terrain.heights) else {
+                continue;
+            };
+            let drawn = DrawnInto {
+                of: id.clone(),
+                heights: terrain.heights.clone(),
+                path,
+                drawn_in: terrain.heights.clone(),
+                begins: None,
+                of_the_game: None,
+            };
+
+            neighbours.push(Land {
+                ground,
+                standing,
+                drawn,
+            });
+        }
+
+        neighbours
+    }
+
     pub fn begun(
         bench: &mut Bench,
         stage: &Stage,
@@ -939,6 +1013,49 @@ impl Stroking {
             .then(|| bench.stamp.picture(stage).ok())
             .flatten();
 
+        let Some(main) = Self::part(bench, stage, land, shaping, at, stamp.clone())? else {
+            return Ok(None);
+        };
+
+        let mut strokes = vec![main];
+
+        if shaping.does.shapes_heights() {
+            for neighbour in Self::neighbours(bench, stage, land, shaping) {
+                let at = Self::local_point(
+                    &neighbour.standing,
+                    &neighbour.ground,
+                    land.standing.point(at),
+                );
+
+                if let Some(part) =
+                    Self::part(bench, stage, &neighbour, shaping, at, stamp.clone())?
+                {
+                    strokes.push(part);
+                }
+            }
+        }
+
+        Ok(Some(Self {
+            strokes,
+            sculpt: shaping.does,
+            brush: Brush {
+                radius: shaping.radius_on(land),
+                softness: shaping.softness,
+            },
+            by_pressing: shaping.by_pressing,
+            presses: None,
+            hand,
+        }))
+    }
+
+    fn part(
+        bench: &mut Bench,
+        stage: &Stage,
+        land: &Land,
+        shaping: &Shaping,
+        at: Vec3,
+        stamp: Option<Arc<Heights>>,
+    ) -> Result<Option<StrokePart>> {
         let Some(document) = &mut bench.document else {
             return Ok(None);
         };
@@ -954,7 +1071,6 @@ impl Stroking {
                 let sheet = land.ground.heights().filled_like(begins_as);
 
                 document.begins_a_picture(&file, &path, Arc::new(sheet));
-
                 file
             }
 
@@ -968,7 +1084,6 @@ impl Stroking {
                             source: Box::new(source),
                         })
                 })?;
-
                 drawn_in.clone()
             }
         };
@@ -986,25 +1101,18 @@ impl Stroking {
         }
 
         let size = land.ground.size();
-
         let stroke = Stroke::over(heights, size.x, size.z).limited(shaping.limit(land));
 
-        Ok(Some(Self {
+        Ok(Some(StrokePart {
             stroke: match stamp {
                 Some(picture) => stroke.stamping(picture),
                 None => stroke,
             },
             file,
             begins: land.drawn.begins.clone(),
-            sculpt: shaping.does,
+            standing: land.standing,
+            ground: Arc::clone(&land.ground),
             does: shaping.works(land, at),
-            brush: Brush {
-                radius: shaping.radius_on(land),
-                softness: shaping.softness,
-            },
-            by_pressing: shaping.by_pressing,
-            presses: None,
-            hand,
         }))
     }
 
@@ -1018,43 +1126,59 @@ impl Stroking {
         self.presses = presses.or(of_a_pen_that_is_gone);
     }
 
-    pub fn goes(&mut self, document: &mut Document, over: &Land, to: Option<Vec3>, for_: Duration) {
+    pub fn goes(
+        &mut self,
+        document: &mut Document,
+        _over: &Land,
+        to: Option<Vec3>,
+        for_: Duration,
+    ) {
         match to {
-            None => self.stroke.lifts(),
+            None => self.strokes.iter_mut().for_each(|part| part.stroke.lifts()),
 
             Some(to) => {
-                let corner = over.ground.size() * 0.5;
-                let to = Vec2::new(to.x + corner.x, to.z + corner.z);
-
                 let brush = Brush {
                     radius: self.brush.radius * self.by_pressing.wide(self.presses),
                     ..self.brush
                 };
-                let does = of_its_strength(self.does, self.by_pressing.strong(self.presses));
 
-                self.stroke.goes(to, for_.as_secs_f32(), &brush, does);
+                for part in &mut self.strokes {
+                    let at = Self::local_point(&part.standing, &part.ground, to.as_dvec3());
+                    let corner = part.ground.size() * 0.5;
+
+                    let to = Vec2::new(at.x + corner.x, at.z + corner.y);
+                    let does = of_its_strength(part.does, self.by_pressing.strong(self.presses));
+
+                    part.stroke.goes(to, for_.as_secs_f32(), &brush, does);
+                }
             }
         }
 
-        let heights = self.stroke.heights();
-        let is_drawn = document
-            .picture(&self.file)
-            .is_some_and(|drawn| Arc::ptr_eq(drawn, heights));
+        for part in &self.strokes {
+            let heights = part.stroke.heights();
 
-        if is_drawn {
-            return;
-        }
-
-        document.edit(self.sculpt.name(), Some(self.hand), |editing| {
-            if let Some(Dressing { id, part, field }) = &self.begins
-                && let Some(written) = editing.entity(id)
-                && let Some(table) = written.parts.get_mut(*part)
+            if document
+                .picture(&part.file)
+                .is_some_and(|drawn| Arc::ptr_eq(drawn, heights))
             {
-                table.insert((*field).to_owned(), self.file.clone().into());
+                continue;
             }
 
-            editing.draw(&self.file, heights);
-        });
+            document.edit(self.sculpt.name(), Some(self.hand), |editing| {
+                if let Some(Dressing {
+                    id,
+                    part: field_part,
+                    field,
+                }) = &part.begins
+                    && let Some(written) = editing.entity(id)
+                    && let Some(table) = written.parts.get_mut(*field_part)
+                {
+                    table.insert((*field).to_owned(), part.file.clone().into());
+                }
+
+                editing.draw(&part.file, heights);
+            });
+        }
     }
 
     pub fn gives_up(self, document: &mut Document) {

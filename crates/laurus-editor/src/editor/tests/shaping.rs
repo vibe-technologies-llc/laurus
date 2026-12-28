@@ -24,6 +24,7 @@ use crate::{
 const SAMPLES: u32 = 129;
 const COMES_WITHIN: Duration = Duration::from_secs(20);
 const HILLS: &str = "land/hills.png";
+const RIGHT: &str = "land/right.png";
 const SNOW: &str = "land/hills-snow.png";
 const PIERCED: &str = "land/hills-holes.png";
 
@@ -51,6 +52,21 @@ lamp = {}
 
 [entities.view]
 place = { at = [0.0, 45.0, 30.0], pitch = -50.0 }
+view = {}
+";
+
+const TWO_LANDS: &str = "laurus = \"scene\"
+version = 1
+
+[entities.hills]
+terrain = { heights = \"land/hills.png\", across = 64.0, rises = 20.0 }
+
+[entities.right]
+place.at = [64.0, 0.0, 0.0]
+terrain = { heights = \"land/right.png\", across = 64.0, rises = 20.0 }
+
+[entities.view]
+place = { at = [32.0, 45.0, 30.0], pitch = -50.0 }
 view = {}
 ";
 
@@ -92,6 +108,24 @@ impl Driven {
             fs::create_dir_all(folder.join("land")).expect("a folder");
             fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
             fs::write(folder.join("scene.toml"), LAND).expect("a scene");
+        })?;
+
+        driven.stage.wait_for_what_is_coming();
+        driven.editor.choose("hills").expect("a terrain");
+        driven.editor.bench.tool = Tool::Shape;
+        driven.editor.bench.shaping.across = 12.0;
+        Some(driven)
+    }
+
+    fn over_two_terrains(named: &str) -> Option<Self> {
+        let mut driven = Self::with(named, |folder| {
+            let heights = Heights::made(SAMPLES, SAMPLES, rolls);
+            let right = Heights::made(SAMPLES, SAMPLES, |x, z| rolls(x + SAMPLES - 1, z));
+
+            fs::create_dir_all(folder.join("land")).expect("a folder");
+            fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
+            fs::write(folder.join(RIGHT), right.as_png()).expect("a picture");
+            fs::write(folder.join("scene.toml"), TWO_LANDS).expect("a scene");
         })?;
 
         driven.stage.wait_for_what_is_coming();
@@ -249,6 +283,45 @@ fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
 
     assert_eq!(**driven.ground().heights(), *shaped);
     assert!(driven.stage.missing().iter().eq(["grass.glb"]));
+}
+
+#[test]
+fn a_brush_over_a_terrain_border_shapes_both_and_undoes_them_together() {
+    let Some(mut driven) = Driven::over_two_terrains("border") else {
+        return;
+    };
+
+    let before = [
+        Arc::new(Heights::read(&driven.folder.join(HILLS)).expect("a picture")),
+        Arc::new(Heights::read(&driven.folder.join(RIGHT)).expect("a picture")),
+    ];
+
+    driven.strokes(31.0, 0.0);
+
+    let shaped = [driven.picture(HILLS), driven.picture(RIGHT)];
+
+    assert!(shaped[0].differs_in(&before[0]).is_some());
+    assert!(shaped[1].differs_in(&before[1]).is_some());
+    assert_eq!(
+        shaped[0].at(SAMPLES - 1, SAMPLES / 2),
+        shaped[1].at(0, SAMPLES / 2)
+    );
+    assert_eq!(driven.document().can_undo(), Some("raise"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(HILLS), *before[0]);
+    assert_eq!(*driven.picture(RIGHT), *before[1]);
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.press_with_control(Key::KeyY);
+    driven.saves();
+
+    assert_eq!(written_in(&driven.folder), *shaped[0]);
+    assert_eq!(
+        Heights::read(&driven.folder.join(RIGHT)).expect("a picture"),
+        *shaped[1]
+    );
 }
 
 #[test]
