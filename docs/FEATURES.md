@@ -452,8 +452,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sound
 
-- [S] **A sound of several files, further** (`sound.md`): two of several files that loop do not close on one another to the sample, since a frame begins the next; `play` with several files is counted on each machine by itself, so two
-  players may hear different ones for one step; and in the inspector the files of the list cannot be put in another order, nor is there an entry of its own in the Add menu for `gives_way`.
+- [S] **A sound of several files, further** (`sound.md`): two of several files that loop do not close on one another to the sample, since a frame begins the next, and `play` with several files is counted on each machine by itself, so two
+  players may hear different ones for one step.
 - [S] **Voices in two languages, listened to** (`sound.md`, *In the language that is spoken*): `scenes/speaks.toml` says its line in two by voices made in code. By ear, with voices of people: a line that goes over to another language in the middle, and
   one that rings on past its cue.
 - [S] **Voices in the Timeline and in films, looked at and listened to** (`cutscenes.md`, `sound.md`, `lips.md`): lines that ring past their cues, the row *Voices* of the project settings, a face led by the sound of a film and a film dubbed anew while it is open were tried with no card, display or sound.
