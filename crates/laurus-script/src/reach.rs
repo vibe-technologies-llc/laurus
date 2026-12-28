@@ -93,10 +93,6 @@ impl Reach {
             .collect()
     }
 
-    #[expect(
-        deprecated,
-        reason = "rhai marks what may change between its versions so"
-    )]
     pub(crate) fn is_counted_by(&self, engine: &mut Engine) {
         let reach = self.clone();
 

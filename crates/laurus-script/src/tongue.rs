@@ -707,10 +707,6 @@ pub fn counts_operations(engine: &mut Engine) {
     });
 }
 
-#[expect(
-    deprecated,
-    reason = "rhai marks what may change between its versions so"
-)]
 pub fn is_halted_by(engine: &mut Engine, halting: &Arc<Halting>) {
     let halting = Arc::clone(halting);
 
