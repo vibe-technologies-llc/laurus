@@ -373,7 +373,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [S] **A picture of the editor after a click that opens a project** (`editor.md`, *Testing and looking*): `--picture` with `--clicks` on a card of the hub shows an empty editor, since that way never loads the scene that was asked for.
 - [S] **A game's own tests, further** (`game-tests.md`). Left: what a scene does only with a device, as sprites that break, which are refused, films, which stand still, and claims about a picture; who joined taken along as the host goes to another scene, where a case lets them go; and
   the rows of the Tests pane, those of cases passed over among them, the dots beside lines no case came to and a tape of what is pressed and typed in a real window, by an input method and a screen reader too, looked at.
 - [S] **Going back through a run, looked at** (`rerun.md`): the strip and its icons, the view flown freely while a run is gone back through, the eye the game itself had, going back from a mark, and all of it with someone joined.

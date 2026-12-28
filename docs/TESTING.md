@@ -27,6 +27,9 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
+- [S] **A sample opened by a click, seen on a card** (`editor.md`): `the_program_copied_alone_to_an_empty_folder_opens_its_samples`
+  compares the sample a click opens with the same one opened directly. It has only been run on lavapipe, which crashes in a compute
+  shader on scenes with geometry, with rasterized lighting too; whether the fault is the driver's or a shader's of ours is not known.
 - [S] **Pacing on a card another program keeps busy** (`scene.md`, `build.md`): beside a capture at 1920x1080 the test of low latency failed
   three of fourteen times. The pace does not see that a card finishes a picture only every 1.7 refreshes, since it measures its own passes
   alone, nor that two frames on their way are too few where each is held for two and kept waiting 44 ms. Learning from how long
