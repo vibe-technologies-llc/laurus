@@ -244,7 +244,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
 - [S] **Roughness widened where there is no picture of it** (`asset.md`): a material with a relief and only a number for its roughness still turns smooth from afar, and so does one whose own code reads its pictures.
-- [S] **Files changed as they are brought in, further** (`asset.md`, `sound.md`): made with no sound or display at hand. Left: trimmed, mono and looped sounds listened to and held pictures seen, with the page of the editor; a smaller lossless form than 32-bit floats, which take 384 kB a second in the library and in an export; and a rule that goes along with a file moved or renamed.
+- [S] **Files changed as they are brought in, further** (`asset.md`, `sound.md`): made with no sound or display at hand. Left: trimmed, mono and looped sounds listened to and held pictures seen, with the page of the editor; and a smaller lossless form than 32-bit floats, which take 384 kB a second in the library and in an export.
 
 ## Scene and runtime
 
