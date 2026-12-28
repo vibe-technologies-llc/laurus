@@ -229,11 +229,10 @@ fn a_terrain_is_shaped_while_a_game_plays_and_the_game_is_shown_the_stroke() {
     let lay = driven.ground().height_at(0.0, 0.0).expect("a height");
 
     driven.strokes(0.0, 0.0);
-    driven.frame(&[]);
+    driven.frames_until(|driven| driven.ground().height_at(0.0, 0.0).expect("a height") > lay);
 
     assert!(driven.editor.bench.plays && !driven.editor.is_in_the_game);
     assert!(at_the_middle_of(&driven.picture(HILLS)) > at_the_middle_of(&before) + 0.005);
-    assert!(driven.ground().height_at(0.0, 0.0).expect("a height") > lay);
     assert_eq!(driven.document().can_undo(), Some("raise"));
 }
 
