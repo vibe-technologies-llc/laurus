@@ -44,7 +44,7 @@ result_large_err = "deny"
 disallowed_types = "deny"
 
 [workspace.dependencies]
-zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+zbus = { version = "5.19.2", default-features = false, features = ["async-io", "blocking-api"] }
 accesskit = { version = "0.25.2", default-features = false }
 accesskit_unix = { version = "0.24.2", default-features = false, features = ["async-io"] }
 assert_no_alloc = { version = "1.1.2", default-features = false }
@@ -78,7 +78,7 @@ base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
 draco-core = {
-    version = "2.7.1",
+    version = "2.8.0",
     default-features = false,
     features = ["decoder", "edgebreaker_valence_decode"]
 }
@@ -102,7 +102,7 @@ epaint_default_fonts = {
 evdev = { version = "0.13.2", default-features = false }
 exr = { version = "1.74.3", default-features = false }
 fdeflate = "0.3.7"
-flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+flate2 = { version = "1.2.0", default-features = false, features = ["zlib-rs"] }
 fbx-rs = { version = "0.1.4", default-features = false }
 gix = {
     version = "0.91.0",
@@ -157,7 +157,7 @@ laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.3", default-features = false }
-signal-hook = { version = "0.4.6", default-features = false }
+signal-hook = { version = "0.4.7", default-features = false }
 opus-rs = { version = "0.1.42", default-features = false, features = ["heap"] }
 png = { version = "0.18.1", default-features = false }
 pipewire = { version = "0.10.1", default-features = false, features = ["v0_3_49"] }
@@ -189,7 +189,7 @@ symphonia = {
     features = ["flac", "mkv", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"]
 }
 symphonia-opus = { version = "0.1.3", default-features = false }
-tokio = { version = "1.55.0", default-features = false, features = ["net", "rt", "time"] }
+tokio = { version = "1.55.1", default-features = false, features = ["net", "rt", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "fmt"] }
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
@@ -210,7 +210,7 @@ snow = {
     features = ["std", "use-chacha20poly1305", "use-blake2", "use-curve25519", "use-getrandom"]
 }
 swash = { version = "0.2.11", default-features = false, features = ["std", "render"] }
-thiserror = { version = "2.0.24", default-features = false, features = ["std"] }
+thiserror = { version = "2.0.27", default-features = false, features = ["std"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zune-core = { version = "0.5.6", default-features = false, features = ["std"] }
 zune-jpeg = { version = "0.5.19", default-features = false, features = ["std", "x86", "neon"] }
