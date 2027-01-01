@@ -446,6 +446,7 @@ a root are skipped; scans bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   cannot be answered before known. Clips made of a model go with it. The open scene, unsaved files and sources outside the project
   are refused.
 - **Deleted goes into the desktop trash** (`trash.rs`) with its origin; with no trash possible it stays.
+  Its note carries the moment to the nanosecond (`X-Laurus-Moment`), as an inode freed is given again at once on ext4.
 - **A deletion is one deed, and undo puts it back** (`Deletion`): all that went in one asking, redo throwing away again. The deed
   shares a record of where each thing lies, which the bench rewrites as it moves them (`Errand`, `does_what_was_undone`), so the
   document never touches the disk and the record goes with the deed. It writes nothing, so it alone leaves the scene saved.

@@ -26,6 +26,7 @@ const TELLS: &str = "info";
 const TOLD_IN: &str = ".trashinfo";
 const FOR_THIS_PERSON_ALONE: u32 = 0o700;
 const MOST_TURNS: u32 = 10_000;
+const MOMENT: &str = "X-Laurus-Moment";
 const AS_THE_DESKTOP_DATES_IT: &str = "%Y-%m-%dT%H:%M:%S";
 
 #[derive(Clone, Debug)]
@@ -146,9 +147,11 @@ fn put_into(bin: &Path, said: &str, path: &Path) -> io::Result<Thrown> {
     }
 
     let name = path.file_name().ok_or(io::ErrorKind::InvalidFilename)?;
+    let now = ZonedDateTime::now();
     let text = format!(
-        "[Trash Info]\nPath={said}\nDeletionDate={}\n",
-        ZonedDateTime::now().strftime(AS_THE_DESKTOP_DATES_IT)
+        "[Trash Info]\nPath={said}\nDeletionDate={}\n{MOMENT}={}\n",
+        now.strftime(AS_THE_DESKTOP_DATES_IT),
+        now.timestamp().as_nanosecond()
     );
 
     for turn in 1..=MOST_TURNS {
@@ -265,7 +268,9 @@ mod tests {
 
     use laurus_fuzz::Scratch as FuzzScratch;
 
-    use super::{Trash, percent_encoded, put_into, renamed_once_seen_to_be_free, volume_of};
+    use super::{
+        Thrown, Trash, percent_encoded, put_into, renamed_once_seen_to_be_free, volume_of,
+    };
     use crate::error::Error;
 
     struct Scratch(PathBuf, FuzzScratch);
@@ -375,14 +380,22 @@ mod tests {
             .expect("room in the trash");
 
         fs::remove_dir_all(scratch.0.join("Trash")).expect("an emptied trash");
-        trash
+
+        let theirs = trash
             .takes(&scratch.write("hum.ogg", "theirs"))
             .expect("room in the trash");
+        let of_a_reused_inode = Thrown {
+            identity: theirs.identity,
+            ..thrown.clone()
+        };
 
-        assert!(matches!(
-            Trash::gives_back(&thrown),
-            Err(Error::NoLongerInTheTrash { .. })
-        ));
+        for gone in [&thrown, &of_a_reused_inode] {
+            assert!(matches!(
+                Trash::gives_back(gone),
+                Err(Error::NoLongerInTheTrash { .. })
+            ));
+        }
+
         assert_eq!(scratch.reads("Trash/files/hum.ogg"), "theirs");
     }
 
