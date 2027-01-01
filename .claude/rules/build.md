@@ -102,6 +102,8 @@ never stale. Removal costs a rebuild at worst.
 - Hosted runners have no devices, so the four variables are `skip`; a test not asking its variable fails there. CI is
   not the gate.
 - Actions are pinned; `permissions: contents: read`.
+- **Every job updates stable first**: a runner's image carries one weeks old, which neither reads a manifest using what
+  was stabilized since nor lints as this machine does.
 - **CI builds with `-C target-cpu=x86-64-v2`** (`RUSTFLAGS`): with `native`, cached proc-macros from a newer runner die
   of `SIGILL`.
 

@@ -29,6 +29,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Current stable
+        run: rustup update stable --no-self-update
       - name: Nightly rustfmt
         run: rustup toolchain install nightly --profile minimal --component rustfmt
       - name: rust-formatter
@@ -40,6 +42,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Current stable
+        run: rustup update stable --no-self-update
       - uses: taiki-e/install-action@v2.91.5
         with:
           tool: cargo-audit
@@ -50,6 +54,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Current stable
+        run: rustup update stable --no-self-update
       - name: Libraries
         run: |
           sudo apt-get update
