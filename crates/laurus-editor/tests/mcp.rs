@@ -1529,6 +1529,10 @@ fn a_material_is_made_of_nodes_by_its_file_and_what_is_wrong_with_one_is_told_at
 
 #[test]
 fn the_slots_of_a_model_that_is_brought_in_are_told_with_what_each_wears() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
     let scratch = Scratch::made();
     let models = scratch.project().join("models");
 
